@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>B안 지도 가득</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.pin{position:absolute;transform:translate(-50%,-14px);display:flex;flex-direction:column;align-items:center;gap:4px}
+.dot{width:28px;height:28px;border-radius:50%;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(16,24,40,.28);box-sizing:border-box}
+.lbl{background:#fff;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:500;color:#1A1D23;box-shadow:0 1px 3px rgba(16,24,40,.18);white-space:nowrap}
+.cand{position:absolute;transform:translate(-50%,-9px);display:flex;flex-direction:column;align-items:center;gap:4px}
+.cand i{width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid #868E96;box-sizing:border-box}
+.cur{position:absolute;display:flex;align-items:flex-start;pointer-events:none}
+.tag{color:#fff;font-size:12px;font-weight:500;padding:3px 8px;border-radius:10px 10px 10px 2px;margin-top:16px;white-space:nowrap}
+.card{position:absolute;background:#fff;border-radius:14px;box-shadow:0 8px 24px rgba(16,24,40,.16);box-sizing:border-box}
+.av{width:32px;height:32px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;border:2px solid #fff;box-sizing:border-box}
+.tool{width:52px;height:52px;border:0;border-radius:10px;background:transparent;color:#3B424D;font:inherit;font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.stop{display:flex;align-items:center;gap:10px;font-size:13px;padding:6px 0}
+</style>
+</helmet>
+<div style="width: 100%; height: 900px; position: relative; overflow: hidden; background: #EAEFF3; font-family: 'Noto Sans KR', system-ui, sans-serif; color: #1A1D23">
+<svg viewBox="0 0 1000 700" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%" aria-hidden="true">
+<path d="M0 540C120 520 250 560 330 520S480 470 560 450S660 410 720 400S860 380 900 330S960 220 1000 200L1000 700L0 700Z" fill="#CFE1F2"></path>
+<path d="M250 0C270 120 230 200 280 300" fill="none" stroke="#CFE1F2" stroke-width="14" vector-effect="non-scaling-stroke"></path>
+<path d="M60 380C90 350 160 350 180 380S130 430 60 380Z" fill="#DCEBD6"></path>
+<path d="M480 150C520 120 600 130 610 170S540 220 480 150Z" fill="#DCEBD6"></path>
+<g fill="none" stroke="#FFFFFF" stroke-width="6" vector-effect="non-scaling-stroke"><path d="M0 150L1000 110"></path><path d="M0 460L700 380"></path><path d="M330 0L360 520"></path><path d="M760 0L700 400"></path><path d="M560 0L600 460"></path><path d="M120 0L160 540"></path></g>
+<g fill="none" stroke="#F3DCA6" stroke-width="9" vector-effect="non-scaling-stroke"><path d="M0 300C250 280 450 330 1000 250"></path><path d="M440 700L470 0"></path></g>
+<path d="M520 266L220 406L380 434L840 210" fill="none" stroke="#2563EB" stroke-opacity="0.3" stroke-width="3" vector-effect="non-scaling-stroke"></path>
+<path d="M840 210L800 322L680 350L580 168" fill="none" stroke="#E8590C" stroke-width="4" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>
+</svg>
+<div style="position: absolute; left: 18%; top: 52%; width: 28%; height: 32%; border: 2px dashed #059669; border-radius: 6px; box-sizing: border-box">
+<span style="position: absolute; left: -2px; top: -24px; background: #059669; color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 6px 6px 6px 0">준호가 보는 영역</span>
+</div>
+<div class="pin" style="left: 52%; top: 38%; opacity: .45"><span class="dot" style="background: #2563EB">1</span><span class="lbl">부산역</span></div>
+<div class="pin" style="left: 22%; top: 58%; opacity: .45"><span class="dot" style="background: #2563EB">2</span><span class="lbl">감천문화마을</span></div>
+<div class="pin" style="left: 38%; top: 62%; opacity: .45"><span class="dot" style="background: #2563EB">3</span><span class="lbl">자갈치시장</span></div>
+<div class="cand" style="left: 30%; top: 69%"><i></i><span class="lbl" style="color: #5B6370">흰여울문화마을 · 좋아요 2</span></div>
+<div class="pin" style="left: 84%; top: 30%"><span class="dot" style="background: #E8590C">1</span><span class="lbl">해운대 숙소</span></div>
+<div class="pin" style="left: 80%; top: 46%"><span class="dot" style="background: #E8590C">2</span><span class="lbl">동백섬</span></div>
+<div class="pin" style="left: 68%; top: 50%; transform: translate(-50%,-20px)"><span class="dot" style="background: #E8590C; width: 40px; height: 40px; font-size: 16px; outline: 4px solid rgba(232,89,12,.25)">3</span><span class="lbl" style="font-weight: 700">광안리 해변</span></div>
+<div class="pin" style="left: 58%; top: 24%"><span class="dot" style="background: #E8590C">4</span><span class="lbl">전포 카페거리</span></div>
+<div style="position: absolute; left: 47%; top: 29%; display: flex; align-items: center; gap: 4px; background: #fff; border-radius: 16px 16px 16px 4px; padding: 3px 8px 3px 3px; box-shadow: 0 2px 6px rgba(16,24,40,.2)">
+<span class="av" style="background: #059669; width: 24px; height: 24px; font-size: 9px; border: 0">준호</span><span style="font-size: 12px; font-weight: 700">2</span>
+</div>
+<sc-if value="{{showCursors}}" hint-placeholder-val="{{ true }}">
+<div class="cur" style="left: 58%; top: 38%"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M1 1l15 7-6.5 2L7 17z" fill="#DB2777" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"></path></svg><span class="tag" style="background: #DB2777; font-size: 13px; padding: 5px 10px">민지 · 광안리는 Day 2 저녁, 노을 시간에 가자</span></div>
+<div class="cur" style="left: 34%; top: 72%"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M1 1l15 7-6.5 2L7 17z" fill="#059669" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"></path></svg><span class="tag" style="background: #059669">준호</span></div>
+</sc-if>
+<div class="card" style="left: 16px; top: 16px; width: 288px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px">
+<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8.1 2 5 5 5 8.9 5 14 12 22 12 22s7-8 7-13.1C19 5 15.9 2 12 2z" fill="#2563EB"></path><circle cx="12" cy="9" r="2.6" fill="#fff"></circle></svg>
+<strong style="font-size: 15px">부산 2박 3일</strong>
+<span style="font-size: 12px; color: #5B6370; margin-left: auto">3/14 – 3/16</span>
+</div>
+<label style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border-radius: 8px; background: #F1F3F5; font-size: 13px; color: #5B6370">
+<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5B6370" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+<input placeholder="장소 검색" aria-label="장소 검색" style="border: 0; background: transparent; outline: none; flex: 1; font: inherit; min-width: 0">
+</label>
+<div style="display: flex; gap: 4px; background: #F1F3F5; border-radius: 8px; padding: 3px">
+<button type="button" style="flex: 1; height: 30px; border: 0; border-radius: 6px; background: transparent; font: inherit; font-size: 12px; color: #2563EB; font-weight: 500">Day 1</button>
+<button type="button" style="flex: 1; height: 30px; border: 0; border-radius: 6px; background: #fff; font: inherit; font-size: 12px; color: #C2410C; font-weight: 700; box-shadow: 0 1px 2px rgba(16,24,40,.12)">Day 2</button>
+<button type="button" style="flex: 1; height: 30px; border: 0; border-radius: 6px; background: transparent; font: inherit; font-size: 12px; color: #7048E8; font-weight: 500">Day 3</button>
+</div>
+<div>
+<div class="stop"><span class="dot" style="background: #E8590C; width: 22px; height: 22px; font-size: 11px; box-shadow: none">1</span>해운대 숙소<span style="margin-left: auto; font-size: 12px; color: #5B6370">09:30</span></div>
+<div class="stop"><span class="dot" style="background: #E8590C; width: 22px; height: 22px; font-size: 11px; box-shadow: none">2</span>동백섬<span style="margin-left: auto; font-size: 12px; color: #5B6370">도보 15분</span></div>
+<div class="stop" style="background: #FFF4EC; margin: 0 -14px; padding: 6px 14px"><span class="dot" style="background: #E8590C; width: 22px; height: 22px; font-size: 11px; box-shadow: none">3</span><strong style="font-weight: 500">광안리 해변</strong><span style="margin-left: auto; font-size: 12px; color: #5B6370">차 15분</span></div>
+<div class="stop"><span class="dot" style="background: #E8590C; width: 22px; height: 22px; font-size: 11px; box-shadow: none">4</span>전포 카페거리<span style="margin-left: auto; font-size: 12px; color: #5B6370">차 20분</span></div>
+</div>
+<div style="font-size: 12px; color: #5B6370; border-top: 1px solid #E3E6EB; padding-top: 10px">Day 2 이동 약 50분 · 동선 정리 제안 1건</div>
+</div>
+<div style="position: absolute; left: 50%; top: 0; transform: translateX(-50%); background: #DB2777; color: #fff; font-size: 13px; font-weight: 500; padding: 6px 16px; border-radius: 0 0 10px 10px">민지 화면을 따라가는 중 · 지도를 움직이면 멈춤</div>
+<div style="position: absolute; inset: 0; border: 3px solid #DB2777; pointer-events: none"></div>
+<div style="position: absolute; right: 16px; top: 16px; display: flex; align-items: center; gap: 10px">
+<div style="display: flex; align-items: center">
+<span class="av" style="background: #2563EB">나</span>
+<span class="av" style="background: #DB2777; margin-left: -6px; outline: 2px solid #DB2777; outline-offset: 1px">민지</span>
+<span class="av" style="background: #059669; margin-left: -4px">준호</span>
+</div>
+<button type="button" style="height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: #2563EB; color: #fff; font: inherit; font-size: 13px; font-weight: 500">공유</button>
+</div>
+<div class="card" style="left: 69.5%; top: 52%; width: 344px; overflow: hidden">
+<div data-picture-slot style="width: 100%; height: 110px; background: #E8EDF4; display: flex; align-items: center; justify-content: center; color: #5B6370; font-size: 12px">대표 사진</div>
+<div style="padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px"><strong style="font-size: 18px">광안리 해변</strong><span style="font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #FFF4EC; color: #9A3412">Day 2 · 3번째</span></div>
+<div style="font-size: 12px; color: #5B6370">관광 · 17:30 – 19:00 · 좋아요 3</div>
+<label style="display: flex; gap: 8px; align-items: center; font-size: 13px"><input type="checkbox">노을 시간 확인하기</label>
+<label style="display: flex; gap: 8px; align-items: center; font-size: 13px"><input type="checkbox">드론쇼 하는 날인지 보기</label>
+<div style="display: flex; gap: 8px; margin-top: 4px">
+<button type="button" style="flex: 1; height: 36px; border-radius: 8px; border: 1px solid #E3E6EB; background: #fff; font: inherit; font-size: 13px; color: #3B424D">좋아요</button>
+<button type="button" style="flex: 2; height: 36px; border-radius: 8px; border: 0; background: #1A1D23; color: #fff; font: inherit; font-size: 13px">페이지 전체로 열기</button>
+</div>
+</div>
+</div>
+<div style="position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; background: #fff; border-radius: 14px; padding: 6px; box-shadow: 0 8px 24px rgba(16,24,40,.16)">
+<button type="button" class="tool" aria-label="선택 도구"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2" aria-hidden="true"><path d="M5 3l14 7-6 2-2 6z"></path></svg>선택</button>
+<button type="button" class="tool" aria-label="핀 찍기" style="background: #2563EB; color: #fff"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M12 21s-6-6.5-6-11a6 6 0 0112 0c0 4.5-6 11-6 11z"></path><circle cx="12" cy="10" r="2"></circle></svg>핀</button>
+<button type="button" class="tool" aria-label="메모 붙이기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2" aria-hidden="true"><path d="M5 4h14v11l-5 5H5z"></path><path d="M14 20v-5h5"></path></svg>메모</button>
+<button type="button" class="tool" aria-label="영역 그리기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2" stroke-dasharray="3 3" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"></rect></svg>영역</button>
+<button type="button" class="tool" aria-label="댓글 달기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"></path></svg>댓글</button>
+<button type="button" class="tool" aria-label="투표 시작"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2" aria-hidden="true"><path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.5 1 2 3l-1 3h6c1 0 2 1 1.7 2l-1.6 6c-.3 1-1 1.5-2 1.5H7"></path></svg>투표</button>
+<span style="width: 1px; height: 32px; background: #E3E6EB; margin: 0 6px"></span>
+<button type="button" class="tool" aria-label="모두 내 화면으로 부르기" style="width: 84px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 3v3M12 18v3M3 12h3M18 12h3"></path></svg>다 같이 보기</button>
+</div>
+<div style="position: absolute; left: 16px; bottom: 16px; display: flex; gap: 12px; background: #fff; border-radius: 10px; padding: 8px 12px; font-size: 12px; color: #3B424D; box-shadow: 0 1px 4px rgba(16,24,40,.15)">
+<span><i style="display: inline-block; width: 14px; height: 3px; background: #2563EB; vertical-align: middle; margin-right: 4px"></i>Day 1</span>
+<span><i style="display: inline-block; width: 14px; height: 3px; background: #E8590C; vertical-align: middle; margin-right: 4px"></i>Day 2</span>
+<span><i style="display: inline-block; width: 10px; height: 10px; border: 2px solid #868E96; border-radius: 50%; vertical-align: middle; margin-right: 4px; box-sizing: border-box"></i>후보</span>
+</div>
+<div style="position: absolute; right: 16px; bottom: 16px; display: flex; flex-direction: column; background: #fff; border-radius: 10px; box-shadow: 0 1px 4px rgba(16,24,40,.15); overflow: hidden">
+<button type="button" aria-label="확대" style="width: 44px; height: 44px; border: 0; background: #fff; font-size: 20px; color: #3B424D">+</button>
+<button type="button" aria-label="축소" style="width: 44px; height: 44px; border: 0; border-top: 1px solid #E3E6EB; background: #fff; font-size: 20px; color: #3B424D">−</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"showCursors":{"editor":"boolean","default":true},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return { showCursors: this.props.showCursors ?? true };
+}
+}
+</script>
+</body>
+</html>
