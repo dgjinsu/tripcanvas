@@ -40,7 +40,7 @@ docs/       설계 문서, 결정 기록, 화면 시안
 - [docs/plan.md](docs/plan.md) — 개발 순서와 완료 기준
 - [docs/workflow.md](docs/workflow.md) — 개발 방식
 - [docs/decisions/](docs/decisions/) — 결정 기록
-- [docs/mockups/](docs/mockups/) — 화면 시안
+- [docs/mockups/](docs/mockups/) — 화면 시안과 시안 규칙
 
 ## 실행 방법
 
