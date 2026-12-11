@@ -1,0 +1,35 @@
+# 환경 변수 (예시 파일만 올린다)
+.env
+.env.*
+!.env.example
+
+# Node (web/, realtime/)
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+playwright-report/
+test-results/
+
+# Java · Gradle (api/)
+.gradle/
+build/
+out/
+*.class
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE · OS
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# 로그
+logs/
+*.log
+
+# Claude Code 개인 설정
+.claude/settings.local.json

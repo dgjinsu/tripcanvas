@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>휴대폰 오늘 모드</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.pin{position:absolute;transform:translate(-50%,-13px);display:flex;flex-direction:column;align-items:center;gap:3px}
+.dot{width:26px;height:26px;border-radius:50%;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-sizing:border-box;flex:0 0 auto}
+.lbl{background:#fff;border-radius:6px;padding:1px 7px;font-size:11.5px;font-weight:500;box-shadow:0 1px 3px rgba(16,24,40,.18);white-space:nowrap}
+.act{flex:1;height:56px;border:1px solid #E3E6EB;border-radius:12px;background:#fff;font:inherit;font-size:12px;color:#3B424D;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.row{display:flex;align-items:center;gap:10px;height:36px;font-size:14px}
+.tab{flex:1;border:0;background:transparent;font:inherit;font-size:11px;color:#868E96;display:flex;flex-direction:column;align-items:center;gap:3px;padding-top:8px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #fff; font-family: 'Noto Sans KR', system-ui, sans-serif; color: #1A1D23; display: flex; flex-direction: column; overflow: hidden">
+<div style="position: relative; height: 360px; flex: 0 0 360px; background: #EAEFF3; overflow: hidden">
+<svg viewBox="0 0 1000 700" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%" aria-hidden="true">
+<path d="M0 560C200 520 300 520 450 500S650 470 760 440S900 380 1000 330L1000 700L0 700Z" fill="#CFE1F2"></path>
+<path d="M560 120C600 90 680 100 690 140S620 190 560 120Z" fill="#DCEBD6"></path>
+<g fill="none" stroke="#FFFFFF" stroke-width="5" vector-effect="non-scaling-stroke"><path d="M0 250L1000 180"></path><path d="M420 0L460 500"></path><path d="M150 0L120 560"></path><path d="M0 420L800 330"></path></g>
+<path d="M0 330C300 300 600 280 1000 240" fill="none" stroke="#F3DCA6" stroke-width="8" vector-effect="non-scaling-stroke"></path>
+<path d="M780 196L700 385" fill="none" stroke="#E8590C" stroke-opacity="0.35" stroke-width="4" vector-effect="non-scaling-stroke"></path>
+<path d="M700 385L350 434L220 175" fill="none" stroke="#E8590C" stroke-width="4" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>
+</svg>
+<div class="pin" style="left: 78%; top: 28%; opacity: .5"><span class="dot" style="background: #E8590C">1</span><span class="lbl">해운대 숙소</span></div>
+<div class="pin" style="left: 70%; top: 55%; opacity: .5"><span class="dot" style="background: #E8590C">2</span><span class="lbl">동백섬</span></div>
+<div class="pin" style="left: 35%; top: 62%; transform: translate(-50%,-18px)"><span class="dot" style="background: #E8590C; width: 36px; height: 36px; font-size: 15px; outline: 4px solid rgba(232,89,12,.25)">3</span><span class="lbl" style="font-weight: 700">광안리 해변</span></div>
+<div class="pin" style="left: 22%; top: 25%"><span class="dot" style="background: #E8590C">4</span><span class="lbl">전포 카페거리</span></div>
+<span style="position: absolute; left: 56%; top: 57%; width: 16px; height: 16px; border-radius: 50%; background: #2563EB; border: 3px solid #fff; box-shadow: 0 0 0 8px rgba(37,99,235,.2); transform: translate(-50%,-50%)"></span>
+<div style="position: absolute; left: 16px; right: 16px; top: 16px; display: flex; align-items: center; justify-content: space-between; background: #fff; border-radius: 12px; padding: 8px 12px; box-shadow: 0 2px 8px rgba(16,24,40,.15)">
+<div><div style="font-size: 12px; color: #5B6370">부산 2박 3일 · 오늘</div><div style="font-size: 15px; font-weight: 700">Day 2 · 3월 15일 (일)</div></div>
+<div style="display: flex">
+<span style="width: 26px; height: 26px; border-radius: 50%; background: #DB2777; border: 2px solid #fff; color: #fff; font-size: 9px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center">민지</span>
+<span style="width: 26px; height: 26px; border-radius: 50%; background: #059669; border: 2px solid #fff; color: #fff; font-size: 9px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-left: -6px">준호</span>
+</div>
+</div>
+</div>
+<div style="flex: 1; margin-top: -20px; position: relative; background: #fff; border-radius: 20px 20px 0 0; box-shadow: 0 -4px 16px rgba(16,24,40,.08); padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
+<span style="align-self: center; width: 40px; height: 4px; border-radius: 2px; background: #D5DAE0"></span>
+<div style="border-radius: 14px; background: #FFF4EC; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 12px; color: #9A3412; font-weight: 500">다음 장소 · 지금 출발하면 17:20 도착</div>
+<div style="display: flex; align-items: center; gap: 10px"><span class="dot" style="background: #E8590C; width: 28px; height: 28px">3</span><div><div style="font-size: 17px; font-weight: 700">광안리 해변</div><div style="font-size: 12px; color: #5B6370">차 약 15분 · 17:30 노을 보기</div></div></div>
+<div style="display: flex; gap: 8px">
+<button type="button" style="flex: 3; height: 44px; border: 0; border-radius: 10px; background: #1A1D23; color: #fff; font: inherit; font-size: 14px; font-weight: 500">카카오맵으로 길찾기</button>
+<button type="button" style="flex: 2; height: 44px; border: 1px solid #E3C3AE; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; color: #3B424D">네이버 지도</button>
+</div>
+</div>
+<div style="display: flex; gap: 8px">
+<button type="button" class="act"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"></rect><circle cx="12" cy="13" r="3.5"></circle><path d="M9 6l1.5-2h3L15 6"></path></svg>사진 올리기</button>
+<button type="button" class="act"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2" aria-hidden="true"><path d="M5 4h14v11l-5 5H5z"></path></svg>메모</button>
+<button type="button" class="act"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"></rect><path d="M3 10h18M16 15h2"></path></svg>지출 기록</button>
+</div>
+<div>
+<div class="row" style="color: #868E96"><span class="dot" style="background: #CED4DA; width: 22px; height: 22px; font-size: 11px">✓</span><span style="text-decoration: line-through">해운대 숙소</span><span style="margin-left: auto; font-size: 12px">09:30</span></div>
+<div class="row" style="color: #868E96"><span class="dot" style="background: #CED4DA; width: 22px; height: 22px; font-size: 11px">✓</span><span style="text-decoration: line-through">동백섬</span><span style="margin-left: auto; font-size: 12px">10:00</span></div>
+<div class="row" style="font-weight: 700"><span class="dot" style="background: #E8590C; width: 22px; height: 22px; font-size: 11px">3</span>광안리 해변<span style="margin-left: auto; font-size: 12px; font-weight: 400; color: #9A3412">다음</span></div>
+<div class="row"><span class="dot" style="background: #E8590C; width: 22px; height: 22px; font-size: 11px">4</span>전포 카페거리<span style="margin-left: auto; font-size: 12px; color: #5B6370">19:30</span></div>
+</div>
+</div>
+<nav style="height: 64px; flex: 0 0 64px; display: flex; border-top: 1px solid #E3E6EB; background: #fff">
+<button type="button" class="tab" style="color: #2563EB; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v4l3 2"></path></svg>오늘</button>
+<button type="button" class="tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#868E96" stroke-width="2" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M4 10h16M9 3v4M15 3v4"></path></svg>전체 일정</button>
+<button type="button" class="tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#868E96" stroke-width="2" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"></path><path d="M9 4v14M15 6v14"></path></svg>지도</button>
+<button type="button" class="tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#868E96" stroke-width="2" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.5-7 10-7 10z"></path></svg>후보</button>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

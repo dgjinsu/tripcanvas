@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>휴대폰 핀 페이지</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.prop{display:flex;gap:12px;font-size:13px;align-items:center;min-height:26px}
+.prop span:first-child{flex:0 0 72px;color:#5B6370}
+.ib{width:44px;height:44px;border:0;border-radius:10px;background:transparent;font-size:18px;color:#3B424D}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #fff; font-family: 'Noto Sans KR', system-ui, sans-serif; color: #1A1D23; display: flex; flex-direction: column; overflow: hidden">
+<div style="height: 52px; flex: 0 0 52px; display: flex; align-items: center; gap: 4px; padding: 0 4px; border-bottom: 1px solid #E3E6EB">
+<button type="button" class="ib" aria-label="뒤로">←</button>
+<span style="font-size: 13px; color: #5B6370">Day 2 · 3번째 장소</span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 11px; color: #DB2777"><i style="width: 8px; height: 8px; border-radius: 50%; background: #DB2777"></i>민지 편집 중</span>
+<button type="button" class="ib" aria-label="더 보기">⋯</button>
+</div>
+<div style="flex: 1; overflow: hidden; display: flex; flex-direction: column">
+<div data-picture-slot style="width: 100%; height: 140px; flex: 0 0 140px; background: #E8EDF4; display: flex; align-items: center; justify-content: center; color: #5B6370; font-size: 13px">대표 사진</div>
+<div style="padding: 16px 20px; display: flex; flex-direction: column; gap: 10px">
+<h1 style="margin: 0; font-size: 22px; font-weight: 700">광안리 해변</h1>
+<div style="display: flex; flex-direction: column">
+<div class="prop"><span>카테고리</span><span>관광 · <span style="color: #1E6B30">확정</span></span></div>
+<div class="prop"><span>시간</span><span>17:30 – 19:00 (노을)</span></div>
+<div class="prop"><span>좋아요</span><span>3명 · 나, 민지, 준호</span></div>
+</div>
+<div style="height: 1px; background: #E3E6EB"></div>
+<label style="display: flex; gap: 8px; align-items: center; font-size: 14px; min-height: 28px"><input type="checkbox" style="width: 18px; height: 18px">노을 시간 확인하기</label>
+<label style="display: flex; gap: 8px; align-items: center; font-size: 14px; min-height: 28px"><input type="checkbox" style="width: 18px; height: 18px">드론쇼 하는 날인지 보기</label>
+<p style="margin: 0; font-size: 14px; line-height: 1.6">해변 앞 계단에 앉아서 보면 광안대교가 정면이다. 돗자리 챙기기<span style="display: inline-block; width: 2px; height: 16px; background: #DB2777; vertical-align: -3px; margin-left: 1px"></span></p>
+<div style="border: 1px solid #E3E6EB; border-radius: 12px; padding: 12px; display: flex; align-items: center; gap: 12px">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"></rect><path d="M3 10h18M16 15h2"></path></svg>
+<div style="flex: 1"><div style="font-size: 14px; font-weight: 500">지출 · 저녁 [금액]</div><div style="font-size: 12px; color: #5B6370">준호가 냄 · 3명이 나눔</div></div>
+<span style="font-size: 12px; color: #2563EB">정산 보기</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+<div data-picture-slot style="aspect-ratio: 4 / 3; background: #EEF1F5; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #5B6370">사진</div>
+<div data-picture-slot style="aspect-ratio: 4 / 3; background: #EEF1F5; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #5B6370">사진</div>
+<div style="aspect-ratio: 4 / 3; border: 1px dashed #C4C9D0; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #5B6370">+ 사진</div>
+</div>
+<div style="display: flex; gap: 10px; font-size: 13px; line-height: 1.5">
+<span style="width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; background: #059669; color: #fff; font-size: 9px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center">준호</span>
+<div><strong>준호</strong> <span style="color: #868E96; font-size: 12px">방금</span><br>조개구이 먹고 노을 보러 가자</div>
+</div>
+</div>
+</div>
+<div style="flex: 0 0 auto; display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-top: 1px solid #E3E6EB">
+<button type="button" style="width: 44px; height: 44px; border: 1px solid #E3E6EB; border-radius: 10px; background: #fff; font: inherit; font-size: 16px; color: #3B424D" aria-label="블록 추가">+</button>
+<input placeholder="댓글 쓰기" aria-label="댓글 쓰기" style="flex: 1; min-width: 0; height: 44px; border: 1px solid #E3E6EB; border-radius: 10px; padding: 0 12px; font: inherit; font-size: 14px">
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

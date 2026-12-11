@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>휴대폰 초대 입장</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+.sw{width:44px;height:44px;border-radius:50%;border:3px solid #fff;box-sizing:border-box}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F6F7F9; font-family: 'Noto Sans KR', system-ui, sans-serif; color: #1A1D23; display: flex; flex-direction: column; overflow: hidden">
+<div style="position: relative; height: 300px; background: #EAEFF3; overflow: hidden">
+<svg viewBox="0 0 1000 700" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%" aria-hidden="true">
+<path d="M0 540C120 520 250 560 330 520S480 470 560 450S660 410 720 400S860 380 900 330S960 220 1000 200L1000 700L0 700Z" fill="#CFE1F2"></path>
+<g fill="none" stroke="#FFFFFF" stroke-width="5" vector-effect="non-scaling-stroke"><path d="M0 150L1000 110"></path><path d="M330 0L360 520"></path><path d="M760 0L700 400"></path></g>
+<path d="M0 300C250 280 450 330 1000 250" fill="none" stroke="#F3DCA6" stroke-width="7" vector-effect="non-scaling-stroke"></path>
+<path d="M520 266L220 406L380 434L840 210L800 322L680 350L580 168" fill="none" stroke="#2563EB" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>
+</svg>
+<span style="position: absolute; left: 52%; top: 38%; width: 14px; height: 14px; border-radius: 50%; background: #2563EB; border: 2px solid #fff; transform: translate(-50%,-50%)"></span>
+<span style="position: absolute; left: 22%; top: 58%; width: 14px; height: 14px; border-radius: 50%; background: #2563EB; border: 2px solid #fff; transform: translate(-50%,-50%)"></span>
+<span style="position: absolute; left: 84%; top: 30%; width: 14px; height: 14px; border-radius: 50%; background: #2563EB; border: 2px solid #fff; transform: translate(-50%,-50%)"></span>
+<span style="position: absolute; left: 68%; top: 50%; width: 14px; height: 14px; border-radius: 50%; background: #2563EB; border: 2px solid #fff; transform: translate(-50%,-50%)"></span>
+<div style="position: absolute; left: 16px; top: 16px; display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 999px; padding: 6px 12px 6px 8px; box-shadow: 0 1px 4px rgba(16,24,40,.15)">
+<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8.1 2 5 5 5 8.9 5 14 12 22 12 22s7-8 7-13.1C19 5 15.9 2 12 2z" fill="#2563EB"></path><circle cx="12" cy="9" r="2.6" fill="#fff"></circle></svg>
+<strong style="font-size: 13px">트립캔버스</strong>
+</div>
+</div>
+<div style="flex: 1; margin-top: -24px; background: #fff; border-radius: 20px 20px 0 0; padding: 24px 20px; display: flex; flex-direction: column; gap: 16px; position: relative">
+<div style="font-size: 13px; color: #5B6370">민지님이 초대했어요</div>
+<h1 style="margin: -8px 0 0; font-size: 24px; font-weight: 700">부산 2박 3일</h1>
+<div style="display: flex; gap: 8px; font-size: 13px; color: #3B424D; flex-wrap: wrap">
+<span style="padding: 4px 10px; border-radius: 999px; background: #F1F3F5">3월 14일 – 16일</span>
+<span style="padding: 4px 10px; border-radius: 999px; background: #F1F3F5">장소 15곳</span>
+<span style="padding: 4px 10px; border-radius: 999px; background: #F1F3F5">2명 참여 중</span>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500">
+지도에 보일 이름
+<input value="준호" aria-label="지도에 보일 이름" style="height: 48px; border: 1px solid #D5DAE0; border-radius: 10px; padding: 0 14px; font: inherit; font-size: 16px; font-weight: 400">
+</label>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; font-weight: 500">내 커서 색</span>
+<div style="display: flex; gap: 10px">
+<button type="button" aria-label="초록" class="sw" style="background: #059669; outline: 2px solid #059669"></button>
+<button type="button" aria-label="주황" class="sw" style="background: #E8590C"></button>
+<button type="button" aria-label="보라" class="sw" style="background: #7048E8"></button>
+<button type="button" aria-label="청록" class="sw" style="background: #0E7490"></button>
+<button type="button" aria-label="갈색" class="sw" style="background: #92400E"></button>
+</div>
+<span style="font-size: 12px; color: #5B6370">분홍과 파랑은 이미 다른 사람이 쓰고 있어요</span>
+</div>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 10px">
+<button type="button" style="height: 52px; border: 0; border-radius: 12px; background: #2563EB; color: #fff; font: inherit; font-size: 16px; font-weight: 700">편집자로 입장하기</button>
+<div style="font-size: 12px; color: #5B6370; text-align: center">로그인 없이 들어가요. 이 기기에서 이름이 기억돼요.</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
