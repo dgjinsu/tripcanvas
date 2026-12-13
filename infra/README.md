@@ -23,6 +23,7 @@ cp .env.example .env
 | DB 내리기 (데이터는 남는다) | `docker compose --env-file .env -f infra/docker-compose.yml down` |
 | 초기화 (데이터를 지운다) | `docker compose --env-file .env -f infra/docker-compose.yml down -v` |
 
+- psql 명령의 `-U`, `-d`는 `.env`의 `POSTGRES_USER`, `POSTGRES_DB`와 같아야 한다. 위는 기본값이다.
 - 데이터는 Docker 볼륨 `tripcanvas_postgres-data`에 남는다. 초기화하면 볼륨까지 지운다.
 - 포트는 `127.0.0.1:${POSTGRES_PORT}`에만 연다. 다른 기기에서는 붙지 못한다.
 - `.env`의 `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`는 볼륨을 처음 만들 때만 쓰인다. 바꾸면 초기화해야 적용된다.
