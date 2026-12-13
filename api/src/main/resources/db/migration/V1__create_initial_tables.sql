@@ -9,7 +9,7 @@ create table trip (
     start_date date         not null,
     end_date   date         not null,
     region     varchar(50)  not null,
-    -- 만든 사람. 그 여행의 참여자 행을 가리킨다.
+    -- 만든 사람. 그 여행의 참여자 행을 가리킨다(아래 trip_created_by_fk).
     -- 여행을 먼저 만들고 참여자를 만든 뒤 채우므로 비어 있을 수 있다.
     created_by uuid         unique,
     constraint trip_period_check check (end_date >= start_date)
@@ -25,14 +25,19 @@ create table participant (
     color            varchar(7)  not null,
     last_seen_at     timestamptz,
     -- 카카오 회원번호. 로그인한 사람(여행을 만든 사람)만 있다.
-    kakao_account_id bigint
+    kakao_account_id bigint,
+    -- 아래 trip_created_by_fk가 (참여자 id, 여행 id) 짝으로 가리키게 한다.
+    constraint participant_id_trip_id_key unique (id, trip_id)
 );
 
 create index participant_trip_id_idx on participant (trip_id);
 
+-- 만든 사람은 같은 여행의 참여자여야 한다. 다른 여행의 참여자는 받지 않는다.
+-- created_by가 비어 있으면 검사하지 않는다(MATCH SIMPLE).
 alter table trip
     add constraint trip_created_by_fk
-        foreign key (created_by) references participant (id) on delete set null;
+        foreign key (created_by, id) references participant (id, trip_id)
+            on delete set null (created_by);
 
 -- 초대
 create table invite (

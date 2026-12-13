@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - "api/**"
+      - "infra/docker-compose.yml"
       - ".github/workflows/api.yml"
   push:
     branches: [main]
     paths:
       - "api/**"
+      - "infra/docker-compose.yml"
       - ".github/workflows/api.yml"
 
 permissions:
