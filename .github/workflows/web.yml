@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   check:
-    name: lint · test · build
+    name: web · lint · test · build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
