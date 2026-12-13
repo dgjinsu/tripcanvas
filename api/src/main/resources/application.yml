@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: tripcanvas-api
+  config:
+    # 루트 .env를 properties 파일로 읽는다. 실행 위치(api/) 기준 경로다.
+    # 파일이 없어도 뜬다. OS 환경 변수가 이 파일보다 우선한다(Docker, CI).
+    import: optional:file:../.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:tripcanvas}
+    username: ${POSTGRES_USER:tripcanvas}
+    password: ${POSTGRES_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # 스키마는 Flyway만 만든다. 엔티티가 테이블과 다르면 뜰 때 실패한다.
+      ddl-auto: validate
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
