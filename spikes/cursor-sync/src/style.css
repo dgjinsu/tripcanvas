@@ -1,0 +1,162 @@
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  font-family: system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-size: 13px;
+  color: #1c2024;
+}
+
+.app {
+  display: flex;
+  height: 100%;
+}
+
+.map-wrap {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+.map {
+  position: absolute;
+  inset: 0;
+}
+
+/* 내가 화면 좌표로 바꿔 그리는 커서 층. 지도 조작을 막지 않는다 */
+.cursor-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  overflow: hidden;
+}
+
+.cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+  pointer-events: none;
+}
+.cursor-arrow {
+  display: block;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.3));
+}
+.cursor-label {
+  position: absolute;
+  top: 16px;
+  left: 12px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--color);
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 화면 밖 커서: 가장자리에 붙고 그쪽을 가리킨다. 누르면 그리로 이동한다 */
+.cursor.edge {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.cursor.edge .cursor-arrow {
+  /* 화살표 끝은 원래 왼쪽 위(-135도)를 향한다. 그만큼 더 돌려 --angle 방향을 가리키게 한다 */
+  transform: translate(-9px, -9px) rotate(var(--angle)) rotate(2.356rad);
+}
+.cursor.edge .cursor-label {
+  top: -9px;
+  left: 0;
+  transform: translate(-50%, -150%);
+  opacity: 0.9;
+}
+
+.reference {
+  transform: translate(-50%, -50%);
+  padding: 2px 6px;
+  border: 2px dashed #1c2024;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.85);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.notice {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #f1f3f5;
+  text-align: center;
+  line-height: 1.8;
+  z-index: 20;
+}
+
+.hud {
+  width: 280px;
+  padding: 16px;
+  border-left: 1px solid #e0e3e7;
+  overflow-y: auto;
+}
+.hud dl {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 6px 8px;
+  margin: 12px 0;
+}
+.hud dt {
+  color: #60646c;
+}
+.hud dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.hud h3 {
+  margin: 16px 0 8px;
+  font-size: 13px;
+}
+.hud ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.me {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 50%;
+}
+.conn {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  background: #f1f3f5;
+}
+.conn-connected {
+  background: #e6f6eb;
+  color: #18794e;
+}
+.conn-disconnected {
+  background: #feebec;
+  color: #ce2c31;
+}
+.muted {
+  color: #60646c;
+}
