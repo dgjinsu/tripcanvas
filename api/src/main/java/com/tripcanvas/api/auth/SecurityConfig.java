@@ -51,7 +51,12 @@ class SecurityConfig {
                         .authenticationEntryPoint(problems)
                         .accessDeniedHandler(problems))
                 // 세션을 만들지도 읽지도 않는다. 쿠키만 있는 요청은 401이다.
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // STATELESS를 주면 SessionManagementFilter가 붙고, 그 기본 세션 고정 보호가 토큰 인증마다 세션 ID를 바꾼다.
+                // 브라우저는 토큰 요청에도 만든 사람의 세션 쿠키를 실으므로, 그대로 두면 동시에 나간 세션 요청이 401이 된다.
+                // 그래서 이 체인에서만 끈다. 세션 체인의 로그인 때 세션 고정 보호는 그대로다.
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                        .sessionFixation(fixation -> fixation.none()))
                 // 토큰은 브라우저가 저절로 붙이지 않으므로 CSRF 검사가 필요 없다.
                 .csrf(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
