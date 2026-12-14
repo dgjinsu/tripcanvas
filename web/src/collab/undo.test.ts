@@ -152,19 +152,51 @@ describe("되돌리기", () => {
     });
   });
 
-  it("효과가 없어진 단계는 건너뛰고 그 앞 단계를 되돌린다", () => {
-    // Yjs UndoManager의 동작이다. 화면은 되돌리기 한 번에 핀이 사라질 수 있다는 것을 알아 둔다.
-    const a = device();
-    const b = device();
-    createDroppedPin(a.doc, { position: SEOUL }, ctx(a.undo));
+  it("효과가 없어진 단계는 그것만 버린다. 앞 단계는 다음에 누를 때 되돌린다", () => {
+    // Yjs만 쓰면 한 번에 p1 이동을 버리고 p2 만들기까지 되돌려서, 화면 밖의 p2가 사라진다.
+    const { a, b } = pinFromOther();
+    createDroppedPin(
+      a.doc,
+      { position: BUSAN },
+      { ...ctx(a.undo), newId: () => "p2" },
+    );
     movePin(a.doc, "p1", BUSAN, a.undo.origin);
     sync(a.doc, b.doc);
+    b.doc.transact(() => tripMaps(b.doc).votes.set("p2:u2", 1), b.undo.origin);
     movePin(b.doc, "p1", JEJU, b.undo.origin);
     sync(a.doc, b.doc);
 
+    expect(a.undo.undo()).toBe(false);
+    expect(readPin(a.doc, "p1")).toMatchObject({ position: JEJU });
+    expect(readPin(a.doc, "p2")).not.toBeNull();
+    expect(a.undo.canUndo()).toBe(true);
+    expect(a.undo.canRedo()).toBe(false);
+
     expect(a.undo.undo()).toBe(true);
-    expect(readPin(a.doc, "p1")).toBeNull();
+    expect(readPin(a.doc, "p2")).toBeNull();
     expect(a.undo.canUndo()).toBe(false);
+  });
+
+  it("다시 하기도 효과가 없어졌으면 그 단계만 버리고 남의 값을 덮지 않는다", () => {
+    const { a, b } = pinFromOther();
+    renamePin(a.doc, "p1", "하나", a.undo.origin);
+    movePin(a.doc, "p1", BUSAN, a.undo.origin);
+    a.undo.undo();
+    a.undo.undo();
+    sync(a.doc, b.doc);
+    renamePin(b.doc, "p1", "b가 고침", b.undo.origin);
+    sync(a.doc, b.doc);
+
+    expect(a.undo.redo()).toBe(false);
+    expect(readPin(a.doc, "p1")).toMatchObject({
+      name: "b가 고침",
+      position: SEOUL,
+    });
+    expect(a.undo.redo()).toBe(true);
+    expect(readPin(a.doc, "p1")).toMatchObject({
+      name: "b가 고침",
+      position: BUSAN,
+    });
   });
 
   it("지우기를 되돌리면 핀과 그 표, 동선 항목, 숙소 확정이 한 번에 돌아온다", () => {
@@ -252,6 +284,71 @@ describe("되돌리기", () => {
     expect(a.undo.undo()).toBe(false);
     expect(a.undo.canUndo()).toBe(false);
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("만들기를 되돌리면 남이 그 핀에 단 표는 고아로 남고, 다시 하면 다시 살아난다", () => {
+    const a = device();
+    const b = device();
+    createDroppedPin(a.doc, { position: SEOUL }, ctx(a.undo));
+    sync(a.doc, b.doc);
+    b.doc.transact(() => tripMaps(b.doc).votes.set("p1:u2", 1), b.undo.origin);
+    sync(a.doc, b.doc);
+
+    a.undo.undo();
+    expect(readPin(a.doc, "p1")).toBeNull();
+    expect(tripMaps(a.doc).votes.toJSON()).toEqual({ "p1:u2": 1 });
+
+    a.undo.redo();
+    expect(readPin(a.doc, "p1")).not.toBeNull();
+    expect(tripMaps(a.doc).votes.toJSON()).toEqual({ "p1:u2": 1 });
+  });
+
+  describe("알려진 한계 (Yjs 되돌리기의 동작)", () => {
+    it("지우는 동안 남이 옮긴 직접 핀은 지우기를 되돌려도 위치가 없어 읽히지 않는다", () => {
+      // Yjs는 그 키에 남이 나중에 쓴 값이 있으면 옛 값을 되살리지 않는다.
+      // 남의 값은 지워진 핀 안에 들어가 함께 지워졌으므로, 위치가 아예 없는 핀이 돌아온다.
+      const { a, b } = pinFromOther();
+      deletePin(a.doc, "p1", a.undo.origin);
+      movePin(b.doc, "p1", JEJU, b.undo.origin);
+      sync(a.doc, b.doc);
+
+      expect(a.undo.undo()).toBe(true);
+      expect(tripMaps(a.doc).pins.has("p1")).toBe(true);
+      expect(readPin(a.doc, "p1")).toBeNull();
+      sync(a.doc, b.doc);
+      expect(snapshot(a.doc)).toEqual(snapshot(b.doc));
+    });
+
+    it("지우는 동안 남이 고친 이름은 지우기를 되돌리면 옛 이름도 새 이름도 없다", () => {
+      const { a, b } = pinFromOther();
+      deletePin(a.doc, "p1", a.undo.origin);
+      renamePin(b.doc, "p1", "b가 고침", b.undo.origin);
+      sync(a.doc, b.doc);
+
+      a.undo.undo();
+      const pin = readPin(a.doc, "p1");
+      expect(pin).toMatchObject({ position: SEOUL });
+      expect(pin).not.toHaveProperty("name");
+    });
+
+    it("지우는 동안 남이 취소한 표는 지우기를 되돌리면 다시 생긴다", () => {
+      // 같은 항목을 둘이 동시에 지우면 Yjs는 누가 지웠는지 가르지 않는다.
+      const { a, b } = pinFromOther();
+      b.doc.transact(
+        () => tripMaps(b.doc).votes.set("p1:u2", 1),
+        b.undo.origin,
+      );
+      sync(a.doc, b.doc);
+      deletePin(a.doc, "p1", a.undo.origin);
+      b.doc.transact(
+        () => tripMaps(b.doc).votes.delete("p1:u2"),
+        b.undo.origin,
+      );
+      sync(a.doc, b.doc);
+
+      a.undo.undo();
+      expect(tripMaps(a.doc).votes.toJSON()).toEqual({ "p1:u2": 1 });
+    });
   });
 
   it("destroy 뒤에는 변경을 담지 않는다", () => {

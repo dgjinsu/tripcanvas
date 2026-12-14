@@ -458,6 +458,23 @@ describe("동시 편집", () => {
     expectSameDocs(a, b);
   });
 
+  it("두 사람이 같은 핀을 동시에 지워도 두 문서가 같다", () => {
+    const [a, b] = twoDocs(setup);
+    b.transact(() => tripMaps(b).votes.set("p1:u2", 1), ORIGIN);
+    sync(a, b);
+    expect(deletePin(a, "p1", ORIGIN)).toBe(true);
+    expect(deletePin(b, "p1", ORIGIN)).toBe(true);
+    sync(a, b);
+
+    expect(snapshot(a)).toEqual({
+      pins: {},
+      stops: {},
+      votes: {},
+      lodging: {},
+    });
+    expectSameDocs(a, b);
+  });
+
   it("다른 사람의 변경도 observePins로 알린다", () => {
     const [a, b] = twoDocs(setup);
     const listener = vi.fn();

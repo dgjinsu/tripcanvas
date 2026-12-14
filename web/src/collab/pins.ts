@@ -279,7 +279,10 @@ function insertPin(
   return id;
 }
 
-/** 장소 검색 결과로 카카오 핀을 만들고 새 핀 id를 돌려준다. 검색어는 사람이 친 말 그대로다. 앞뒤 공백만 지운다. */
+/**
+ * 장소 검색 결과로 카카오 핀을 만들고 새 핀 id를 돌려준다. 검색어는 사람이 친 말 그대로다. 앞뒤 공백만 지운다.
+ * `name`에는 사람이 직접 친 이름만 넘긴다. 검색 결과의 장소 이름을 미리 채워 넘기지 않는다(결정 0007).
+ */
 export function createKakaoPin(
   doc: Y.Doc,
   input: { placeId: string; query: string } & NewPinFields,
