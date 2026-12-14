@@ -36,7 +36,9 @@ class SecurityConfig {
     /** 참여자 토큰으로 부르는 요청. M3 이후 토큰 요청이 늘면 여기에 더한다. */
     static final RequestMatcher PARTICIPANT_REQUESTS = new OrRequestMatcher(
             pathPattern(HttpMethod.GET, "/api/trips/{id}"),
-            pathPattern(HttpMethod.GET, "/api/trips/{id}/participants"));
+            pathPattern(HttpMethod.GET, "/api/trips/{id}/participants"),
+            pathPattern(HttpMethod.GET, "/api/places/search"),
+            pathPattern(HttpMethod.GET, "/api/places/address"));
 
     static final String KAKAO_LOGIN_START = "/oauth2/authorization/kakao";
 

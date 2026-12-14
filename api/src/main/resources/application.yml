@@ -50,6 +50,14 @@ tripcanvas:
   jwt:
     # 참여자 토큰(HS256) 서명 키. 32바이트 이상이다. 실시간 서버와 같은 값이다.
     secret: ${JWT_SECRET:}
+  kakao:
+    local:
+      # 장소 검색과 좌표로 주소 찾기(M3)가 부르는 카카오 로컬 API. 테스트는 가짜 서버 주소로 바꾼다.
+      base-url: https://dapi.kakao.com
+      # 이 안에 연결하고 답을 받지 못하면 502 KAKAO_UNAVAILABLE이다(결정 0016).
+      timeout: 3s
+      # Authorization: KakaoAK {키}. 카카오 로그인의 client id와 같은 REST API 키다.
+      rest-api-key: ${KAKAO_REST_API_KEY:}
 
 management:
   endpoints:
