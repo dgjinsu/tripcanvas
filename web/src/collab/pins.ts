@@ -1,0 +1,442 @@
+import * as Y from "yjs";
+import { tripMaps, voteKeyPrefix, type WriteOrigin } from "./tripDoc";
+
+// 핀 필드와 규칙은 결정 0016의 '핀'과 '다른 맵의 핀 id'를 따른다.
+//
+// 잘못된 입력(100자 넘는 글, 범위 밖 위치, 모르는 카테고리, 빈 장소 id나 검색어)은 RangeError를 던진다.
+// 화면이 먼저 막아야 하는 값이라서 조용히 넘기지 않는다. 화면은 PIN_TEXT_MAX, isLatLng, isCategory로 먼저 확인한다.
+// 없는 핀을 고치면 false를 돌려주고 아무것도 쓰지 않는다. 다른 사람이 막 지운 핀일 수 있어서 오류가 아니다.
+
+export const CATEGORIES = [
+  "lodging",
+  "food",
+  "cafe",
+  "sight",
+  "transport",
+  "other",
+] as const;
+
+export type Category = (typeof CATEGORIES)[number];
+
+/** 이름, 메모, 검색어는 앞뒤 공백을 지우고 이 길이까지 받는다. 길이는 JS 문자열 길이(UTF-16)로 센다. 입력칸의 maxLength와 같다. */
+export const PIN_TEXT_MAX = 100;
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+/** 카카오 연결. 장소 id와 사람이 친 검색어만 둔다(결정 0007). */
+export interface KakaoLink {
+  placeId: string;
+  query: string;
+}
+
+interface PinBase {
+  id: string;
+  /** 사람이 쓴 이름. 비어 있으면 없다 */
+  name?: string;
+  /** 모르는 값은 "other"로 읽는다 */
+  category: Category;
+  createdBy: string;
+  createdAt: number;
+  memo?: string;
+}
+
+/** 장소 검색으로 넣은 핀. 위치는 문서에 없고 화면이 검색어로 다시 찾는다. */
+export interface KakaoPin extends PinBase {
+  kind: "kakao";
+  kakao: KakaoLink;
+}
+
+/** 지도에 직접 찍은 핀. 사람이 찍은 위치가 있다. */
+export interface DroppedPin extends PinBase {
+  kind: "dropped";
+  position: LatLng;
+}
+
+/** 문서에서 읽은 핀. `kind`는 저장하지 않고 `kakao` 키가 있는지로 계산한다. */
+export type Pin = KakaoPin | DroppedPin;
+
+/** 핀을 만드는 함수가 받는 맥락이다. `now`와 `newId`는 테스트에서 바꿔 끼운다. */
+export interface PinWriteContext {
+  participantId: string;
+  origin: WriteOrigin;
+  now?: () => number;
+  newId?: () => string;
+}
+
+// --- 값 검사 ---
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function isCategory(value: unknown): value is Category {
+  return (
+    typeof value === "string" &&
+    (CATEGORIES as readonly string[]).includes(value)
+  );
+}
+
+/** 위도 -90~90, 경도 -180~180의 유한한 숫자면 true다. */
+export function isLatLng(value: unknown): value is LatLng {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { lat, lng } = value;
+  return (
+    typeof lat === "number" &&
+    typeof lng === "number" &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
+function readKakaoLink(value: unknown): KakaoLink | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { placeId, query } = value;
+  if (typeof placeId !== "string" || placeId.trim() === "") {
+    return null;
+  }
+  if (typeof query !== "string" || query.trim() === "") {
+    return null;
+  }
+  return { placeId, query };
+}
+
+function readText(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() !== "" ? value : undefined;
+}
+
+/** 앞뒤 공백을 지운 글. 비면 빈 문자열이다. 너무 길면 던진다. */
+function cleanText(value: string, field: string): string {
+  const text = value.trim();
+  if (text.length > PIN_TEXT_MAX) {
+    throw new RangeError(
+      `${field}: 앞뒤 공백을 지우고 ${PIN_TEXT_MAX}자까지 쓸 수 있다`,
+    );
+  }
+  return text;
+}
+
+function checkCategory(value: unknown): Category {
+  if (!isCategory(value)) {
+    throw new RangeError(`category: 모르는 값이다 (${String(value)})`);
+  }
+  return value;
+}
+
+/** 위치를 검사하고 lat, lng만 담은 새 객체로 돌려준다. 받은 객체의 다른 속성을 문서에 넣지 않는다. */
+function checkLatLng(value: LatLng): LatLng {
+  if (!isLatLng(value)) {
+    throw new RangeError(
+      "position: 위도 -90~90, 경도 -180~180의 숫자여야 한다",
+    );
+  }
+  return { lat: value.lat, lng: value.lng };
+}
+
+// --- 읽기 ---
+
+function pinMapOf(doc: Y.Doc, pinId: string): Y.Map<unknown> | null {
+  const value = tripMaps(doc).pins.get(pinId);
+  return value instanceof Y.Map ? (value as Y.Map<unknown>) : null;
+}
+
+function toPin(id: string, value: unknown): Pin | null {
+  if (!(value instanceof Y.Map)) {
+    return null;
+  }
+  const map = value as Y.Map<unknown>;
+  const createdBy = map.get("createdBy");
+  const createdAt = map.get("createdAt");
+  if (typeof createdBy !== "string" || createdBy === "") {
+    return null;
+  }
+  if (typeof createdAt !== "number" || !Number.isFinite(createdAt)) {
+    return null;
+  }
+  const category = map.get("category");
+  const base: PinBase = {
+    id,
+    category: isCategory(category) ? category : "other",
+    createdBy,
+    createdAt,
+  };
+  const name = readText(map.get("name"));
+  if (name !== undefined) {
+    base.name = name;
+  }
+  const memo = readText(map.get("memo"));
+  if (memo !== undefined) {
+    base.memo = memo;
+  }
+
+  // `kakao` 키가 있으면 카카오 핀이다. 모양이 틀리면 위치가 있어도 건너뛴다.
+  if (map.has("kakao")) {
+    const kakao = readKakaoLink(map.get("kakao"));
+    return kakao === null ? null : { ...base, kind: "kakao", kakao };
+  }
+  const position = map.get("position");
+  if (!isLatLng(position)) {
+    return null;
+  }
+  return {
+    ...base,
+    kind: "dropped",
+    position: { lat: position.lat, lng: position.lng },
+  };
+}
+
+function comparePins(a: Pin, b: Pin): number {
+  if (a.createdAt !== b.createdAt) {
+    return a.createdAt - b.createdAt;
+  }
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** 모양이 맞는 핀을 만든 시각, id 순서로 돌려준다. 모양이 틀린 핀은 건너뛴다. */
+export function readPins(doc: Y.Doc): Pin[] {
+  const pins: Pin[] = [];
+  tripMaps(doc).pins.forEach((value, id) => {
+    const pin = toPin(id, value);
+    if (pin !== null) {
+      pins.push(pin);
+    }
+  });
+  return pins.sort(comparePins);
+}
+
+/** 없거나 모양이 틀리면 null이다. 동선, 표, 숙소 확정이 가리키는 핀이 살아 있는지도 이것으로 본다. */
+export function readPin(doc: Y.Doc, pinId: string): Pin | null {
+  return toPin(pinId, tripMaps(doc).pins.get(pinId));
+}
+
+/** 같은 장소 id의 카카오 핀. 검색 결과를 추가하기 전에 중복을 알리는 데 쓴다. */
+export function findPinsByPlaceId(doc: Y.Doc, placeId: string): KakaoPin[] {
+  return readPins(doc).filter(
+    (pin): pin is KakaoPin =>
+      pin.kind === "kakao" && pin.kakao.placeId === placeId,
+  );
+}
+
+/**
+ * 핀이나 핀 필드가 바뀌면 부른다. 내 변경과 다른 사람의 변경 모두에 불린다.
+ * 트랜잭션 하나에 한 번 불린다. 끄는 함수를 돌려준다.
+ */
+export function observePins(doc: Y.Doc, listener: () => void): () => void {
+  const pins = tripMaps(doc).pins;
+  const handler = () => listener();
+  pins.observeDeep(handler);
+  return () => pins.unobserveDeep(handler);
+}
+
+// --- 만들기 ---
+
+interface NewPinFields {
+  category?: Category;
+  name?: string;
+}
+
+function insertPin(
+  doc: Y.Doc,
+  link: ["kakao", KakaoLink] | ["position", LatLng],
+  fields: NewPinFields,
+  ctx: PinWriteContext,
+): string {
+  if (ctx.participantId === "") {
+    throw new RangeError("participantId: 비어 있다");
+  }
+  const category = checkCategory(fields.category ?? "other");
+  const name = cleanText(fields.name ?? "", "name");
+  const id = ctx.newId ? ctx.newId() : crypto.randomUUID();
+  const createdAt = ctx.now ? ctx.now() : Date.now();
+
+  const pins = tripMaps(doc).pins;
+  // 핀 Y.Map은 새 id로 만들 때만 넣는다. 이미 있는 키에 넣으면 동시에 넣은 쪽이 통째로 사라진다.
+  if (pins.has(id)) {
+    throw new Error(`이미 있는 핀 id다 (${id})`);
+  }
+  const entries: [string, unknown][] = [
+    link,
+    ["category", category],
+    ["createdBy", ctx.participantId],
+    ["createdAt", createdAt],
+  ];
+  if (name !== "") {
+    entries.push(["name", name]);
+  }
+  doc.transact(() => {
+    pins.set(id, new Y.Map<unknown>(entries));
+  }, ctx.origin);
+  return id;
+}
+
+/** 장소 검색 결과로 카카오 핀을 만들고 새 핀 id를 돌려준다. 검색어는 사람이 친 말 그대로다. 앞뒤 공백만 지운다. */
+export function createKakaoPin(
+  doc: Y.Doc,
+  input: { placeId: string; query: string } & NewPinFields,
+  ctx: PinWriteContext,
+): string {
+  if (input.placeId.trim() === "") {
+    throw new RangeError("placeId: 비어 있다");
+  }
+  const query = cleanText(input.query, "query");
+  if (query === "") {
+    throw new RangeError("query: 비어 있다");
+  }
+  return insertPin(
+    doc,
+    ["kakao", { placeId: input.placeId, query }],
+    input,
+    ctx,
+  );
+}
+
+/** 지도에 찍은 자리에 직접 핀을 만들고 새 핀 id를 돌려준다. */
+export function createDroppedPin(
+  doc: Y.Doc,
+  input: { position: LatLng } & NewPinFields,
+  ctx: PinWriteContext,
+): string {
+  return insertPin(doc, ["position", checkLatLng(input.position)], input, ctx);
+}
+
+// --- 고치기 ---
+
+/** 빈 글이면 키를 지운다. 핀이 있으면 true다. 값이 같으면 쓰지 않는다. */
+function setPinText(
+  doc: Y.Doc,
+  pinId: string,
+  field: "name" | "memo",
+  value: string,
+  origin: WriteOrigin,
+): boolean {
+  const text = cleanText(value, field);
+  const pin = pinMapOf(doc, pinId);
+  if (pin === null) {
+    return false;
+  }
+  if (text === "" ? !pin.has(field) : pin.get(field) === text) {
+    return true;
+  }
+  doc.transact(() => {
+    if (text === "") {
+      pin.delete(field);
+    } else {
+      pin.set(field, text);
+    }
+  }, origin);
+  return true;
+}
+
+/** 이름을 바꾼다. 빈 이름이면 키를 지운다. 핀이 없으면 false다. */
+export function renamePin(
+  doc: Y.Doc,
+  pinId: string,
+  name: string,
+  origin: WriteOrigin,
+): boolean {
+  return setPinText(doc, pinId, "name", name, origin);
+}
+
+/** 한 줄 메모를 바꾼다. 빈 메모면 키를 지운다. 핀이 없으면 false다. */
+export function setPinMemo(
+  doc: Y.Doc,
+  pinId: string,
+  memo: string,
+  origin: WriteOrigin,
+): boolean {
+  return setPinText(doc, pinId, "memo", memo, origin);
+}
+
+/** 카테고리를 바꾼다. 핀이 없으면 false다. */
+export function setPinCategory(
+  doc: Y.Doc,
+  pinId: string,
+  category: Category,
+  origin: WriteOrigin,
+): boolean {
+  const value = checkCategory(category);
+  const pin = pinMapOf(doc, pinId);
+  if (pin === null) {
+    return false;
+  }
+  if (pin.get("category") !== value) {
+    doc.transact(() => pin.set("category", value), origin);
+  }
+  return true;
+}
+
+/**
+ * 직접 핀을 옮긴다. 손을 뗄 때 한 번만 부른다. 끄는 동안의 위치는 접속 상태의 `drag`로만 보낸다.
+ * 위도와 경도는 한 값으로 통째로 쓴다. 핀이 없거나 카카오 핀이면 false다.
+ */
+export function movePin(
+  doc: Y.Doc,
+  pinId: string,
+  position: LatLng,
+  origin: WriteOrigin,
+): boolean {
+  const next = checkLatLng(position);
+  const pin = pinMapOf(doc, pinId);
+  if (pin === null || pin.has("kakao")) {
+    return false;
+  }
+  const current = pin.get("position");
+  if (
+    isLatLng(current) &&
+    current.lat === next.lat &&
+    current.lng === next.lng
+  ) {
+    return true;
+  }
+  doc.transact(() => pin.set("position", next), origin);
+  return true;
+}
+
+// --- 지우기 ---
+
+function pinIdOf(value: unknown): unknown {
+  return isRecord(value) ? value.pinId : undefined;
+}
+
+/**
+ * 핀과 그 핀을 가리키는 동선 항목, 숙소 확정, 표를 한 트랜잭션에서 지운다. 되돌리면 모두 돌아온다.
+ * 동시에 다른 사람이 그 핀에 쓴 항목은 남는다(고아). 읽는 쪽이 readPin으로 걸러 낸다.
+ * 핀이 없으면 false고 아무것도 지우지 않는다.
+ */
+export function deletePin(
+  doc: Y.Doc,
+  pinId: string,
+  origin: WriteOrigin,
+): boolean {
+  const { pins, stops, votes, lodging } = tripMaps(doc);
+  if (!pins.has(pinId)) {
+    return false;
+  }
+  const prefix = voteKeyPrefix(pinId);
+  doc.transact(() => {
+    pins.delete(pinId);
+    for (const map of [stops, lodging]) {
+      for (const [key, value] of Array.from(map.entries())) {
+        if (pinIdOf(value) === pinId) {
+          map.delete(key);
+        }
+      }
+    }
+    for (const key of Array.from(votes.keys())) {
+      if (key.startsWith(prefix)) {
+        votes.delete(key);
+      }
+    }
+  }, origin);
+  return true;
+}
