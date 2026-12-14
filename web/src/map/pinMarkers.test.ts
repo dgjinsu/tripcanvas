@@ -1,0 +1,310 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createFakeMapView, type FakeMapView } from "../test/fakeMapView";
+import { MARKER_ATTRIBUTE, SEOUL_CITY_HALL } from "./mapView";
+import {
+  createPinLayer,
+  type PinLayer,
+  type PinLayerCallbacks,
+} from "./pinMarkers";
+import type { PinView } from "./pinView";
+
+const center = SEOUL_CITY_HALL;
+
+function pin(overrides: Partial<PinView> = {}): PinView {
+  return {
+    id: "p1",
+    position: center,
+    category: "food",
+    label: "국제시장 · 2표",
+    kind: "candidate",
+    ...overrides,
+  };
+}
+
+function fire(
+  target: EventTarget,
+  type: string,
+  x: number,
+  y: number,
+  pointerId = 1,
+) {
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId,
+      pointerType: "mouse",
+      button: 0,
+      clientX: x,
+      clientY: y,
+    }),
+  );
+}
+
+describe("핀 층", () => {
+  let map: FakeMapView;
+  let callbacks: Required<PinLayerCallbacks>;
+  let layer: PinLayer;
+
+  const elementOf = (id: string) => {
+    const element = map.container.querySelector<HTMLButtonElement>(
+      `[data-pin-id="${id}"]`,
+    );
+    if (!element) {
+      throw new Error(`핀 ${id}가 없다`);
+    }
+    return element;
+  };
+  const markerOf = (id: string) => {
+    const marker = map.markers().find((m) => m.element === elementOf(id));
+    if (!marker) {
+      throw new Error(`마커 ${id}가 없다`);
+    }
+    return marker;
+  };
+
+  beforeEach(() => {
+    map = createFakeMapView({ width: 800, height: 600 });
+    document.body.appendChild(map.container);
+    callbacks = {
+      onSelect: vi.fn(),
+      onDragStart: vi.fn(),
+      onDragMove: vi.fn(),
+      onDragEnd: vi.fn(),
+      onDragCancel: vi.fn(),
+    };
+    layer = createPinLayer(map, () => callbacks);
+  });
+
+  afterEach(() => {
+    layer.destroy();
+    map.container.remove();
+  });
+
+  describe("모양", () => {
+    it("후보는 회색 테두리 동그라미에 카테고리 아이콘과 이름표를 단다", () => {
+      layer.update([pin()]);
+      const element = elementOf("p1");
+      expect(element.tagName).toBe("BUTTON");
+      expect(element.classList).toContain("map-pin--candidate");
+      expect(element.hasAttribute(MARKER_ATTRIBUTE)).toBe(true);
+      expect(element.getAttribute("aria-label")).toBe("국제시장 · 2표");
+      expect(
+        element
+          .querySelector(".map-pin-dot svg")
+          ?.getAttribute("data-category"),
+      ).toBe("food");
+      expect(element.querySelector(".map-pin-label")?.textContent).toBe(
+        "국제시장 · 2표",
+      );
+      expect(markerOf("p1").latlng).toEqual(center);
+    });
+
+    it("숙소 후보는 집 아이콘과 이름을 넣은 알약이다", () => {
+      layer.update([
+        pin({
+          kind: "lodging",
+          category: "lodging",
+          label: "서면 역세권 호텔",
+        }),
+      ]);
+      const element = elementOf("p1");
+      expect(element.classList).toContain("map-pin--lodging");
+      expect(
+        element
+          .querySelector(".map-pin-pill svg")
+          ?.getAttribute("data-category"),
+      ).toBe("lodging");
+      expect(element.querySelector(".map-pin-pill")?.textContent).toBe(
+        "서면 역세권 호텔",
+      );
+      expect(element.querySelector(".map-pin-tail")).not.toBeNull();
+    });
+
+    it("미리보기, 흐림, 남이 고른 테두리를 클래스와 색으로 단다", () => {
+      layer.update([
+        pin({ kind: "preview", ghost: true, selectedColor: "#DB2777" }),
+      ]);
+      const element = elementOf("p1");
+      expect(element.classList).toContain("map-pin--preview");
+      expect(element.classList).toContain("map-pin--ghost");
+      expect(element.classList).toContain("map-pin--selected");
+      expect(element.style.getPropertyValue("--pin-ring")).toBe("#DB2777");
+
+      layer.update([pin({ kind: "candidate" })]);
+      expect(element.classList).not.toContain("map-pin--ghost");
+      expect(element.classList).not.toContain("map-pin--selected");
+      expect(element.style.getPropertyValue("--pin-ring")).toBe("");
+    });
+
+    it("이름표 글은 HTML로 읽지 않는다", () => {
+      layer.update([pin({ label: "<img src=x onerror=alert(1)>" })]);
+      expect(elementOf("p1").querySelector("img")).toBeNull();
+    });
+  });
+
+  describe("고치기", () => {
+    it("모양이 같으면 요소를 그대로 두고 위치만 옮긴다", () => {
+      layer.update([pin()]);
+      const element = elementOf("p1");
+      const dot = element.querySelector(".map-pin-dot");
+      const moved = { lat: center.lat + 0.01, lng: center.lng };
+      layer.update([pin({ position: moved })]);
+      expect(elementOf("p1")).toBe(element);
+      expect(element.querySelector(".map-pin-dot")).toBe(dot);
+      expect(markerOf("p1").latlng).toEqual(moved);
+    });
+
+    it("빠진 핀은 지도에서 내린다", () => {
+      layer.update([pin(), pin({ id: "p2" })]);
+      expect(map.markers()).toHaveLength(2);
+      layer.update([pin({ id: "p2" })]);
+      expect(map.markers()).toHaveLength(1);
+      expect(map.container.querySelector('[data-pin-id="p1"]')).toBeNull();
+    });
+
+    it("치우면 핀을 모두 내린다", () => {
+      layer.update([pin(), pin({ id: "p2" })]);
+      layer.destroy();
+      expect(map.markers()).toHaveLength(0);
+    });
+  });
+
+  describe("고르기", () => {
+    it("핀을 누르면 onSelect를 부른다", () => {
+      layer.update([pin()]);
+      elementOf("p1").click();
+      expect(callbacks.onSelect).toHaveBeenCalledExactlyOnceWith("p1");
+    });
+
+    it("끌 수 없는 핀은 눌러도 지도 끌기를 막지 않는다", () => {
+      layer.update([pin()]);
+      fire(elementOf("p1"), "pointerdown", 400, 300);
+      expect(map.setDraggable).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("끌기", () => {
+    // 지도 가운데(400, 300)에 있는 핀을 (402, 305)에서 잡는다. 잡은 자리 차이는 (2, 5)다.
+    const grab = { x: 402, y: 305 };
+
+    beforeEach(() => {
+      layer.update([pin({ draggable: true })]);
+    });
+
+    it("누르면 지도 끌기를 막고, 움직이면 핀 기준점의 위도·경도를 알린다", () => {
+      const element = elementOf("p1");
+      fire(element, "pointerdown", grab.x, grab.y);
+      expect(map.setDraggable).toHaveBeenLastCalledWith(false);
+
+      fire(element, "pointermove", grab.x + 100, grab.y + 50);
+      const expected = map.toLatLng({ x: 500, y: 350 });
+      expect(callbacks.onDragStart).toHaveBeenCalledExactlyOnceWith("p1");
+      expect(callbacks.onDragMove).toHaveBeenLastCalledWith("p1", expected);
+      // 내 화면에서는 핀이 바로 따라온다.
+      expect(markerOf("p1").latlng).toEqual(expected);
+    });
+
+    it("손을 떼면 onDragEnd를 한 번 부르고 지도 끌기를 돌려준다. 따라오는 click은 고르기가 아니다", () => {
+      const element = elementOf("p1");
+      fire(element, "pointerdown", grab.x, grab.y);
+      fire(element, "pointermove", grab.x + 30, grab.y);
+      fire(element, "pointermove", grab.x + 60, grab.y);
+      fire(element, "pointerup", grab.x + 60, grab.y);
+      element.click();
+
+      expect(callbacks.onDragEnd).toHaveBeenCalledExactlyOnceWith(
+        "p1",
+        map.toLatLng({ x: 460, y: 300 }),
+      );
+      expect(map.draggable()).toBe(true);
+      expect(callbacks.onSelect).not.toHaveBeenCalled();
+
+      // 다음 누르기는 다시 고르기다.
+      fire(element, "pointerdown", grab.x, grab.y);
+      fire(element, "pointerup", grab.x, grab.y);
+      element.click();
+      expect(callbacks.onSelect).toHaveBeenCalledExactlyOnceWith("p1");
+    });
+
+    it("조금 움직인 것은 끌기가 아니라 고르기다", () => {
+      const element = elementOf("p1");
+      fire(element, "pointerdown", grab.x, grab.y);
+      fire(element, "pointermove", grab.x + 2, grab.y + 1);
+      fire(element, "pointerup", grab.x + 2, grab.y + 1);
+      element.click();
+      expect(callbacks.onDragMove).not.toHaveBeenCalled();
+      expect(callbacks.onDragEnd).not.toHaveBeenCalled();
+      expect(callbacks.onSelect).toHaveBeenCalledOnce();
+      expect(map.draggable()).toBe(true);
+    });
+
+    it("끄는 동안 문서 위치가 와도 내 핀은 포인터를 따른다. 손을 뗀 뒤 새 위치를 받는다", () => {
+      const element = elementOf("p1");
+      fire(element, "pointerdown", grab.x, grab.y);
+      fire(element, "pointermove", grab.x + 100, grab.y);
+      const dragged = map.toLatLng({ x: 500, y: 300 });
+
+      layer.update([pin({ draggable: true, label: "새 이름" })]);
+      expect(markerOf("p1").latlng).toEqual(dragged);
+      expect(element.getAttribute("aria-label")).toBe("새 이름");
+
+      fire(element, "pointerup", grab.x + 100, grab.y);
+      layer.update([
+        pin({ draggable: true, label: "새 이름", position: dragged }),
+      ]);
+      expect(markerOf("p1").latlng).toEqual(dragged);
+    });
+
+    it("브라우저가 끌기를 취소하면 원래 자리로 돌아가고 onDragCancel을 부른다", () => {
+      const element = elementOf("p1");
+      fire(element, "pointerdown", grab.x, grab.y);
+      fire(element, "pointermove", grab.x + 100, grab.y);
+      fire(element, "pointercancel", grab.x + 100, grab.y);
+      expect(callbacks.onDragCancel).toHaveBeenCalledExactlyOnceWith("p1");
+      expect(callbacks.onDragEnd).not.toHaveBeenCalled();
+      expect(markerOf("p1").latlng).toEqual(center);
+      expect(map.draggable()).toBe(true);
+    });
+
+    it("끄는 중에 핀이 지워지면 끌기를 취소한다", () => {
+      const element = elementOf("p1");
+      fire(element, "pointerdown", grab.x, grab.y);
+      fire(element, "pointermove", grab.x + 100, grab.y);
+      layer.update([]);
+      expect(callbacks.onDragCancel).toHaveBeenCalledExactlyOnceWith("p1");
+      expect(map.draggable()).toBe(true);
+      fire(element, "pointerup", grab.x + 100, grab.y);
+      expect(callbacks.onDragEnd).not.toHaveBeenCalled();
+    });
+
+    it("끄는 중에 끌 수 없게 바뀌면 끌기를 취소하고 문서 위치로 돌아간다", () => {
+      const element = elementOf("p1");
+      fire(element, "pointerdown", grab.x, grab.y);
+      fire(element, "pointermove", grab.x + 100, grab.y);
+      layer.update([pin({ draggable: false })]);
+      expect(callbacks.onDragCancel).toHaveBeenCalledOnce();
+      expect(markerOf("p1").latlng).toEqual(center);
+    });
+
+    it("다른 포인터나 오른쪽 버튼은 끌기를 시작하지 않는다", () => {
+      const element = elementOf("p1");
+      element.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          pointerId: 1,
+          pointerType: "mouse",
+          button: 2,
+          clientX: grab.x,
+          clientY: grab.y,
+        }),
+      );
+      expect(map.setDraggable).not.toHaveBeenCalled();
+
+      fire(element, "pointerdown", grab.x, grab.y, 1);
+      fire(element, "pointermove", grab.x + 100, grab.y, 2);
+      expect(callbacks.onDragMove).not.toHaveBeenCalled();
+    });
+  });
+});

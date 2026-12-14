@@ -1,0 +1,176 @@
+// MapView의 카카오 구현. 카카오 SDK를 부르는 곳은 여기와 loadKakaoSdk.ts뿐이다(결정 0004).
+import { attachLongPress } from "./attachLongPress";
+import { loadKakaoSdk } from "./loadKakaoSdk";
+import {
+  INITIAL_VIEW,
+  MARKER_ATTRIBUTE,
+  type LatLng,
+  type MapLoader,
+  type MapView,
+  type MapViewState,
+} from "./mapView";
+
+/** 안드로이드는 길게 누르면 contextmenu도 낸다. 길게 누르기 바로 뒤의 우클릭은 같은 동작으로 본다 */
+const CONTEXT_MENU_DEDUPE_MS = 800;
+const DEFAULT_FIT_PADDING = 48;
+
+/** 핀은 지도 타일 위, 다른 오버레이와 같은 층에 둔다 */
+const MARKER_Z_INDEX = 3;
+
+const toKakao = (latlng: LatLng) =>
+  new kakao.maps.LatLng(latlng.lat, latlng.lng);
+const fromKakao = (latlng: kakao.maps.LatLng): LatLng => ({
+  lat: latlng.getLat(),
+  lng: latlng.getLng(),
+});
+
+export function createKakaoMapView(
+  container: HTMLElement,
+  initial: MapViewState = INITIAL_VIEW,
+): MapView {
+  const map = new kakao.maps.Map(container, {
+    center: toKakao(initial.center),
+    level: initial.level,
+  });
+  const cleanups = new Set<() => void>();
+  const track = (off: () => void) => {
+    cleanups.add(off);
+    return () => {
+      off();
+      cleanups.delete(off);
+    };
+  };
+
+  const listen = (types: string[], handler: (...args: never[]) => void) => {
+    for (const type of types) {
+      kakao.maps.event.addListener(map, type, handler);
+    }
+    return track(() => {
+      for (const type of types) {
+        kakao.maps.event.removeListener(map, type, handler);
+      }
+    });
+  };
+
+  // 지도 상자 크기가 바뀌면 카카오에 알려야 타일과 좌표 변환이 맞는다.
+  if (typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(() => map.relayout());
+    observer.observe(container);
+    track(() => observer.disconnect());
+  }
+
+  // 우클릭과 길게 누르기는 우리 메뉴를 띄운다. 브라우저 메뉴는 막는다.
+  const preventMenu = (event: Event) => event.preventDefault();
+  container.addEventListener("contextmenu", preventMenu);
+  track(() => container.removeEventListener("contextmenu", preventMenu));
+
+  const toLatLng: MapView["toLatLng"] = ({ x, y }) =>
+    fromKakao(
+      map.getProjection().coordsFromContainerPoint(new kakao.maps.Point(x, y)),
+    );
+
+  return {
+    container,
+    toLatLng,
+    toPoint: (latlng) => {
+      const point = map
+        .getProjection()
+        .containerPointFromCoords(toKakao(latlng));
+      return { x: point.x, y: point.y };
+    },
+    getView: () => ({
+      center: fromKakao(map.getCenter()),
+      level: map.getLevel(),
+    }),
+    getCorners: () => {
+      // 카카오맵은 돌아가지 않으므로 남서·북동 두 점으로 네 꼭짓점을 만든다.
+      const bounds = map.getBounds();
+      const sw = fromKakao(bounds.getSouthWest());
+      const ne = fromKakao(bounds.getNorthEast());
+      return [
+        { lat: ne.lat, lng: sw.lng },
+        ne,
+        { lat: sw.lat, lng: ne.lng },
+        sw,
+      ];
+    },
+    panTo: (latlng) => map.panTo(toKakao(latlng)),
+    setView: (center, level) => {
+      map.setLevel(level);
+      map.setCenter(toKakao(center));
+    },
+    fitBounds: (latlngs, padding = DEFAULT_FIT_PADDING) => {
+      const [first] = latlngs;
+      if (!first) {
+        return;
+      }
+      if (latlngs.length === 1) {
+        map.setCenter(toKakao(first));
+        return;
+      }
+      const bounds = new kakao.maps.LatLngBounds();
+      for (const latlng of latlngs) {
+        bounds.extend(toKakao(latlng));
+      }
+      map.setBounds(bounds, padding, padding, padding, padding);
+    },
+    onViewChange: (callback) =>
+      listen(["center_changed", "zoom_changed", "bounds_changed"], () =>
+        callback(),
+      ),
+    onIdle: (callback) => listen(["idle"], () => callback()),
+    onContextMenu: (callback) => {
+      let lastLongPress = -Infinity;
+      const offRightClick = listen(
+        ["rightclick"],
+        (event: kakao.maps.MouseEvent) => {
+          if (performance.now() - lastLongPress < CONTEXT_MENU_DEDUPE_MS) {
+            return;
+          }
+          callback(fromKakao(event.latLng));
+        },
+      );
+      const offLongPress = track(
+        attachLongPress(container, (point) => {
+          lastLongPress = performance.now();
+          callback(toLatLng(point));
+        }),
+      );
+      return () => {
+        offRightClick();
+        offLongPress();
+      };
+    },
+    addMarker: (element, latlng) => {
+      element.setAttribute(MARKER_ATTRIBUTE, "");
+      const overlay = new kakao.maps.CustomOverlay({
+        position: toKakao(latlng),
+        content: element,
+        map,
+        // 요소의 왼쪽 위를 점에 둔다. 기준점은 요소가 CSS로 맞춘다.
+        xAnchor: 0,
+        yAnchor: 0,
+        zIndex: MARKER_Z_INDEX,
+        // 핀을 누를 때 지도 클릭·끌기가 함께 일어나지 않게 한다.
+        clickable: true,
+      });
+      return {
+        setPosition: (next) => overlay.setPosition(toKakao(next)),
+        remove: () => overlay.setMap(null),
+      };
+    },
+    setDraggable: (enabled) => map.setDraggable(enabled),
+    destroy: () => {
+      for (const off of [...cleanups]) {
+        off();
+      }
+      cleanups.clear();
+    },
+  };
+}
+
+/** MapCanvas의 기본 불러오기. SDK를 받은 뒤 지도를 만드는 함수를 돌려준다 */
+export const loadKakaoMap: MapLoader = async () => {
+  await loadKakaoSdk(import.meta.env.VITE_KAKAO_JS_KEY as string | undefined);
+  return createKakaoMapView;
+};

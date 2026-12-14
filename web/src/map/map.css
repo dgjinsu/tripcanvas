@@ -1,0 +1,160 @@
+/* 지도 상자와 지도 위 핀. 색과 모양은 docs/mockups/design-rules.md의 '핀'을 따른다. */
+
+.map-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #eaeff3;
+}
+
+/* 카카오맵이 이 안을 채운다. 로고와 저작권 표시도 이 안 아래쪽에 있다. 가리지 않는다. */
+.map-box {
+  position: absolute;
+  inset: 0;
+  -webkit-touch-callout: none;
+}
+
+.map-status {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: #eaeff3;
+  color: var(--text-sub);
+}
+
+/* 핀. addMarker가 요소의 왼쪽 위를 그 자리에 둔다. 기준점은 transform으로 맞춘다. */
+.map-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 후보와 미리보기: 동그라미 가운데가 그 자리다. */
+.map-pin--candidate,
+.map-pin--preview {
+  transform: translate(-50%, -14px);
+}
+
+/* 숙소: 꼬리 끝이 그 자리다. */
+.map-pin--lodging {
+  transform: translate(-50%, -100%);
+  gap: 0;
+}
+
+.map-pin--draggable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.map-pin--draggable:active {
+  cursor: grabbing;
+}
+
+/* 남이 끄는 중인 핀 */
+.map-pin--ghost {
+  opacity: 0.5;
+}
+
+.map-pin-dot {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid #6b7280;
+  background: #fff;
+  color: #4b5563;
+  box-shadow: 0 1px 4px rgba(16, 24, 40, 0.28);
+}
+
+.map-pin--preview .map-pin-dot {
+  border: 2px dashed #2563eb;
+  color: #2563eb;
+}
+
+.map-pin-label {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #fff;
+  color: #1a1d23;
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.18);
+}
+
+.map-pin-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 200px;
+  padding: 2px 10px 2px 6px;
+  border: 2px solid #1a1d23;
+  border-radius: 999px;
+  background: #fff;
+  color: #1a1d23;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.25);
+}
+
+.map-pin-pill svg {
+  flex: none;
+}
+
+.map-pin-pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-pin-tail {
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 7px solid #1a1d23;
+}
+
+/* 다른 사람이 고른 핀: 그 사람 색 테두리 */
+.map-pin--selected .map-pin-dot,
+.map-pin--selected .map-pin-pill {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px var(--pin-ring);
+}
+
+.map-pin:focus-visible {
+  outline: none;
+}
+
+.map-pin:focus-visible .map-pin-dot,
+.map-pin:focus-visible .map-pin-pill {
+  outline: 2px solid var(--accent, #2563eb);
+  outline-offset: 3px;
+}
