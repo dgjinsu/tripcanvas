@@ -17,15 +17,26 @@ export interface Store<T> {
   getSnapshot: () => T;
 }
 
-/** 여행 문서의 핀 목록. 핀이 바뀔 때만 새 배열을 만든다 */
+/**
+ * 여행 문서의 핀 목록. 핀이 바뀔 때만 새 배열을 만든다.
+ * 구독할 때 다시 읽는다. 첫 렌더와 구독 사이에 서버나 기기 저장에서 들어온 핀을 놓치지 않는다.
+ */
 export function createPinsStore(doc: Y.Doc): Store<Pin[]> {
   let snapshot: Pin[] | null = null;
   return {
     subscribe(listener) {
-      return observePins(doc, () => {
+      const off = observePins(doc, () => {
         snapshot = null;
         listener();
       });
+      if (snapshot !== null) {
+        const fresh = readPins(doc);
+        if (JSON.stringify(fresh) !== JSON.stringify(snapshot)) {
+          snapshot = fresh;
+          listener();
+        }
+      }
+      return off;
     },
     getSnapshot() {
       snapshot ??= readPins(doc);
@@ -171,6 +182,8 @@ export function createRemotePinStore(
         }
       };
       awareness.on("change", handler);
+      // 처음 읽은 뒤 구독하기 전에 바뀐 접속 상태를 놓치지 않는다.
+      handler();
       return () => awareness.off("change", handler);
     },
     getSnapshot: () => snapshot,

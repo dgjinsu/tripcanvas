@@ -49,6 +49,36 @@ describe("핀 저장소", () => {
   });
 });
 
+describe("구독 전에 들어온 변경", () => {
+  it("핀 저장소: 처음 읽은 뒤 구독하기 전에 서버에서 핀이 오면 구독할 때 알린다", () => {
+    const server = new Y.Doc();
+    createDroppedPin(
+      server,
+      { position: { lat: 35, lng: 129 } },
+      { participantId: "p2", origin: "x" },
+    );
+    const doc = new Y.Doc();
+    const store = createPinsStore(doc);
+    expect(store.getSnapshot()).toEqual([]);
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(server), "provider");
+
+    const listener = vi.fn();
+    store.subscribe(listener);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot()).toHaveLength(1);
+  });
+
+  it("핀 저장소: 그사이 바뀐 것이 없으면 알리지 않고 같은 배열을 준다", () => {
+    const doc = new Y.Doc();
+    const store = createPinsStore(doc);
+    const first = store.getSnapshot();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    expect(listener).not.toHaveBeenCalled();
+    expect(store.getSnapshot()).toBe(first);
+  });
+});
+
 describe("카카오 핀 다시 찾기 저장소", () => {
   function fakeResolver() {
     const pending = new Map<
@@ -155,6 +185,26 @@ describe("남의 끌기와 선택 저장소", () => {
     // 내 기기의 선택은 남의 선택이 아니다.
     me.setLocalStateField("selection", "d");
     expect(store.getSnapshot().selections.has("d")).toBe(false);
+  });
+
+  it("처음 읽은 뒤 구독하기 전에 남이 핀을 고르면 구독할 때 알린다", () => {
+    const group = createAwarenessGroup(2);
+    groups.push(group);
+    const [me, other] = group as [(typeof group)[0], (typeof group)[0]];
+    other.setLocalStateField("participant", {
+      id: "p2",
+      nickname: "민지",
+      color: "#DB2777",
+    });
+    const store = createRemotePinStore(me);
+    store.getSnapshot();
+    other.setLocalStateField("selection", "pin-1");
+
+    const listener = vi.fn();
+    store.subscribe(listener);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot().selections.get("pin-1")).toBe("#DB2777");
+    expect(store.getSnapshot().participantIds).toEqual(["p2"]);
   });
 
   it("접속 상태가 없으면 비어 있다", () => {

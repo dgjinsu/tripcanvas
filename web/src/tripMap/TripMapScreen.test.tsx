@@ -13,7 +13,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import type { Participant, Place, Trip } from "../api/endpoints";
-import { createKakaoPin, readPins, renamePin } from "../collab/pins";
+import {
+  createDroppedPin,
+  createKakaoPin,
+  deletePin,
+  readPins,
+  renamePin,
+  setPinMemo,
+} from "../collab/pins";
+import { createTripUndo } from "../collab/undo";
 import type {
   ConnectionState,
   TripConnection,
@@ -75,7 +83,7 @@ function setup({
   role?: "EDIT" | "VIEW";
   routes?: Record<string, FakeReply>;
   doc?: Y.Doc;
-  onUnknownParticipant?: () => void;
+  onUnknownParticipant?: () => Promise<void>;
 } = {}) {
   const api = fakeFetch({
     // 핀이 없으면 여행 지역으로 지도를 옮긴다.
@@ -114,9 +122,26 @@ function setup({
   );
   const map = async () => {
     await waitFor(() => expect(loader.created()).not.toBeNull());
+    // 지도를 만든 뒤 화면이 우클릭·끌기 처리를 붙일 때까지 이펙트를 다 돌린다.
+    await act(() => Promise.resolve());
     return loader.created()!;
   };
   return { api, doc, mine, theirs, map };
+}
+
+function firePointer(target: EventTarget, type: string, x: number, y: number) {
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      pointerType: "mouse",
+      button: 0,
+      buttons: type === "pointerup" ? 0 : 1,
+      clientX: x,
+      clientY: y,
+    }),
+  );
 }
 
 const pinElement = (id: string) =>
@@ -327,7 +352,7 @@ describe("여행 지도 화면", () => {
   });
 
   it("목록에 없는 참여자가 넣은 핀을 만나면 한 번만 목록을 다시 받게 한다", async () => {
-    const onUnknownParticipant = vi.fn();
+    const onUnknownParticipant = vi.fn(() => Promise.resolve());
     const { doc } = setup({ onUnknownParticipant });
     act(() => {
       createKakaoPin(
@@ -369,4 +394,188 @@ describe("여행 지도 화면", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("button", { name: "닫기" })).toBeNull();
   });
+
+  it("끄는 동안은 접속 상태로만 보내고, 손을 떼면 문서에 한 번 쓴 뒤 drag를 비운다", async () => {
+    const { doc, mine, theirs, map } = setup();
+    const view = await map();
+    act(() => view.fireContextMenu({ lat: 35.2, lng: 129.1 }));
+    const [pin] = readPins(doc);
+    const element = pinElement(pin!.id)!;
+    const grab = view.toPoint({ lat: 35.2, lng: 129.1 });
+    let writes = 0;
+    doc.on("update", () => writes++);
+
+    act(() => {
+      firePointer(element, "pointerdown", grab.x, grab.y);
+      firePointer(element, "pointermove", grab.x + 100, grab.y + 50);
+    });
+    const target = view.toLatLng({ x: grab.x + 100, y: grab.y + 50 });
+    // 커서와 같은 제한기라 늦어도 다음 박자(50ms)에 나간다.
+    await waitFor(() =>
+      expect(theirs.getStates().get(mine.clientID)?.drag).toEqual({
+        pinId: pin!.id,
+        ...target,
+      }),
+    );
+    expect(readPins(doc)[0]).toMatchObject({
+      position: { lat: 35.2, lng: 129.1 },
+    });
+    expect(writes).toBe(0);
+
+    act(() => firePointer(element, "pointerup", grab.x + 100, grab.y + 50));
+    expect(readPins(doc)[0]).toMatchObject({ position: target });
+    expect(writes).toBe(1);
+    await waitFor(() =>
+      expect(theirs.getStates().get(mine.clientID)?.drag).toBeNull(),
+    );
+
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(readPins(doc)[0]).toMatchObject({
+      position: { lat: 35.2, lng: 129.1 },
+    });
+  });
+
+  it("끌기를 시작하면 검색 미리보기를 지운다", async () => {
+    const { doc, map } = setup({
+      routes: {
+        [searchUrl("gukje market")]: {
+          status: 200,
+          body: { places: [market], isEnd: true },
+        },
+      },
+    });
+    const view = await map();
+    act(() => view.fireContextMenu({ lat: 35.2, lng: 129.1 }));
+    const [pin] = readPins(doc);
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "장소 검색" }),
+      "gukje market",
+    );
+    await screen.findByRole("list", { name: "검색 결과" });
+    expect(pinElement("preview:k-market")).not.toBeNull();
+
+    const grab = view.toPoint({ lat: 35.2, lng: 129.1 });
+    const element = pinElement(pin!.id)!;
+    act(() => {
+      firePointer(element, "pointerdown", grab.x, grab.y);
+      firePointer(element, "pointermove", grab.x + 40, grab.y);
+    });
+    expect(pinElement("preview:k-market")).toBeNull();
+    expect(screen.getByRole("searchbox", { name: "장소 검색" })).toHaveProperty(
+      "value",
+      "",
+    );
+    act(() => firePointer(element, "pointerup", grab.x + 40, grab.y));
+  });
+
+  it("직접 핀 카드를 연 채 남이 끌거나 골라도 주소는 한 번만 찾는다", async () => {
+    const { api, theirs, map } = setup();
+    const view = await map();
+    act(() => view.fireContextMenu({ lat: 35.2, lng: 129.1 }));
+    await screen.findByText("부산 해운대구 우동");
+    act(() =>
+      theirs.setLocalStateField("participant", {
+        id: "p-owner",
+        nickname: "진수",
+        color: "#2563EB",
+      }),
+    );
+    for (let i = 0; i < 10; i++) {
+      act(() => {
+        theirs.setLocalStateField("drag", {
+          pinId: "other-pin",
+          lat: 35 + i / 1000,
+          lng: 129,
+        });
+        theirs.setLocalStateField("selection", i % 2 ? "x" : "y");
+      });
+    }
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(
+      api.calls.filter((c) => c.url.startsWith("/api/places/address")),
+    ).toHaveLength(1);
+  });
+
+  it("이름을 치는 중에 남이 이름을 바꿔도 내 초안과 포커스가 남는다", async () => {
+    const { doc, map } = setup();
+    const view = await map();
+    act(() => view.fireContextMenu({ lat: 35.2, lng: 129.1 }));
+    const [pin] = readPins(doc);
+    const input = screen.getByLabelText("이름");
+    await userEvent.type(input, "해운대 포장");
+    act(() => {
+      renamePin(doc, pin!.id, "민지가 쓴 이름", "remote");
+    });
+    expect(screen.getByLabelText("이름")).toBe(input);
+    expect(input).toHaveProperty("value", "해운대 포장");
+    expect(document.activeElement).toBe(input);
+
+    // 칸을 벗어나면 내 초안을 쓴다. 나중에 쓴 값이 남는다.
+    await userEvent.keyboard("{Enter}");
+    expect(readPins(doc)[0]?.name).toBe("해운대 포장");
+  });
+
+  it("고치지 않는 칸은 남이 바꾼 값을 바로 보여 준다", async () => {
+    const { doc, map } = setup();
+    const view = await map();
+    act(() => view.fireContextMenu({ lat: 35.2, lng: 129.1 }));
+    const [pin] = readPins(doc);
+    act(() => {
+      setPinMemoRemote(doc, pin!.id);
+    });
+    expect(screen.getByLabelText("한 줄 메모")).toHaveProperty(
+      "value",
+      "저녁 7시 전에",
+    );
+  });
+
+  it("남이 지운 핀을 남이 되돌려도 닫힌 내 카드를 다시 열지 않는다", async () => {
+    const { doc, mine, theirs, map } = setup();
+    const view = await map();
+    act(() => view.fireContextMenu({ lat: 35.2, lng: 129.1 }));
+    const [pin] = readPins(doc);
+    const other = createTripUndo(doc);
+    act(() => {
+      deletePin(doc, pin!.id, other.origin);
+    });
+    expect(screen.queryByLabelText("이름")).toBeNull();
+    act(() => {
+      other.undo();
+    });
+    expect(readPins(doc)).toHaveLength(1);
+    expect(screen.queryByLabelText("이름")).toBeNull();
+    expect(theirs.getStates().get(mine.clientID)?.selection).toBeNull();
+  });
+
+  it("목록 다시 받기가 실패하면 다음 변경 때 다시 묻는다", async () => {
+    const onUnknownParticipant = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error("서버에 닿지 못함"))
+      .mockResolvedValue(undefined);
+    const { doc } = setup({ onUnknownParticipant });
+    act(() => {
+      createDroppedPin(
+        doc,
+        { position: { lat: 35, lng: 129 } },
+        { participantId: "p-new", origin: "remote" },
+      );
+    });
+    await waitFor(() => expect(onUnknownParticipant).toHaveBeenCalledTimes(1));
+    await act(() => Promise.resolve());
+    act(() => {
+      createDroppedPin(
+        doc,
+        { position: { lat: 35.1, lng: 129 } },
+        { participantId: "p-new", origin: "remote" },
+      );
+    });
+    await waitFor(() => expect(onUnknownParticipant).toHaveBeenCalledTimes(2));
+  });
 });
+
+function setPinMemoRemote(doc: Y.Doc, pinId: string) {
+  const other = new Y.Doc();
+  Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
+  setPinMemo(other, pinId, "저녁 7시 전에", "other-device");
+  Y.applyUpdate(doc, Y.encodeStateAsUpdate(other), "remote");
+}

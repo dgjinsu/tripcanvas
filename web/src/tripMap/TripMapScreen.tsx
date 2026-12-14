@@ -22,7 +22,7 @@ import {
 } from "../collab/pins";
 import { createTripUndo } from "../collab/undo";
 import { Notice } from "../components/ui";
-import { isLatLng } from "../geo/latLng";
+import { isLatLng, type LatLng } from "../geo/latLng";
 import { MapCanvas } from "../map/MapCanvas";
 import { PinLayer } from "../map/PinLayer";
 import { loadKakaoMap } from "../map/kakaoMapView";
@@ -102,8 +102,11 @@ export function TripMapScreen({
   connection: TripConnection;
   state: ConnectionState;
   invites: InviteCodes | null;
-  /** 문서나 접속 상태에서 목록에 없는 참여자를 만났다. 부르는 쪽이 목록을 다시 받는다(결정 0008) */
-  onUnknownParticipant?: () => void;
+  /**
+   * 문서나 접속 상태에서 목록에 없는 참여자를 만났다. 부르는 쪽이 목록을 다시 받는다(결정 0008).
+   * 받기가 실패하면 거절되는 약속을 돌려준다
+   */
+  onUnknownParticipant?: () => Promise<void>;
   /** 테스트는 가짜 지도를 넘긴다 */
   loadMap?: MapLoader;
 }) {
@@ -158,8 +161,15 @@ export function TripMapScreen({
   const me = participants.find((p) => p.id === meId) ?? null;
 
   // 목록에 없는 참여자를 처음 만날 때만 다시 받게 한다. 다시 받아도 없는 id로 계속 부르지 않는다.
+  // 받기가 실패하면 그 id를 빼서 다음 변경 때 다시 묻는다.
   const askedIds = useRef(new Set<string>());
-  const reportUnknown = useEffectEvent(() => onUnknownParticipant?.());
+  const reportUnknown = useEffectEvent((ids: readonly string[]) => {
+    Promise.resolve(onUnknownParticipant?.()).catch(() => {
+      for (const id of ids) {
+        askedIds.current.delete(id);
+      }
+    });
+  });
   useEffect(() => {
     const known = new Set(participants.map((p) => p.id));
     const fresh = [
@@ -173,13 +183,18 @@ export function TripMapScreen({
       for (const id of fresh) {
         askedIds.current.add(id);
       }
-      reportUnknown();
+      reportUnknown(fresh);
     }
   }, [pins, remote.participantIds, participants]);
   const selectedPin =
     panel?.type === "pin"
       ? (pins.find((p) => p.id === panel.id) ?? null)
       : null;
+  // 열어 둔 핀이 사라지면(남이 지움) 카드를 닫는다. 남이 되돌려 핀이 돌아와도 다시 열지 않는다.
+  // 선택은 사람이 고를 때만 보낸다(결정 0016).
+  if (panel?.type === "pin" && selectedPin === null) {
+    setPanel(null);
+  }
 
   // 다른 사람이 새로 넣은 카카오 핀도 이 화면이 직접 찾는다(결정 0007).
   useEffect(() => {
@@ -207,9 +222,12 @@ export function TripMapScreen({
 
   // 처음 한 번 핀이 다 보이게 지도를 맞춘다. 핀이 없으면 여행 지역으로 옮긴다.
   const fitted = useRef(false);
-  const settled =
-    (state.status === "synced" || state.localLoaded) &&
-    placesSettled(pins, places);
+  const docReady =
+    state.status === "synced" ||
+    (state.localLoaded &&
+      state.status !== "connecting" &&
+      state.status !== "connected");
+  const settled = docReady && placesSettled(pins, places);
   useEffect(() => {
     if (!map || fitted.current || !settled) {
       return;
@@ -232,7 +250,13 @@ export function TripMapScreen({
     );
   }, [map, settled, pins, places, search, trip.region]);
 
-  // 우클릭하거나 길게 누르면 그 자리에 직접 핀을 만든다(F-04). 검색 미리보기는 지운다(결정 0007).
+  // 검색 결과를 띄운 채 찍거나 옮긴 좌표는 저장할 수 없다(결정 0007). 찍거나 끌기 전에 미리보기를 지운다.
+  const clearSearch = useCallback(() => {
+    setSearchText("");
+    searchBox.setInput("");
+  }, [searchBox]);
+
+  // 우클릭하거나 길게 누르면 그 자리에 직접 핀을 만든다(F-04).
   useEffect(() => {
     if (!map || !canEdit) {
       return;
@@ -241,12 +265,11 @@ export function TripMapScreen({
       if (!isLatLng(latlng)) {
         return;
       }
-      setSearchText("");
-      searchBox.setInput("");
+      clearSearch();
       const id = createDroppedPin(doc, { position: latlng }, ctx);
       setPanel({ type: "pin", id });
     });
-  }, [map, canEdit, doc, ctx, searchBox]);
+  }, [map, canEdit, doc, ctx, clearSearch]);
 
   // 되돌리기가 효과 없이 끝나면(남이 이미 바꾼 단계) 잠깐 알린다(결정 0017).
   const [undoNote, setUndoNote] = useState<string | null>(null);
@@ -310,14 +333,22 @@ export function TripMapScreen({
     return byPlace;
   }, [pins]);
 
-  const dragHandlers = useMemo(
-    () =>
-      pinDragHandlers(
-        dragPresence,
-        (pinId, latlng) =>
-          isLatLng(latlng) && movePin(doc, pinId, latlng, undo.origin),
-      ),
-    [dragPresence, doc, undo],
+  const dragHandlers = useMemo(() => {
+    const handlers = pinDragHandlers(
+      dragPresence,
+      (pinId, latlng) =>
+        isLatLng(latlng) && movePin(doc, pinId, latlng, undo.origin),
+    );
+    // 끄는 도중 보기 권한이 되면 핀 층이 끌기를 취소한다. 그때도 drag를 비워 남의 화면에 흐린 핀이 남지 않게 한다.
+    return canEdit
+      ? { ...handlers, onDragStart: clearSearch }
+      : { onDragCancel: handlers.onDragCancel };
+  }, [dragPresence, doc, undo, canEdit, clearSearch]);
+
+  // 렌더마다 같은 함수여야 한다. 핀 카드가 이 함수가 바뀔 때 주소를 다시 찾는다.
+  const findAddress = useCallback(
+    (latlng: LatLng) => search.addressAt(latlng),
+    [search],
   );
 
   const changeSearch = (text: string) => {
@@ -369,7 +400,7 @@ export function TripMapScreen({
                     setPanel({ type: "pin", id });
                   }
                 }}
-                {...(canEdit ? dragHandlers : {})}
+                {...dragHandlers}
               />
               {awareness && <CursorLayer map={view} awareness={awareness} />}
             </>
@@ -450,7 +481,7 @@ export function TripMapScreen({
             located={pinLocated(selectedPin, places)}
             participants={participants}
             canEdit={canEdit}
-            findAddress={(latlng) => search.addressAt(latlng)}
+            findAddress={findAddress}
             onRename={(name) =>
               renamePin(doc, selectedPin.id, name, undo.origin)
             }

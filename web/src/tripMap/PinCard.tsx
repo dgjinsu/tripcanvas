@@ -60,7 +60,7 @@ export function PinCard({
       </div>
 
       <TextField
-        key={`name:${pin.id}:${pin.name ?? ""}`}
+        key={`name:${pin.id}`}
         label="이름"
         value={pin.name ?? ""}
         placeholder={
@@ -91,7 +91,7 @@ export function PinCard({
       </fieldset>
 
       <TextField
-        key={`memo:${pin.id}:${pin.memo ?? ""}`}
+        key={`memo:${pin.id}`}
         label="한 줄 메모"
         value={pin.memo ?? ""}
         placeholder="예: 저녁 7시 전에 가기"
@@ -129,7 +129,11 @@ export function PinCard({
   );
 }
 
-/** 입력칸. Enter를 누르거나 칸을 벗어나면 한 번만 문서에 쓴다(사용자 동작 하나가 트랜잭션 하나) */
+/**
+ * 입력칸. Enter를 누르거나 칸을 벗어나면 한 번만 문서에 쓴다(사용자 동작 하나가 트랜잭션 하나).
+ * 고치는 동안에는 내 초안을 보여 준다. 그사이 남이 같은 칸을 바꿔도 초안과 포커스가 남는다.
+ * 고치지 않을 때는 문서 값을 보여 준다.
+ */
 function TextField({
   label,
   value,
@@ -144,11 +148,13 @@ function TextField({
   onCommit: (value: string) => void;
 }) {
   const id = useId();
-  const [draft, setDraft] = useState(value);
+  // null이면 고치는 중이 아니다.
+  const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
-    if (draft.trim() !== value) {
+    if (draft !== null && draft.trim() !== value) {
       onCommit(draft.trim());
     }
+    setDraft(null);
   };
   return (
     <div className="field">
@@ -158,7 +164,7 @@ function TextField({
       <input
         id={id}
         className="input"
-        value={draft}
+        value={draft ?? value}
         placeholder={placeholder}
         maxLength={PIN_TEXT_MAX}
         disabled={disabled}
@@ -168,7 +174,7 @@ function TextField({
           if (e.key === "Enter") {
             commit();
           } else if (e.key === "Escape") {
-            setDraft(value);
+            setDraft(null);
           }
         }}
       />

@@ -89,27 +89,31 @@ export function TripView({
     };
   }, [tripId]);
 
-  // 목록에 없는 참여자를 만나면 목록을 다시 받는다(결정 0008). 받는 중이면 한 번으로 묶는다.
-  const refreshing = useRef(false);
-  const refreshParticipants = useCallback(() => {
-    if (refreshing.current) {
-      return;
+  // 목록에 없는 참여자를 만나면 목록을 다시 받는다(결정 0008).
+  // 받는 중에 온 요청은 버리지 않고 끝난 뒤 한 번 더 받는다. 그사이 온 요청은 그 한 번으로 묶는다.
+  // 실패하면 거절해서 부른 쪽이 다음에 다시 묻게 한다. 지금 목록은 그대로 쓴다.
+  const lastRefresh = useRef<Promise<void>>(Promise.resolve());
+  const queuedRefresh = useRef<Promise<void> | null>(null);
+  const refreshParticipants = useCallback((): Promise<void> => {
+    if (queuedRefresh.current) {
+      return queuedRefresh.current;
     }
-    refreshing.current = true;
-    getParticipants(tripId, token)
-      .then(
-        (participants) =>
-          setData((current) =>
-            current.status === "ok"
-              ? { status: "ok", data: { ...current.data, participants } }
-              : current,
-          ),
-        // 실패하면 지금 목록을 그대로 쓴다. 401이면 다음 연결 거절에서 토큰을 다시 찾는다.
-        () => undefined,
-      )
-      .finally(() => {
-        refreshing.current = false;
-      });
+    const next = lastRefresh.current
+      .catch(() => undefined)
+      .then(() => {
+        queuedRefresh.current = null;
+        return getParticipants(tripId, token);
+      })
+      .then((participants) =>
+        setData((current) =>
+          current.status === "ok"
+            ? { status: "ok", data: { ...current.data, participants } }
+            : current,
+        ),
+      );
+    queuedRefresh.current = next;
+    lastRefresh.current = next;
+    return next;
   }, [tripId, token]);
 
   // 쓰기 막기는 서버의 읽기 전용 표시만 믿지 않는다. 인증 응답 전에는 false라서 토큰의 권한으로도 본다.
