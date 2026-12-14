@@ -1,0 +1,33 @@
+package com.tripcanvas.api;
+
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+
+/**
+ * 실제 PostgreSQL 컨테이너에 붙는 통합 테스트. 모든 테스트 클래스가 이것만 쓰면 컨텍스트와 컨테이너를 하나로 나눠 쓴다.
+ *
+ * <p>카카오 키와 {@code JWT_SECRET}은 테스트 값이다. 루트 {@code .env}가 있어도 이 값이 이긴다.
+ */
+@Target(ElementType.TYPE)
+@Retention(RetentionPolicy.RUNTIME)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+                "KAKAO_REST_API_KEY=" + ApiIntegrationTest.KAKAO_CLIENT_ID,
+                "KAKAO_CLIENT_SECRET=test-kakao-client-secret",
+                "JWT_SECRET=" + ApiIntegrationTest.JWT_SECRET,
+        })
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+public @interface ApiIntegrationTest {
+
+    String KAKAO_CLIENT_ID = "test-kakao-client-id";
+
+    /** 32바이트를 넘는 테스트 키. */
+    String JWT_SECRET = "test-jwt-secret-for-integration-tests-0123456789";
+}

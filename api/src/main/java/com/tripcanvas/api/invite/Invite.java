@@ -72,4 +72,9 @@ public class Invite {
     public void setExpiresAt(Instant expiresAt) {
         this.expiresAt = expiresAt;
     }
+
+    /** 만료일이 비어 있으면 만료되지 않는다. 만료일이 되는 순간부터 만료다. */
+    public boolean isExpiredAt(Instant now) {
+        return expiresAt != null && !expiresAt.isAfter(now);
+    }
 }

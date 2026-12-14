@@ -14,6 +14,42 @@ spring:
     hibernate:
       # 스키마는 Flyway만 만든다. 엔티티가 테이블과 다르면 뜰 때 실패한다.
       ddl-auto: validate
+  security:
+    oauth2:
+      client:
+        # 카카오 로그인(결정 0014). 화면이 /oauth2/authorization/kakao로 이동해 시작한다.
+        registration:
+          kakao:
+            client-name: Kakao
+            # REST API 키가 client id다. 비어 있으면 서버가 뜨지 않는다.
+            client-id: ${KAKAO_REST_API_KEY:}
+            # 카카오 콘솔에서 client secret을 켰을 때 넣는다.
+            client-secret: ${KAKAO_CLIENT_SECRET:}
+            client-authentication-method: client_secret_post
+            authorization-grant-type: authorization_code
+            # 요청의 Host로 주소를 만든다. Vite 프록시를 거치면 http://localhost:5173/login/oauth2/code/kakao다.
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            scope: profile_nickname
+        provider:
+          kakao:
+            authorization-uri: https://kauth.kakao.com/oauth/authorize
+            token-uri: https://kauth.kakao.com/oauth/token
+            user-info-uri: https://kapi.kakao.com/v2/user/me
+            # 카카오 회원번호로 사람을 알아본다.
+            user-name-attribute: id
+
+server:
+  servlet:
+    session:
+      cookie:
+        # JSESSIONID. 스크립트가 읽지 못하고, 다른 사이트에서 보낸 POST에는 실리지 않는다.
+        http-only: true
+        same-site: lax
+
+tripcanvas:
+  jwt:
+    # 참여자 토큰(HS256) 서명 키. 32바이트 이상이다. 실시간 서버와 같은 값이다.
+    secret: ${JWT_SECRET:}
 
 management:
   endpoints:

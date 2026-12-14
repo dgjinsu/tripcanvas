@@ -15,6 +15,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 - 테스트는 Testcontainers로 PostgreSQL 컨테이너를 띄운다. Docker가 켜져 있어야 한다.
 - `bootRun` 전에 DB를 띄운다. 방법은 `infra/README.md`에 있다.
+- 카카오 로그인은 화면(http://localhost:5173)을 거쳐 확인한다. API 서버 주소로 직접 열면 카카오가 돌려보내는 주소가 맞지 않는다.
 
 ## 환경 변수
 
@@ -22,7 +23,15 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 같은 이름의 OS 환경 변수가 있으면 그 값이 이긴다. Docker와 CI는 환경 변수로 넘긴다.
 - `.env`는 properties 형식으로 읽힌다. 값에 따옴표를 쓰지 않는다.
 - 새 설정은 `application.yml`에 `${변수_이름}`으로 받는다. 변수는 루트 `.env.example`의 알맞은 구역에 함께 넣는다.
-- 아직 쓰지 않는 변수: `JWT_SECRET`(카카오 로그인 #5, 초대 #7), `KAKAO_REST_API_KEY`·`KAKAO_CLIENT_SECRET`(#5, 장소 검색).
+- 아래 셋이 비어 있으면 서버가 뜨지 않는다. 테스트는 `ApiIntegrationTest`의 시험용 값을 쓴다.
+
+| 변수 | 쓰는 곳 |
+| --- | --- |
+| `KAKAO_REST_API_KEY` | 카카오 로그인의 client id. 장소 검색(M3)에도 쓴다 |
+| `KAKAO_CLIENT_SECRET` | 카카오 로그인의 client secret. `client_secret_post`로 보낸다 |
+| `JWT_SECRET` | 참여자 토큰(HS256) 서명 키. 문자열의 UTF-8 바이트를 그대로 쓰고 32바이트 이상이다. 실시간 서버와 같은 값이다 |
+
+- 카카오 개발자 콘솔의 Redirect URI에 `http://localhost:5173/login/oauth2/code/kakao`를 넣는다. 배포 주소는 M6에서 더한다.
 
 ## 규칙
 
@@ -38,10 +47,40 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - `ddl-auto`는 `validate`다. 엔티티가 테이블과 다르면 서버가 뜨지 않는다.
 - id는 UUID v7이고 Hibernate가 만든다(`@UuidGenerator(style = VERSION_7)`).
 - 여행과 만든 사람은 서로를 가리킨다. 여행을 저장하고, 참여자를 저장한 뒤, `trip.setCreatedBy(...)`로 채운다.
-- 참여자를 같은 사람으로 알아보는 방법(#9)은 정해지지 않았다. 정해지면 마이그레이션을 새로 만든다.
+- 같은 여행에서 참여자 색은 겹치지 않는다(`participant (trip_id, color)` 유니크 인덱스). 색이 6개라 참여자는 6명까지다.
+- 다른 기기로 다시 들어오면 새 행을 만들지 않고 고른 참여자의 토큰을 준다([결정 0009](../docs/decisions/0009-guest-rejoin-by-picking-name.md)).
+- `trip_summary`는 실시간 서버가 쓴다. API 서버의 `TripSummary`는 읽기 전용(`@Immutable`)이고 저장 메서드를 두지 않는다.
+
+## 로그인과 권한
+
+[결정 0014](../docs/decisions/0014-session-cookie-and-participant-jwt.md)를 `auth/SecurityConfig`가 옮긴다. 필터 체인이 둘이고, 요청 경로로 고른다.
+
+| 체인 | 경로 | 인증 | CSRF |
+| --- | --- | --- | --- |
+| 참여자 토큰 | `GET /api/trips/{id}`, `GET /api/trips/{id}/participants` | `Authorization: Bearer` JWT. 세션을 보지 않는다 | 없음 |
+| 세션 | 나머지 모두 | 카카오 로그인 세션(`JSESSIONID`) | `XSRF-TOKEN` 쿠키 + `X-XSRF-TOKEN` 헤더. `/api/invites/**`는 뺀다 |
+
+- 참여자 토큰으로 부르는 API를 더하면 `SecurityConfig.PARTICIPANT_REQUESTS`에도 더한다. 빠뜨리면 세션 체인으로 가서 401이 난다.
+- 컨트롤러는 세션이면 `@AuthenticationPrincipal OAuth2User`를 `KakaoAccount.from(...)`으로, 토큰이면 `@AuthenticationPrincipal Jwt`를 `ParticipantToken.from(...)`으로 읽는다.
+- "내 여행"은 `trip.created_by` 참여자의 `kakao_account_id`가 내 카카오 회원번호인 여행이다.
+- 모든 요청이 `XSRF-TOKEN` 쿠키를 심는다(`CsrfCookieFilter`). 로그인하지 않은 `GET /api/me`의 401에도 실린다.
+
+## 오류
+
+- 오류는 `ApiException(ErrorCode, 설명)`으로 던진다. `error/ApiExceptionHandler`가 ProblemDetail(`application/problem+json`)에 `code`를 붙여 돌려준다.
+- 보안 필터의 401·403도 `auth/ProblemSupport`가 같은 처리기로 넘긴다.
+- `code`는 `docs/architecture.md` 'API > M2'의 오류 표에 있는 것만 쓴다. 새 코드가 필요하면 문서부터 고친다.
 
 ## 코드 구조
 
-- 기능별 패키지로 나눈다: `trip`, `participant`, `invite`. 나중에 `auth`, `place`, `preview`가 붙는다.
+- 기능별 패키지로 나눈다: `auth`, `error`, `trip`, `participant`, `invite`. 나중에 `place`, `preview`가 붙는다.
+- 요청·응답 모양은 패키지마다 `…Dtos`의 record로 둔다. 이름과 모양은 `docs/architecture.md`의 'API'를 그대로 따른다.
 - 엔티티는 기본 생성자를 `protected`로 두고, 바꿀 수 있는 필드에만 setter를 둔다.
-- 테스트는 `@SpringBootTest` + `@Import(TestcontainersConfiguration.class)`로 실제 PostgreSQL에서 돌린다. 이미지는 `infra/docker-compose.yml`과 같은 `postgres:18-alpine`이다.
+
+## 테스트
+
+- 통합 테스트 클래스에는 `@ApiIntegrationTest`만 붙인다. 실제 PostgreSQL(Testcontainers, `postgres:18-alpine`)과 실제 서버 포트로 돈다. 모든 클래스가 컨텍스트와 컨테이너 하나를 나눠 쓴다.
+- 데이터를 지우지 않는다. 테스트마다 `TestSupport.newKakaoId()`로 다른 사람을 만들어 섞이지 않게 한다.
+- 로그인은 `TestSupport.kakaoLogin(...)`(spring-security-test의 `oauth2Login()`)으로 한다.
+- CSRF는 `TestSupport.xsrf()`로 붙인다. spring-security-test의 `csrf()`는 쓰지 않는다. 공유 컨텍스트의 CSRF 저장소를 바꿔 놓아서 뒤 테스트가 실제 쿠키를 받지 못한다.
+- 토큰 내용은 `TestSupport.verifiedClaims(...)`로 서버와 따로 서명을 확인하고 읽는다.
