@@ -9,6 +9,7 @@ import { loadKakaoMap } from "./kakaoMapView";
 import "./map.css";
 import {
   INITIAL_VIEW,
+  MAP_AREA_ATTRIBUTE,
   type MapLoader,
   type MapView,
   type MapViewState,
@@ -89,7 +90,7 @@ export function MapCanvas({
   };
 
   return (
-    <div className="map-canvas">
+    <div className="map-canvas" {...{ [MAP_AREA_ATTRIBUTE]: "" }}>
       <div ref={boxRef} className="map-box" data-testid="map-box" />
       {map && children?.(map)}
       {status === "loading" && (

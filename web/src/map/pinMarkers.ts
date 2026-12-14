@@ -22,10 +22,10 @@ export interface PinLayerCallbacks {
   onDragMove?: (id: string, latlng: LatLng) => void;
   /**
    * 손을 뗐다. 여기서 한 번만 문서에 쓴다.
+   * 썼으면 true를 돌려준다. 다음 update가 새 위치를 줄 때까지 핀은 놓은 자리에 있다.
    * 쓰지 않았으면(없는 핀, 범위 밖 위치 등) false를 돌려준다. 핀이 문서 위치로 바로 돌아간다.
-   * 썼으면 다음 update가 새 위치를 줄 때까지 핀은 놓은 자리에 있다.
    */
-  onDragEnd?: (id: string, latlng: LatLng) => boolean | void;
+  onDragEnd?: (id: string, latlng: LatLng) => boolean;
   /**
    * 끌기가 취소됐다. 브라우저가 취소했거나, 포인터 잡기를 잃었거나, 끄는 중에 핀이 사라졌거나
    * 끌 수 없게 바뀌었다. 핀은 문서 위치로 돌아간다. 문서에는 쓰지 않는다
@@ -178,7 +178,8 @@ export function createPinLayer(
         return;
       }
       entry.swallowClick = true;
-      if (callbacks().onDragEnd?.(id, done.latlng) === false) {
+      // true가 아니면 쓰지 않은 것으로 본다. 핀이 문서에 없는 자리에 남지 않게 한다.
+      if (callbacks().onDragEnd?.(id, done.latlng) !== true) {
         resync(entry);
       }
     };

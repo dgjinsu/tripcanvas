@@ -73,7 +73,7 @@ describe("핀 층", () => {
       onSelect: vi.fn(),
       onDragStart: vi.fn(),
       onDragMove: vi.fn(),
-      onDragEnd: vi.fn(),
+      onDragEnd: vi.fn(() => true),
       onDragCancel: vi.fn(),
     };
     layer = createPinLayer(map, () => callbacks);
@@ -325,6 +325,16 @@ describe("핀 층", () => {
       fire(element, "pointermove", grab.x + 100, grab.y);
       fire(element, "pointerup", grab.x + 100, grab.y);
       expect(callbacks.onDragEnd).toHaveBeenCalledOnce();
+      expect(markerOf("p1").latlng).toEqual(center);
+    });
+
+    it("onDragEnd가 true를 돌려주지 않아도 문서 위치로 돌아간다", () => {
+      // 타입을 거치지 않은 콜백도 핀을 문서에 없는 자리에 두지 않는다.
+      callbacks.onDragEnd = vi.fn(() => undefined as unknown as boolean);
+      const element = elementOf("p1");
+      fire(element, "pointerdown", grab.x, grab.y);
+      fire(element, "pointermove", grab.x + 100, grab.y);
+      fire(element, "pointerup", grab.x + 100, grab.y);
       expect(markerOf("p1").latlng).toEqual(center);
     });
 

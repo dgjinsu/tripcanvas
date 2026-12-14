@@ -5,7 +5,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { MapView } from "../map/mapView";
+import { MAP_AREA_ATTRIBUTE, type MapView } from "../map/mapView";
 import {
   setPresenceField,
   setPresenceFields,
@@ -48,6 +48,10 @@ export function useMapPresence(
     }
     const pointer = startLocalPointer({
       map,
+      // 가장자리 커서 이름표 위에서도 지도 위로 본다. MapCanvas 밖이면 지도 상자만 본다.
+      area:
+        map.container.closest<HTMLElement>(`[${MAP_AREA_ATTRIBUTE}]`) ??
+        map.container,
       send: (fields) => setPresenceFields(awareness, fields),
     });
     pointerRef.current = pointer;

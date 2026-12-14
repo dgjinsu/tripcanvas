@@ -38,18 +38,24 @@ export interface LocalPointer extends DragPresence {
  * 내 커서와 끄는 핀 위치를 보낸다(결정 0011, 0016).
  * - 포인터가 움직이면 커서를 위도·경도로 보낸다.
  * - 지도가 움직이고 포인터는 멈춰 있으면 포인터 아래 위도·경도를 다시 보낸다.
- * - 포인터가 지도를 떠나면 커서를 null로 보낸다. 탭이 가려지면 바로 보낸다.
+ * - 포인터가 area를 떠나면 커서를 null로 보낸다. 탭이 가려지면 바로 보낸다.
  * - 커서와 drag는 한 제한기를 거쳐 바뀐 것만 한 번에 보낸다. 합쳐 초당 hz번까지다.
  *   보낼 때의 지도 상태로 위도·경도를 계산한다. 그사이 지도가 움직였어도 포인터 아래 장소가 맞다.
  */
 export function startLocalPointer(options: {
   map: MapView;
   send: (fields: PointerFields) => void;
+  /**
+   * 포인터를 받는 상자. 지도 상자와 그 위 층(커서 층 등)을 감싼다. 기본은 지도 상자다.
+   * 지도 위 층에 올라가도 지도를 떠난 것으로 보지 않는다.
+   */
+  area?: HTMLElement;
   hz?: number;
   /** 보낸 시각. 받는 쪽이 지연을 잴 때 쓰므로 벽시계(Date.now)다 */
   now?: () => number;
 }): LocalPointer {
   const { map, send } = options;
+  const area = options.area ?? map.container;
   const hz = options.hz ?? PRESENCE_HZ;
   const now = options.now ?? Date.now;
   let pointer: Point | null = null;
@@ -90,7 +96,7 @@ export function startLocalPointer(options: {
     schedule();
   };
 
-  // 지도 위 다른 층(가장자리 커서 등)으로 잠깐 넘어가도 제한기를 거친다. 곧 돌아오면 null은 나가지 않는다.
+  // 떠날 때도 제한기를 거친다. 남은 박자 안에 돌아오면 null은 나가지 않는다.
   const onLeave = () => {
     pointer = null;
     schedule();
@@ -113,8 +119,8 @@ export function startLocalPointer(options: {
 
   // 지도 라이브러리 안쪽 요소가 이벤트를 먹을 수 있어 캡처 단계에서 받는다.
   const capture = { capture: true };
-  map.container.addEventListener("pointermove", onMove, capture);
-  map.container.addEventListener("pointerleave", onLeave);
+  area.addEventListener("pointermove", onMove, capture);
+  area.addEventListener("pointerleave", onLeave);
   document.addEventListener("visibilitychange", onVisibility);
 
   return {
@@ -130,7 +136,12 @@ export function startLocalPointer(options: {
         return;
       }
       drag = null;
-      schedule();
+      if (document.visibilityState === "hidden") {
+        // 앱을 바꾸다 끌기가 취소되면 가려진 뒤에 온다. 타이머가 멈추기 전에 바로 보낸다.
+        flushNow();
+      } else {
+        schedule();
+      }
     },
     stop() {
       if (stopped) {
@@ -138,8 +149,8 @@ export function startLocalPointer(options: {
       }
       stopped = true;
       offView();
-      map.container.removeEventListener("pointermove", onMove, capture);
-      map.container.removeEventListener("pointerleave", onLeave);
+      area.removeEventListener("pointermove", onMove, capture);
+      area.removeEventListener("pointerleave", onLeave);
       document.removeEventListener("visibilitychange", onVisibility);
       pointer = null;
       drag = null;
@@ -175,9 +186,12 @@ export function pinDragHandlers(
   return {
     onDragMove: (pinId, latlng) => drag.move(pinId, latlng),
     onDragEnd: (pinId, latlng) => {
-      const written = commit(pinId, latlng);
-      drag.end();
-      return written;
+      try {
+        return commit(pinId, latlng);
+      } finally {
+        // 쓰다가 예외가 나도 다른 화면에 흐린 핀이 남지 않게 한다.
+        drag.end();
+      }
     },
     onDragCancel: () => drag.end(),
   };

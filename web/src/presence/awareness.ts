@@ -272,16 +272,18 @@ export interface RemoteDrag {
 /**
  * 남이 끄는 핀. 핀 id → 지금 위치. 이 핀은 문서의 position 대신 여기에 흐리게 그린다(결정 0016).
  * 두 기기가 같은 핀을 끌면 clientId가 작은 쪽을 쓴다. 어느 화면에서나 같은 쪽이 보인다.
- * canDrag로 끌 수 있는 핀(직접 핀)만 남긴다. 카카오 핀은 끌어서 옮길 수 없다(docs/realtime.md).
+ * isDirectPin으로 직접 핀만 남긴다. 카카오 핀은 끌어서 옮길 수 없다(docs/realtime.md).
+ * isDirectPin은 핀 종류만 본다. 내 권한은 보지 않는다. 보기 권한이어도 남이 끄는 핀은 보여야 한다.
+ * 그래서 PinView.draggable(편집 권한까지 본 값)을 넘기지 않는다.
  */
 export function remoteDrags(
   devices: readonly PresenceDevice[],
-  canDrag: (pinId: string) => boolean,
+  isDirectPin: (pinId: string) => boolean,
 ): Map<string, RemoteDrag> {
   const drags = new Map<string, RemoteDrag>();
   for (const { clientId, presence } of devices) {
     const { drag, participant } = presence;
-    if (drag && canDrag(drag.pinId) && !drags.has(drag.pinId)) {
+    if (drag && isDirectPin(drag.pinId) && !drags.has(drag.pinId)) {
       drags.set(drag.pinId, {
         clientId,
         position: { lat: drag.lat, lng: drag.lng },

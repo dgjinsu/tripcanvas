@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeMapLoader } from "../test/fakeMapView";
 import { MapCanvas } from "./MapCanvas";
-import { INITIAL_VIEW, type MapView } from "./mapView";
+import { INITIAL_VIEW, MAP_AREA_ATTRIBUTE, type MapView } from "./mapView";
 
 afterEach(() => {
   cleanup();
@@ -29,6 +29,10 @@ describe("MapCanvas", () => {
 
     const map = loader.created();
     expect(map?.container).toBe(screen.getByTestId("map-box"));
+    // 커서 보내기가 지도 위 층까지 지도로 보도록 감싼 상자에 표시를 단다.
+    expect(map?.container.parentElement?.hasAttribute(MAP_AREA_ATTRIBUTE)).toBe(
+      true,
+    );
     expect(onReady).toHaveBeenCalledExactlyOnceWith(map);
   });
 

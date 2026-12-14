@@ -138,6 +138,44 @@ describe("내 포인터 보내기", () => {
       expect(sent).toEqual([{ cursor: cursorAt(10, 10) }, { cursor: null }]);
     });
 
+    it("area를 주면 지도 위 층에 올라가도 떠난 것으로 보지 않는다", () => {
+      pointer.stop();
+      sent = [];
+      // 지도 상자와 커서 층을 감싼 상자. 가장자리 커서 이름표는 지도 상자 밖이다.
+      const area = document.createElement("div");
+      const edgeTag = document.createElement("button");
+      document.body.appendChild(area);
+      area.append(map.container, edgeTag);
+      pointer = startLocalPointer({
+        map,
+        area,
+        send: (fields) => sent.push(fields),
+        now: () => 1234,
+      });
+
+      move(map, 10, 10);
+      // 이름표 위로 올라간다. 지도 상자는 떠났지만 area 안이다.
+      map.container.dispatchEvent(new PointerEvent("pointerleave"));
+      edgeTag.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          clientX: 790,
+          clientY: 300,
+        }),
+      );
+      vi.advanceTimersByTime(1000);
+      expect(sent).toEqual([
+        { cursor: cursorAt(10, 10) },
+        { cursor: cursorAt(790, 300) },
+      ]);
+
+      // area를 떠나면 null이다.
+      area.dispatchEvent(new PointerEvent("pointerleave"));
+      vi.advanceTimersByTime(1000);
+      expect(sent.at(-1)).toEqual({ cursor: null });
+      area.remove();
+    });
+
     it("끄면 바로 null을 보내고 더는 보내지 않는다", () => {
       move(map, 10, 10);
       const first = { cursor: cursorAt(10, 10) };
@@ -176,6 +214,18 @@ describe("내 포인터 보내기", () => {
         { drag: { pinId: "pin-1", lat: 37, lng: 127 } },
         { drag: null },
       ]);
+    });
+
+    it("탭이 가려진 뒤 끝내면 타이머를 기다리지 않고 바로 null을 보낸다", () => {
+      // 앱을 바꾸면 가려짐이 먼저 오고 끌기 취소가 뒤에 온다.
+      pointer.move("pin-1", { lat: 37, lng: 127 });
+      pointer.move("pin-1", { lat: 37.3, lng: 127 });
+      setVisibility("hidden");
+      expect(sent.at(-1)).toEqual({
+        drag: { pinId: "pin-1", lat: 37.3, lng: 127 },
+      });
+      pointer.end();
+      expect(sent.at(-1)).toEqual({ drag: null });
     });
 
     it("보낸 적이 없으면 끝내도 아무것도 보내지 않는다", () => {
@@ -286,6 +336,16 @@ describe("pinDragHandlers", () => {
   it("쓰지 못했으면 false를 돌려준다. drag는 그래도 비운다", () => {
     const { order, handlers } = setup(false);
     expect(handlers.onDragEnd("pin-1", latlng)).toBe(false);
+    expect(order).toEqual(["commit", "end"]);
+  });
+
+  it("쓰다가 예외가 나도 drag를 비운다", () => {
+    const { order, drag } = setup(true);
+    const failing = pinDragHandlers(drag, () => {
+      order.push("commit");
+      throw new Error("관찰자 오류");
+    });
+    expect(() => failing.onDragEnd("pin-1", latlng)).toThrow("관찰자 오류");
     expect(order).toEqual(["commit", "end"]);
   });
 

@@ -74,6 +74,12 @@ export const INITIAL_VIEW: MapViewState = { center: SEOUL_CITY_HALL, level: 7 };
 /** addMarker로 얹은 요소에 붙는 표시. 길게 누르기는 이 안에서 시작한 누르기를 무시한다. */
 export const MARKER_ATTRIBUTE = "data-map-marker";
 
+/**
+ * 지도 상자와 그 위 층(핀 밖의 커서 층 등)을 감싼 요소에 붙는 표시. MapCanvas가 붙인다.
+ * 내 커서 보내기는 포인터가 이 안에 있으면 지도 위로 본다.
+ */
+export const MAP_AREA_ATTRIBUTE = "data-map-area";
+
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
