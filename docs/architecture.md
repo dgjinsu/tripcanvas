@@ -54,7 +54,10 @@ infra/      Docker Compose, Nginx 설정
 docs/       문서
 ```
 
-Yjs 문서를 읽고 쓰는 코드는 `web/` 안의 한 폴더에 모으고, 화면 컴포넌트와 분리한 순수 함수로 둔다. 단위 테스트를 쓰기 위해서다([workflow.md](workflow.md)의 테스트 원칙).
+Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴포넌트와 분리한 순수 함수로 둔다. 단위 테스트를 쓰기 위해서다([workflow.md](workflow.md)의 테스트 원칙).
+
+- 폴더마다 `CLAUDE.md`(`infra/`는 `README.md`)에 그 폴더의 명령과 규칙이 있다.
+- 환경 변수는 루트 `.env` 하나에 둔다. 세 서버와 Compose가 각자 이 파일을 읽는다([결정 0012](decisions/0012-single-root-env-file.md)).
 
 ## 데이터 모델
 
@@ -80,6 +83,11 @@ Yjs 문서를 읽고 쓰는 코드는 `web/` 안의 한 폴더에 모으고, 화
 - **동선에서 빠진 핀은 후보 목록에 남는다.** 핀을 지우면 그 핀의 동선 항목과 표도 같이 지운다.
 - **카카오 장소 정보는 장소 id만 저장한다.** 이름·위치·주소·전화는 화면이 볼 때마다 검색해 메모리에만 둔다. API 서버도 카카오 응답을 캐시하지 않는다([결정 0007](decisions/0007-kakao-place-store-id-only.md)).
 - **참여자 목록은 API 서버가 준다.** 화면은 접속하지 않은 사람의 이름과 색을 이 목록에서 찾는다. 참여자는 지우지 않는다([결정 0008](decisions/0008-participant-list-from-api.md)).
+- **PostgreSQL 테이블은 API 서버의 Flyway가 모두 만든다.** 실시간 서버가 쓰는 Yjs 저장본(`yjs_document`)과 여행 요약도 그렇다. 실시간 서버는 테이블을 만들지 않는다([결정 0013](decisions/0013-flyway-owns-schema-uuid-v7.md)).
+- **Yjs 저장본 테이블은 실시간 서버만 읽고 쓴다.** API 서버에는 이 테이블의 엔티티가 없다.
+- **id는 UUID v7이다.** 여행 id는 주소와 Yjs 문서 이름에, 참여자 id는 투표 키에 들어가기 때문이다.
+- **여행의 만든 사람은 그 여행의 참여자 행이다.** `trip.created_by`가 같은 여행의 `participant.id`를 가리킨다.
+- **초대의 만료일이 비어 있으면 만료되지 않는다.** 링크를 닫을 때는 만료일에 지금 시각을 넣는다.
 
 ## API
 
