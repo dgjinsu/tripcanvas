@@ -2,7 +2,7 @@
 
 여럿이 한 지도에 동시에 들어와 장소를 모으고, 투표로 정하고, 날짜별 동선까지 같이 짜는 여행 계획 웹 서비스.
 
-> 지금은 설계 단계다. 코드는 아직 없고 문서와 화면 시안만 있다.
+> 지금은 뼈대 단계다. 세 서버가 뜨지만 기능은 아직 없다.
 
 ## 무엇이 다른가
 
@@ -25,10 +25,10 @@
 ## 폴더
 
 ```
-web/        화면 (React)                 — M2에서 만든다
-api/        API 서버 (Spring Boot)       — M2에서 만든다
-realtime/   실시간 서버 (Hocuspocus)     — M2에서 만든다
-infra/      Docker Compose, Nginx        — M2에서 만든다
+web/        화면 (React)
+api/        API 서버 (Spring Boot)
+realtime/   실시간 서버 (Hocuspocus)
+infra/      Docker Compose. 지금은 로컬 PostgreSQL만 띄운다
 docs/       설계 문서, 결정 기록, 화면 시안
 ```
 
@@ -44,4 +44,38 @@ docs/       설계 문서, 결정 기록, 화면 시안
 
 ## 실행 방법
 
-M2(뼈대)에서 채운다.
+Node 24와 npm, JDK 21, Docker가 필요하다. 명령은 저장소 루트에서 시작한다.
+
+1. `.env.example`을 `.env`로 복사하고 `POSTGRES_PASSWORD`를 채운다. 값은 아무거나 된다.
+
+   ```bash
+   cp .env.example .env
+   ```
+
+2. PostgreSQL을 띄운다.
+
+   ```bash
+   docker compose --env-file .env -f infra/docker-compose.yml up -d
+   ```
+
+3. API 서버를 띄운다. 처음 뜰 때 Flyway가 테이블을 만든다. http://localhost:8080/actuator/health 가 `UP`을 돌려주면 된다.
+
+   ```bash
+   cd api && ./gradlew bootRun
+   ```
+
+4. 다른 터미널에서 실시간 서버를 띄운다. `ws://localhost:1234`에서 받는다.
+
+   ```bash
+   cd realtime && npm ci && npm run dev
+   ```
+
+5. 다른 터미널에서 화면을 띄우고 http://localhost:5173 을 연다.
+
+   ```bash
+   cd web && npm ci && npm run dev
+   ```
+
+- Windows PowerShell에서는 `./gradlew` 대신 `.\gradlew.bat`을 쓴다.
+- DB 내리기와 초기화는 [infra/README.md](infra/README.md)에 있다.
+- 폴더별 명령과 규칙은 [web/CLAUDE.md](web/CLAUDE.md), [realtime/CLAUDE.md](realtime/CLAUDE.md), [api/CLAUDE.md](api/CLAUDE.md)에 있다.

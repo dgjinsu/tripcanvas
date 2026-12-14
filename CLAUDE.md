@@ -1,6 +1,6 @@
 # 트립캔버스
 
-여럿이 한 지도에 동시에 들어와 장소를 모으고, 투표로 정하고, 날짜별 동선까지 같이 짜는 여행 계획 웹 서비스. 혼자 만드는 포트폴리오 프로젝트이고, 지금은 설계 단계라 코드가 없다.
+여럿이 한 지도에 동시에 들어와 장소를 모으고, 투표로 정하고, 날짜별 동선까지 같이 짜는 여행 계획 웹 서비스. 혼자 만드는 포트폴리오 프로젝트다. 지금은 세 서버의 뼈대만 있고 기능 코드는 없다.
 
 ## 먼저 읽을 문서
 
@@ -22,7 +22,25 @@ infra/      Docker Compose, Nginx
 docs/       문서
 ```
 
-`web/`, `api/`, `realtime/`, `infra/`는 M2에서 만든다. 빌드·테스트·실행 명령도 그때 여기에 적는다.
+`web/`, `realtime/`, `api/`에는 폴더마다 `CLAUDE.md`가 있다. 그 폴더의 명령, 환경 변수, 규칙은 거기에 적는다. `infra/`는 `infra/README.md`에 적는다.
+
+## 명령
+
+Node 24와 npm, JDK 21, Docker를 쓴다. 환경 변수는 루트 `.env` 하나에 둔다. `.env.example`을 복사해 만든다.
+
+| 하는 일 | 명령 | 어디서 |
+| --- | --- | --- |
+| DB 띄우기 | `docker compose --env-file .env -f infra/docker-compose.yml up -d` | 루트 |
+| API 서버 띄우기 (http://localhost:8080) | `./gradlew bootRun` | `api/` |
+| API 빌드와 테스트 | `./gradlew build` | `api/` |
+| 실시간 서버 띄우기 (ws://localhost:1234) | `npm ci` 뒤 `npm run dev` | `realtime/` |
+| 화면 띄우기 (http://localhost:5173) | `npm ci` 뒤 `npm run dev` | `web/` |
+| 화면·실시간 서버 검사 | `npm run lint`, `npm test`, `npm run build` | `web/`, `realtime/` |
+
+- Windows PowerShell에서는 `./gradlew` 대신 `.\gradlew.bat`을 쓴다.
+- API 테스트는 Testcontainers로 PostgreSQL을 띄운다. Docker가 켜져 있어야 한다.
+- DB 내리기와 초기화는 `infra/README.md`에 있다.
+- CI는 PR이 건드린 폴더의 검사만 돌린다(`.github/workflows/`).
 
 ## 어기면 안 되는 규칙
 
