@@ -19,6 +19,7 @@
 | [0013](0013-flyway-owns-schema-uuid-v7.md) | DB 테이블은 API 서버의 Flyway가 모두 만들고, id는 UUID v7로 짓는다 | 2026-12-14 |
 | [0014](0014-session-cookie-and-participant-jwt.md) | 만든 사람은 세션 쿠키로, 참여자는 JWT로 알아보고, 세 서버를 한 주소 아래 둔다 | 2026-12-14 |
 | [0015](0015-connection-reject-reasons-and-local-save.md) | 연결 거절은 이유 두 가지로 나누고, 브라우저 저장은 편집 권한일 때만 한다 | 2026-12-14 |
+| [0016](0016-pin-fields-presence-and-places-api.md) | 핀 필드와 접속 상태 모양을 정하고, 장소 검색은 참여자 토큰으로 부른다 | 2026-12-14 |
 
 ## 쓰는 방법
 

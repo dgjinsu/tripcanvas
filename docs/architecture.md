@@ -147,12 +147,36 @@ API 서버는 바깥과 통하는 일만 맡는다. 업로드 주소 발급은 M
 | 409 | `NO_COLOR_LEFT` | 색 6개를 모두 써서 새 참여자를 받을 수 없을 때 |
 | 410 | `INVITE_EXPIRED` | 초대의 만료일이 지났을 때 |
 
-### M3 이후
+### M3: 장소
+
+카카오 장소 API를 대신 부른다. 응답을 캐시하거나 저장하지 않는다([결정 0007](decisions/0007-kakao-place-store-id-only.md)). 정한 내용은 [결정 0016](decisions/0016-pin-fields-presence-and-places-api.md)에 있다.
+
+| 요청 | 인증 | 하는 일 |
+| --- | --- | --- |
+| `GET /api/places/search?query={검색어}&page={1~3}` | 참여자 토큰 | 카카오 키워드 검색. 한 쪽에 15개 |
+| `GET /api/places/address?lat={위도}&lng={경도}` | 참여자 토큰 | 카카오 좌표→주소 변환 |
+
+| 응답 | 모양 |
+| --- | --- |
+| 장소 검색 | `{ "places": [ 장소 ], "isEnd" }` |
+| 장소 | `{ "placeId", "name", "category", "address", "roadAddress", "phone", "lat", "lng", "placeUrl" }` |
+| 주소 찾기 | `{ "address", "roadAddress" }`. 주소가 없는 좌표면 둘 다 `null`이다 |
+
+- **입력 규칙:** `query`는 앞뒤 공백을 지우고 1~100자다. `page`는 1~3이고 없으면 1이다. 위도와 경도는 범위 안의 숫자다.
+- 빈 문자열은 `null`로 바꾼다. `lat`과 `lng`은 숫자다.
+- 편집과 보기 권한 모두 부를 수 있다. 토큰의 여행은 보지 않는다.
+
+| 상태 | `code` | 언제 |
+| --- | --- | --- |
+| 400 | `VALIDATION` | 입력 규칙에 어긋날 때 |
+| 401 | `UNAUTHORIZED` | 토큰이 없거나 틀릴 때 |
+| 502 | `KAKAO_UNAVAILABLE` | 카카오가 실패하거나 3초 안에 답하지 않을 때, 한도를 넘었을 때 |
+
+### M4 이후
 
 | 요청 | 하는 일 |
 | --- | --- |
 | `POST /api/trips/{id}/candidates/preview` | 붙여 넣은 글을 받아 후보 카드(제목, 사진, 위치 후보)를 돌려준다. 저장하지 않는다 |
-| `GET /api/places/search` | 카카오 키워드 검색을 대신 부른다. 응답을 캐시하거나 저장하지 않는다 |
 | `GET /api/places/nearest-station` | 좌표에서 가장 가까운 지하철역과 거리를 돌려준다 (카카오 카테고리 검색) |
 
 ## 로그인과 권한
