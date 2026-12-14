@@ -402,6 +402,21 @@ describe("입력 검사", () => {
     );
     expect(readPins(doc).map((pin) => pin.id)).toEqual(["z", "a", "b"]);
   });
+
+  it("createdAt이 없으면 음수 시각보다도 앞에 둔다", () => {
+    const doc = new Y.Doc();
+    const pins = tripMaps(doc).pins;
+    doc.transact(() => {
+      pins.set("neg", new Y.Map<unknown>([["createdAt", -5]]));
+      pins.set("nul-b", new Y.Map<unknown>([]));
+      pins.set("nul-a", new Y.Map<unknown>([]));
+    });
+    expect(readPins(doc).map((pin) => pin.id)).toEqual([
+      "nul-a",
+      "nul-b",
+      "neg",
+    ]);
+  });
 });
 
 describe("위치 없는 직접 핀", () => {
@@ -478,6 +493,60 @@ describe("위치 없는 직접 핀", () => {
     expect(readPin(a, "p1")).toBeNull();
     expect(tripMaps(a).votes.toJSON()).toEqual({});
     expectSameDocs(a, b);
+  });
+
+  it("두 사람이 동시에 위치를 주면 한 사람의 위치만 온전히 남는다", () => {
+    const [a, b] = twoDocs(setup);
+    movePin(a, "p1", BUSAN, ORIGIN);
+    movePin(b, "p1", JEJU, ORIGIN);
+    sync(a, b);
+
+    const pin = readPin(a, "p1");
+    expect(pin?.kind).toBe("dropped");
+    expect([BUSAN, JEJU]).toContainEqual(
+      pin?.kind === "dropped" ? pin.position : null,
+    );
+    expectSameDocs(a, b);
+  });
+
+  it("kakao 키가 틀린 핀은 position이 있어도 null로 읽고, 옮기지 않는다", () => {
+    const doc = new Y.Doc();
+    tripMaps(doc).pins.set(
+      "k2",
+      new Y.Map<unknown>([
+        ["kakao", { placeId: " ", query: "x" }],
+        ["position", SEOUL],
+        ["createdBy", "u1"],
+        ["createdAt", 1],
+      ]),
+    );
+    const update = vi.fn();
+    doc.on("update", update);
+
+    expect(readPin(doc, "k2")).toMatchObject({
+      kind: "dropped",
+      position: null,
+    });
+    expect(movePin(doc, "k2", BUSAN, ORIGIN)).toBe(false);
+    expect(update).not.toHaveBeenCalled();
+    expect(
+      (tripMaps(doc).pins.get("k2") as Y.Map<unknown>).get("position"),
+    ).toEqual(SEOUL);
+  });
+
+  it("Y.Map이 아닌 값은 핀이 아니라서 지우지 않는다", () => {
+    const doc = new Y.Doc();
+    const { pins, stops } = tripMaps(doc);
+    doc.transact(() => {
+      pins.set("junk", { position: SEOUL });
+      stops.set("s1", { pinId: "junk", day: 1, order: "a0" });
+    });
+    const update = vi.fn();
+    doc.on("update", update);
+
+    expect(deletePin(doc, "junk", ORIGIN)).toBe(false);
+    expect(update).not.toHaveBeenCalled();
+    expect(readPin(doc, "junk")).toBeNull();
   });
 
   it("한 사람이 위치를 주는 동안 다른 사람이 메모를 쓰면 둘 다 남는다", () => {

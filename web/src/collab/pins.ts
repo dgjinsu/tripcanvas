@@ -206,10 +206,10 @@ function toPin(id: string, value: unknown): Pin | null {
 }
 
 function comparePins(a: Pin, b: Pin): number {
-  const at = a.createdAt ?? 0;
-  const bt = b.createdAt ?? 0;
+  const at = a.createdAt ?? Number.NEGATIVE_INFINITY;
+  const bt = b.createdAt ?? Number.NEGATIVE_INFINITY;
   if (at !== bt) {
-    return at - bt;
+    return at < bt ? -1 : 1;
   }
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
@@ -427,7 +427,7 @@ function pinIdOf(value: unknown): unknown {
 /**
  * 핀과 그 핀을 가리키는 동선 항목, 숙소 확정, 표를 한 트랜잭션에서 지운다. 되돌리면 모두 돌아온다.
  * 동시에 다른 사람이 그 핀에 쓴 항목은 남는다(고아). 읽는 쪽이 readPin으로 걸러 낸다.
- * 핀이 없으면 false고 아무것도 지우지 않는다.
+ * 핀이 없거나 값이 Y.Map이 아니면 false고 아무것도 지우지 않는다.
  */
 export function deletePin(
   doc: Y.Doc,
@@ -435,7 +435,8 @@ export function deletePin(
   origin: WriteOrigin,
 ): boolean {
   const { pins, stops, votes, lodging } = tripMaps(doc);
-  if (!pins.has(pinId)) {
+  // Y.Map이 아닌 값은 핀이 아니므로 지우지 않는다. 그것을 가리키는 항목은 읽는 쪽이 고아로 거른다.
+  if (pinMapOf(doc, pinId) === null) {
     return false;
   }
   const prefix = voteKeyPrefix(pinId);

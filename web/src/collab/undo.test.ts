@@ -369,6 +369,25 @@ describe("되돌리기", () => {
       expect(snapshot(a.doc)).toEqual(snapshot(b.doc));
     });
 
+    it("위치 없이 돌아온 핀에 다른 기기가 위치를 주고, 그 기기가 되돌리면 다시 위치가 없다", () => {
+      const { a, b } = pinFromOther();
+      deletePin(a.doc, "p1", a.undo.origin);
+      movePin(b.doc, "p1", JEJU, b.undo.origin);
+      sync(a.doc, b.doc);
+      a.undo.undo();
+      sync(a.doc, b.doc);
+      expect(readPin(b.doc, "p1")).toMatchObject({ position: null });
+
+      expect(movePin(b.doc, "p1", BUSAN, b.undo.origin)).toBe(true);
+      sync(a.doc, b.doc);
+      expect(readPin(a.doc, "p1")).toMatchObject({ position: BUSAN });
+
+      expect(b.undo.undo()).toBe(true);
+      sync(a.doc, b.doc);
+      expect(readPin(a.doc, "p1")).toMatchObject({ position: null });
+      expect(snapshot(a.doc)).toEqual(snapshot(b.doc));
+    });
+
     it("지우는 동안 남이 고친 이름은 지우기를 되돌리면 옛 이름도 새 이름도 없다", () => {
       const { a, b } = pinFromOther();
       deletePin(a.doc, "p1", a.undo.origin);
