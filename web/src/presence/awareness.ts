@@ -1,0 +1,291 @@
+// 접속 상태(awareness)에 싣는 값의 모양과 읽기. 이름과 모양은 결정 0016의 '접속 상태'를 따른다.
+// 문서에는 아무것도 쓰지 않는다. 받은 값은 다른 기기가 보낸 것이라 모양을 믿지 않고 하나씩 확인한다.
+import { isLatLng, type Corners, type LatLng } from "../map/mapView";
+
+export interface PresenceParticipant {
+  id: string;
+  nickname: string;
+  color: string;
+}
+
+/** 커서는 화면 픽셀이 아니라 위도·경도로 보낸다. t는 보낸 시각(밀리초)이다 */
+export interface PresenceCursor {
+  lat: number;
+  lng: number;
+  t: number;
+}
+
+/** 보는 영역의 네 꼭짓점. 왼쪽 위부터 시계 방향이다 */
+export type PresenceViewport = Corners;
+
+export interface PresenceDrag {
+  pinId: string;
+  lat: number;
+  lng: number;
+}
+
+/** 보내는 값. 필드마다 따로 보낸다 */
+export interface PresenceFields {
+  participant: PresenceParticipant;
+  cursor: PresenceCursor | null;
+  viewport: PresenceViewport;
+  selection: string | null;
+  drag: PresenceDrag | null;
+}
+
+/** 받은 값. 없거나 모양이 틀린 필드는 null이다 */
+export type Presence = {
+  [K in keyof PresenceFields]: Exclude<PresenceFields[K], null> | null;
+};
+
+export interface AwarenessChanges {
+  added: number[];
+  updated: number[];
+  removed: number[];
+}
+
+/**
+ * 접속 상태에서 쓰는 것만 적은 인터페이스. y-protocols의 Awareness가 이 모양이다.
+ * Hocuspocus 공급자의 provider.awareness를 그대로 넘기면 된다.
+ */
+export interface AwarenessLike {
+  readonly clientID: number;
+  getStates(): Map<number, Record<string, unknown>>;
+  setLocalStateField(field: string, value: unknown): void;
+  on(
+    event: "change",
+    handler: (changes: AwarenessChanges, origin: unknown) => void,
+  ): void;
+  off(
+    event: "change",
+    handler: (changes: AwarenessChanges, origin: unknown) => void,
+  ): void;
+}
+
+/** 필드 하나를 보낸다. 공급자의 setAwarenessField(이름, 값)과 같다 */
+export function setPresenceField<K extends keyof PresenceFields>(
+  awareness: Pick<AwarenessLike, "setLocalStateField">,
+  field: K,
+  value: PresenceFields[K],
+): void {
+  awareness.setLocalStateField(field, value);
+}
+
+/* ---------- 읽기 ---------- */
+
+/** 참여자 색은 #RRGGBB만 받는다. 다른 값은 CSS로 바깥 주소를 부를 수 있다 */
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value !== "";
+}
+
+export function parseParticipant(value: unknown): PresenceParticipant | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { id, nickname, color } = value;
+  if (
+    !isNonEmptyString(id) ||
+    typeof nickname !== "string" ||
+    typeof color !== "string" ||
+    !HEX_COLOR.test(color)
+  ) {
+    return null;
+  }
+  return { id, nickname, color };
+}
+
+export function parseCursor(value: unknown): PresenceCursor | null {
+  if (!isLatLng(value)) {
+    return null;
+  }
+  const { t } = value as unknown as Record<string, unknown>;
+  if (typeof t !== "number" || !Number.isFinite(t)) {
+    return null;
+  }
+  return { lat: value.lat, lng: value.lng, t };
+}
+
+export function parseViewport(value: unknown): PresenceViewport | null {
+  if (!Array.isArray(value) || value.length !== 4) {
+    return null;
+  }
+  const corners: LatLng[] = [];
+  for (const corner of value as unknown[]) {
+    if (!isLatLng(corner)) {
+      return null;
+    }
+    corners.push({ lat: corner.lat, lng: corner.lng });
+  }
+  return corners as PresenceViewport;
+}
+
+export function parseSelection(value: unknown): string | null {
+  return isNonEmptyString(value) ? value : null;
+}
+
+export function parseDrag(value: unknown): PresenceDrag | null {
+  if (!isRecord(value) || !isNonEmptyString(value.pinId) || !isLatLng(value)) {
+    return null;
+  }
+  return { pinId: value.pinId, lat: value.lat, lng: value.lng };
+}
+
+export function parsePresence(state: unknown): Presence {
+  const record = isRecord(state) ? state : {};
+  return {
+    participant: parseParticipant(record.participant),
+    cursor: parseCursor(record.cursor),
+    viewport: parseViewport(record.viewport),
+    selection: parseSelection(record.selection),
+    drag: parseDrag(record.drag),
+  };
+}
+
+/* ---------- 기기와 사람 ---------- */
+
+/** 접속한 기기 하나. 한 참여자가 여러 기기로 들어올 수 있다(결정 0009) */
+export interface PresenceDevice {
+  clientId: number;
+  presence: Presence;
+}
+
+/** 모든 기기. clientId 순이다 */
+export function listDevices(
+  states: ReadonlyMap<number, unknown>,
+): PresenceDevice[] {
+  return [...states.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([clientId, state]) => ({ clientId, presence: parsePresence(state) }));
+}
+
+/** 내 기기를 뺀 기기. 같은 참여자의 다른 기기는 남긴다. 커서는 기기마다 그린다 */
+export function otherDevices(
+  states: ReadonlyMap<number, unknown>,
+  myClientId: number,
+): PresenceDevice[] {
+  return listDevices(states).filter((device) => device.clientId !== myClientId);
+}
+
+/** 접속 중인 사람. 참여자 id로 묶었다 */
+export interface PresentPerson extends PresenceParticipant {
+  clientIds: number[];
+  /** 내 기기가 이 사람의 기기 중에 있다 */
+  isMe: boolean;
+}
+
+/**
+ * 참여자 id로 묶은 사람 목록(아바타용). 참여자를 아직 보내지 않은 기기는 뺀다.
+ * 나를 맨 앞에, 나머지는 닉네임 순으로 둔다. 닉네임과 색은 clientId가 가장 작은 기기의 값을 쓴다.
+ */
+export function groupPeople(
+  states: ReadonlyMap<number, unknown>,
+  myClientId: number,
+): PresentPerson[] {
+  const people = new Map<string, PresentPerson>();
+  for (const { clientId, presence } of listDevices(states)) {
+    const participant = presence.participant;
+    if (!participant) {
+      continue;
+    }
+    const person = people.get(participant.id);
+    if (person) {
+      person.clientIds.push(clientId);
+      person.isMe ||= clientId === myClientId;
+    } else {
+      people.set(participant.id, {
+        ...participant,
+        clientIds: [clientId],
+        isMe: clientId === myClientId,
+      });
+    }
+  }
+  return [...people.values()].sort((a, b) => {
+    if (a.isMe !== b.isMe) {
+      return a.isMe ? -1 : 1;
+    }
+    return (
+      a.nickname.localeCompare(b.nickname, "ko") || a.id.localeCompare(b.id)
+    );
+  });
+}
+
+/* ---------- 그리기에 쓰는 값 ---------- */
+
+export interface RemoteCursor {
+  clientId: number;
+  nickname: string;
+  color: string;
+  position: LatLng;
+  t: number;
+}
+
+/** 그릴 커서. 참여자를 모르는 기기는 이름표를 달 수 없어 뺀다 */
+export function remoteCursors(
+  devices: readonly PresenceDevice[],
+): RemoteCursor[] {
+  const cursors: RemoteCursor[] = [];
+  for (const { clientId, presence } of devices) {
+    const { participant, cursor } = presence;
+    if (participant && cursor) {
+      cursors.push({
+        clientId,
+        nickname: participant.nickname,
+        color: participant.color,
+        position: { lat: cursor.lat, lng: cursor.lng },
+        t: cursor.t,
+      });
+    }
+  }
+  return cursors;
+}
+
+export interface RemoteDrag {
+  clientId: number;
+  position: LatLng;
+  /** 끄는 사람 색. 참여자를 모르면 null */
+  color: string | null;
+}
+
+/**
+ * 남이 끄는 핀. 핀 id → 지금 위치. 이 핀은 문서의 position 대신 여기에 흐리게 그린다(결정 0016).
+ * 두 기기가 같은 핀을 끌면 clientId가 작은 쪽을 쓴다. 어느 화면에서나 같은 쪽이 보인다.
+ */
+export function remoteDrags(
+  devices: readonly PresenceDevice[],
+): Map<string, RemoteDrag> {
+  const drags = new Map<string, RemoteDrag>();
+  for (const { clientId, presence } of devices) {
+    const { drag, participant } = presence;
+    if (drag && !drags.has(drag.pinId)) {
+      drags.set(drag.pinId, {
+        clientId,
+        position: { lat: drag.lat, lng: drag.lng },
+        color: participant?.color ?? null,
+      });
+    }
+  }
+  return drags;
+}
+
+/**
+ * 남이 고른 핀. 핀 id → 고른 사람 색. 그 색으로 테두리를 두른다.
+ * 여럿이 고르면 clientId가 작은 쪽의 색을 쓴다. 참여자를 모르는 기기는 뺀다.
+ */
+export function remoteSelections(
+  devices: readonly PresenceDevice[],
+): Map<string, string> {
+  const selections = new Map<string, string>();
+  for (const { presence } of devices) {
+    const { selection, participant } = presence;
+    if (selection && participant && !selections.has(selection)) {
+      selections.set(selection, participant.color);
+    }
+  }
+  return selections;
+}
