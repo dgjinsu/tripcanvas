@@ -519,7 +519,8 @@ export function TripMapScreen({
             다시 하기
           </button>
           <span className="faint" role="status">
-            {undoNote ?? "지도를 우클릭하면 그 자리에 장소를 넣어요."}
+            {undoNote ??
+              "지도를 우클릭하거나 길게 누르면 그 자리에 장소를 넣어요."}
           </span>
         </div>
       )}

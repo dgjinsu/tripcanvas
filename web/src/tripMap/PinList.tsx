@@ -25,7 +25,8 @@ export function PinList({
   if (rows.length === 0) {
     return (
       <p className="faint">
-        아직 넣은 장소가 없어요. 장소를 찾거나 지도를 우클릭해 넣어 보세요.
+        아직 넣은 장소가 없어요. 장소를 찾거나 지도를 우클릭하거나 길게 눌러
+        넣어 보세요.
       </p>
     );
   }

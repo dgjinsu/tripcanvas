@@ -122,6 +122,8 @@ src/
 - 카카오 핀은 여행 화면마다 `createPlaceResolver` 하나로 다시 찾는다. 먼저 `peek(placeId)`를 보고, 없으면 `resolveKakaoPin`을 부른다.
   - `null`이면 후보 목록에 "위치를 찾지 못함"을 보여 준다.
   - 던지면 "다시 찾기"로 다시 시도할 수 있다.
+  - 같은 장소를 다른 검색어로 넣은 핀이 있으면, 한 검색어로 못 찾았을 때 아직 안 써 본 검색어로 다시 찾는다.
+  - 찾는 사이 검색 결과로 그 장소를 찾았으면, 늦게 온 "못 찾음"이나 실패로 덮지 않는다.
 - 찾은 값은 메모리에만 둔다. localStorage, IndexedDB, 접속 상태, 문서에 넣지 않는다(결정 0007).
 - 검색 결과 목록 아래에 `PLACE_SEARCH_ATTRIBUTION`("장소 검색: 카카오맵 오픈 API")을 적는다.
 - `normalizePlaceQuery`는 앞뒤 공백을 지우고 100자에서 자른다. `kakao.query`의 길이 제한(`PIN_TEXT_MAX`)과 같다.
@@ -134,6 +136,7 @@ src/
 - 핀 층은 문서도 접속 상태도 쓰지 않는다. 끄는 동안은 접속 상태로만 보낸다. 손을 떼면 문서에 한 번 쓴 뒤 `drag`를 `null`로 보낸다(결정 0018).
 - 끌기는 `pinDragHandlers(useMapPresence(map, awareness), commit)`로 잇는다. `commit`은 문서에 썼으면 `true`를 돌려준다.
 - 커서와 `drag`는 `startLocalPointer`의 한 제한기로 보낸다. 따로 `setLocalStateField`로 보내지 않는다.
+- 보는 영역(`viewport`)은 보내지 않는다. 카카오 장소로 옮긴 지도의 영역에 카카오 좌표가 담기기 때문이다(결정 0019). `startViewportSender`는 따라가기(2단계)를 위해 남겨 둔다.
 - 받은 접속 상태는 `parsePresence`로만 읽는다. 참여자 색은 `#RRGGBB`만 받는다. CSS로 바깥 주소를 부르는 값을 막는다.
 - 커서는 기기마다 그리고, 아바타는 참여자 id마다 그린다.
 - `MapCanvas`는 부모를 가득 채운다. 크기는 부모가 정한다.

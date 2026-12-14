@@ -7,7 +7,6 @@ import {
 } from "react";
 import { MAP_AREA_ATTRIBUTE, type MapView } from "../map/mapView";
 import {
-  setPresenceField,
   setPresenceFields,
   type AwarenessLike,
   type PresentPerson,
@@ -15,7 +14,6 @@ import {
 import { createPeopleStore } from "./peopleStore";
 import {
   startLocalPointer,
-  startViewportSender,
   type DragPresence,
   type LocalPointer,
 } from "./senders";
@@ -27,9 +25,11 @@ export function usePresentPeople(awareness: AwarenessLike): PresentPerson[] {
 }
 
 /**
- * 내 커서와 보는 영역을 접속 상태로 보낸다. 지도나 접속 상태가 없으면 아무것도 하지 않는다.
+ * 내 커서를 접속 상태로 보낸다. 지도나 접속 상태가 없으면 아무것도 하지 않는다.
  * 핀을 끄는 동안의 위치는 돌려주는 값으로 보낸다. 커서와 같은 제한기를 거친다.
  * 참여자(participant)는 연결할 때 따로 보낸다.
+ * 보는 영역(viewport)은 따라가기(2단계)를 만들 때까지 보내지 않는다. 카카오 장소로 옮긴 지도의
+ * 영역에는 카카오 좌표가 그대로 담긴다(결정 0019).
  */
 export function useMapPresence(
   map: MapView | null,
@@ -55,14 +55,9 @@ export function useMapPresence(
       send: (fields) => setPresenceFields(awareness, fields),
     });
     pointerRef.current = pointer;
-    const stopViewport = startViewportSender({
-      map,
-      send: (viewport) => setPresenceField(awareness, "viewport", viewport),
-    });
     return () => {
       pointer.stop();
       pointerRef.current = null;
-      stopViewport();
     };
   }, [map, awareness]);
 

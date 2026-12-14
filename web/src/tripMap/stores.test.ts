@@ -137,6 +137,64 @@ describe("카카오 핀 다시 찾기 저장소", () => {
     expect(store.getSnapshot().get("k1")).toMatchObject({ status: "found" });
   });
 
+  it("같은 장소를 다른 검색어로 넣은 핀이 있으면, 한 검색어로 못 찾았을 때 다른 검색어로 찾는다", async () => {
+    const { resolver, pending } = fakeResolver();
+    const store = createPlaceLookupStore(resolver);
+    store.ensure([{ placeId: "k1", query: "시장" }]);
+    // 찾는 중에 같은 장소를 다른 검색어로 넣은 핀이 온다.
+    store.ensure([
+      { placeId: "k1", query: "시장" },
+      { placeId: "k1", query: "국제시장" },
+    ]);
+    expect(resolver.resolveKakaoPin).toHaveBeenCalledTimes(1);
+
+    pending.get("k1")?.resolve(null);
+    await flush();
+    expect(resolver.resolveKakaoPin).toHaveBeenLastCalledWith({
+      placeId: "k1",
+      query: "국제시장",
+    });
+    expect(store.getSnapshot().get("k1")).toEqual({ status: "loading" });
+
+    pending.get("k1")?.resolve(place("k1"));
+    await flush();
+    expect(store.getSnapshot().get("k1")).toMatchObject({ status: "found" });
+  });
+
+  it("모든 검색어로 못 찾아야 못 찾음이고, 나중에 새 검색어로 넣은 핀이 오면 다시 찾는다", async () => {
+    const { resolver, pending } = fakeResolver();
+    const store = createPlaceLookupStore(resolver);
+    store.ensure([{ placeId: "k1", query: "시장" }]);
+    pending.get("k1")?.resolve(null);
+    await flush();
+    expect(store.getSnapshot().get("k1")).toEqual({ status: "missing" });
+
+    store.ensure([{ placeId: "k1", query: "시장" }]);
+    expect(resolver.resolveKakaoPin).toHaveBeenCalledTimes(1);
+
+    store.ensure([
+      { placeId: "k1", query: "시장" },
+      { placeId: "k1", query: "국제시장" },
+    ]);
+    expect(resolver.resolveKakaoPin).toHaveBeenCalledTimes(2);
+    pending.get("k1")?.resolve(null);
+    await flush();
+    expect(store.getSnapshot().get("k1")).toEqual({ status: "missing" });
+  });
+
+  it("찾는 사이 검색 결과로 찾은 장소는 늦게 온 못 찾음·실패로 덮지 않는다", async () => {
+    const { resolver, pending, known } = fakeResolver();
+    const store = createPlaceLookupStore(resolver);
+    store.ensure([{ placeId: "k1", query: "시장" }]);
+    known.set("k1", place("k1"));
+    store.ensure([{ placeId: "k1", query: "시장" }]);
+    expect(store.getSnapshot().get("k1")).toMatchObject({ status: "found" });
+
+    pending.get("k1")?.resolve(null);
+    await flush();
+    expect(store.getSnapshot().get("k1")).toMatchObject({ status: "found" });
+  });
+
   it("검색 결과로 넣어 둔 장소는 부르지 않고 바로 쓴다", () => {
     const { resolver, known } = fakeResolver();
     known.set("k1", place("k1"));
