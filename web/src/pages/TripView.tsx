@@ -43,7 +43,13 @@ export function TripView({
     () => onTokenRejected(token),
     [onTokenRejected, token],
   );
-  const connection = useTripConnection(tripId, token, rejectToken);
+  // 기기 저장은 편집 권한일 때만 한다. 보기 연결은 서버가 변경을 받지 않기 때문이다.
+  const connection = useTripConnection(
+    tripId,
+    token,
+    claims.role === "EDIT",
+    rejectToken,
+  );
   const [data, setData] = useState<Loaded<TripData>>({ status: "loading" });
   const [invites, setInvites] = useState<InviteCodes | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -155,6 +161,10 @@ const CONNECTION_TEXT: Record<
     text: "연결이 끊겼어요. 다시 연결하는 중이에요",
     tone: "warn",
   },
+  unavailable: {
+    text: "서버가 여행 문서를 열지 못했어요. 다시 시도하는 중이에요",
+    tone: "warn",
+  },
   rejected: { text: "실시간 서버가 연결을 거절했어요", tone: "danger" },
 };
 
@@ -166,9 +176,10 @@ function ConnectionBadge({ state }: { state: ConnectionState }) {
         <span className="dot" aria-hidden="true" />
         {text}
       </span>
-      {state.status === "disconnected" && state.localLoaded && (
-        <span className="faint">이 기기에 저장된 내용은 그대로 있어요.</span>
-      )}
+      {(state.status === "disconnected" || state.status === "unavailable") &&
+        state.localLoaded && (
+          <span className="faint">이 기기에 저장된 내용은 그대로 있어요.</span>
+        )}
     </div>
   );
 }

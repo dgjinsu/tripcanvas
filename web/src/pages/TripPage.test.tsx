@@ -85,6 +85,7 @@ describe("여행 화면", () => {
       tripId: "t-1",
       token,
       url: "ws://localhost:3000/realtime",
+      persistLocally: true,
     });
     expect(screen.getByText("연결하는 중이에요")).toBeTruthy();
     fakeConnection.emit({ status: "synced" });
@@ -113,6 +114,27 @@ describe("여행 화면", () => {
         "보기 전용으로 들어왔어요. 내용을 볼 수만 있어요.",
       ),
     ).toBeTruthy();
+    expect(fakeConnection.connectTrip).toHaveBeenCalledWith(
+      expect.objectContaining({ persistLocally: false }),
+    );
+  });
+
+  it("서버가 문서를 잠깐 못 열면 토큰을 지우지 않고 다시 시도한다고 알린다", async () => {
+    const token = makeToken({ trip: "t-1" });
+    localStorage.setItem("tripcanvas.token.t-1", token);
+    const api = setup(tripRoutes());
+    await screen.findByRole("heading", { name: "부산 2박 3일" });
+    fakeConnection.emit({ status: "unavailable", localLoaded: true });
+    expect(
+      screen.getByText(
+        "서버가 여행 문서를 열지 못했어요. 다시 시도하는 중이에요",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("이 기기에 저장된 내용은 그대로 있어요."),
+    ).toBeTruthy();
+    expect(localStorage.getItem("tripcanvas.token.t-1")).toBe(token);
+    expect(api.calls.some((c) => c.url === "/api/me")).toBe(false);
   });
 
   it("만든 사람에게는 편집용·보기용 링크 복사 버튼을 준다", async () => {

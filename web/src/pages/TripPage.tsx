@@ -106,6 +106,8 @@ function TripAccessGate({ tripId }: { tripId: string }) {
               type="button"
               className="btn"
               onClick={() => {
+                // 직접 다시 시도하면 거절 횟수를 처음부터 센다.
+                rejectedTokens.current.clear();
                 setState({ status: "loading" });
                 setRequest((r) => ({ ...r, attempt: r.attempt + 1 }));
               }}

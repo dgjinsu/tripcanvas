@@ -9,10 +9,12 @@ import {
 /**
  * 여행 문서에 연결하고 연결 상태를 돌려준다. 화면을 떠나면 연결을 닫는다.
  * 토큰이 바뀌면 부르는 쪽이 `key`로 컴포넌트를 새로 만들어 상태를 처음부터 센다.
+ * `persistLocally`는 편집 권한일 때만 true로 준다.
  */
 export function useTripConnection(
   tripId: string,
   token: string,
+  persistLocally: boolean,
   onRejected: () => void,
 ): ConnectionState {
   const [state, setState] = useState(INITIAL_CONNECTION_STATE);
@@ -23,6 +25,7 @@ export function useTripConnection(
       tripId,
       token,
       url: realtimeUrl(window.location),
+      persistLocally,
     });
     const unsubscribe = connection.subscribe((next) => {
       setState(next);
@@ -34,7 +37,7 @@ export function useTripConnection(
       unsubscribe();
       connection.destroy();
     };
-  }, [tripId, token]);
+  }, [tripId, token, persistLocally]);
 
   return state;
 }

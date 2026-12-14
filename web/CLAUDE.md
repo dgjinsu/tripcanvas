@@ -74,10 +74,15 @@ src/
 ## 실시간 연결 (`src/realtime/`)
 
 - 여행 화면은 `useTripConnection`으로 같은 출처의 `/realtime`(https면 wss)에 연결한다. 문서 이름은 `trip:{여행 id}`, 토큰은 공급자의 `token`이다.
-- 같은 문서를 IndexedDB `tripcanvas.trip:{여행 id}`에도 저장한다(`y-indexeddb`). 끊겨도 이 기기에 남고, 다시 연결되면 합쳐진다.
-- 연결 상태는 `connecting`, `connected`, `synced`, `disconnected`, `rejected`다. 보기 권한이면 서버가 읽기 전용으로 받고 화면에 표시한다.
+- 편집 권한이면 같은 문서를 IndexedDB `tripcanvas.trip:{여행 id}`에도 저장한다(`y-indexeddb`). 끊겨도 이 기기에 남고, 다시 연결되면 합쳐진다.
+- 보기 권한이면 기기에 저장하지 않는다. 서버가 보기 연결의 변경을 받지 않아서, 기기에만 남은 내용이 서버와 같은 것처럼 보이기 때문이다.
+- 연결 상태는 `connecting`, `connected`, `synced`, `disconnected`, `unavailable`, `rejected`다. `synced`는 서버와 문서를 맞췄다는 뜻이지 내 변경이 저장됐다는 뜻이 아니다.
+- 서버가 거절한 이유가 `permission-denied`일 때만 토큰 문제(`rejected`)로 본다. 다른 이유(예: `document-unavailable`)는 `unavailable`로 두고 토큰을 지우지 않는다.
+- `unavailable`이거나 서버가 문서 연결만 닫으면 열린 소켓으로 다시 들어간다(`provider.authenticate()`). 1초부터 두 배씩, 30초까지 기다린다. 문서를 맞추면 처음부터 센다.
+- 보기 권한이면 서버가 읽기 전용으로 받고 화면에 표시한다. 쓰기 막기는 `connection.readOnly`만 믿지 않는다. 인증 응답 전에는 `false`라서 토큰의 `role`로도 판단한다.
 - 토큰이 바뀌면 `key`로 컴포넌트를 새로 만들어 연결을 다시 연다.
 - 화면 테스트는 `src/test/fakeConnection.ts`로 연결을 바꿔 끼운다. jsdom에는 WebSocket 서버와 IndexedDB가 없다.
+- `connectTrip`은 공급자와 기기 저장을 바꿔 끼울 수 있다(`createProvider`, `createLocalStore`). `tripConnection.test.ts`가 이것으로 상태와 다시 시도를 시험한다.
 
 ## Yjs 로직 (`src/collab/`)
 
