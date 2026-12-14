@@ -4,6 +4,7 @@ import {
   createDroppedPin,
   deletePin,
   movePin,
+  observePins,
   readPin,
   readPins,
   renamePin,
@@ -235,6 +236,41 @@ describe("되돌리기", () => {
     a.undo.undo();
     expect(a.undo.redo()).toBe(true);
     expect(readPin(a.doc, "p1")).toBeNull();
+  });
+
+  it("같은 필드를 연달아 고친 것도 한 단계씩 되돌리고 다시 한다. 그사이 남이 고친 다른 필드는 남는다", () => {
+    const { a, b } = pinFromOther();
+    renamePin(a.doc, "p1", "하나", a.undo.origin);
+    renamePin(a.doc, "p1", "둘", a.undo.origin);
+    sync(a.doc, b.doc);
+    setPinMemo(b.doc, "p1", "b의 메모", b.undo.origin);
+    sync(a.doc, b.doc);
+
+    a.undo.undo();
+    expect(readPin(a.doc, "p1")).toMatchObject({ name: "하나" });
+    a.undo.undo();
+    expect(readPin(a.doc, "p1")).toMatchObject({ name: "처음" });
+    a.undo.redo();
+    expect(readPin(a.doc, "p1")).toMatchObject({ name: "하나" });
+    a.undo.redo();
+    expect(readPin(a.doc, "p1")).toMatchObject({
+      name: "둘",
+      memo: "b의 메모",
+    });
+    expect(a.undo.canRedo()).toBe(false);
+  });
+
+  it("되돌리는 도중에 불린 문서 구독에서도 남은 단계가 있으면 canUndo가 true다", () => {
+    // canRedo는 트랜잭션이 끝난 뒤에 바뀐다(Yjs가 구독 다음에 다시 하기 단계를 쌓는다). 그 변화는 onChange로 알린다.
+    const { doc, undo } = device();
+    createDroppedPin(doc, { position: SEOUL }, ctx(undo));
+    movePin(doc, "p1", BUSAN, undo.origin);
+    const seen: boolean[] = [];
+    const stop = observePins(doc, () => seen.push(undo.canUndo()));
+
+    undo.undo();
+    stop();
+    expect(seen).toEqual([true]);
   });
 
   it("새로 고치면 다시 하기 목록이 비워진다", () => {

@@ -41,17 +41,24 @@ export function createTripUndo(doc: Y.Doc): TripUndo {
     ignoreRemoteMapChanges: false,
   });
 
+  type StackName = "undoStack" | "redoStack";
+  /** 꺼내는 동안 떼어 둔 아래 단계. 그동안에도 canUndo, canRedo가 맞게 답하도록 둔다. */
+  let hidden: { name: StackName; items: Y.UndoManager[StackName] } | null =
+    null;
+  const hasSteps = (name: StackName) =>
+    manager[name].length > 0 ||
+    (hidden !== null && hidden.name === name && hidden.items.length > 0);
+
   const listeners = new Set<() => void>();
   let last = { canUndo: false, canRedo: false };
-  let popping = false;
   // Yjs는 효과 없는 단계만 버리고 끝나면 이벤트를 보내지 않는다. 그래서 상태를 직접 비교해 알린다.
   const check = () => {
-    if (popping) {
+    if (hidden !== null) {
       return;
     }
     const now = {
-      canUndo: manager.undoStack.length > 0,
-      canRedo: manager.redoStack.length > 0,
+      canUndo: hasSteps("undoStack"),
+      canRedo: hasSteps("redoStack"),
     };
     if (now.canUndo === last.canUndo && now.canRedo === last.canRedo) {
       return;
@@ -70,27 +77,29 @@ export function createTripUndo(doc: Y.Doc): TripUndo {
    * 다음 단계를 이어서 꺼내므로, 아래 단계를 잠시 떼어 두었다가 다시 붙인다.
    * 꺼내는 동안 Yjs는 반대쪽 스택에만 쌓는다. 떼어 둔 쪽 스택은 건드리지 않는다.
    */
-  const popOne = (stack: unknown[], pop: () => unknown): boolean => {
+  const popOne = (name: StackName, pop: () => unknown): boolean => {
+    const stack = manager[name];
     if (stack.length === 0) {
       return false;
     }
     const below = stack.splice(0, stack.length - 1);
-    popping = true;
+    hidden = { name, items: below };
     try {
       return pop() !== null;
     } finally {
-      stack.unshift(...below);
-      popping = false;
+      hidden = null;
+      // 펼침 연산자로 붙이면 단계가 아주 많을 때 호출 스택을 넘는다. 새 배열로 바꿔 끼운다.
+      manager[name] = below.concat(manager[name]);
       check();
     }
   };
 
   return {
     origin,
-    undo: () => popOne(manager.undoStack, () => manager.undo()),
-    redo: () => popOne(manager.redoStack, () => manager.redo()),
-    canUndo: () => manager.canUndo(),
-    canRedo: () => manager.canRedo(),
+    undo: () => popOne("undoStack", () => manager.undo()),
+    redo: () => popOne("redoStack", () => manager.redo()),
+    canUndo: () => hasSteps("undoStack"),
+    canRedo: () => hasSteps("redoStack"),
     onChange(listener) {
       listeners.add(listener);
       return () => {
