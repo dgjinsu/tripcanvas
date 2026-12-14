@@ -91,23 +91,88 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 
 ## API
 
-API 서버는 바깥과 통하는 일만 맡는다. 아래는 후보 모으기와 입장에 필요한 것이고, 여행·초대 관리와 업로드 주소 발급은 M2에서 정한다.
+API 서버는 바깥과 통하는 일만 맡는다. 업로드 주소 발급은 M5에서 정한다.
+
+- 경로는 모두 `/api`로 시작하고 JSON을 주고받는다.
+- 날짜는 `2027-01-10`, 시각은 ISO 8601, id는 UUID 문자열이다.
+- 인증은 두 가지다. **세션**은 카카오로 로그인한 만든 사람의 쿠키다. **참여자 토큰**은 `Authorization: Bearer {토큰}`으로 보낸다([결정 0014](decisions/0014-session-cookie-and-participant-jwt.md)).
+
+### M2: 로그인, 여행, 초대
+
+| 요청 | 인증 | 하는 일 |
+| --- | --- | --- |
+| `GET /api/me` | 세션 | 로그인한 사람을 돌려준다. 로그인하지 않았으면 401이다. `XSRF-TOKEN` 쿠키도 심는다 |
+| `POST /api/logout` | 세션 | 세션을 끝낸다. 204 |
+| `POST /api/trips` | 세션 | 여행을 만든다. 만든 사람의 참여자 행과 편집용·보기용 초대를 함께 만든다. 201 |
+| `GET /api/trips` | 세션 | 내가 만든 여행 목록. 최근에 만든 것부터 |
+| `POST /api/trips/{id}/token` | 세션 | 만든 사람의 참여자 토큰을 다시 발급한다. 내 여행이 아니면 403 |
+| `GET /api/trips/{id}/invites` | 세션 | 편집용·보기용 초대 코드. 내 여행이 아니면 403 |
+| `GET /api/trips/{id}` | 참여자 토큰 | 여행 정보. 토큰의 여행이 아니면 403 |
+| `GET /api/trips/{id}/participants` | 참여자 토큰 | 참여자 목록([결정 0008](decisions/0008-participant-list-from-api.md)). 토큰의 여행이 아니면 403 |
+| `GET /api/invites/{code}` | 없음 | 초대 화면 정보 |
+| `POST /api/invites/{code}/join` | 없음 | 새 참여자로 들어오거나, 고른 기존 참여자로 다시 들어온다. 권한은 이번 링크를 따른다([결정 0009](decisions/0009-guest-rejoin-by-picking-name.md)) |
+
+응답과 요청의 모양은 아래와 같다.
+
+| 이름 | 모양 |
+| --- | --- |
+| 여행 | `{ "id", "title", "startDate", "endDate", "region" }` |
+| 참여자 | `{ "id", "nickname", "color" }` |
+| `GET /api/me` | `{ "nickname" }` |
+| `POST /api/trips` 요청 | `{ "title", "startDate", "endDate", "region" }` |
+| `POST /api/trips` 응답 | `{ "trip": 여행, "participantToken" }` |
+| `GET /api/trips` | `[ { 여행의 필드, "pinCount" } ]` |
+| `POST /api/trips/{id}/token` | `{ "participantToken" }` |
+| `GET /api/trips/{id}/invites` | `{ "edit": 코드, "view": 코드 }` |
+| `GET /api/trips/{id}/participants` | `[ 참여자 ]` |
+| `GET /api/invites/{code}` | `{ "trip": 여행, "role": "EDIT" 또는 "VIEW", "participants": [ 참여자 ], "pinCount" }` |
+| `POST /api/invites/{code}/join` 요청 | 새로 들어오면 `{ "nickname", "color" }`, 다시 들어오면 `{ "participantId" }` |
+| `POST /api/invites/{code}/join` 응답 | `{ "tripId", "participantId", "role", "participantToken" }` |
+
+- **입력 규칙:** 제목 1~100자, 지역 1~50자, 닉네임 1~30자다. 앞뒤 공백은 지운다. 기간은 `endDate >= startDate`이고 최대 30일이다.
+- **색:** 참여자 색 6개 중 하나다(`#2563EB`, `#DB2777`, `#047857`, `#B45309`, `#7048E8`, `#0E7490`). 만든 사람은 `#2563EB`이고 닉네임은 카카오 닉네임이다.
+- **초대 코드:** 무작위 43자다. 화면은 `{주소}/join/{코드}`로 링크를 만든다.
+- **장소 수(`pinCount`):** `trip_summary`에서 읽는다. 행이 없으면 0이다.
+- **오류:** `application/problem+json`(RFC 9457)으로 돌려주고 `code`를 붙인다.
+
+| 상태 | `code` | 언제 |
+| --- | --- | --- |
+| 400 | `VALIDATION` | 입력 규칙에 어긋날 때 |
+| 401 | `UNAUTHORIZED` | 세션이나 토큰이 없거나 틀릴 때 |
+| 403 | `FORBIDDEN` | 내 여행이 아니거나 토큰의 여행이 다를 때 |
+| 404 | `NOT_FOUND` | 여행, 초대, 참여자가 없을 때 |
+| 409 | `COLOR_TAKEN` | 그 여행에서 이미 쓰는 색일 때 |
+| 409 | `NO_COLOR_LEFT` | 색 6개를 모두 써서 새 참여자를 받을 수 없을 때 |
+| 410 | `INVITE_EXPIRED` | 초대의 만료일이 지났을 때 |
+
+### M3 이후
 
 | 요청 | 하는 일 |
 | --- | --- |
 | `POST /api/trips/{id}/candidates/preview` | 붙여 넣은 글을 받아 후보 카드(제목, 사진, 위치 후보)를 돌려준다. 저장하지 않는다 |
 | `GET /api/places/search` | 카카오 키워드 검색을 대신 부른다. 응답을 캐시하거나 저장하지 않는다 |
 | `GET /api/places/nearest-station` | 좌표에서 가장 가까운 지하철역과 거리를 돌려준다 (카카오 카테고리 검색) |
-| `GET /api/invites/{code}` | 초대 화면에 보여 줄 여행 제목·기간·지역, 링크 권한, 참여자 닉네임·색, 장소 수를 돌려준다 |
-| `POST /api/invites/{code}/join` | 닉네임과 색을 받아 새 참여자를 만들거나, 고른 기존 참여자로 들어온다. 여행 id, 참여자 id, 권한이 담긴 토큰을 발급한다 |
-| `GET /api/trips/{id}/participants` | 참여자 목록(id, 닉네임, 색)을 돌려준다. 참여자 토큰으로 부른다 |
 
 ## 로그인과 권한
 
-1. 여행을 만드는 사람은 카카오로 로그인한다.
+1. 여행을 만드는 사람은 카카오로 로그인한다. 로그인 상태는 서버 세션 쿠키로 둔다. 여행을 만들면 만든 사람도 참여자가 되고 편집 권한 토큰을 받는다.
 2. 초대받은 사람은 초대 링크를 열고 닉네임과 색을 고른다. API 서버가 여행 id, 참여자 id, 권한(편집·보기)을 담은 토큰을 발급한다.
    - 전에 들어온 사람은 참여자 목록에서 자기 이름을 고른다. 새 참여자를 만들지 않고 그 참여자의 토큰을 발급한다. 권한은 이번에 연 링크를 따른다([결정 0009](decisions/0009-guest-rejoin-by-picking-name.md)).
 3. 브라우저는 이 토큰으로 실시간 서버에 연결한다. 실시간 서버는 토큰의 서명만 확인하고, 보기 권한이면 읽기 전용 연결로 받는다.
+
+토큰의 내용, 세션 쿠키, 주소 나누기는 [결정 0014](decisions/0014-session-cookie-and-participant-jwt.md)에 있다.
+
+### 주소
+
+화면, API, 실시간 서버를 한 주소 아래 둔다. 그래서 CORS가 없다.
+
+| 경로 | 가는 곳 | 개발 | 배포 |
+| --- | --- | --- | --- |
+| `/` | 화면 | Vite 개발 서버(5173) | Nginx가 빌드 결과를 준다 |
+| `/api`, `/oauth2`, `/login/oauth2` | API 서버(8080) | Vite 프록시 | Nginx |
+| `/realtime` | 실시간 서버(1234), WebSocket | Vite 프록시 | Nginx |
+
+화면의 경로는 `/`(첫 화면과 내 여행 목록), `/trips/{여행 id}`(여행), `/join/{초대 코드}`(입장)다.
 
 ## 링크 미리보기
 
