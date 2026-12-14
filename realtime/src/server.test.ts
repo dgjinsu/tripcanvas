@@ -120,17 +120,20 @@ afterEach(async () => {
 });
 
 /** 저장·다시 하기 간격을 줄인 설정. 실패를 흉내 내는 테스트에서 쓴다. */
-const FAST: Partial<StoreTiming> = {
+const FAST = {
   debounceMs: 50,
   maxDebounceMs: 200,
   retryInitialMs: 20,
   retryMaxMs: 100,
-};
+} satisfies Partial<StoreTiming>;
 
 /** 메모리에 두는 가짜 저장소. DB 실패를 흉내 내고 호출 횟수를 센다. */
 class MemoryStorage implements DocumentStorage {
   readonly saved = new Map<string, Uint8Array>();
+  /** 실패한 것까지 센 저장 시도 횟수 */
   storeCalls = 0;
+  /** 성공한 저장 횟수 */
+  storedCount = 0;
   /** 앞으로 실패할 읽기 횟수 */
   failLoads = 0;
   /** true인 동안 저장이 실패한다 */
@@ -154,6 +157,7 @@ class MemoryStorage implements DocumentStorage {
       return Promise.reject(new Error("저장 실패 흉내"));
     }
     this.saved.set(name, state);
+    this.storedCount += 1;
     return Promise.resolve();
   }
 
@@ -702,6 +706,31 @@ describe("DB 실패", () => {
     expect(storage.document(name)?.getMap("pins").has(pinId)).toBe(true);
   });
 
+  it("DB가 끊긴 동안 쌓인 저장은 돌아온 뒤 같은 내용을 거듭 쓰지 않는다", async () => {
+    const storage = new MemoryStorage();
+    const { url } = await startServer({ storage, timing: FAST });
+    const tripId = randomUUID();
+    const name = tripDocumentName(tripId);
+    const writer = connect(url, name, await token({ tripId }));
+    await writer.synced;
+
+    // 끊긴 동안 쉬어 가며 여러 번 고친다. 고칠 때마다 저장이 하나씩 쌓인다.
+    storage.failStores = true;
+    for (let i = 0; i < 5; i += 1) {
+      addPin(writer.document, `핀 ${String(i)}`);
+      await sleep(FAST.debounceMs * 3);
+    }
+    await untilServerApplied(writer.provider);
+
+    storage.failStores = false;
+    await eventually(() => {
+      expect(storage.document(name)?.getMap("pins").size).toBe(5);
+    });
+    // 쌓인 저장이 모두 돌 때까지 기다린다.
+    await sleep(500);
+    expect(storage.storedCount).toBe(1);
+  });
+
   it("서버를 끝낼 때는 저장이 실패해도 기다리지 않고 끝낸다", async () => {
     // Hocuspocus가 끝내는 중의 저장 실패를 console.error로 남긴다. 테스트 출력에서는 감춘다.
     const consoleError = vi
@@ -713,7 +742,7 @@ describe("DB 실패", () => {
     const storage = new MemoryStorage();
     const { server, url } = await startServer({
       storage,
-      timing: { retryInitialMs: 30_000, retryMaxMs: 30_000 },
+      timing: { ...FAST, retryInitialMs: 30_000, retryMaxMs: 30_000 },
     });
     const tripId = randomUUID();
     const writer = connect(
@@ -723,14 +752,17 @@ describe("DB 실패", () => {
     );
     await writer.synced;
     storage.failStores = true;
-    addPin(writer.document, "해운대");
+    // 쉬어 가며 여러 번 고쳐 저장을 쌓는다. 첫 저장은 30초 기다리는 중이다.
+    for (let i = 0; i < 4; i += 1) {
+      addPin(writer.document, `핀 ${String(i)}`);
+      await sleep(FAST.debounceMs * 3);
+    }
     await untilServerApplied(writer.provider);
-    writer.provider.destroy();
     await eventually(() => {
       expect(storage.storeCalls).toBe(1);
     });
 
-    // 30초 기다리는 중이어도 곧 끝난다.
+    // 30초 기다리는 중이어도 곧 끝난다. 쌓인 저장마다 다시 하지 않고 한 번만 더 해 본다.
     const startedAt = Date.now();
     await server.destroy();
     expect(Date.now() - startedAt).toBeLessThan(3_000);

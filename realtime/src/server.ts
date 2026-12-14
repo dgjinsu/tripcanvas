@@ -1,4 +1,5 @@
 import { type Hocuspocus, Server } from "@hocuspocus/server";
+import { createHash } from "node:crypto";
 import type { Socket } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import * as Y from "yjs";
@@ -77,6 +78,11 @@ export function createRealtimeServer(
   const logError = quiet ? noop : console.error;
   const retryDelay = (attempt: number) =>
     Math.min(retryInitialMs * 2 ** (attempt - 1), retryMaxMs);
+  // 문서마다 마지막으로 저장에 성공한 내용의 지문. DB가 끊긴 동안 쌓인 저장이 같은 내용을 거듭 쓰지 않게 한다.
+  // 상태 벡터는 지우기를 담지 않아서 쓰지 않는다. 핀을 지운 변경을 건너뛰게 된다.
+  const storedFingerprints = new Map<string, string>();
+  // 서버를 끝내는 중에 저장하지 못한 문서. 쌓인 저장마다 다시 해서 끝나는 시간이 늘지 않게 한다.
+  const failedWhileShuttingDown = new Set<string>();
 
   return new Server<RealtimeContext>({
     name: "tripcanvas-realtime",
@@ -146,17 +152,34 @@ export function createRealtimeServer(
       // 실패하면 성공할 때까지 다시 한다. 그동안 저장 잠금을 쥐고 있어서 문서가 메모리에서 내려가지 않는다.
       // Hocuspocus는 실패한 저장을 서버를 끝낼 때만 다시 하고, 그 전에 마지막 연결이 끊기면 문서를 내려 버린다.
       for (let attempt = 1; ; attempt += 1) {
+        if (
+          instance.isShuttingDown &&
+          failedWhileShuttingDown.has(documentName)
+        ) {
+          throw new Error(
+            `서버를 끝내는 중에 이미 저장하지 못해 다시 하지 않는다 (${documentName})`,
+          );
+        }
+        // 매번 지금 상태를 다시 읽는다. 기다리는 동안 들어온 변경도 함께 저장한다.
+        const state = Y.encodeStateAsUpdate(document);
+        const fingerprint = createHash("sha256").update(state).digest("base64");
+        if (storedFingerprints.get(documentName) === fingerprint) {
+          return;
+        }
         try {
-          // 매번 지금 상태를 다시 읽는다. 기다리는 동안 들어온 변경도 함께 저장한다.
           await storage.store(
             documentName,
-            Y.encodeStateAsUpdate(document),
+            state,
             tripSummaryOf(documentName, document),
           );
+          storedFingerprints.set(documentName, fingerprint);
           return;
         } catch (error) {
           // 서버를 끝내는 중이면 더 기다리지 않는다. Hocuspocus가 로그를 남기고 문서를 내린다.
-          if (instance.isShuttingDown) throw error;
+          if (instance.isShuttingDown) {
+            failedWhileShuttingDown.add(documentName);
+            throw error;
+          }
           const delay = retryDelay(attempt);
           logError(
             `저장하지 못해 ${String(delay)}ms 뒤 다시 한다 (${documentName}): ${errorMessage(error)}`,
@@ -164,6 +187,12 @@ export function createRealtimeServer(
           await sleepUnlessShuttingDown(instance, delay);
         }
       }
+    },
+
+    afterUnloadDocument({ documentName }) {
+      storedFingerprints.delete(documentName);
+      failedWhileShuttingDown.delete(documentName);
+      return Promise.resolve();
     },
 
     async onDestroy() {
