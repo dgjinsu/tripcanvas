@@ -57,12 +57,34 @@ export interface PlaceLookupStore extends Store<
 /**
  * 카카오 핀을 다시 찾은 결과(결정 0007, 0016). 장소 id가 키다. 화면 메모리에만 둔다.
  * 실패(error)는 다시 시도할 수 있고, 못 찾음(missing)은 그대로 둔다.
+ * 같은 장소를 다른 검색어로 넣은 핀이 있으면, 한 검색어로 못 찾았을 때 아직 안 써 본 검색어로 다시 찾는다.
+ * 실패(error)하면 다른 검색어로 넘어가지 않고 "다시 찾기"를 기다린다. 실패한 검색어는 써 본 것으로 치지 않는다.
  */
 export function createPlaceLookupStore(
   resolver: Pick<PlaceResolver, "resolveKakaoPin" | "peek">,
 ): PlaceLookupStore {
   let lookups = new Map<string, PlaceLookup>();
   const listeners = new Set<() => void>();
+  /** 장소 id → 핀들이 쓴 검색어 */
+  const queries = new Map<string, Set<string>>();
+  /** 장소 id → 이미 써 본 검색어 */
+  const tried = new Map<string, Set<string>>();
+
+  const addTo = (map: Map<string, Set<string>>, ref: KakaoPinRef) => {
+    const set = map.get(ref.placeId) ?? new Set<string>();
+    set.add(ref.query);
+    map.set(ref.placeId, set);
+  };
+
+  const untriedQuery = (placeId: string): string | undefined => {
+    const done = tried.get(placeId);
+    for (const query of queries.get(placeId) ?? []) {
+      if (!done?.has(query)) {
+        return query;
+      }
+    }
+    return undefined;
+  };
 
   const set = (placeId: string, lookup: PlaceLookup) => {
     lookups = new Map(lookups).set(placeId, lookup);
@@ -79,12 +101,31 @@ export function createPlaceLookupStore(
     }
     set(ref.placeId, { status: "loading" });
     resolver.resolveKakaoPin(ref).then(
-      (place) =>
-        set(
-          ref.placeId,
-          place ? { status: "found", place } : { status: "missing" },
-        ),
-      () => set(ref.placeId, { status: "error" }),
+      (place) => {
+        // 결과를 받은 검색어만 써 본 것으로 친다. 실패한 검색어는 다시 찾기 때 다시 쓴다.
+        addTo(tried, ref);
+        // 기다리는 사이 검색 결과로 이미 찾았으면 덮어쓰지 않는다.
+        if (lookups.get(ref.placeId)?.status === "found") {
+          return;
+        }
+        // 그사이 다른 핀의 검색 결과에서 이 장소가 나왔을 수 있다.
+        const found = place ?? resolver.peek(ref.placeId);
+        if (found) {
+          set(ref.placeId, { status: "found", place: found });
+          return;
+        }
+        const next = untriedQuery(ref.placeId);
+        if (next === undefined) {
+          set(ref.placeId, { status: "missing" });
+        } else {
+          start({ placeId: ref.placeId, query: next });
+        }
+      },
+      () => {
+        if (lookups.get(ref.placeId)?.status !== "found") {
+          set(ref.placeId, { status: "error" });
+        }
+      },
     );
   };
 
@@ -96,11 +137,15 @@ export function createPlaceLookupStore(
     getSnapshot: () => lookups,
     ensure(refs) {
       for (const ref of refs) {
+        addTo(queries, ref);
         const current = lookups.get(ref.placeId);
         // 찾는 중에 검색 결과로 넣어 둔 장소가 생기면 바로 쓴다.
+        // 못 찾은 장소에 새 검색어로 넣은 핀이 오면 그 검색어로 다시 찾는다.
         if (
           !current ||
-          (current.status !== "found" && resolver.peek(ref.placeId))
+          (current.status !== "found" && resolver.peek(ref.placeId)) ||
+          (current.status === "missing" &&
+            !tried.get(ref.placeId)?.has(ref.query))
         ) {
           start(ref);
         }

@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe("useMapPresence", () => {
-  it("보는 영역과 내 커서를 필드마다 보내고, 치우면 커서를 비운다", () => {
+  it("내 커서를 보내고, 치우면 커서를 비운다. 보는 영역은 보내지 않는다(결정 0019)", () => {
     group = createAwarenessGroup(2);
     const [mine, other] = group as [Awareness, Awareness];
     const map = createFakeMapView();
@@ -30,17 +30,19 @@ describe("useMapPresence", () => {
 
     const seen = () =>
       otherDevices(other.getStates(), other.clientID)[0]?.presence;
-    expect(seen()?.viewport).toEqual(map.getCorners());
 
     map.container.dispatchEvent(
       new PointerEvent("pointermove", { clientX: 400, clientY: 300 }),
     );
     expect(seen()?.cursor).toMatchObject(map.getView().center);
+    expect(seen()?.viewport).toBeNull();
+
+    map.panTo({ lat: 35.1, lng: 129.04 });
+    vi.advanceTimersByTime(1000);
+    expect(seen()?.viewport).toBeNull();
 
     unmount();
     expect(seen()?.cursor).toBeNull();
-    // 보는 영역은 그대로 둔다.
-    expect(seen()?.viewport).toEqual(map.getCorners());
   });
 
   it("MapCanvas 상자 안이면 지도 위 층에 올라가도 커서를 비우지 않는다", () => {

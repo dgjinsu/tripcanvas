@@ -1,6 +1,6 @@
 # 0016. 핀 필드와 접속 상태 모양을 정하고, 장소 검색은 참여자 토큰으로 부른다
 
-- 상태: 결정. 일부가 [0017](0017-read-every-pin-map-and-undo-one-step.md), [0018](0018-presence-pointer-fields-sent-together.md)로 바뀜
+- 상태: 결정. 일부가 [0017](0017-read-every-pin-map-and-undo-one-step.md), [0018](0018-presence-pointer-fields-sent-together.md), [0019](0019-viewport-not-sent-until-follow.md), [0020](0020-same-kakao-place-tries-every-query.md)으로 바뀜
 - 날짜: 2026-12-14
 
 ## 배경

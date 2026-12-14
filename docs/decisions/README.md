@@ -22,6 +22,8 @@
 | [0016](0016-pin-fields-presence-and-places-api.md) | 핀 필드와 접속 상태 모양을 정하고, 장소 검색은 참여자 토큰으로 부른다 | 2026-12-14 |
 | [0017](0017-read-every-pin-map-and-undo-one-step.md) | `pins`의 Y.Map은 모두 핀으로 읽고, 되돌리기는 한 번에 한 단계만 한다 | 2026-12-14 |
 | [0018](0018-presence-pointer-fields-sent-together.md) | 커서와 드래그는 한 번에 함께 보내고, 겹치면 clientId가 작은 기기를 따른다 | 2026-12-14 |
+| [0019](0019-viewport-not-sent-until-follow.md) | 보는 영역은 따라가기를 만들 때까지 보내지 않는다 | 2026-12-14 |
+| [0020](0020-same-kakao-place-tries-every-query.md) | 같은 장소의 카카오 핀은 검색어를 모두 써 본 뒤에 "위치를 찾지 못함"으로 본다 | 2026-12-14 |
 
 ## 쓰는 방법
 

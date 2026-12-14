@@ -159,7 +159,10 @@ export function startLocalPointer(options: {
   };
 }
 
-/** 지도가 멈출 때마다 네 꼭짓점을 보낸다. 시작할 때도 한 번 보낸다. 끄는 함수를 돌려준다 */
+/**
+ * 지도가 멈출 때마다 네 꼭짓점을 보낸다. 시작할 때도 한 번 보낸다. 끄는 함수를 돌려준다.
+ * 따라가기(2단계)에서 쓴다. 지금은 화면에 잇지 않는다(결정 0019).
+ */
 export function startViewportSender(options: {
   map: MapView;
   send: (viewport: PresenceViewport) => void;
