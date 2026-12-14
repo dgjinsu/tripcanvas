@@ -1,13 +1,35 @@
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
+import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({
-  plugins: [react()],
-  // 환경 변수는 저장소 루트의 .env 하나로 모은다. 브라우저에는 VITE_로 시작하는 값만 들어간다.
-  envDir: fileURLToPath(new URL("..", import.meta.url)),
-  test: {
-    // Yjs 로직(src/collab)은 DOM 없이 돈다. 화면 테스트에 DOM이 필요해지면 그 파일에서만 바꾼다.
-    environment: "node",
-  },
+// 환경 변수는 저장소 루트의 .env 하나로 모은다. 브라우저에는 VITE_로 시작하는 값만 들어간다.
+const envDir = fileURLToPath(new URL("..", import.meta.url));
+
+export default defineConfig(({ mode }) => {
+  // 프록시 설정에만 쓴다. 브라우저 코드로는 들어가지 않는다.
+  const env = loadEnv(mode, envDir, "REALTIME_");
+  const realtimePort = env.REALTIME_PORT || "1234";
+
+  // 화면, API, 실시간 서버를 한 출처 아래 둔다(결정 0014). 개발할 때는 이 프록시가 나머지를 넘긴다.
+  // changeOrigin: false라서 Host 헤더가 localhost:5173 그대로 간다. API 서버가 로그인 리다이렉트 주소를 이 값으로 만든다.
+  const api = { target: "http://localhost:8080", changeOrigin: false };
+
+  return {
+    plugins: [react()],
+    envDir,
+    server: {
+      proxy: {
+        "/api": api,
+        "/oauth2": api,
+        "/login/oauth2": api,
+        // 경로를 바꾸지 않고 /realtime 그대로 넘긴다.
+        "/realtime": { target: `ws://localhost:${realtimePort}`, ws: true },
+      },
+    },
+    test: {
+      // 순수 함수 테스트는 DOM 없이 돈다. 화면 테스트는 파일 첫 줄에 `// @vitest-environment jsdom`을 쓴다.
+      environment: "node",
+    },
+  };
 });

@@ -1,9 +1,203 @@
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import App from "./App";
+// @vitest-environment jsdom
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeConnection } from "./test/fakeConnection";
+import { fakeFetch, makeToken, problem } from "./test/helpers";
+import { renderApp } from "./test/renderApp";
 
-describe("App", () => {
-  it("서비스 이름을 보여 준다", () => {
-    expect(renderToStaticMarkup(<App />)).toContain("트립캔버스");
+vi.mock("./realtime/tripConnection", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  connectTrip: (await import("./test/fakeConnection")).fakeConnection
+    .connectTrip,
+}));
+
+const trip = {
+  id: "t-1",
+  title: "부산 2박 3일",
+  startDate: "2026-03-14",
+  endDate: "2026-03-16",
+  region: "부산",
+};
+
+beforeEach(() => {
+  document.cookie = "XSRF-TOKEN=csrf-1";
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  fakeConnection.reset();
+});
+
+describe("첫 화면: 로그인 전", () => {
+  it("카카오로 시작하기 버튼이 로그인 주소로 간다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      fakeFetch({ "GET /api/me": problem(401, "UNAUTHORIZED") }).fetch,
+    );
+    renderApp("/");
+    const button = await screen.findByRole("link", {
+      name: "카카오로 시작하기",
+    });
+    expect(button.getAttribute("href")).toBe("/oauth2/authorization/kakao");
+    expect(
+      screen.getByText(/초대 링크를 받았다면 로그인 없이 들어와요/),
+    ).toBeTruthy();
+  });
+
+  it("로그인에 실패하고 돌아오면 안내한다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      fakeFetch({ "GET /api/me": problem(401, "UNAUTHORIZED") }).fetch,
+    );
+    renderApp("/?login=failed");
+    expect(
+      await screen.findByText(
+        "카카오 로그인에 실패했어요. 다시 시도해 주세요.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("API 서버가 꺼져 있으면 안내하고 로그인 버튼은 그대로 둔다", async () => {
+    vi.stubGlobal("fetch", fakeFetch({}).fetch);
+    renderApp("/");
+    expect(
+      await screen.findByText(
+        "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "카카오로 시작하기" }),
+    ).toBeTruthy();
+  });
+});
+
+describe("첫 화면: 로그인 뒤", () => {
+  it("내 여행 목록을 장소 수와 함께 보여 준다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      fakeFetch({
+        "GET /api/me": { status: 200, body: { nickname: "진수" } },
+        "GET /api/trips": { status: 200, body: [{ ...trip, pinCount: 15 }] },
+      }).fetch,
+    );
+    renderApp("/");
+    const list = await screen.findByRole("list", { name: "내가 만든 여행" });
+    const item = within(list).getByRole("link");
+    expect(item.getAttribute("href")).toBe("/trips/t-1");
+    expect(item.textContent).toContain("부산 2박 3일");
+    expect(item.textContent).toContain("3월 14일(토) – 16일(월)");
+    expect(item.textContent).toContain("장소 15곳");
+    expect(screen.getByText("진수님")).toBeTruthy();
+  });
+
+  it("로그아웃하면 CSRF 토큰을 담아 보내고 만든 사람의 토큰을 지운다", async () => {
+    const api = fakeFetch({
+      "GET /api/me": { status: 200, body: { nickname: "진수" } },
+      "GET /api/trips": { status: 200, body: [{ ...trip, pinCount: 0 }] },
+      "POST /api/logout": { status: 204 },
+    });
+    vi.stubGlobal("fetch", api.fetch);
+    localStorage.setItem("tripcanvas.token.t-1", makeToken({ trip: "t-1" }));
+    renderApp("/");
+    await screen.findByRole("list", { name: "내가 만든 여행" });
+
+    await userEvent.click(screen.getByRole("button", { name: "로그아웃" }));
+
+    expect(
+      await screen.findByRole("link", { name: "카카오로 시작하기" }),
+    ).toBeTruthy();
+    const logout = api.calls.find((c) => c.url === "/api/logout");
+    expect(logout?.headers["X-XSRF-TOKEN"]).toBe("csrf-1");
+    expect(localStorage.getItem("tripcanvas.token.t-1")).toBeNull();
+  });
+});
+
+describe("여행 만들기", () => {
+  function setup(createReply: Parameters<typeof fakeFetch>[0][string]) {
+    const api = fakeFetch({
+      "GET /api/me": { status: 200, body: { nickname: "진수" } },
+      "GET /api/trips": { status: 200, body: [] },
+      "POST /api/trips": createReply,
+    });
+    vi.stubGlobal("fetch", api.fetch);
+    renderApp("/");
+    return api;
+  }
+
+  it("여행이 없으면 만들기 폼을 바로 보여 주고, 규칙에 어긋나면 칸마다 안내한다", async () => {
+    const api = setup({ status: 500 });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "여행 만들기" }),
+    );
+
+    expect(screen.getByText("제목을 넣어 주세요.")).toBeTruthy();
+    expect(screen.getByText("시작 날짜를 골라 주세요.")).toBeTruthy();
+    expect(screen.getByText("끝 날짜를 골라 주세요.")).toBeTruthy();
+    expect(screen.getByText("지역을 넣어 주세요.")).toBeTruthy();
+    expect(api.calls.some((c) => c.method === "POST")).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("시작 날짜"), {
+      target: { value: "2026-03-16" },
+    });
+    fireEvent.change(screen.getByLabelText("끝 날짜"), {
+      target: { value: "2026-03-14" },
+    });
+    expect(
+      screen.getByText("끝 날짜는 시작 날짜와 같거나 뒤여야 해요."),
+    ).toBeTruthy();
+  });
+
+  it("만들면 토큰을 저장하고 여행 화면으로 간다", async () => {
+    const token = makeToken({ trip: "t-1" });
+    const api = setup({ status: 201, body: { trip, participantToken: token } });
+    await userEvent.type(
+      await screen.findByLabelText("제목"),
+      "  부산 2박 3일 ",
+    );
+    fireEvent.change(screen.getByLabelText("시작 날짜"), {
+      target: { value: "2026-03-14" },
+    });
+    fireEvent.change(screen.getByLabelText("끝 날짜"), {
+      target: { value: "2026-03-16" },
+    });
+    await userEvent.type(screen.getByLabelText("지역"), "부산");
+    expect(screen.getByText(/Day 3개가 만들어져요/)).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "여행 만들기" }));
+
+    expect(await screen.findByTestId("location")).toHaveProperty(
+      "textContent",
+      "/trips/t-1",
+    );
+    const create = api.calls.find(
+      (c) => c.method === "POST" && c.url === "/api/trips",
+    );
+    expect(create?.body).toEqual({
+      title: "부산 2박 3일",
+      startDate: "2026-03-14",
+      endDate: "2026-03-16",
+      region: "부산",
+    });
+    expect(create?.headers["X-XSRF-TOKEN"]).toBe("csrf-1");
+    expect(localStorage.getItem("tripcanvas.token.t-1")).toBe(token);
+  });
+
+  it("서버가 입력을 거절하면 폼에 안내한다", async () => {
+    setup(problem(400, "VALIDATION"));
+    await userEvent.type(await screen.findByLabelText("제목"), "부산");
+    fireEvent.change(screen.getByLabelText("시작 날짜"), {
+      target: { value: "2026-03-14" },
+    });
+    fireEvent.change(screen.getByLabelText("끝 날짜"), {
+      target: { value: "2026-03-14" },
+    });
+    await userEvent.type(screen.getByLabelText("지역"), "부산");
+    await userEvent.click(screen.getByRole("button", { name: "여행 만들기" }));
+    expect(
+      await screen.findByText("입력한 내용을 다시 확인해 주세요."),
+    ).toBeTruthy();
   });
 });

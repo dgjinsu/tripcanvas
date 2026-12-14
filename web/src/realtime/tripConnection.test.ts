@@ -1,0 +1,190 @@
+import { WebSocketStatus } from "@hocuspocus/provider";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  connectTrip,
+  retryDelay,
+  type ConnectionState,
+  type ProviderOptions,
+} from "./tripConnection";
+
+// 실시간 서버 없이 공급자를 바꿔 끼워 연결 상태와 다시 시도를 본다.
+
+function setup({ persistLocally = true } = {}) {
+  let options: ProviderOptions | undefined;
+  const provider = {
+    isSynced: false,
+    authenticate: vi.fn(() => Promise.resolve()),
+    destroy: vi.fn(),
+  };
+  const local = {
+    whenSynced: Promise.resolve(),
+    destroy: vi.fn(() => Promise.resolve()),
+  };
+  const createLocalStore = vi.fn(() => local);
+  const connection = connectTrip({
+    tripId: "t-1",
+    token: "jwt",
+    url: "ws://localhost:5173/realtime",
+    persistLocally,
+    createProvider: (o) => {
+      options = o;
+      return provider;
+    },
+    createLocalStore,
+  });
+  const states: ConnectionState[] = [];
+  connection.subscribe((s) => states.push(s));
+  if (options === undefined) {
+    throw new Error("공급자를 만들지 않았다");
+  }
+  return {
+    connection,
+    provider,
+    local,
+    createLocalStore,
+    events: options,
+    status: () => connection.getState().status,
+    states,
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("connectTrip", () => {
+  it("문서 이름 trip:{여행 id}와 토큰으로 연결한다", () => {
+    const { events, createLocalStore } = setup();
+    expect(events).toMatchObject({
+      name: "trip:t-1",
+      token: "jwt",
+      url: "ws://localhost:5173/realtime",
+    });
+    expect(createLocalStore).toHaveBeenCalledWith(
+      "tripcanvas.trip:t-1",
+      expect.anything(),
+    );
+  });
+
+  it("연결하고 문서를 맞추면 synced다", () => {
+    const t = setup();
+    t.events.onStatus({ status: WebSocketStatus.Connected });
+    expect(t.status()).toBe("connected");
+    t.events.onSynced({ state: true });
+    expect(t.status()).toBe("synced");
+  });
+
+  it("보기 권한으로 받으면 readOnly다", () => {
+    const t = setup();
+    t.events.onAuthenticated({ scope: "readonly" });
+    expect(t.connection.getState().readOnly).toBe(true);
+  });
+
+  it("보기 연결은 이 기기에 저장하지 않는다", () => {
+    const t = setup({ persistLocally: false });
+    expect(t.createLocalStore).not.toHaveBeenCalled();
+  });
+
+  it("기기 저장본을 불러오면 알린다", async () => {
+    const t = setup();
+    await vi.waitFor(() =>
+      expect(t.connection.getState().localLoaded).toBe(true),
+    );
+  });
+
+  it("permission-denied만 토큰 거절로 보고 다시 시도하지 않는다", () => {
+    const t = setup();
+    t.events.onAuthenticationFailed({ reason: "permission-denied" });
+    expect(t.status()).toBe("rejected");
+    vi.advanceTimersByTime(60_000);
+    expect(t.provider.authenticate).not.toHaveBeenCalled();
+    t.events.onStatus({ status: WebSocketStatus.Connected });
+    expect(t.status()).toBe("rejected");
+  });
+
+  it("문서를 열지 못한 실패는 토큰을 그대로 두고 점점 늦게 다시 시도한다", () => {
+    const t = setup();
+    t.events.onStatus({ status: WebSocketStatus.Connected });
+    t.events.onAuthenticationFailed({ reason: "document-unavailable" });
+    expect(t.status()).toBe("unavailable");
+
+    vi.advanceTimersByTime(999);
+    expect(t.provider.authenticate).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(t.provider.authenticate).toHaveBeenCalledTimes(1);
+
+    t.events.onAuthenticationFailed({ reason: "document-unavailable" });
+    vi.advanceTimersByTime(1_999);
+    expect(t.provider.authenticate).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(t.provider.authenticate).toHaveBeenCalledTimes(2);
+
+    t.events.onAuthenticated({ scope: "read-write" });
+    expect(t.status()).toBe("connected");
+    t.events.onSynced({ state: true });
+    expect(t.status()).toBe("synced");
+    expect(t.states.some((s) => s.status === "rejected")).toBe(false);
+  });
+
+  it("다시 들어간 문서가 이미 맞춰져 있으면 바로 synced다", () => {
+    const t = setup();
+    t.events.onAuthenticationFailed({ reason: "document-unavailable" });
+    t.provider.isSynced = true;
+    t.events.onAuthenticated({ scope: "read-write" });
+    expect(t.status()).toBe("synced");
+  });
+
+  it("서버가 문서 연결만 닫으면 끊김으로 보이고 열린 소켓으로 다시 연다", () => {
+    const t = setup();
+    t.events.onStatus({ status: WebSocketStatus.Connected });
+    t.events.onSynced({ state: true });
+    t.events.onClose();
+    expect(t.status()).toBe("disconnected");
+    vi.advanceTimersByTime(1_000);
+    expect(t.provider.authenticate).toHaveBeenCalledTimes(1);
+  });
+
+  it("그 사이 소켓이 다시 연결되면 예약한 재시도를 건너뛴다", () => {
+    const t = setup();
+    t.events.onStatus({ status: WebSocketStatus.Connected });
+    t.events.onClose();
+    t.events.onStatus({ status: WebSocketStatus.Disconnected });
+    t.events.onStatus({ status: WebSocketStatus.Connected });
+    vi.advanceTimersByTime(60_000);
+    expect(t.provider.authenticate).not.toHaveBeenCalled();
+  });
+
+  it("맞추면 재시도 간격을 처음부터 센다", () => {
+    const t = setup();
+    t.events.onAuthenticationFailed({ reason: "document-unavailable" });
+    vi.advanceTimersByTime(1_000);
+    t.events.onAuthenticationFailed({ reason: "document-unavailable" });
+    vi.advanceTimersByTime(2_000);
+    t.events.onSynced({ state: true });
+    t.events.onClose();
+    vi.advanceTimersByTime(1_000);
+    expect(t.provider.authenticate).toHaveBeenCalledTimes(3);
+  });
+
+  it("닫으면 예약한 재시도를 지우고 공급자와 기기 저장을 닫는다", () => {
+    const t = setup();
+    t.events.onAuthenticationFailed({ reason: "document-unavailable" });
+    t.connection.destroy();
+    vi.advanceTimersByTime(60_000);
+    expect(t.provider.authenticate).not.toHaveBeenCalled();
+    expect(t.provider.destroy).toHaveBeenCalled();
+    expect(t.local.destroy).toHaveBeenCalled();
+  });
+});
+
+describe("retryDelay", () => {
+  it("1초부터 두 배씩 늘려 30초에서 멈춘다", () => {
+    expect([0, 1, 2, 3, 4, 5, 6].map(retryDelay)).toEqual([
+      1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000,
+    ]);
+  });
+});
