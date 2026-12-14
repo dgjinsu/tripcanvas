@@ -1,6 +1,6 @@
 # web/
 
-화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 지금은 빈 화면 하나만 있다. 카카오맵, Yjs, BlockNote는 그 기능을 만들 때 의존성과 함께 넣는다.
+화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 화면(지도 없음)이 있다. 여행 문서는 Hocuspocus와 IndexedDB에 연결만 하고 아직 내용을 읽거나 쓰지 않는다. 카카오맵과 BlockNote는 그 기능을 만들 때 의존성과 함께 넣는다.
 
 ## 명령
 
@@ -17,6 +17,20 @@
 | `npm run format` | Prettier로 고치기 |
 | `npm run typecheck` | 타입 검사만 |
 
+## 개발 서버와 다른 서버
+
+- 화면은 반드시 http://localhost:5173으로 연다. 카카오 로그인 리다이렉트가 이 주소로 돌아온다(결정 0014).
+- 개발 서버가 나머지를 넘긴다(`vite.config.ts`의 `server.proxy`).
+
+  | 경로 | 가는 곳 |
+  | --- | --- |
+  | `/api`, `/oauth2`, `/login/oauth2` | API 서버 http://localhost:8080. `Host`를 바꾸지 않는다(`changeOrigin: false`) |
+  | `/realtime` | 실시간 서버 ws://localhost:1234. 경로를 바꾸지 않는다 |
+
+- 실시간 서버 포트는 루트 `.env`의 `REALTIME_PORT`를 따른다. 비어 있으면 1234다.
+- API 서버가 꺼져 있으면 프록시가 502를 돌려준다. 화면은 "서버에 연결하지 못했어요"를 보여 준다.
+- 실시간 서버가 꺼져 있으면 여행 화면이 "연결이 끊겼어요"를 보여 주고 계속 다시 연결한다.
+
 ## 환경 변수
 
 - 루트 `.env`를 읽는다(`vite.config.ts`의 `envDir`). 이 폴더에 `.env`를 따로 두지 않는다.
@@ -27,11 +41,43 @@
 
 ```
 src/
-  main.tsx      시작점
-  App.tsx       첫 화면
-  collab/       Yjs 문서를 읽고 쓰는 순수 함수. 화면 코드는 여기 넣지 않는다
-  *.test.ts(x)  테스트. 소스 옆에 둔다
+  main.tsx        시작점. BrowserRouter를 둔다
+  App.tsx         화면 경로: /, /trips/:tripId, /join/:code
+  pages/          화면. 상태와 API 호출을 묶는다
+  components/     여러 화면이 같이 쓰는 조각(머리줄, 아바타, 알림, 카카오 버튼)
+  api/            API 호출 도우미(client.ts), 엔드포인트와 응답 모양(endpoints.ts), 오류 코드 → 안내 문구
+  auth/           참여자 토큰 읽기, localStorage 키, 여행에 들어갈 토큰 찾기
+  trip/           기간 → Day 목록과 날짜 글, 입력 규칙, 참여자 색, 주소 만들기
+  realtime/       여행 문서를 Hocuspocus와 IndexedDB에 잇는 코드와 훅
+  text/           한국어 조사 맞추기
+  collab/         Yjs 문서를 읽고 쓰는 순수 함수. 화면 코드는 여기 넣지 않는다
+  test/           테스트 도우미(가짜 fetch, 가짜 연결, 토큰 만들기)
+  *.test.ts(x)    테스트. 소스 옆에 둔다
 ```
+
+- `api/`, `auth/`, `trip/`, `text/`는 React를 가져오지 않는 순수 함수다. 화면에서 쓸 계산은 여기에 두고 테스트한다.
+- `.tsx` 파일은 컴포넌트만 내보낸다(`react-refresh/only-export-components`). 함수와 상수는 `.ts`에 둔다.
+
+## API와 토큰
+
+- API는 `src/api/endpoints.ts`의 함수로만 부른다. 경로와 응답 모양은 `docs/architecture.md`의 'API'를 따른다.
+- 세션으로 보내는 `POST`에는 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN`에 담는다. 쿠키가 없으면 먼저 `GET /api/me`를 불러 심는다.
+- 참여자 API에는 `Authorization: Bearer {토큰}`을 붙인다.
+- 실패하면 `ApiError`를 던진다. `status`와 ProblemDetail의 `code`로 나누고, 화면 글은 `errorMessage(error, 상황)`로 만든다. 서버에 닿지 못하면 `status`가 0이다.
+- 참여자 토큰은 `tripcanvas.token.{여행 id}`, 초대로 들어올 때 쓴 코드는 `tripcanvas.invite.{여행 id}`에 둔다. 서명은 확인하지 않고 내용만 읽는다.
+- 토큰이 만료 1분 전이면 만료로 본다.
+- 여행 화면은 토큰이 없거나 만료되면 이 순서로 찾는다(`auth/resolveTripAccess.ts`). 로그인한 만든 사람이면 세션으로 다시 받는다. 아니면 저장된 초대 코드의 입장 화면으로 보낸다. 둘 다 아니면 안내한다.
+- API나 실시간 서버가 토큰을 거절하면 토큰을 지우고 한 번만 다시 찾는다.
+- 로그아웃하면 내 여행 목록에 있는 여행의 토큰을 지운다. 같은 기기를 다른 사람이 쓰는 경우를 막는다.
+- 만든 사람은 색 `#2563EB`로 알아본다. 색이 여행 안에서 겹치지 않고 만든 사람은 늘 이 색이라서다. 입장 화면의 이름 고르기에서 뺀다.
+
+## 실시간 연결 (`src/realtime/`)
+
+- 여행 화면은 `useTripConnection`으로 같은 출처의 `/realtime`(https면 wss)에 연결한다. 문서 이름은 `trip:{여행 id}`, 토큰은 공급자의 `token`이다.
+- 같은 문서를 IndexedDB `tripcanvas.trip:{여행 id}`에도 저장한다(`y-indexeddb`). 끊겨도 이 기기에 남고, 다시 연결되면 합쳐진다.
+- 연결 상태는 `connecting`, `connected`, `synced`, `disconnected`, `rejected`다. 보기 권한이면 서버가 읽기 전용으로 받고 화면에 표시한다.
+- 토큰이 바뀌면 `key`로 컴포넌트를 새로 만들어 연결을 다시 연다.
+- 화면 테스트는 `src/test/fakeConnection.ts`로 연결을 바꿔 끼운다. jsdom에는 WebSocket 서버와 IndexedDB가 없다.
 
 ## Yjs 로직 (`src/collab/`)
 
@@ -41,6 +87,13 @@ src/
 - **문서 두 개로 동시 편집을 흉내 낸 단위 테스트를 함께 쓴다.** 각자 고치고, `Y.applyUpdate`로 서로 합친 뒤, 결과와 두 문서가 같은지를 객체로 비교한다. 예시는 `docs/realtime.md`의 '테스트'에 있다.
 - 투표, 확정, 숙소 확정, 순서 바꾸기, 핀 지우기는 이 테스트 없이 올리지 않는다.
 - 이 폴더를 고쳤으면 PR 전에 `realtime-reviewer` 에이전트로 검토한다.
+
+## 테스트
+
+- 순수 함수 테스트는 Node 환경에서 돈다(`vite.config.ts`의 `test.environment`).
+- 화면 테스트는 파일 첫 줄에 `// @vitest-environment jsdom`을 쓰고 Testing Library로 띄운다. `afterEach`에서 `cleanup()`을 부른다.
+- API는 `src/test/helpers.ts`의 `fakeFetch`로 흉내 낸다. `"GET /api/me"` 꼴의 키로 응답을 정하고, 정하지 않은 요청은 서버가 꺼진 것처럼 실패한다.
+- 앱 전체는 `src/test/renderApp.tsx`의 `renderApp(주소)`로 띄운다. 지금 주소는 `data-testid="location"`에 보인다.
 
 ## 규칙
 

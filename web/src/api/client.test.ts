@@ -1,0 +1,129 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fakeFetch, problem } from "../test/helpers";
+import { ApiError, apiRequest, buildHeaders, readCookie } from "./client";
+import { errorMessage } from "./errorMessages";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("readCookie", () => {
+  it("이름이 같은 쿠키 값을 꺼낸다", () => {
+    expect(readCookie("a=1; XSRF-TOKEN=abc%3D; b=2", "XSRF-TOKEN")).toBe(
+      "abc=",
+    );
+    expect(readCookie("MY-XSRF-TOKEN=x", "XSRF-TOKEN")).toBeNull();
+    expect(readCookie("", "XSRF-TOKEN")).toBeNull();
+  });
+});
+
+describe("buildHeaders", () => {
+  it("세션으로 보내는 POST에는 CSRF 토큰을 담는다", () => {
+    expect(
+      buildHeaders("POST", { type: "session" }, "XSRF-TOKEN=t1", true),
+    ).toEqual({
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-XSRF-TOKEN": "t1",
+    });
+  });
+
+  it("GET에는 CSRF 토큰을 담지 않는다", () => {
+    expect(
+      buildHeaders("GET", { type: "session" }, "XSRF-TOKEN=t1", false),
+    ).toEqual({
+      Accept: "application/json",
+    });
+  });
+
+  it("참여자 요청에는 Bearer 토큰을 붙이고 CSRF 토큰은 담지 않는다", () => {
+    expect(
+      buildHeaders(
+        "GET",
+        { type: "participant", token: "jwt" },
+        "XSRF-TOKEN=t1",
+        false,
+      ),
+    ).toEqual({ Accept: "application/json", Authorization: "Bearer jwt" });
+  });
+
+  it("인증 없는 POST에는 아무것도 붙이지 않는다", () => {
+    expect(
+      buildHeaders("POST", { type: "none" }, "XSRF-TOKEN=t1", true),
+    ).toEqual({
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    });
+  });
+});
+
+describe("apiRequest", () => {
+  it("실패하면 ProblemDetail의 code를 담아 던진다", async () => {
+    const { fetch } = fakeFetch({
+      "GET /api/invites/x": problem(410, "INVITE_EXPIRED"),
+    });
+    vi.stubGlobal("fetch", fetch);
+    const error = await apiRequest("GET", "/api/invites/x").catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 410, code: "INVITE_EXPIRED" });
+  });
+
+  it("서버에 닿지 못하면 상태 0으로 던진다", async () => {
+    vi.stubGlobal("fetch", fakeFetch({}).fetch);
+    await expect(apiRequest("GET", "/api/me")).rejects.toMatchObject({
+      status: 0,
+    });
+  });
+
+  it("204면 undefined를 돌려준다", async () => {
+    vi.stubGlobal("fetch", fakeFetch({ "GET /api/x": { status: 204 } }).fetch);
+    await expect(apiRequest("GET", "/api/x")).resolves.toBeUndefined();
+  });
+});
+
+describe("errorMessage", () => {
+  const e = (status: number, code: string | null) =>
+    new ApiError(status, code, null);
+
+  it("초대 오류를 나눠 안내한다", () => {
+    expect(errorMessage(e(404, "NOT_FOUND"), "invite")).toBe(
+      "없는 초대 링크예요. 링크를 다시 확인해 주세요.",
+    );
+    expect(errorMessage(e(410, "INVITE_EXPIRED"), "invite")).toBe(
+      "만료된 초대 링크예요. 만든 사람에게 새 링크를 받아 주세요.",
+    );
+    expect(errorMessage(e(409, "COLOR_TAKEN"), "join")).toBe(
+      "그 색은 방금 다른 사람이 골랐어요. 다른 색을 골라 주세요.",
+    );
+    expect(errorMessage(e(409, "NO_COLOR_LEFT"), "join")).toBe(
+      "자리가 다 찼어요. 전에 들어왔다면 내 이름을 골라 주세요.",
+    );
+  });
+
+  it("서버가 꺼졌거나 5xx면 연결 안내다", () => {
+    const down = "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+    expect(errorMessage(e(0, null))).toBe(down);
+    expect(errorMessage(e(502, null))).toBe(down);
+  });
+
+  it("여행에서 404는 없는 여행이다", () => {
+    expect(errorMessage(e(404, "NOT_FOUND"), "trip")).toBe("없는 여행이에요.");
+  });
+
+  it("입력 오류는 입력 화면에서만 다시 확인하라고 한다", () => {
+    expect(errorMessage(e(400, "VALIDATION"), "createTrip")).toBe(
+      "입력한 내용을 다시 확인해 주세요.",
+    );
+  });
+
+  it("모르는 오류는 일반 안내다", () => {
+    expect(errorMessage(new Error("x"))).toBe(
+      "문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.",
+    );
+    expect(errorMessage(e(418, "TEAPOT"))).toBe(
+      "문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.",
+    );
+  });
+});

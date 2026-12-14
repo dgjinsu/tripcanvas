@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import {
+  dayCount,
+  formatDate,
+  formatDateRange,
+  parseDate,
+  tripDays,
+} from "./days";
+
+describe("tripDays", () => {
+  it("기간만큼 Day를 만든다", () => {
+    expect(tripDays("2027-03-14", "2027-03-16")).toEqual([
+      { number: 1, date: "2027-03-14" },
+      { number: 2, date: "2027-03-15" },
+      { number: 3, date: "2027-03-16" },
+    ]);
+  });
+
+  it("하루짜리 여행은 Day 1 하나다", () => {
+    expect(tripDays("2027-03-14", "2027-03-14")).toEqual([
+      { number: 1, date: "2027-03-14" },
+    ]);
+  });
+
+  it("달과 해가 바뀌어도 이어 센다", () => {
+    expect(tripDays("2026-12-31", "2027-01-01").map((d) => d.date)).toEqual([
+      "2026-12-31",
+      "2027-01-01",
+    ]);
+    expect(tripDays("2028-02-28", "2028-03-01")).toHaveLength(3);
+  });
+
+  it("끝이 시작보다 앞이거나 날짜가 틀리면 비어 있다", () => {
+    expect(tripDays("2027-03-16", "2027-03-14")).toEqual([]);
+    expect(tripDays("", "2027-03-14")).toEqual([]);
+    expect(tripDays("2027-02-30", "2027-03-01")).toEqual([]);
+  });
+});
+
+describe("dayCount", () => {
+  it("시작일과 끝일을 모두 센다", () => {
+    expect(dayCount("2027-03-14", "2027-03-16")).toBe(3);
+    expect(dayCount("2027-03-01", "2027-03-30")).toBe(30);
+    expect(dayCount("2027-03-16", "2027-03-14")).toBe(0);
+  });
+});
+
+describe("parseDate", () => {
+  it("없는 날짜는 null이다", () => {
+    expect(parseDate("2027-13-01")).toBeNull();
+    expect(parseDate("2027-3-1")).toBeNull();
+    expect(parseDate("2027-03-14")).toBe(Date.UTC(2027, 2, 14));
+  });
+});
+
+describe("날짜 글", () => {
+  it("요일을 붙인다", () => {
+    expect(formatDate("2027-03-14")).toBe("3월 14일(일)");
+  });
+
+  it("같은 달이면 끝에 날만 쓴다", () => {
+    expect(formatDateRange("2026-03-14", "2026-03-16")).toBe(
+      "3월 14일(토) – 16일(월)",
+    );
+  });
+
+  it("달이 바뀌면 끝에도 달을 쓴다", () => {
+    expect(formatDateRange("2027-03-30", "2027-04-02")).toBe(
+      "3월 30일(화) – 4월 2일(금)",
+    );
+  });
+
+  it("해가 바뀌면 해를 쓴다", () => {
+    expect(formatDateRange("2026-12-31", "2027-01-02")).toBe(
+      "2026년 12월 31일(목) – 2027년 1월 2일(토)",
+    );
+  });
+
+  it("하루짜리는 날짜 하나다", () => {
+    expect(formatDateRange("2027-03-14", "2027-03-14")).toBe("3월 14일(일)");
+  });
+});

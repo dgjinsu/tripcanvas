@@ -1,0 +1,50 @@
+import { ApiError, NETWORK_ERROR_STATUS } from "./client";
+
+// API 오류를 화면 글로 바꾼다. ProblemDetail의 `code`로 나눈다(docs/architecture.md의 '오류').
+
+/** 오류가 어디서 났는가. 같은 404라도 초대와 여행의 안내가 다르다. */
+export type ErrorContext =
+  "general" | "invite" | "trip" | "createTrip" | "join";
+
+const SERVER_DOWN = "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+const UNKNOWN = "문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.";
+
+export function errorMessage(
+  error: unknown,
+  context: ErrorContext = "general",
+): string {
+  if (!(error instanceof ApiError)) {
+    return UNKNOWN;
+  }
+  if (error.status === NETWORK_ERROR_STATUS || error.status >= 500) {
+    return SERVER_DOWN;
+  }
+  switch (error.code) {
+    case "VALIDATION":
+      return context === "createTrip" || context === "join"
+        ? "입력한 내용을 다시 확인해 주세요."
+        : UNKNOWN;
+    case "UNAUTHORIZED":
+      return context === "trip"
+        ? "이 기기의 입장 정보가 맞지 않아요. 다시 들어와 주세요."
+        : "로그인이 끝났어요. 다시 로그인해 주세요.";
+    case "FORBIDDEN":
+      return "이 여행에 들어갈 수 없어요.";
+    case "NOT_FOUND":
+      if (context === "invite") {
+        return "없는 초대 링크예요. 링크를 다시 확인해 주세요.";
+      }
+      if (context === "join") {
+        return "고른 이름을 찾지 못했어요. 다시 골라 주세요.";
+      }
+      return "없는 여행이에요.";
+    case "INVITE_EXPIRED":
+      return "만료된 초대 링크예요. 만든 사람에게 새 링크를 받아 주세요.";
+    case "COLOR_TAKEN":
+      return "그 색은 방금 다른 사람이 골랐어요. 다른 색을 골라 주세요.";
+    case "NO_COLOR_LEFT":
+      return "자리가 다 찼어요. 전에 들어왔다면 내 이름을 골라 주세요.";
+    default:
+      return UNKNOWN;
+  }
+}

@@ -1,0 +1,158 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { errorMessage } from "../api/errorMessages";
+import {
+  listMyTrips,
+  logout,
+  type Me,
+  type TripSummary,
+} from "../api/endpoints";
+import { removeToken, saveToken } from "../auth/tokenStorage";
+import { Loading, Notice, TopBar } from "../components/ui";
+import { formatDateRange } from "../trip/days";
+import { NewTripForm } from "./NewTripForm";
+
+type TripsState =
+  | { status: "loading" }
+  | { status: "ok"; trips: TripSummary[] }
+  | { status: "error"; message: string };
+
+/** 로그인한 사람의 첫 화면. 내가 만든 여행 목록과 여행 만들기. */
+export function MyTrips({
+  me,
+  onLoggedOut,
+}: {
+  me: Me;
+  onLoggedOut: () => void;
+}) {
+  const navigate = useNavigate();
+  const [trips, setTrips] = useState<TripsState>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const [formOpen, setFormOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    listMyTrips().then(
+      (list) => active && setTrips({ status: "ok", trips: list }),
+      (error: unknown) =>
+        active && setTrips({ status: "error", message: errorMessage(error) }),
+    );
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    setLogoutError(null);
+    try {
+      await logout();
+    } catch (error) {
+      setLogoutError(errorMessage(error));
+      setLoggingOut(false);
+      return;
+    }
+    // 같은 기기를 다른 사람이 써도 내 여행에 들어가지 못하게 만든 사람의 토큰을 지운다.
+    if (trips.status === "ok") {
+      for (const trip of trips.trips) {
+        removeToken(localStorage, trip.id);
+      }
+    }
+    onLoggedOut();
+  };
+
+  const showForm =
+    formOpen || (trips.status === "ok" && trips.trips.length === 0);
+
+  return (
+    <div className="page">
+      <TopBar
+        end={
+          <>
+            <span className="sub">{me.nickname}님</span>
+            <button
+              type="button"
+              className="btn"
+              disabled={loggingOut}
+              onClick={() => void handleLogout()}
+            >
+              로그아웃
+            </button>
+          </>
+        }
+      />
+      <main className="content">
+        {logoutError !== null && <Notice tone="danger">{logoutError}</Notice>}
+        <div className="row spread">
+          <h1 className="page-title">내 여행</h1>
+          {!showForm && (
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => setFormOpen(true)}
+            >
+              새 여행
+            </button>
+          )}
+        </div>
+
+        {showForm && (
+          <NewTripForm
+            canCancel={trips.status === "ok" && trips.trips.length > 0}
+            onCancel={() => setFormOpen(false)}
+            onCreated={(created) => {
+              saveToken(
+                localStorage,
+                created.trip.id,
+                created.participantToken,
+              );
+              void navigate(`/trips/${created.trip.id}`);
+            }}
+          />
+        )}
+
+        {trips.status === "loading" && <Loading />}
+        {trips.status === "error" && (
+          <Notice tone="warn">
+            <span>{trips.message}</span>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setTrips({ status: "loading" });
+                setAttempt((n) => n + 1);
+              }}
+            >
+              다시 시도
+            </button>
+          </Notice>
+        )}
+        {trips.status === "ok" && trips.trips.length === 0 && (
+          <p className="sub">
+            아직 만든 여행이 없어요. 첫 여행을 만들어 보세요.
+          </p>
+        )}
+        {trips.status === "ok" && trips.trips.length > 0 && (
+          <ul className="trip-list" aria-label="내가 만든 여행">
+            {trips.trips.map((trip) => (
+              <li key={trip.id}>
+                <Link className="trip-item" to={`/trips/${trip.id}`}>
+                  <strong>{trip.title}</strong>
+                  <span className="row sub">
+                    <span>{formatDateRange(trip.startDate, trip.endDate)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{trip.region}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>장소 {trip.pinCount}곳</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
+    </div>
+  );
+}
