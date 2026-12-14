@@ -1,0 +1,99 @@
+/* 남의 커서와 접속 중 아바타. 모양은 docs/mockups/W10-Map.dc.html의 .cur, .tag를 따른다. */
+
+/* 지도 상자 위에 같은 크기로 겹친 층. 지도 조작을 막지 않는다. */
+.cursor-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.remote-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  display: flex;
+  align-items: flex-start;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* 화살표 끝(1, 1)이 그 자리에 오게 한다. */
+.remote-cursor-arrow {
+  display: block;
+  flex: none;
+  margin: -1px 0 0 -1px;
+  filter: drop-shadow(0 1px 1px rgba(16, 24, 40, 0.3));
+}
+
+/* 이름표는 참여자 색이다. 참여자 색은 모두 흰 글자와 4.5:1을 넘는다. */
+.remote-cursor-tag {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 16px;
+  padding: 3px 8px;
+  border-radius: 10px 10px 10px 2px;
+  background: var(--cursor-color);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* 화면 밖 커서: 가장자리에 붙어 그쪽을 가리킨다. 누르면 그곳으로 지도를 옮긴다. */
+.remote-cursor--edge {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.remote-cursor--edge .remote-cursor-arrow {
+  position: absolute;
+  left: -9px;
+  top: -10px;
+  margin: 0;
+  /* 화살표는 원래 왼쪽 위(-135도)를 가리킨다. 그만큼 더 돌려 --angle 쪽을 가리키게 한다. */
+  transform: rotate(calc(var(--angle) + 135deg));
+}
+
+.remote-cursor--edge .remote-cursor-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  border-radius: 10px;
+  transform: translate(var(--tag-x), var(--tag-y))
+    translate(var(--tag-align-x), var(--tag-align-y));
+}
+
+.remote-cursor--edge:focus-visible {
+  outline: none;
+}
+
+.remote-cursor--edge:focus-visible .remote-cursor-tag {
+  outline: 2px solid var(--accent, #2563eb);
+  outline-offset: 2px;
+}
+
+/* 접속 중인 사람 */
+.presence-avatars {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.presence-avatars li {
+  display: flex;
+}
+
+.presence-avatars li + li {
+  margin-left: -6px;
+}
