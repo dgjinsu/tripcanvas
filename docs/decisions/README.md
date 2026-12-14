@@ -14,6 +14,7 @@
 | [0008](0008-participant-list-from-api.md) | 화면은 참여자 목록을 API 서버에서 받는다 | 2026-12-14 |
 | [0009](0009-guest-rejoin-by-picking-name.md) | 다른 기기로 다시 들어오면 참여자 목록에서 자기 이름을 고른다 | 2026-12-14 |
 | [0010](0010-trip-summary-written-on-save.md) | 초대 화면의 장소 수는 실시간 서버가 저장할 때 함께 적는다 | 2026-12-14 |
+| [0011](0011-cursor-layer-redrawn-every-frame.md) | 남의 커서는 지도 위 별도 층에 그리고, 매 프레임 위치를 다시 계산한다 | 2026-12-14 |
 | [0012](0012-single-root-env-file.md) | 환경 변수는 루트 `.env` 하나에 두고, 세 서버가 각자 읽는다 | 2026-12-14 |
 | [0013](0013-flyway-owns-schema-uuid-v7.md) | DB 테이블은 API 서버의 Flyway가 모두 만들고, id는 UUID v7로 짓는다 | 2026-12-14 |
 
