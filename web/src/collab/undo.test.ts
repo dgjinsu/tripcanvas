@@ -340,18 +340,32 @@ describe("되돌리기", () => {
   });
 
   describe("알려진 한계 (Yjs 되돌리기의 동작)", () => {
-    it("지우는 동안 남이 옮긴 직접 핀은 지우기를 되돌려도 위치가 없어 읽히지 않는다", () => {
+    it("지우는 동안 남이 옮긴 직접 핀은 지우기를 되돌리면 위치 없이 돌아온다. 목록에 나오고 지울 수 있다", () => {
       // Yjs는 그 키에 남이 나중에 쓴 값이 있으면 옛 값을 되살리지 않는다.
-      // 남의 값은 지워진 핀 안에 들어가 함께 지워졌으므로, 위치가 아예 없는 핀이 돌아온다.
+      // 남의 값은 지워진 핀 안에 들어가 함께 지워졌으므로, 위치가 아예 없는 핀이 돌아온다(결정 0017).
       const { a, b } = pinFromOther();
       deletePin(a.doc, "p1", a.undo.origin);
       movePin(b.doc, "p1", JEJU, b.undo.origin);
       sync(a.doc, b.doc);
 
       expect(a.undo.undo()).toBe(true);
-      expect(tripMaps(a.doc).pins.has("p1")).toBe(true);
-      expect(readPin(a.doc, "p1")).toBeNull();
+      expect(readPins(a.doc)).toEqual([
+        {
+          id: "p1",
+          kind: "dropped",
+          position: null,
+          name: "처음",
+          category: "other",
+          createdBy: "u2",
+          createdAt: 1000,
+        },
+      ]);
       sync(a.doc, b.doc);
+      expect(snapshot(a.doc)).toEqual(snapshot(b.doc));
+
+      expect(deletePin(b.doc, "p1", b.undo.origin)).toBe(true);
+      sync(a.doc, b.doc);
+      expect(readPins(a.doc)).toEqual([]);
       expect(snapshot(a.doc)).toEqual(snapshot(b.doc));
     });
 

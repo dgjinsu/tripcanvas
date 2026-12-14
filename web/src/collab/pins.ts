@@ -1,7 +1,10 @@
 import * as Y from "yjs";
 import { tripMaps, voteKeyPrefix, type WriteOrigin } from "./tripDoc";
 
-// 핀 필드와 규칙은 결정 0016의 '핀'과 '다른 맵의 핀 id'를 따른다.
+// 핀 필드와 규칙은 결정 0016의 '핀'과 '다른 맵의 핀 id', 읽기 규칙은 결정 0017을 따른다.
+//
+// `pins`에 있는 Y.Map은 모두 핀으로 읽는다. 그릴 수 없는 핀도 목록에 나오고 고치고 지울 수 있어야 한다.
+// 지우기를 되돌리면 그사이 남이 고친 필드가 빠진 핀이 돌아올 수 있기 때문이다(결정 0017).
 //
 // 잘못된 입력(100자 넘는 글, 범위 밖 위치, 모르는 카테고리, 빈 장소 id나 검색어)은 RangeError를 던진다.
 // 화면이 먼저 막아야 하는 값이라서 조용히 넘기지 않는다. 화면은 PIN_TEXT_MAX, isLatLng, isCategory로 먼저 확인한다.
@@ -38,8 +41,10 @@ interface PinBase {
   name?: string;
   /** 모르는 값은 "other"로 읽는다 */
   category: Category;
-  createdBy: string;
-  createdAt: number;
+  /** 만든 참여자 id. 없거나 틀리면 null이다 */
+  createdBy: string | null;
+  /** 만든 시각(밀리초). 없거나 틀리면 null이고 목록 맨 앞에 둔다 */
+  createdAt: number | null;
   memo?: string;
 }
 
@@ -49,13 +54,16 @@ export interface KakaoPin extends PinBase {
   kakao: KakaoLink;
 }
 
-/** 지도에 직접 찍은 핀. 사람이 찍은 위치가 있다. */
+/**
+ * 지도에 직접 찍은 핀. 카카오 핀이 아닌 핀은 모두 여기에 든다.
+ * `position`이 null이면 지도에 그리지 못한다. 화면은 카카오 핀의 '위치를 찾지 못함'과 같은 자리에 둔다.
+ */
 export interface DroppedPin extends PinBase {
   kind: "dropped";
-  position: LatLng;
+  position: LatLng | null;
 }
 
-/** 문서에서 읽은 핀. `kind`는 저장하지 않고 `kakao` 키가 있는지로 계산한다. */
+/** 문서에서 읽은 핀. `kind`는 저장하지 않고 `kakao` 값이 올바른지로 계산한다. */
 export type Pin = KakaoPin | DroppedPin;
 
 /** 핀을 만드는 함수가 받는 맥락이다. `now`와 `newId`는 테스트에서 바꿔 끼운다. */
@@ -151,24 +159,23 @@ function pinMapOf(doc: Y.Doc, pinId: string): Y.Map<unknown> | null {
 }
 
 function toPin(id: string, value: unknown): Pin | null {
+  // Y.Map이 아닌 값은 핀이 아니다. 동선 항목, 표, 숙소 확정이 이 id를 가리키면 고아로 본다.
   if (!(value instanceof Y.Map)) {
     return null;
   }
   const map = value as Y.Map<unknown>;
   const createdBy = map.get("createdBy");
   const createdAt = map.get("createdAt");
-  if (typeof createdBy !== "string" || createdBy === "") {
-    return null;
-  }
-  if (typeof createdAt !== "number" || !Number.isFinite(createdAt)) {
-    return null;
-  }
   const category = map.get("category");
   const base: PinBase = {
     id,
     category: isCategory(category) ? category : "other",
-    createdBy,
-    createdAt,
+    createdBy:
+      typeof createdBy === "string" && createdBy !== "" ? createdBy : null,
+    createdAt:
+      typeof createdAt === "number" && Number.isFinite(createdAt)
+        ? createdAt
+        : null,
   };
   const name = readText(map.get("name"));
   if (name !== undefined) {
@@ -179,30 +186,35 @@ function toPin(id: string, value: unknown): Pin | null {
     base.memo = memo;
   }
 
-  // `kakao` 키가 있으면 카카오 핀이다. 모양이 틀리면 위치가 있어도 건너뛴다.
   if (map.has("kakao")) {
     const kakao = readKakaoLink(map.get("kakao"));
-    return kakao === null ? null : { ...base, kind: "kakao", kakao };
+    if (kakao !== null) {
+      return { ...base, kind: "kakao", kakao };
+    }
+    // `kakao` 키는 있는데 모양이 틀리면 위치 없는 직접 핀으로 읽는다. 지울 수 있게 목록에 둔다.
+    // 카카오 핀에는 위치를 쓰지 않으므로 `position`이 있어도 믿지 않는다. movePin도 거절한다.
+    return { ...base, kind: "dropped", position: null };
   }
   const position = map.get("position");
-  if (!isLatLng(position)) {
-    return null;
-  }
   return {
     ...base,
     kind: "dropped",
-    position: { lat: position.lat, lng: position.lng },
+    position: isLatLng(position)
+      ? { lat: position.lat, lng: position.lng }
+      : null,
   };
 }
 
 function comparePins(a: Pin, b: Pin): number {
-  if (a.createdAt !== b.createdAt) {
-    return a.createdAt - b.createdAt;
+  const at = a.createdAt ?? 0;
+  const bt = b.createdAt ?? 0;
+  if (at !== bt) {
+    return at - bt;
   }
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-/** 모양이 맞는 핀을 만든 시각, id 순서로 돌려준다. 모양이 틀린 핀은 건너뛴다. */
+/** 핀을 만든 시각, id 순서로 돌려준다. `pins`의 값이 Y.Map이 아니면 건너뛴다. */
 export function readPins(doc: Y.Doc): Pin[] {
   const pins: Pin[] = [];
   tripMaps(doc).pins.forEach((value, id) => {
@@ -214,7 +226,7 @@ export function readPins(doc: Y.Doc): Pin[] {
   return pins.sort(comparePins);
 }
 
-/** 없거나 모양이 틀리면 null이다. 동선, 표, 숙소 확정이 가리키는 핀이 살아 있는지도 이것으로 본다. */
+/** `pins`에 없거나 값이 Y.Map이 아니면 null이다. 동선, 표, 숙소 확정이 가리키는 핀이 살아 있는지도 이것으로 본다. */
 export function readPin(doc: Y.Doc, pinId: string): Pin | null {
   return toPin(pinId, tripMaps(doc).pins.get(pinId));
 }
@@ -380,7 +392,8 @@ export function setPinCategory(
 
 /**
  * 직접 핀을 옮긴다. 손을 뗄 때 한 번만 부른다. 끄는 동안의 위치는 접속 상태의 `drag`로만 보낸다.
- * 위도와 경도는 한 값으로 통째로 쓴다. 핀이 없거나 카카오 핀이면 false다.
+ * 위도와 경도는 한 값으로 통째로 쓴다. 위치가 없는 직접 핀에도 쓸 수 있다.
+ * 핀이 없거나 `kakao` 키가 있으면(모양이 틀려도) false다.
  */
 export function movePin(
   doc: Y.Doc,

@@ -305,7 +305,7 @@ describe("입력 검사", () => {
     });
   });
 
-  it("읽을 때 모양이 틀린 핀은 건너뛰고, 모르는 카테고리는 other로 본다", () => {
+  it("pins의 Y.Map은 모두 핀으로 읽는다. 위치가 없거나 틀리면 position이 null이다", () => {
     const doc = new Y.Doc();
     const pins = tripMaps(doc).pins;
     const good = { category: "food", createdBy: "u1", createdAt: 1 };
@@ -344,16 +344,41 @@ describe("입력 검사", () => {
           Object.entries({ category: "food", createdAt: 1, position: SEOUL }),
         ),
       );
+      pins.set(
+        "no-time",
+        new Y.Map(
+          Object.entries({ category: "food", createdBy: "u1", createdAt: "1" }),
+        ),
+      );
       pins.set("not-a-map", { ...good, position: SEOUL });
     });
 
-    expect(readPins(doc).map((pin) => [pin.id, pin.category])).toEqual([
-      ["odd-category", "other"],
-      ["ok", "food"],
+    expect(
+      readPins(doc).map((pin) => [
+        pin.id,
+        pin.kind,
+        pin.kind === "dropped" ? pin.position : pin.kakao,
+      ]),
+    ).toEqual([
+      ["no-time", "dropped", null],
+      ["bad-kakao", "dropped", null],
+      ["lat-out", "dropped", null],
+      ["lat-string", "dropped", null],
+      ["no-creator", "dropped", SEOUL],
+      ["no-link", "dropped", null],
+      ["odd-category", "dropped", SEOUL],
+      ["ok", "dropped", SEOUL],
     ]);
-    expect(readPin(doc, "lat-out")).toBeNull();
-    expect(readPin(doc, "no-link")).toBeNull();
-    expect(readPin(doc, "bad-kakao")).toBeNull();
+    expect(readPin(doc, "odd-category")).toMatchObject({ category: "other" });
+    expect(readPin(doc, "no-creator")).toMatchObject({
+      createdBy: null,
+      createdAt: 1,
+    });
+    expect(readPin(doc, "no-time")).toMatchObject({
+      createdBy: "u1",
+      createdAt: null,
+    });
+    // Y.Map이 아닌 값은 핀이 아니다. 이 id를 가리키는 항목은 고아다.
     expect(readPin(doc, "not-a-map")).toBeNull();
     expect(readPin(doc, "missing")).toBeNull();
   });
@@ -376,6 +401,96 @@ describe("입력 검사", () => {
       ctx({ now: () => 1, newId: () => "z" }),
     );
     expect(readPins(doc).map((pin) => pin.id)).toEqual(["z", "a", "b"]);
+  });
+});
+
+describe("위치 없는 직접 핀", () => {
+  /** 지우기를 되돌린 뒤처럼 위치가 빠진 직접 핀을 넣는다. */
+  const setup = (doc: Y.Doc) => {
+    const { pins, votes, stops } = tripMaps(doc);
+    doc.transact(() => {
+      pins.set(
+        "p1",
+        new Y.Map<unknown>([
+          ["name", "위치 없음"],
+          ["category", "food"],
+          ["createdBy", "u1"],
+          ["createdAt", 1],
+        ]),
+      );
+      pins.set(
+        "k1",
+        new Y.Map<unknown>([
+          ["kakao", { placeId: 42 }],
+          ["category", "food"],
+          ["createdBy", "u1"],
+          ["createdAt", 2],
+        ]),
+      );
+      votes.set("p1:u2", 1);
+      stops.set("s1", { pinId: "p1", day: 1, order: "a0" });
+    });
+  };
+
+  it("목록에 나오고, 이름과 카테고리를 고치고, 지울 수 있다", () => {
+    const doc = new Y.Doc();
+    setup(doc);
+
+    expect(readPins(doc).map((pin) => pin.id)).toEqual(["p1", "k1"]);
+    expect(renamePin(doc, "p1", "고친 이름", ORIGIN)).toBe(true);
+    expect(setPinCategory(doc, "p1", "cafe", ORIGIN)).toBe(true);
+    expect(readPin(doc, "p1")).toMatchObject({
+      kind: "dropped",
+      position: null,
+      name: "고친 이름",
+      category: "cafe",
+    });
+
+    expect(deletePin(doc, "p1", ORIGIN)).toBe(true);
+    expect(deletePin(doc, "k1", ORIGIN)).toBe(true);
+    expect(snapshot(doc)).toEqual({
+      pins: {},
+      stops: {},
+      votes: {},
+      lodging: {},
+    });
+  });
+
+  it("직접 핀이면 옮겨서 위치를 줄 수 있다. kakao 키가 있으면 옮기지 않는다", () => {
+    const doc = new Y.Doc();
+    setup(doc);
+
+    expect(movePin(doc, "p1", BUSAN, ORIGIN)).toBe(true);
+    expect(readPin(doc, "p1")).toMatchObject({ position: BUSAN });
+    expect(movePin(doc, "k1", BUSAN, ORIGIN)).toBe(false);
+    expect(readPin(doc, "k1")).toMatchObject({
+      kind: "dropped",
+      position: null,
+    });
+  });
+
+  it("한 사람이 지우는 동안 다른 사람이 이름을 고치면 핀이 없다", () => {
+    const [a, b] = twoDocs(setup);
+    deletePin(a, "p1", ORIGIN);
+    renamePin(b, "p1", "살려 줘", ORIGIN);
+    sync(a, b);
+
+    expect(readPin(a, "p1")).toBeNull();
+    expect(tripMaps(a).votes.toJSON()).toEqual({});
+    expectSameDocs(a, b);
+  });
+
+  it("한 사람이 위치를 주는 동안 다른 사람이 메모를 쓰면 둘 다 남는다", () => {
+    const [a, b] = twoDocs(setup);
+    movePin(a, "p1", JEJU, ORIGIN);
+    setPinMemo(b, "p1", "다시 찍음", ORIGIN);
+    sync(a, b);
+
+    expect(readPin(b, "p1")).toMatchObject({
+      position: JEJU,
+      memo: "다시 찍음",
+    });
+    expectSameDocs(a, b);
   });
 });
 
