@@ -36,6 +36,8 @@ function fire(
       pointerId,
       pointerType: "mouse",
       button: 0,
+      // 누르고 움직이는 동안은 왼쪽 버튼이 눌려 있다.
+      buttons: type === "pointerdown" || type === "pointermove" ? 1 : 0,
       clientX: x,
       clientY: y,
     }),
@@ -279,12 +281,79 @@ describe("핀 층", () => {
       expect(callbacks.onDragEnd).not.toHaveBeenCalled();
     });
 
-    it("끄는 중에 끌 수 없게 바뀌면 끌기를 취소하고 문서 위치로 돌아간다", () => {
+    it("끄는 중에 끌 수 없게 바뀌면 끌기를 취소하고 문서 위치로 돌아간다. 그 뒤 손을 떼도 고르기가 아니다", () => {
       const element = elementOf("p1");
       fire(element, "pointerdown", grab.x, grab.y);
       fire(element, "pointermove", grab.x + 100, grab.y);
       layer.update([pin({ draggable: false })]);
       expect(callbacks.onDragCancel).toHaveBeenCalledOnce();
+      expect(markerOf("p1").latlng).toEqual(center);
+      expect(map.draggable()).toBe(true);
+
+      fire(element, "pointerup", grab.x + 100, grab.y);
+      element.click();
+      expect(callbacks.onSelect).not.toHaveBeenCalled();
+      expect(callbacks.onDragEnd).not.toHaveBeenCalled();
+    });
+
+    it("누르고만 있는 동안 온 문서 위치를 따르고, 손을 떼도 그 자리에 있다", () => {
+      const element = elementOf("p1");
+      const remote = { lat: center.lat + 0.01, lng: center.lng };
+      fire(element, "pointerdown", grab.x, grab.y);
+      layer.update([pin({ draggable: true, position: remote })]);
+      expect(markerOf("p1").latlng).toEqual(remote);
+      fire(element, "pointerup", grab.x, grab.y);
+      element.click();
+      expect(markerOf("p1").latlng).toEqual(remote);
+      expect(callbacks.onSelect).toHaveBeenCalledOnce();
+    });
+
+    it("끄는 동안 온 문서 위치는 끌기를 취소하면 그 자리로 돌아간다", () => {
+      const element = elementOf("p1");
+      const remote = { lat: center.lat + 0.01, lng: center.lng };
+      fire(element, "pointerdown", grab.x, grab.y);
+      fire(element, "pointermove", grab.x + 100, grab.y);
+      layer.update([pin({ draggable: true, position: remote })]);
+      fire(element, "pointercancel", grab.x + 100, grab.y);
+      expect(markerOf("p1").latlng).toEqual(remote);
+    });
+
+    it("onDragEnd가 쓰지 않았다(false)고 하면 문서 위치로 바로 돌아간다", () => {
+      callbacks.onDragEnd = vi.fn(() => false);
+      const element = elementOf("p1");
+      fire(element, "pointerdown", grab.x, grab.y);
+      fire(element, "pointermove", grab.x + 100, grab.y);
+      fire(element, "pointerup", grab.x + 100, grab.y);
+      expect(callbacks.onDragEnd).toHaveBeenCalledOnce();
+      expect(markerOf("p1").latlng).toEqual(center);
+    });
+
+    it("포인터 잡기를 잃으면 끌기를 취소한다", () => {
+      const element = elementOf("p1");
+      fire(element, "pointerdown", grab.x, grab.y);
+      fire(element, "pointermove", grab.x + 100, grab.y);
+      fire(element, "lostpointercapture", grab.x + 100, grab.y);
+      expect(callbacks.onDragCancel).toHaveBeenCalledExactlyOnceWith("p1");
+      expect(map.draggable()).toBe(true);
+      expect(markerOf("p1").latlng).toEqual(center);
+    });
+
+    it("떼는 것을 놓친 뒤 버튼 없이 지나가는 포인터로는 끌지 않는다", () => {
+      const element = elementOf("p1");
+      fire(element, "pointerdown", grab.x, grab.y);
+      fire(element, "pointermove", grab.x + 100, grab.y);
+      element.dispatchEvent(
+        new PointerEvent("pointermove", {
+          pointerId: 1,
+          pointerType: "mouse",
+          buttons: 0,
+          clientX: grab.x + 200,
+          clientY: grab.y,
+        }),
+      );
+      expect(callbacks.onDragMove).toHaveBeenCalledOnce();
+      expect(callbacks.onDragCancel).toHaveBeenCalledOnce();
+      expect(map.draggable()).toBe(true);
       expect(markerOf("p1").latlng).toEqual(center);
     });
 

@@ -20,9 +20,16 @@ export interface PinLayerCallbacks {
   onDragStart?: (id: string) => void;
   /** 끄는 중. 지금 핀 기준점의 위도·경도다 */
   onDragMove?: (id: string, latlng: LatLng) => void;
-  /** 손을 뗐다. 여기서 한 번만 문서에 쓴다 */
-  onDragEnd?: (id: string, latlng: LatLng) => void;
-  /** 브라우저가 끌기를 취소했거나 끄는 중에 핀이 사라졌다. 핀은 원래 자리로 돌아간다 */
+  /**
+   * 손을 뗐다. 여기서 한 번만 문서에 쓴다.
+   * 쓰지 않았으면(없는 핀, 범위 밖 위치 등) false를 돌려준다. 핀이 문서 위치로 바로 돌아간다.
+   * 썼으면 다음 update가 새 위치를 줄 때까지 핀은 놓은 자리에 있다.
+   */
+  onDragEnd?: (id: string, latlng: LatLng) => boolean | void;
+  /**
+   * 끌기가 취소됐다. 브라우저가 취소했거나, 포인터 잡기를 잃었거나, 끄는 중에 핀이 사라졌거나
+   * 끌 수 없게 바뀌었다. 핀은 문서 위치로 돌아간다. 문서에는 쓰지 않는다
+   */
   onDragCancel?: (id: string) => void;
 }
 
@@ -64,13 +71,22 @@ export function createPinLayer(
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
 
-  const finishDrag = (entry: Entry | undefined, event: PointerEvent | null) => {
+  /** 마커를 문서 위치(마지막 update의 position)에 맞춘다 */
+  const resync = (entry: Entry) => {
+    if (!sameLatLng(entry.placed, entry.view.position)) {
+      entry.marker.setPosition(entry.view.position);
+      entry.placed = entry.view.position;
+    }
+  };
+
+  /** 어느 길로 끝나든 지도 끌기를 돌려주고 포인터 잡기를 푼다 */
+  const finishDrag = (entry: Entry) => {
     const current = drag;
     drag = null;
     map.setDraggable(true);
-    if (entry && event) {
+    if (current) {
       try {
-        entry.element.releasePointerCapture(event.pointerId);
+        entry.element.releasePointerCapture(current.pointerId);
       } catch {
         // 이미 풀렸다.
       }
@@ -78,16 +94,14 @@ export function createPinLayer(
     return current;
   };
 
-  const cancelDrag = (entry: Entry | undefined) => {
-    const current = finishDrag(entry, null);
-    if (!current?.moving) {
-      return;
+  const cancelDrag = (entry: Entry) => {
+    const current = finishDrag(entry);
+    resync(entry);
+    if (current?.moving) {
+      // 손을 뗄 때 따라오는 click을 고르기로 보지 않는다.
+      entry.swallowClick = true;
+      callbacks().onDragCancel?.(current.id);
     }
-    if (entry) {
-      entry.marker.setPosition(entry.view.position);
-      entry.placed = entry.view.position;
-    }
-    callbacks().onDragCancel?.(current.id);
   };
 
   const attach = (entry: Entry) => {
@@ -126,6 +140,11 @@ export function createPinLayer(
       if (drag?.id !== id || drag.pointerId !== event.pointerId) {
         return;
       }
+      if (event.buttons === 0) {
+        // 떼는 것을 놓쳤다(창 포커스를 잃는 등). 버튼 없이 지나가는 포인터로 핀을 끌지 않는다.
+        cancelDrag(entry);
+        return;
+      }
       const point = containerPoint(event);
       if (!drag.moving) {
         const distance = Math.hypot(
@@ -152,10 +171,15 @@ export function createPinLayer(
       if (drag?.id !== id || drag.pointerId !== event.pointerId) {
         return;
       }
-      const done = finishDrag(entry, event);
-      if (done?.moving) {
-        entry.swallowClick = true;
-        callbacks().onDragEnd?.(id, done.latlng);
+      const done = finishDrag(entry);
+      if (!done?.moving) {
+        // 누르기였다. 누르는 동안 온 문서 위치가 있으면 맞춘다.
+        resync(entry);
+        return;
+      }
+      entry.swallowClick = true;
+      if (callbacks().onDragEnd?.(id, done.latlng) === false) {
+        resync(entry);
       }
     };
 
@@ -177,12 +201,14 @@ export function createPinLayer(
     element.addEventListener("pointermove", onPointerMove);
     element.addEventListener("pointerup", onPointerUp);
     element.addEventListener("pointercancel", onPointerCancel);
+    element.addEventListener("lostpointercapture", onPointerCancel);
     element.addEventListener("click", onClick);
     entry.off = () => {
       element.removeEventListener("pointerdown", onPointerDown);
       element.removeEventListener("pointermove", onPointerMove);
       element.removeEventListener("pointerup", onPointerUp);
       element.removeEventListener("pointercancel", onPointerCancel);
+      element.removeEventListener("lostpointercapture", onPointerCancel);
       element.removeEventListener("click", onClick);
     };
   };
@@ -232,10 +258,9 @@ export function createPinLayer(
           // 끄는 도중 끌 수 없게 바뀌었다(권한이 바뀌었거나 카카오 핀이 됐다).
           cancelDrag(entry);
         }
-        // 내가 끄는 핀은 손을 뗄 때까지 내 포인터를 따른다.
-        if (drag?.id !== pin.id && !sameLatLng(entry.placed, pin.position)) {
-          entry.marker.setPosition(pin.position);
-          entry.placed = pin.position;
+        // 내가 끄는 핀은 손을 뗄 때까지 내 포인터를 따른다. 누르기만 한 핀은 문서 위치를 따른다.
+        if (!(drag?.id === pin.id && drag.moving)) {
+          resync(entry);
         }
       }
     },

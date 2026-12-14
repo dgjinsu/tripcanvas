@@ -51,6 +51,8 @@ export interface AwarenessChanges {
 export interface AwarenessLike {
   readonly clientID: number;
   getStates(): Map<number, Record<string, unknown>>;
+  getLocalState(): Record<string, unknown> | null;
+  setLocalState(state: Record<string, unknown> | null): void;
   setLocalStateField(field: string, value: unknown): void;
   on(
     event: "change",
@@ -69,6 +71,21 @@ export function setPresenceField<K extends keyof PresenceFields>(
   value: PresenceFields[K],
 ): void {
   awareness.setLocalStateField(field, value);
+}
+
+/**
+ * 필드 여러 개를 접속 상태 갱신 한 번으로 보낸다. 커서와 끄는 위치를 함께 보낼 때 쓴다.
+ * y-protocols는 필드 하나를 바꿔도 상태 전체를 보낸다. 따로 보내면 보내는 횟수만 늘어난다.
+ */
+export function setPresenceFields(
+  awareness: Pick<AwarenessLike, "getLocalState" | "setLocalState">,
+  fields: Partial<PresenceFields>,
+): void {
+  const state = awareness.getLocalState();
+  // 연결을 끊어 상태를 지운 뒤에는 보내지 않는다(setLocalStateField와 같다).
+  if (state !== null) {
+    awareness.setLocalState({ ...state, ...fields });
+  }
 }
 
 /* ---------- 읽기 ---------- */
@@ -255,14 +272,16 @@ export interface RemoteDrag {
 /**
  * 남이 끄는 핀. 핀 id → 지금 위치. 이 핀은 문서의 position 대신 여기에 흐리게 그린다(결정 0016).
  * 두 기기가 같은 핀을 끌면 clientId가 작은 쪽을 쓴다. 어느 화면에서나 같은 쪽이 보인다.
+ * canDrag로 끌 수 있는 핀(직접 핀)만 남긴다. 카카오 핀은 끌어서 옮길 수 없다(docs/realtime.md).
  */
 export function remoteDrags(
   devices: readonly PresenceDevice[],
+  canDrag: (pinId: string) => boolean,
 ): Map<string, RemoteDrag> {
   const drags = new Map<string, RemoteDrag>();
   for (const { clientId, presence } of devices) {
     const { drag, participant } = presence;
-    if (drag && !drags.has(drag.pinId)) {
+    if (drag && canDrag(drag.pinId) && !drags.has(drag.pinId)) {
       drags.set(drag.pinId, {
         clientId,
         position: { lat: drag.lat, lng: drag.lng },

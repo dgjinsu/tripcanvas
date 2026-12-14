@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Awareness } from "y-protocols/awareness";
 import {
   createAwarenessGroup,
@@ -19,6 +19,7 @@ import {
   remoteDrags,
   remoteSelections,
   setPresenceField,
+  setPresenceFields,
   type AwarenessLike,
   type PresenceParticipant,
 } from "./awareness";
@@ -179,7 +180,8 @@ describe("기기와 사람", () => {
 
   it("남이 끄는 핀과 남이 고른 핀을 핀 id로 찾는다", () => {
     const devices = otherDevices(states, 10);
-    expect(remoteDrags(devices)).toEqual(
+    const any = () => true;
+    expect(remoteDrags(devices, any)).toEqual(
       new Map([
         [
           "pin-2",
@@ -188,6 +190,11 @@ describe("기기와 사람", () => {
       ]),
     );
     expect(remoteSelections(devices)).toEqual(new Map([["pin-1", "#DB2777"]]));
+  });
+
+  it("끌 수 없는 핀(카카오 핀)의 drag는 받지 않는다", () => {
+    const devices = otherDevices(states, 10);
+    expect(remoteDrags(devices, (pinId) => pinId !== "pin-2").size).toBe(0);
   });
 
   it("두 기기가 같은 핀을 끌거나 고르면 clientId가 작은 쪽을 쓴다", () => {
@@ -210,7 +217,7 @@ describe("기기와 사람", () => {
       ],
     ]);
     const devices = otherDevices(both, 0);
-    expect(remoteDrags(devices).get("p")?.clientId).toBe(3);
+    expect(remoteDrags(devices, () => true).get("p")?.clientId).toBe(3);
     expect(remoteSelections(devices).get("p")).toBe("#DB2777");
   });
 });
@@ -263,5 +270,43 @@ describe("기기 두 대로 주고받기", () => {
       groupPeople(c.getStates(), c.clientID).find((p) => p.id === minji.id)
         ?.clientIds,
     ).toEqual([a.clientID]);
+  });
+
+  it("커서와 drag를 갱신 한 번으로 보낸다. 다른 필드는 남는다", () => {
+    group = createAwarenessGroup(2);
+    const [a, b] = group as [Awareness, Awareness];
+    setPresenceField(a, "participant", minji);
+    const updates = vi.fn();
+    b.on("update", updates);
+
+    setPresenceFields(a, {
+      cursor: { lat: 37, lng: 127, t: 1 },
+      drag: { pinId: "pin-1", lat: 37, lng: 127 },
+    });
+    expect(updates).toHaveBeenCalledOnce();
+    expect(parsePresence(b.getStates().get(a.clientID))).toMatchObject({
+      participant: minji,
+      cursor: { lat: 37, lng: 127, t: 1 },
+      drag: { pinId: "pin-1", lat: 37, lng: 127 },
+    });
+  });
+
+  it("끄던 기기가 나가면 그 drag도 사라진다", () => {
+    group = createAwarenessGroup(2);
+    const [a, b] = group as [Awareness, Awareness];
+    setPresenceFields(a, { drag: { pinId: "pin-1", lat: 37, lng: 127 } });
+    const drags = () =>
+      remoteDrags(otherDevices(b.getStates(), b.clientID), () => true);
+    expect(drags().has("pin-1")).toBe(true);
+    leave(a, [b]);
+    expect(drags().size).toBe(0);
+  });
+
+  it("상태를 지운 기기(연결을 끊음)는 setPresenceFields로 다시 살리지 않는다", () => {
+    group = createAwarenessGroup(1);
+    const [a] = group as [Awareness];
+    a.setLocalState(null);
+    setPresenceFields(a, { cursor: null });
+    expect(a.getLocalState()).toBeNull();
   });
 });

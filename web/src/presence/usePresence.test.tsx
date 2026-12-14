@@ -45,9 +45,34 @@ describe("useMapPresence", () => {
   it("지도나 접속 상태가 없으면 아무것도 보내지 않는다", () => {
     group = createAwarenessGroup(1);
     const [mine] = group as [Awareness];
-    const set = vi.spyOn(mine, "setLocalStateField");
+    const updates = vi.fn();
+    mine.on("update", updates);
     renderHook(() => useMapPresence(null, mine));
     renderHook(() => useMapPresence(createFakeMapView(), null));
-    expect(set).not.toHaveBeenCalled();
+    expect(updates).not.toHaveBeenCalled();
+  });
+
+  it("돌려준 값으로 끄는 핀 위치를 보내고, 렌더가 바뀌어도 같은 값이다", () => {
+    group = createAwarenessGroup(2);
+    const [mine, other] = group as [Awareness, Awareness];
+    const map = createFakeMapView();
+    const { result, rerender, unmount } = renderHook(() =>
+      useMapPresence(map, mine),
+    );
+    const drag = result.current;
+    rerender();
+    expect(result.current).toBe(drag);
+
+    const seen = () =>
+      otherDevices(other.getStates(), other.clientID)[0]?.presence;
+    drag.move("pin-1", { lat: 37, lng: 127 });
+    expect(seen()?.drag).toEqual({ pinId: "pin-1", lat: 37, lng: 127 });
+
+    // 치우면 끄던 위치도 비운다.
+    unmount();
+    expect(seen()?.drag).toBeNull();
+    // 치운 뒤에 불러도 아무 일이 없다.
+    drag.move("pin-1", { lat: 1, lng: 1 });
+    expect(seen()?.drag).toBeNull();
   });
 });

@@ -18,24 +18,36 @@ function keyOf(people: readonly PresentPerson[]): string {
 
 export function createPeopleStore(awareness: AwarenessLike): PeopleStore {
   const compute = () => groupPeople(awareness.getStates(), awareness.clientID);
+  const listeners = new Set<() => void>();
   let snapshot = compute();
   let key = keyOf(snapshot);
 
+  const onChange = () => {
+    const next = compute();
+    const nextKey = keyOf(next);
+    if (nextKey !== key) {
+      snapshot = next;
+      key = nextKey;
+      for (const listener of [...listeners]) {
+        listener();
+      }
+    }
+  };
+
   return {
     subscribe: (listener) => {
-      const onChange = () => {
-        const next = compute();
-        const nextKey = keyOf(next);
-        if (nextKey !== key) {
-          snapshot = next;
-          key = nextKey;
-          listener();
+      if (listeners.size === 0) {
+        awareness.on("change", onChange);
+        // 처음 읽은 뒤 구독하기 전에 바뀌었을 수 있다.
+        onChange();
+      }
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) {
+          awareness.off("change", onChange);
         }
       };
-      awareness.on("change", onChange);
-      // 처음 읽은 뒤 구독하기 전에 바뀌었을 수 있다.
-      onChange();
-      return () => awareness.off("change", onChange);
     },
     getSnapshot: () => snapshot,
   };

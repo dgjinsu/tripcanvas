@@ -93,4 +93,17 @@ describe("접속 중인 사람 목록", () => {
     setPresenceField(other, "participant", junho);
     expect(listener).toHaveBeenCalledOnce();
   });
+
+  it("구독이 여럿이어도 모두 알린다", () => {
+    group = createAwarenessGroup(2);
+    const [mine, other] = group as [Awareness, Awareness];
+    const store = createPeopleStore(mine);
+    const first = vi.fn();
+    const second = vi.fn();
+    store.subscribe(first);
+    store.subscribe(second);
+    setPresenceField(other, "participant", minji);
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledOnce();
+  });
 });
