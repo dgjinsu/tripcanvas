@@ -20,6 +20,7 @@
 | [0014](0014-session-cookie-and-participant-jwt.md) | 만든 사람은 세션 쿠키로, 참여자는 JWT로 알아보고, 세 서버를 한 주소 아래 둔다 | 2026-12-14 |
 | [0015](0015-connection-reject-reasons-and-local-save.md) | 연결 거절은 이유 두 가지로 나누고, 브라우저 저장은 편집 권한일 때만 한다 | 2026-12-14 |
 | [0016](0016-pin-fields-presence-and-places-api.md) | 핀 필드와 접속 상태 모양을 정하고, 장소 검색은 참여자 토큰으로 부른다 | 2026-12-14 |
+| [0017](0017-read-every-pin-map-and-undo-one-step.md) | `pins`의 Y.Map은 모두 핀으로 읽고, 되돌리기는 한 번에 한 단계만 한다 | 2026-12-14 |
 
 ## 쓰는 방법
 
