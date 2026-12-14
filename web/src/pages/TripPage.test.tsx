@@ -217,4 +217,54 @@ describe("여행 화면", () => {
       ),
     );
   });
+
+  it("API와 실시간 서버가 같은 토큰을 둘 다 거절해도 한 번만 다시 받는다", async () => {
+    const old = makeToken({ trip: "t-1", sub: "old" });
+    const fresh = makeToken({ trip: "t-1", sub: "new" });
+    localStorage.setItem("tripcanvas.token.t-1", old);
+    const api = setup(
+      tripRoutes({
+        "GET /api/me": { status: 200, body: { nickname: "진수" } },
+        "POST /api/trips/t-1/token": {
+          status: 200,
+          body: { participantToken: fresh },
+        },
+        "GET /api/trips/t-1": (request) =>
+          request.headers.Authorization === `Bearer ${old}`
+            ? problem(401, "UNAUTHORIZED")
+            : { status: 200, body: trip },
+      }),
+    );
+    fakeConnection.emit({ status: "rejected" });
+
+    expect(
+      await screen.findByRole("heading", { name: "부산 2박 3일" }),
+    ).toBeTruthy();
+    expect(
+      api.calls.filter((c) => c.url === "/api/trips/t-1/token"),
+    ).toHaveLength(1);
+    expect(screen.queryByText(/입장 정보가 맞지 않아요/)).toBeNull();
+  });
+
+  it("새로 받은 토큰까지 거절하면 되풀이하지 않고 안내한다", async () => {
+    localStorage.setItem("tripcanvas.token.t-1", makeToken({ trip: "t-1" }));
+    const api = setup(
+      tripRoutes({
+        "GET /api/me": { status: 200, body: { nickname: "진수" } },
+        "POST /api/trips/t-1/token": () => ({
+          status: 200,
+          body: { participantToken: makeToken({ trip: "t-1", sub: "new" }) },
+        }),
+        "GET /api/trips/t-1": problem(401, "UNAUTHORIZED"),
+      }),
+    );
+    expect(
+      await screen.findByText(
+        "이 기기의 입장 정보가 맞지 않아요. 다시 들어와 주세요.",
+      ),
+    ).toBeTruthy();
+    expect(
+      api.calls.filter((c) => c.url === "/api/trips/t-1/token"),
+    ).toHaveLength(1);
+  });
 });

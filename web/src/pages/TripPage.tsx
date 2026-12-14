@@ -25,8 +25,9 @@ export function TripPage() {
 function TripAccessGate({ tripId }: { tripId: string }) {
   const [state, setState] = useState<AccessState>({ status: "loading" });
   const [request, setRequest] = useState({ attempt: 0, discardStored: false });
-  // 서버가 토큰을 거절하면 한 번만 다시 받는다. 계속 거절하면 되풀이하지 않고 안내한다.
-  const rejectedOnce = useRef(false);
+  // 서버가 거절한 토큰. API와 실시간 서버가 같은 토큰을 둘 다 거절해도 한 번으로 센다.
+  // 새로 받은 토큰까지 거절하면 되풀이하지 않고 안내한다.
+  const rejectedTokens = useRef(new Set<string>());
 
   useEffect(() => {
     let active = true;
@@ -50,15 +51,19 @@ function TripAccessGate({ tripId }: { tripId: string }) {
     };
   }, [tripId, request]);
 
-  const handleTokenRejected = useCallback(() => {
-    if (rejectedOnce.current) {
+  const handleTokenRejected = useCallback((token: string) => {
+    const rejected = rejectedTokens.current;
+    if (rejected.has(token)) {
+      return;
+    }
+    rejected.add(token);
+    if (rejected.size > 1) {
       setState({
         status: "error",
         message: "이 기기의 입장 정보가 맞지 않아요. 다시 들어와 주세요.",
       });
       return;
     }
-    rejectedOnce.current = true;
     setState({ status: "loading" });
     setRequest((r) => ({ attempt: r.attempt + 1, discardStored: true }));
   }, []);

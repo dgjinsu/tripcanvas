@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { isApiError } from "../api/client";
 import { errorMessage } from "../api/errorMessages";
 import {
@@ -36,9 +36,14 @@ export function TripView({
   tripId: string;
   token: string;
   claims: ParticipantClaims;
-  onTokenRejected: () => void;
+  /** 서버가 이 토큰을 거절했다. 어떤 토큰인지 함께 알린다. */
+  onTokenRejected: (token: string) => void;
 }) {
-  const connection = useTripConnection(tripId, token, onTokenRejected);
+  const rejectToken = useCallback(
+    () => onTokenRejected(token),
+    [onTokenRejected, token],
+  );
+  const connection = useTripConnection(tripId, token, rejectToken);
   const [data, setData] = useState<Loaded<TripData>>({ status: "loading" });
   const [invites, setInvites] = useState<InviteCodes | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -53,7 +58,7 @@ export function TripView({
           return;
         }
         if (isApiError(error, 401)) {
-          onTokenRejected();
+          rejectToken();
           return;
         }
         setData({ status: "error", message: errorMessage(error, "trip") });
@@ -62,7 +67,7 @@ export function TripView({
     return () => {
       active = false;
     };
-  }, [tripId, token, attempt, onTokenRejected]);
+  }, [tripId, token, attempt, rejectToken]);
 
   useEffect(() => {
     let active = true;
