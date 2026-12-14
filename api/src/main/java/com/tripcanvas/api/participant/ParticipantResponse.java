@@ -1,11 +1,22 @@
 package com.tripcanvas.api.participant;
 
+import java.util.List;
 import java.util.UUID;
 
-/** 참여자 응답. {@code { "id", "nickname", "color" }} */
-public record ParticipantResponse(UUID id, String nickname, String color) {
+/**
+ * 참여자 응답. {@code { "id", "nickname", "color", "owner" }}
+ *
+ * @param owner 여행을 만든 사람이면 {@code true}. 화면은 이것으로 만든 사람을 알아본다. 색으로 알아보지 않는다.
+ */
+public record ParticipantResponse(UUID id, String nickname, String color, boolean owner) {
 
-    public static ParticipantResponse of(Participant participant) {
-        return new ParticipantResponse(participant.getId(), participant.getNickname(), participant.getColor());
+    /** 한 여행의 참여자들. {@code owner}는 그 여행의 {@code trip.created_by}다. */
+    public static List<ParticipantResponse> listOf(List<Participant> participants, Participant owner) {
+        // 지연 로딩 프록시라도 id는 DB를 읽지 않고 꺼낸다.
+        UUID ownerId = owner == null ? null : owner.getId();
+        return participants.stream()
+                .map(participant -> new ParticipantResponse(participant.getId(), participant.getNickname(),
+                        participant.getColor(), participant.getId().equals(ownerId)))
+                .toList();
     }
 }

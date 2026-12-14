@@ -74,12 +74,29 @@ class InviteApiTest {
                   "trip": {"id": "%s", "title": "부산 2박 3일", "startDate": "2027-03-14", "endDate": "2027-03-16",
                            "region": "부산"},
                   "role": "VIEW",
-                  "participants": [{"id": "%s", "nickname": "진수", "color": "#2563EB"}],
+                  "participants": [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true}],
                   "pinCount": 15
                 }
                 """.formatted(tripId, ownerId));
         assertThat(mvc.get().uri("/api/invites/{code}", editCode))
                 .hasStatusOk().bodyJson().extractingPath("$.role").isEqualTo("EDIT");
+    }
+
+    @Test
+    @DisplayName("초대 화면과 참여자 목록에서 만든 사람만 owner=true다")
+    void onlyOwnerIsMarked() {
+        MvcTestResult joined = join(editCode, "{\"nickname\": \"민지\", \"color\": \"#DB2777\"}");
+        UUID minji = readUuid(joined, "$.participantId");
+
+        String expected = """
+                [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true},
+                 {"id": "%s", "nickname": "민지", "color": "#DB2777", "owner": false}]
+                """.formatted(ownerId, minji);
+        assertThat(mvc.get().uri("/api/invites/{code}", viewCode))
+                .hasStatusOk().bodyJson().extractingPath("$.participants").isEqualTo(JsonPath.parse(expected).json());
+        assertThat(mvc.get().uri("/api/trips/{id}/participants", tripId)
+                .header("Authorization", "Bearer " + read(joined, "$.participantToken")))
+                .hasStatusOk().bodyJson().isStrictlyEqualTo(expected);
     }
 
     @Test
@@ -248,10 +265,18 @@ class InviteApiTest {
     }
 
     @Test
-    @DisplayName("다시 들어오기: 만든 사람은 고를 수 없고(403), 다른 여행의 참여자는 없다(404)")
-    void rejoinRestrictions() {
+    @DisplayName("다시 들어오기: 만든 사람의 id로는 들어올 수 없다(403). 편집용·보기용 링크 모두")
+    void ownerCannotBePicked() {
         assertThat(join(editCode, "{\"participantId\": \"%s\"}".formatted(ownerId)))
                 .hasStatus(HttpStatus.FORBIDDEN).bodyJson().extractingPath("$.code").isEqualTo("FORBIDDEN");
+        assertThat(join(viewCode, "{\"participantId\": \"%s\"}".formatted(ownerId)))
+                .hasStatus(HttpStatus.FORBIDDEN).bodyJson().extractingPath("$.code").isEqualTo("FORBIDDEN");
+        assertThat(participantCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("다시 들어오기: 다른 여행의 참여자나 없는 참여자는 404")
+    void rejoinUnknownParticipant() {
         assertThat(join(editCode, "{\"participantId\": \"%s\"}".formatted(UUID.randomUUID())))
                 .hasStatus(HttpStatus.NOT_FOUND).bodyJson().extractingPath("$.code").isEqualTo("NOT_FOUND");
 

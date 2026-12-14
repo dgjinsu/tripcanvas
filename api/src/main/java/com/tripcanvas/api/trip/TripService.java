@@ -94,10 +94,8 @@ public class TripService {
     @Transactional(readOnly = true)
     public List<ParticipantResponse> participants(ParticipantToken token, UUID tripId) {
         requireSameTrip(token, tripId);
-        if (!trips.existsById(tripId)) {
-            throw tripNotFound();
-        }
-        return participants.findByTrip_IdOrderByIdAsc(tripId).stream().map(ParticipantResponse::of).toList();
+        Trip trip = trips.findById(tripId).orElseThrow(TripService::tripNotFound);
+        return ParticipantResponse.listOf(participants.findByTrip_IdOrderByIdAsc(tripId), trip.getCreatedBy());
     }
 
     private Trip ownedTrip(KakaoAccount me, UUID tripId) {

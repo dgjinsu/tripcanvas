@@ -42,9 +42,8 @@ public class InviteService {
     public InviteResponse view(String code) {
         Invite invite = openInvite(code);
         Trip trip = invite.getTrip();
-        List<ParticipantResponse> members = participants.findByTrip_IdOrderByIdAsc(trip.getId()).stream()
-                .map(ParticipantResponse::of)
-                .toList();
+        List<ParticipantResponse> members =
+                ParticipantResponse.listOf(participants.findByTrip_IdOrderByIdAsc(trip.getId()), trip.getCreatedBy());
         return new InviteResponse(TripResponse.of(trip), invite.getRole(), members, summaries.pinCount(trip.getId()));
     }
 

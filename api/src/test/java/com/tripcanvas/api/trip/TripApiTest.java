@@ -271,7 +271,7 @@ class TripApiTest {
         }
 
         @Test
-        @DisplayName("GET /api/trips/{id}/participants: 참여자 목록(id, 닉네임, 색)")
+        @DisplayName("GET /api/trips/{id}/participants: 참여자 목록(id, 닉네임, 색, 만든 사람인지)")
         void participants() {
             MvcTestResult created = createTrip(newKakaoId(), "목록", "2027-05-01", "2027-05-03", "제주");
             UUID tripId = readUuid(created, "$.trip.id");
@@ -282,7 +282,7 @@ class TripApiTest {
                     .exchange();
 
             assertThat(result).hasStatusOk().bodyJson().isStrictlyEqualTo("""
-                    [{"id": "%s", "nickname": "진수", "color": "#2563EB"}]
+                    [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true}]
                     """.formatted(verifiedClaims(token).getSubject()));
         }
 
