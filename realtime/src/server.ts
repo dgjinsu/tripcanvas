@@ -1,5 +1,6 @@
-import { Server } from "@hocuspocus/server";
+import { type Hocuspocus, Server } from "@hocuspocus/server";
 import type { Socket } from "node:net";
+import { setTimeout as sleep } from "node:timers/promises";
 import * as Y from "yjs";
 import type { RealtimeConfig } from "./config.js";
 import type { DocumentStorage, TripSummary } from "./storage.js";
@@ -12,20 +13,47 @@ import {
 /** WebSocket을 받는 경로. Vite와 Nginx가 이 경로를 바꾸지 않고 넘긴다(결정 0014). */
 export const REALTIME_PATH = "/realtime";
 
-/** 변경이 멈추고 이만큼 지나면 저장한다(ms). */
-export const STORE_DEBOUNCE_MS = 2_000;
+/**
+ * 연결을 거절할 때 공급자가 받는 이유(`authenticationFailed`의 `reason`).
+ * - `permission-denied`: 토큰이 틀렸거나 만료됐거나 다른 여행의 문서다.
+ * - `document-unavailable`: 토큰은 맞지만 서버가 문서를 DB에서 읽지 못했다. 잠시 뒤 다시 연결하면 된다.
+ */
+export const REJECT_REASON = {
+  permissionDenied: "permission-denied",
+  documentUnavailable: "document-unavailable",
+} as const;
 
-/** 계속 고쳐도 이만큼마다는 저장한다(ms). */
-export const STORE_MAX_DEBOUNCE_MS = 10_000;
+export interface StoreTiming {
+  /** 변경이 멈추고 이만큼 지나면 저장한다(ms). */
+  debounceMs: number;
+  /** 계속 고쳐도 이만큼마다는 저장한다(ms). */
+  maxDebounceMs: number;
+  /** 저장·읽기가 실패하면 처음에 이만큼 기다렸다 다시 한다(ms). 실패할 때마다 두 배로 늘린다. */
+  retryInitialMs: number;
+  /** 다시 하기 전에 기다리는 가장 긴 시간(ms). */
+  retryMaxMs: number;
+  /** 문서 읽기를 몇 번까지 해 보는가. 저장은 성공할 때까지 한다. */
+  loadAttempts: number;
+}
+
+export const DEFAULT_TIMING: StoreTiming = {
+  debounceMs: 2_000,
+  maxDebounceMs: 10_000,
+  retryInitialMs: 1_000,
+  retryMaxMs: 10_000,
+  loadAttempts: 4,
+};
 
 /** 연결마다 Hocuspocus context에 두는 값. 토큰에서 확인한 참여자다. */
 export type RealtimeContext = Participant;
 
 export interface ServerOptions {
-  /** 시작 화면과 거절 로그를 끈다. 테스트에서 쓴다. */
+  /** 시작 화면과 로그를 끈다. 테스트에서 쓴다. */
   quiet?: boolean;
   /** SIGINT·SIGTERM을 받으면 연결을 정리하고 끝낸다. 테스트에서는 끈다. */
   stopOnSignals?: boolean;
+  /** 저장 간격과 다시 하기 간격. 테스트에서 줄인다. */
+  timing?: Partial<StoreTiming>;
 }
 
 /**
@@ -35,17 +63,28 @@ export interface ServerOptions {
 export function createRealtimeServer(
   config: Pick<RealtimeConfig, "port" | "jwtSecret">,
   storage: DocumentStorage,
-  { quiet = false, stopOnSignals = true }: ServerOptions = {},
+  { quiet = false, stopOnSignals = true, timing = {} }: ServerOptions = {},
 ): Server<RealtimeContext> {
-  const warn = quiet ? () => undefined : console.warn;
+  const {
+    debounceMs,
+    maxDebounceMs,
+    retryInitialMs,
+    retryMaxMs,
+    loadAttempts,
+  } = { ...DEFAULT_TIMING, ...timing };
+  const noop = () => undefined;
+  const warn = quiet ? noop : console.warn;
+  const logError = quiet ? noop : console.error;
+  const retryDelay = (attempt: number) =>
+    Math.min(retryInitialMs * 2 ** (attempt - 1), retryMaxMs);
 
   return new Server<RealtimeContext>({
     name: "tripcanvas-realtime",
     port: config.port,
     quiet,
     stopOnSignals,
-    debounce: STORE_DEBOUNCE_MS,
-    maxDebounce: STORE_MAX_DEBOUNCE_MS,
+    debounce: debounceMs,
+    maxDebounce: maxDebounceMs,
 
     async onUpgrade({ request, socket }) {
       if (requestPath(request.url) === REALTIME_PATH) {
@@ -70,13 +109,13 @@ export function createRealtimeServer(
         participant = await verifyParticipantToken(token, config.jwtSecret);
       } catch (error) {
         warn(`토큰을 거절했다 (${documentName}): ${errorMessage(error)}`);
-        throw new ConnectionRejected();
+        throw new ConnectionRejected(REJECT_REASON.permissionDenied);
       }
       if (documentName !== tripDocumentName(participant.tripId)) {
         warn(
           `토큰의 여행과 문서가 다르다 (${documentName}, 참여자 ${participant.participantId})`,
         );
-        throw new ConnectionRejected();
+        throw new ConnectionRejected(REJECT_REASON.permissionDenied);
       }
       connectionConfig.readOnly = participant.role === "VIEW";
       // 돌려준 값은 이 연결의 context에 들어간다.
@@ -84,15 +123,47 @@ export function createRealtimeServer(
     },
 
     async onLoadDocument({ documentName }) {
-      return (await storage.load(documentName)) ?? undefined;
+      // DB가 잠깐 끊긴 정도는 몇 번 다시 해서 넘긴다. 그래도 안 되면 토큰 거절과 다른 이유로 거절한다.
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          return (await storage.load(documentName)) ?? undefined;
+        } catch (error) {
+          if (attempt >= loadAttempts) {
+            logError(
+              `문서를 읽지 못해 연결을 거절했다 (${documentName}): ${errorMessage(error)}`,
+            );
+            throw new ConnectionRejected(REJECT_REASON.documentUnavailable);
+          }
+          warn(
+            `문서를 읽지 못해 다시 한다 (${documentName}, ${String(attempt)}번째): ${errorMessage(error)}`,
+          );
+          await sleep(retryDelay(attempt));
+        }
+      }
     },
 
-    async onStoreDocument({ documentName, document }) {
-      await storage.store(
-        documentName,
-        Y.encodeStateAsUpdate(document),
-        tripSummaryOf(documentName, document),
-      );
+    async onStoreDocument({ documentName, document, instance }) {
+      // 실패하면 성공할 때까지 다시 한다. 그동안 저장 잠금을 쥐고 있어서 문서가 메모리에서 내려가지 않는다.
+      // Hocuspocus는 실패한 저장을 서버를 끝낼 때만 다시 하고, 그 전에 마지막 연결이 끊기면 문서를 내려 버린다.
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          // 매번 지금 상태를 다시 읽는다. 기다리는 동안 들어온 변경도 함께 저장한다.
+          await storage.store(
+            documentName,
+            Y.encodeStateAsUpdate(document),
+            tripSummaryOf(documentName, document),
+          );
+          return;
+        } catch (error) {
+          // 서버를 끝내는 중이면 더 기다리지 않는다. Hocuspocus가 로그를 남기고 문서를 내린다.
+          if (instance.isShuttingDown) throw error;
+          const delay = retryDelay(attempt);
+          logError(
+            `저장하지 못해 ${String(delay)}ms 뒤 다시 한다 (${documentName}): ${errorMessage(error)}`,
+          );
+          await sleepUnlessShuttingDown(instance, delay);
+        }
+      }
     },
 
     async onDestroy() {
@@ -117,16 +188,25 @@ export function tripSummaryOf(
 }
 
 /**
- * 연결 거절. 공급자는 이유 `permission-denied`를 받는다(authenticationFailed).
+ * 연결 거절. 공급자는 `reason`을 `authenticationFailed`로 받는다.
  * message를 비워 둔다. Hocuspocus는 message가 있는 오류를 토큰 내용까지 통째로 로그에 남기기 때문이다.
- * 거절 이유는 onAuthenticate가 한 줄로 남긴다.
+ * 거절 이유는 거절한 곳에서 한 줄로 남긴다.
  */
 class ConnectionRejected extends Error {
-  readonly reason = "permission-denied";
-
-  constructor() {
+  constructor(readonly reason: string) {
     super("");
     this.name = "ConnectionRejected";
+  }
+}
+
+/** 서버를 끝내기 시작하면 일찍 깬다. */
+async function sleepUnlessShuttingDown(
+  instance: Hocuspocus,
+  ms: number,
+): Promise<void> {
+  const until = Date.now() + ms;
+  while (!instance.isShuttingDown && Date.now() < until) {
+    await sleep(Math.min(100, until - Date.now()));
   }
 }
 

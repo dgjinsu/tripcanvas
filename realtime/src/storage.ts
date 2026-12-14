@@ -34,6 +34,10 @@ export function createPool(config: PostgresConfig): Pool {
     user: config.user,
     password: config.password,
     max: 5,
+    // DB가 응답 없이 멈춰도 저장이 잠금을 쥔 채 끝없이 기다리지 않게 한다. 실패한 저장은 서버가 다시 한다.
+    connectionTimeoutMillis: 5_000,
+    statement_timeout: 10_000,
+    query_timeout: 15_000,
   });
   // 쉬고 있는 연결이 끊겨도 프로세스가 죽지 않게 한다. 다음 쿼리가 새 연결을 연다.
   pool.on("error", (error) => {

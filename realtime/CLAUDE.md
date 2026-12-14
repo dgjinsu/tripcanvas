@@ -51,15 +51,20 @@ src/
 - **WebSocket은 `/realtime` 경로로만 받는다.** 다른 경로의 업그레이드는 404로 끊는다. Vite와 Nginx가 경로를 바꾸지 않고 넘긴다(결정 0014).
 - **토큰:** HS256 서명, `iss = tripcanvas`, `exp`를 확인한다. `sub`와 `trip`은 UUID, `role`은 `EDIT`나 `VIEW`여야 한다.
 - **문서 이름:** 토큰의 `trip`으로 만든 `trip:{여행 id}`만 열 수 있다. `page:*`도 아직 거절한다(M5에서 정한다).
-- **거절:** 하나라도 틀리면 그 문서 연결을 거절한다. 공급자는 `authenticationFailed`를 받고 이유는 늘 `permission-denied`다. 자세한 이유는 서버 로그에만 남긴다.
+- **거절:** 하나라도 틀리면 그 문서 연결을 거절한다. 공급자는 `authenticationFailed`를 받는다. 이유(`reason`)는 둘이다.
+  - `permission-denied`: 토큰이 틀렸거나, 만료됐거나, 다른 여행의 문서다. 서명·만료·iss·문서 이름을 구분하지 않는다. 자세한 이유는 서버 로그에만 남긴다.
+  - `document-unavailable`: 토큰은 맞지만 문서를 DB에서 읽지 못했다. 잠시 뒤 다시 연결하면 된다.
 - **보기 권한:** `role`이 `VIEW`면 읽기 전용 연결이다. 공급자는 `authenticated`에서 `readonly`를 받는다. 서버는 그 연결의 문서 변경을 적용하지 않는다. 접속 상태(awareness)는 주고받는다.
 - **context:** 확인한 `participantId`, `tripId`, `role`을 연결의 context에 둔다.
 - **저장:** 문서를 열 때 `yjs_document`에서 읽는다. 변경이 멈추고 2초 뒤에, 계속 고쳐도 10초마다 `name`으로 덮어쓴다. 마지막 연결이 끊기면 바로 저장한다.
+- **DB 실패:** 읽기는 간격을 늘려 4번까지 해 보고, 안 되면 `document-unavailable`로 거절한다. 저장은 성공할 때까지 1초에서 10초까지 간격을 늘려 다시 한다. 그동안 문서를 메모리에서 내리지 않는다. 서버를 끝내는 중이면 한 번 더 해 보고 끝낸다.
+- **DB 대기 제한:** 연결 5초, 쿼리 10초(서버 쪽 `statement_timeout`)다. DB가 멈춰도 저장이 끝없이 걸려 있지 않는다.
 - **여행 요약:** `trip:*` 문서를 저장할 때 같은 트랜잭션에서 `trip_summary`에 `pins` 맵의 크기를 덮어쓴다(결정 0010). `trip` 행이 없으면 요약만 건너뛰고 저장본은 쓴다.
 
 ## 테스트
 
 - `server.test.ts`는 실제 서버를 띄우고 `@hocuspocus/provider`로 붙는다.
+- DB 실패와 저장 간격은 메모리 가짜 저장소(`MemoryStorage`)와 짧은 간격(`timing` 옵션)으로 확인한다.
 - DB는 Testcontainers로 `postgres:18-alpine`을 띄운다. 스키마는 `../api/src/main/resources/db/migration/*.sql`을 버전 순서대로 실행해 만든다.
 - api의 V2 마이그레이션이 들어오기 전까지 `trip_summary`는 테스트가 직접 만든다. `server.test.ts`의 `TODO(api V2)` 주석을 보고, V2가 들어오면 지운다.
 - CI(`.github/workflows/realtime.yml`)는 `realtime/`이나 api 마이그레이션이 바뀌면 돈다.
