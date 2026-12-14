@@ -4,11 +4,14 @@ on:
   pull_request:
     paths:
       - "realtime/**"
+      # 테스트가 api의 Flyway 마이그레이션으로 스키마를 만든다.
+      - "api/src/main/resources/db/migration/**"
       - ".github/workflows/realtime.yml"
   push:
     branches: [main]
     paths:
       - "realtime/**"
+      - "api/src/main/resources/db/migration/**"
       - ".github/workflows/realtime.yml"
 
 permissions:
@@ -35,5 +38,6 @@ jobs:
           cache-dependency-path: realtime/package-lock.json
       - run: npm ci
       - run: npm run lint
+      # Testcontainers가 러너의 Docker로 postgres:18-alpine을 띄운다.
       - run: npm test
       - run: npm run build
