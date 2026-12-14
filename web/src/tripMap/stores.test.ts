@@ -183,14 +183,72 @@ describe("카카오 핀 다시 찾기 저장소", () => {
   });
 
   it("찾는 사이 검색 결과로 찾은 장소는 늦게 온 못 찾음·실패로 덮지 않는다", async () => {
+    for (const late of ["null", "reject"] as const) {
+      const { resolver, pending, known } = fakeResolver();
+      const store = createPlaceLookupStore(resolver);
+      store.ensure([{ placeId: "k1", query: "시장" }]);
+      known.set("k1", place("k1"));
+      store.ensure([{ placeId: "k1", query: "시장" }]);
+      expect(store.getSnapshot().get("k1")).toMatchObject({ status: "found" });
+
+      if (late === "null") {
+        pending.get("k1")?.resolve(null);
+      } else {
+        pending.get("k1")?.reject(new Error("502"));
+      }
+      await flush();
+      expect(store.getSnapshot().get("k1")).toMatchObject({ status: "found" });
+    }
+  });
+
+  it("못 찾음을 받았을 때 그사이 다른 핀의 검색에서 그 장소가 나왔으면 찾음이다", async () => {
     const { resolver, pending, known } = fakeResolver();
     const store = createPlaceLookupStore(resolver);
     store.ensure([{ placeId: "k1", query: "시장" }]);
     known.set("k1", place("k1"));
-    store.ensure([{ placeId: "k1", query: "시장" }]);
-    expect(store.getSnapshot().get("k1")).toMatchObject({ status: "found" });
-
     pending.get("k1")?.resolve(null);
+    await flush();
+    expect(store.getSnapshot().get("k1")).toMatchObject({ status: "found" });
+  });
+
+  it("실패한 검색어는 써 본 것으로 치지 않는다: 다른 검색어가 못 찾은 뒤 다시 찾기로 그 검색어를 쓴다", async () => {
+    const { resolver, pending } = fakeResolver();
+    const store = createPlaceLookupStore(resolver);
+    const q1 = { placeId: "k1", query: "시장" };
+    const q2 = { placeId: "k1", query: "국제시장" };
+    store.ensure([q1, q2]);
+    pending.get("k1")?.resolve(null);
+    await flush();
+    pending.get("k1")?.reject(new Error("502"));
+    await flush();
+    expect(store.getSnapshot().get("k1")).toEqual({ status: "error" });
+
+    // 시장 줄의 "다시 찾기"를 눌러도 국제시장으로 이어서 찾는다.
+    store.retry(q1);
+    pending.get("k1")?.resolve(null);
+    await flush();
+    expect(resolver.resolveKakaoPin).toHaveBeenLastCalledWith(q2);
+    pending.get("k1")?.resolve(place("k1"));
+    await flush();
+    expect(store.getSnapshot().get("k1")).toMatchObject({ status: "found" });
+  });
+
+  it("첫 검색어가 실패한 뒤 새 검색어로 넣은 핀에서 다시 찾기를 누르면, 새 검색어가 못 찾아도 첫 검색어로 다시 찾는다", async () => {
+    const { resolver, pending } = fakeResolver();
+    const store = createPlaceLookupStore(resolver);
+    const q1 = { placeId: "k1", query: "시장" };
+    const q2 = { placeId: "k1", query: "국제시장" };
+    store.ensure([q1]);
+    pending.get("k1")?.reject(new Error("502"));
+    await flush();
+    store.ensure([q1, q2]);
+    expect(store.getSnapshot().get("k1")).toEqual({ status: "error" });
+
+    store.retry(q2);
+    pending.get("k1")?.resolve(null);
+    await flush();
+    expect(resolver.resolveKakaoPin).toHaveBeenLastCalledWith(q1);
+    pending.get("k1")?.resolve(place("k1"));
     await flush();
     expect(store.getSnapshot().get("k1")).toMatchObject({ status: "found" });
   });
