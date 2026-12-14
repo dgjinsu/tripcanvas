@@ -2,7 +2,7 @@ package com.tripcanvas.api.error;
 
 import org.springframework.http.HttpStatus;
 
-/** 오류 응답의 {@code code}. docs/architecture.md 'API > M2'의 오류 표와 같다. */
+/** 오류 응답의 {@code code}. docs/architecture.md 'API'의 M2, M3 오류 표와 같다. */
 public enum ErrorCode {
     VALIDATION(HttpStatus.BAD_REQUEST),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED),
@@ -10,7 +10,9 @@ public enum ErrorCode {
     NOT_FOUND(HttpStatus.NOT_FOUND),
     COLOR_TAKEN(HttpStatus.CONFLICT),
     NO_COLOR_LEFT(HttpStatus.CONFLICT),
-    INVITE_EXPIRED(HttpStatus.GONE);
+    INVITE_EXPIRED(HttpStatus.GONE),
+    /** 카카오 로컬 API가 실패했거나, 3초 안에 답하지 않았거나, 한도를 넘었다. */
+    KAKAO_UNAVAILABLE(HttpStatus.BAD_GATEWAY);
 
     private final HttpStatus status;
 

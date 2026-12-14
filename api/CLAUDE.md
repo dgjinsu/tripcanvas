@@ -57,24 +57,45 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 | 체인 | 경로 | 인증 | CSRF |
 | --- | --- | --- | --- |
-| 참여자 토큰 | `GET /api/trips/{id}`, `GET /api/trips/{id}/participants` | `Authorization: Bearer` JWT. 세션을 보지 않는다 | 없음 |
+| 참여자 토큰 | `GET /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address` | `Authorization: Bearer` JWT. 세션을 보지 않는다 | 없음 |
 | 세션 | 나머지 모두 | 카카오 로그인 세션(`JSESSIONID`) | `XSRF-TOKEN` 쿠키 + `X-XSRF-TOKEN` 헤더. `/api/invites/**`는 뺀다 |
 
 - 참여자 토큰으로 부르는 API를 더하면 `SecurityConfig.PARTICIPANT_REQUESTS`에도 더한다. 빠뜨리면 세션 체인으로 가서 401이 난다.
 - 참여자 토큰 체인은 세션을 건드리지 않는다. 브라우저는 토큰 요청에도 세션 쿠키를 싣는다. 그래서 이 체인의 세션 고정 보호(`sessionFixation().none()`)를 끈 채로 둔다. 켜면 토큰 요청마다 세션 ID가 바뀌어 만든 사람의 로그인이 풀린다.
 - 컨트롤러는 세션이면 `@AuthenticationPrincipal OAuth2User`를 `KakaoAccount.from(...)`으로, 토큰이면 `@AuthenticationPrincipal Jwt`를 `ParticipantToken.from(...)`으로 읽는다.
+- 장소 API는 편집과 보기 권한 모두 부른다. 토큰의 여행은 보지 않는다(결정 0016).
 - "내 여행"은 `trip.created_by` 참여자의 `kakao_account_id`가 내 카카오 회원번호인 여행이다.
 - 모든 요청이 `XSRF-TOKEN` 쿠키를 심는다(`CsrfCookieFilter`). 로그인하지 않은 `GET /api/me`의 401에도 실린다.
+
+## 장소 검색 (`place`)
+
+[결정 0007](../docs/decisions/0007-kakao-place-store-id-only.md)과 [결정 0016](../docs/decisions/0016-pin-fields-presence-and-places-api.md)을 옮긴다.
+
+- **카카오 응답을 캐시하거나 저장하지 않는다.** 요청마다 카카오를 부른다. 서버에 잠깐 들고 있는 것도 약관 위반이다.
+- **카카오 응답 본문과 REST 키를 로그와 오류 메시지에 담지 않는다.** `RestClientResponseException`의 메시지에는 응답 본문이 들어 있다. 로그에는 상태 코드나 예외 종류만 남긴다.
+- 검색은 `GET /v2/local/search/keyword.json`을 `size=15`, `sort=accuracy`로 부른다. 주소 찾기는 `GET /v2/local/geo/coord2address.json?x={경도}&y={위도}`다.
+- 검색어는 URI 변수로 넘겨 값을 모두 인코딩한다. 검색어의 `&`, `+`, `=`가 다른 파라미터로 새지 않는다. 좌표는 지수 표기 없이 보낸다.
+- 빈 문자열은 `null`로 바꾼다. 좌표가 숫자가 아니거나 장소 id가 없으면 약속과 다른 응답으로 보고 502다.
+
+설정은 `application.yml`의 `tripcanvas.kakao.local`이다.
+
+| 설정 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `base-url` | `https://dapi.kakao.com` | 카카오 로컬 API 주소. 테스트는 가짜 서버로 바꾼다 |
+| `timeout` | `3s` | 연결과 응답을 기다리는 시간. 넘으면 502 `KAKAO_UNAVAILABLE`이다 |
+| `rest-api-key` | `${KAKAO_REST_API_KEY}` | `Authorization: KakaoAK {키}`. 카카오 로그인의 client id와 같은 키다 |
 
 ## 오류
 
 - 오류는 `ApiException(ErrorCode, 설명)`으로 던진다. `error/ApiExceptionHandler`가 ProblemDetail(`application/problem+json`)에 `code`를 붙여 돌려준다.
 - 보안 필터의 401·403도 `auth/ProblemSupport`가 같은 처리기로 넘긴다.
-- `code`는 `docs/architecture.md` 'API > M2'의 오류 표에 있는 것만 쓴다. 새 코드가 필요하면 문서부터 고친다.
+- `code`는 `docs/architecture.md` 'API'의 M2, M3 오류 표에 있는 것만 쓴다. 새 코드가 필요하면 문서부터 고친다.
+- `KAKAO_UNAVAILABLE`(502)은 카카오 로컬 API가 실패했을 때다. 카카오의 4xx·5xx, 3초 시간 초과, 연결 실패, 한도 초과, 약속과 다른 응답을 모두 이것으로 바꾼다. 우리 입력 오류는 카카오를 부르기 전에 400 `VALIDATION`으로 막는다.
 
 ## 코드 구조
 
-- 기능별 패키지로 나눈다: `auth`, `error`, `trip`, `participant`, `invite`. 나중에 `place`, `preview`가 붙는다.
+- 기능별 패키지로 나눈다: `auth`, `error`, `trip`, `participant`, `invite`, `place`. 나중에 `preview`가 붙는다.
+- `place`는 카카오 로컬 API를 대신 부른다. `PlaceController`가 입력을 확인하고, `KakaoLocalClient`가 카카오를 불러 응답 모양(`PlaceDtos`)으로 옮긴다. 카카오 응답의 모양은 `KakaoLocalClient` 밖으로 내보내지 않는다.
 - 요청·응답 모양은 패키지마다 `…Dtos`의 record로 둔다. 이름과 모양은 `docs/architecture.md`의 'API'를 그대로 따른다.
 - 엔티티는 기본 생성자를 `protected`로 두고, 바꿀 수 있는 필드에만 setter를 둔다.
 
@@ -86,3 +107,5 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 세션 쿠키가 실제로 어떻게 오가는지 볼 때는 실제 서버 포트로 로그인을 끝까지 돌린다(`auth/BrowserSessionTest`). 카카오 토큰 발급과 사용자 정보는 `FakeKakaoConfiguration`이 흉내 낸다. `code`에 카카오 회원번호를 넣는다.
 - CSRF는 `TestSupport.xsrf()`로 붙인다. spring-security-test의 `csrf()`는 쓰지 않는다. 공유 컨텍스트의 CSRF 저장소를 바꿔 놓아서 뒤 테스트가 실제 쿠키를 받지 못한다.
 - 토큰 내용은 `TestSupport.verifiedClaims(...)`로 서버와 따로 서명을 확인하고 읽는다.
+- 카카오 로컬 API는 `FakeKakaoLocalServer`(JDK HTTP 서버)가 흉내 낸다. `FakeKakaoConfiguration`이 띄우고 `tripcanvas.kakao.local.base-url`을 그 주소로 바꾼다. 경로마다 `reply(...)`로 응답을 정하고, `requests()`로 받은 요청(헤더, 디코딩한 파라미터)을 본다. 모든 클래스가 나눠 쓰므로 쓰는 테스트는 앞뒤로 `reset()`을 부른다.
+- 참여자 토큰이 필요하지만 여행은 상관없는 테스트는 `ParticipantTokens.issue(...)`로 바로 만든다.

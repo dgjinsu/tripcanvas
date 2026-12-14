@@ -1,0 +1,201 @@
+package com.tripcanvas.api.place;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tripcanvas.api.error.ApiException;
+import com.tripcanvas.api.error.ErrorCode;
+import com.tripcanvas.api.place.PlaceDtos.AddressResponse;
+import com.tripcanvas.api.place.PlaceDtos.Place;
+import com.tripcanvas.api.place.PlaceDtos.PlaceSearchResponse;
+import java.math.BigDecimal;
+import java.net.http.HttpClient;
+import java.util.List;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.DefaultUriBuilderFactory;
+import org.springframework.web.util.DefaultUriBuilderFactory.EncodingMode;
+
+/**
+ * 카카오 로컬 API를 대신 부른다(결정 0007, 0016).
+ *
+ * <ul>
+ *   <li>응답을 캐시하거나 저장하지 않는다. 부를 때마다 카카오에 묻는다.
+ *   <li>카카오가 실패하거나, {@code timeout} 안에 답하지 않거나, 한도를 넘었거나, 약속과 다른 모양으로 답하면
+ *       502 {@code KAKAO_UNAVAILABLE}이다.
+ *   <li>카카오 응답 본문과 REST 키는 로그와 오류 메시지에 담지 않는다. 로그에는 상태 코드나 예외 종류만 남긴다.
+ * </ul>
+ */
+@Component
+class KakaoLocalClient {
+
+    static final int PAGE_SIZE = 15;
+    static final String KEYWORD_PATH = "/v2/local/search/keyword.json";
+    static final String COORD_TO_ADDRESS_PATH = "/v2/local/geo/coord2address.json";
+
+    private static final Logger log = LoggerFactory.getLogger(KakaoLocalClient.class);
+
+    private final RestClient rest;
+
+    KakaoLocalClient(KakaoLocalProperties properties) {
+        HttpClient http = HttpClient.newBuilder().connectTimeout(properties.timeout()).build();
+        JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(http);
+        requests.setReadTimeout(properties.timeout());
+        // URI 변수 값을 엄격하게 인코딩한다. 검색어의 &, +, = 가 다른 파라미터로 새지 않는다.
+        DefaultUriBuilderFactory uris = new DefaultUriBuilderFactory(properties.baseUrl());
+        uris.setEncodingMode(EncodingMode.TEMPLATE_AND_VALUES);
+        this.rest = RestClient.builder()
+                .requestFactory(requests)
+                .uriBuilderFactory(uris)
+                .defaultHeader(HttpHeaders.AUTHORIZATION, "KakaoAK " + properties.restApiKey())
+                .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
+                .build();
+    }
+
+    /** 키워드로 장소를 찾는다. 한 쪽에 15개, 정확도 순이다. */
+    PlaceSearchResponse searchKeyword(String query, int page) {
+        return call("keyword", () -> {
+            KeywordBody body = rest.get()
+                    .uri(KEYWORD_PATH + "?query={query}&page={page}&size={size}&sort={sort}",
+                            query, page, PAGE_SIZE, "accuracy")
+                    .retrieve()
+                    .body(KeywordBody.class);
+            if (body == null) {
+                throw new MalformedResponse();
+            }
+            List<Place> places = body.documents() == null ? List.of()
+                    : body.documents().stream().map(KakaoLocalClient::toPlace).toList();
+            boolean isEnd = body.meta() == null || body.meta().isEnd();
+            return new PlaceSearchResponse(places, isEnd);
+        });
+    }
+
+    /** 좌표의 지번 주소와 도로명 주소를 찾는다. 바다처럼 주소가 없으면 둘 다 {@code null}이다. */
+    AddressResponse coordToAddress(double lat, double lng) {
+        return call("coord2address", () -> {
+            AddressBody body = rest.get()
+                    .uri(COORD_TO_ADDRESS_PATH + "?x={x}&y={y}", plain(lng), plain(lat))
+                    .retrieve()
+                    .body(AddressBody.class);
+            if (body == null) {
+                throw new MalformedResponse();
+            }
+            if (body.documents() == null || body.documents().isEmpty()) {
+                return new AddressResponse(null, null);
+            }
+            AddressDocument first = body.documents().getFirst();
+            return new AddressResponse(addressName(first.address()), addressName(first.roadAddress()));
+        });
+    }
+
+    private static <T> T call(String operation, Supplier<T> request) {
+        try {
+            return request.get();
+        } catch (RestClientResponseException e) {
+            // 메시지에 응답 본문이 들어 있다. 상태 코드만 남긴다.
+            log.warn("카카오 로컬 API {} 실패: 상태 {}", operation, e.getStatusCode().value());
+            throw unavailable();
+        } catch (RestClientException | MalformedResponse e) {
+            // 시간 초과, 연결 실패, 읽을 수 없는 응답. 메시지에 주소와 본문 조각이 있을 수 있어 종류만 남긴다.
+            log.warn("카카오 로컬 API {} 실패: {}{}", operation, e.getClass().getSimpleName(),
+                    e.getCause() == null ? "" : " (" + e.getCause().getClass().getSimpleName() + ")");
+            throw unavailable();
+        }
+    }
+
+    private static ApiException unavailable() {
+        return new ApiException(ErrorCode.KAKAO_UNAVAILABLE, "카카오 장소 API가 답하지 않는다. 잠시 뒤 다시 부른다.");
+    }
+
+    private static Place toPlace(KeywordDocument document) {
+        String placeId = blankToNull(document.id());
+        if (placeId == null) {
+            throw new MalformedResponse();
+        }
+        return new Place(
+                placeId,
+                blankToNull(document.placeName()),
+                blankToNull(document.categoryName()),
+                blankToNull(document.addressName()),
+                blankToNull(document.roadAddressName()),
+                blankToNull(document.phone()),
+                coordinate(document.y()),
+                coordinate(document.x()),
+                blankToNull(document.placeUrl()));
+    }
+
+    private static double coordinate(String value) {
+        try {
+            double parsed = Double.parseDouble(value);
+            if (Double.isFinite(parsed)) {
+                return parsed;
+            }
+        } catch (NullPointerException | NumberFormatException e) {
+            // 아래에서 던진다.
+        }
+        throw new MalformedResponse();
+    }
+
+    private static String addressName(Named named) {
+        return named == null ? null : blankToNull(named.addressName());
+    }
+
+    static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+
+    /** 카카오에는 지수 표기({@code 1.0E-5}) 없이 보낸다. */
+    private static String plain(double value) {
+        return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+    }
+
+    /** 카카오가 약속과 다른 모양으로 답했다. */
+    private static final class MalformedResponse extends RuntimeException {
+
+        MalformedResponse() {
+            super(null, null, false, false);
+        }
+    }
+
+    // --- 카카오 응답 모양. 쓰는 필드만 읽는다. ---
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record KeywordBody(KeywordMeta meta, List<KeywordDocument> documents) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record KeywordMeta(@JsonProperty("is_end") boolean isEnd) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record KeywordDocument(
+            String id,
+            @JsonProperty("place_name") String placeName,
+            @JsonProperty("category_name") String categoryName,
+            @JsonProperty("address_name") String addressName,
+            @JsonProperty("road_address_name") String roadAddressName,
+            String phone,
+            String x,
+            String y,
+            @JsonProperty("place_url") String placeUrl) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record AddressBody(List<AddressDocument> documents) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record AddressDocument(@JsonProperty("road_address") Named roadAddress, Named address) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Named(@JsonProperty("address_name") String addressName) {
+    }
+}
