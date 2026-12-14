@@ -1,0 +1,12 @@
+# .gradle/, build/, out/, IntelliJ 파일은 루트 .gitignore가 막는다.
+# 여기에는 api에서만 생기는 것을 둔다.
+
+# Eclipse · STS · VS Code Java
+bin/
+.classpath
+.project
+.settings/
+.factorypath
+.apt_generated
+.springBeans
+.sts4-cache
