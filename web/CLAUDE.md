@@ -1,6 +1,6 @@
 # web/
 
-화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 화면(지도 없음)이 있다. 여행 문서는 Hocuspocus와 IndexedDB에 연결만 하고 아직 내용을 읽거나 쓰지 않는다. 카카오맵과 BlockNote는 그 기능을 만들 때 의존성과 함께 넣는다.
+화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기를 쓴다(M3). 투표, 확정, 동선은 아직 없다. BlockNote는 그 기능을 만들 때 의존성과 함께 넣는다.
 
 ## 명령
 
@@ -19,7 +19,10 @@
 
 ## 개발 서버와 다른 서버
 
-- 화면은 반드시 http://localhost:5173으로 연다. 카카오 로그인 리다이렉트가 이 주소로 돌아온다(결정 0014).
+- 화면은 반드시 http://localhost:5173으로 연다.
+  - 카카오 로그인 리다이렉트가 이 주소로 돌아온다(결정 0014).
+  - 카카오 JavaScript 키에 등록한 사이트 도메인도 이 주소다. 다른 주소로 열면 지도가 뜨지 않는다.
+  - IP 주소로 열면 보안 컨텍스트가 아니라서 `crypto.randomUUID()`가 없고 핀 만들기가 실패한다.
 - 개발 서버가 나머지를 넘긴다(`vite.config.ts`의 `server.proxy`).
 
   | 경로 | 가는 곳 |
@@ -51,11 +54,16 @@ src/
   realtime/       여행 문서를 Hocuspocus와 IndexedDB에 잇는 코드와 훅
   text/           한국어 조사 맞추기
   collab/         Yjs 문서를 읽고 쓰는 순수 함수. 화면 코드는 여기 넣지 않는다
-  test/           테스트 도우미(가짜 fetch, 가짜 연결, 토큰 만들기)
+  geo/            위도·경도 타입과 검사. 모든 폴더가 같이 쓴다
+  places/         장소 검색과 카카오 핀 다시 찾기. API 서버를 거친다
+  map/            지도 어댑터(MapView)와 카카오 구현, 핀 그리기
+  presence/       접속 상태(awareness) 보내기, 남의 커서와 아바타 그리기
+  tripMap/        여행 지도 화면. 위 폴더들을 잇는다
+  test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
 ```
 
-- `api/`, `auth/`, `trip/`, `text/`는 React를 가져오지 않는 순수 함수다. 화면에서 쓸 계산은 여기에 두고 테스트한다.
+- `api/`, `auth/`, `trip/`, `text/`, `geo/`, `places/`는 React를 가져오지 않는 순수 함수다. 화면에서 쓸 계산은 여기에 두고 테스트한다.
 - `.tsx` 파일은 컴포넌트만 내보낸다(`react-refresh/only-export-components`). 함수와 상수는 `.ts`에 둔다.
 
 ## API와 토큰
@@ -74,6 +82,8 @@ src/
 ## 실시간 연결 (`src/realtime/`)
 
 - 여행 화면은 `useTripConnection`으로 같은 출처의 `/realtime`(https면 wss)에 연결한다. 문서 이름은 `trip:{여행 id}`, 토큰은 공급자의 `token`이다.
+- `useTripConnection`은 `{ state, connection }`을 돌려준다. `connection`에는 여행 문서(`doc`)와 접속 상태(`awareness`)가 있다. 연결하기 전과 닫은 뒤에는 `null`이다.
+- 연결을 닫으면 문서도 없어진다. 문서에 묶인 되돌리기(`createTripUndo`)는 그때 함께 없어진다.
 - 편집 권한이면 같은 문서를 IndexedDB `tripcanvas.trip:{여행 id}`에도 저장한다(`y-indexeddb`). 끊겨도 이 기기에 남고, 다시 연결되면 합쳐진다.
 - 보기 권한이면 기기에 저장하지 않는다. 서버가 보기 연결의 변경을 받지 않아서, 기기에만 남은 내용이 서버와 같은 것처럼 보이기 때문이다.
 - 연결 상태는 `connecting`, `connected`, `synced`, `disconnected`, `unavailable`, `rejected`다. `synced`는 서버와 문서를 맞췄다는 뜻이지 내 변경이 저장됐다는 뜻이 아니다.
@@ -92,6 +102,61 @@ src/
 - **문서 두 개로 동시 편집을 흉내 낸 단위 테스트를 함께 쓴다.** 각자 고치고, `Y.applyUpdate`로 서로 합친 뒤, 결과와 두 문서가 같은지를 객체로 비교한다. 예시는 `docs/realtime.md`의 '테스트'에 있다.
 - 투표, 확정, 숙소 확정, 순서 바꾸기, 핀 지우기는 이 테스트 없이 올리지 않는다.
 - 이 폴더를 고쳤으면 PR 전에 `realtime-reviewer` 에이전트로 검토한다.
+- 맵 이름은 `collab/tripDoc.ts`의 `tripMaps(doc)`로만 꺼낸다.
+- 쓰기 함수는 모두 마지막 인자로 출처(`origin`)를 받는다. 화면은 `createTripUndo(doc).origin`을 넘긴다. null과 undefined는 받지 않는다(`WriteOrigin`).
+- 잘못된 입력은 `RangeError`를 던진다. 화면이 `PIN_TEXT_MAX`, `isLatLng`, `isCategory`로 먼저 막는다.
+- 없는 핀을 고치면 `false`다. 다른 사람이 막 지운 핀일 수 있어서 오류로 보지 않는다.
+- `pins`의 `Y.Map`은 모두 핀으로 읽는다. 위치가 없는 직접 핀은 `position`이 null이다. 지도에 그리지 않고 '위치를 찾지 못함'에 둔다(결정 0017).
+- 동선 항목, 표, 숙소 확정은 `readPin(doc, pinId)`가 `null`이면 없는 것으로 본다.
+- 되돌리기는 `createTripUndo`로만 한다. 한 번에 한 단계만 꺼낸다. 효과가 없어진 단계면 `undo()`가 `false`이고 아무것도 바뀌지 않는다(결정 0017).
+
+## 장소 검색 (`src/places/`)
+
+- 화면은 `PlaceSearch` 인터페이스로만 장소를 찾는다. 카카오를 직접 부르지 않는다.
+- 어댑터는 `createApiPlaceSearch(() => 지금 토큰)`으로 만든다. 부를 때마다 토큰을 읽는다.
+- 검색 입력칸은 `createPlaceSearchBox`를 `useSyncExternalStore`로 구독한다.
+  - 화면을 떠날 때는 `setInput("")`으로 비운다. 기다리는 검색과 받는 중인 응답을 버린다.
+  - `dispose()`는 상자를 다시 쓸 수 없게 닫는다. StrictMode가 이펙트를 두 번 돌리면 닫힌 상자를 쓰게 되니 화면에서는 부르지 않는다.
+- 결과로 카카오 핀을 만들 때 `kakao.query`는 입력칸 글이 아니라 `state.query`를 쓴다. 결과를 찾은 검색어여야 다시 찾을 때 같은 장소가 나온다.
+- 핀을 만든 뒤 `resolver.remember(place)`를 부른다. 방금 만든 핀을 다시 찾지 않는다.
+- 카카오 핀은 여행 화면마다 `createPlaceResolver` 하나로 다시 찾는다. 먼저 `peek(placeId)`를 보고, 없으면 `resolveKakaoPin`을 부른다.
+  - `null`이면 후보 목록에 "위치를 찾지 못함"을 보여 준다.
+  - 던지면 "다시 찾기"로 다시 시도할 수 있다.
+- 찾은 값은 메모리에만 둔다. localStorage, IndexedDB, 접속 상태, 문서에 넣지 않는다(결정 0007).
+- 검색 결과 목록 아래에 `PLACE_SEARCH_ATTRIBUTION`("장소 검색: 카카오맵 오픈 API")을 적는다.
+- `normalizePlaceQuery`는 앞뒤 공백을 지우고 100자에서 자른다. `kakao.query`의 길이 제한(`PIN_TEXT_MAX`)과 같다.
+
+## 지도와 접속 상태 (`src/map/`, `src/presence/`)
+
+- 화면은 카카오 SDK를 직접 부르지 않고 `MapView`만 쓴다. 카카오는 `src/map/kakao*.ts`와 `loadKakaoSdk.ts`에만 있다.
+- `addMarker`는 요소의 왼쪽 위를 그 점에 둔다. 기준점은 요소가 CSS `transform`으로 맞춘다.
+- 카카오 지도는 화면 밖 핀의 요소를 페이지에서 뺀다. `[data-pin-id]` 요소가 없다고 핀이 없는 것이 아니다.
+- 핀 층은 문서도 접속 상태도 쓰지 않는다. 끄는 동안은 접속 상태로만 보낸다. 손을 떼면 문서에 한 번 쓴 뒤 `drag`를 `null`로 보낸다(결정 0018).
+- 끌기는 `pinDragHandlers(useMapPresence(map, awareness), commit)`로 잇는다. `commit`은 문서에 썼으면 `true`를 돌려준다.
+- 커서와 `drag`는 `startLocalPointer`의 한 제한기로 보낸다. 따로 `setLocalStateField`로 보내지 않는다.
+- 받은 접속 상태는 `parsePresence`로만 읽는다. 참여자 색은 `#RRGGBB`만 받는다. CSS로 바깥 주소를 부르는 값을 막는다.
+- 커서는 기기마다 그리고, 아바타는 참여자 id마다 그린다.
+- `MapCanvas`는 부모를 가득 채운다. 크기는 부모가 정한다.
+
+## 여행 지도 화면 (`src/tripMap/`)
+
+- `TripMapScreen`이 문서, 접속 상태, 검색, 지도를 잇는다. 계산은 `pinViews.ts`, 구독은 `stores.ts`에 두고 테스트한다.
+- 저장소는 `useSyncExternalStore`로 구독한다.
+- 남의 끌기·선택 저장소는 커서만 바뀌면 새 값을 만들지 않는다. 커서가 움직일 때마다 화면 전체를 다시 그리지 않는다.
+- 핀 뷰는 이렇게 만든다.
+  - 카카오 핀은 다시 찾은 위치에 그린다. 못 찾았으면 그리지 않고 후보 목록에만 둔다.
+  - 남이 끄는 직접 핀은 `drag` 위치에 흐리게(`ghost`) 그린다. 카카오 핀의 `drag`는 무시한다.
+  - 남이 고른 핀은 그 사람 색 테두리를 두른다. 같은 핀을 여럿이 골랐으면 clientId가 작은 기기의 색이다.
+  - 끌 수 있는 핀은 편집 권한일 때의 직접 핀뿐이다.
+  - 검색 결과는 점선 미리보기로 그린다. 이미 핀이 된 장소는 미리보기에서 뺀다.
+- 지도를 우클릭하거나 길게 누르면 그 자리에 직접 핀을 바로 만들고 카드를 연다. 검색 미리보기는 지운다.
+- 지도는 처음 한 번만 핀에 맞춘다. 문서를 맞추고 카카오 핀을 다 찾은 뒤에 한다. 핀이 없으면 여행 지역을 검색해 그쪽으로 옮긴다.
+- 핀 이름은 사람이 쓴 이름, 다시 찾은 이름, 검색어 순서로 쓴다. 이름이 없는 직접 핀은 "이름 없는 장소"다.
+- 이름과 메모는 Enter를 누르거나 칸을 벗어날 때 한 번만 문서에 쓴다.
+- 되돌리기 단축키는 입력칸 밖에서만 받는다. `Ctrl+Y`도 다시 하기다.
+- 되돌리기가 효과 없이 끝나면 "다른 사람이 이미 바꾼 내용이라 그대로 뒀어요."를 잠깐 보여 준다.
+- 문서나 접속 상태에서 목록에 없는 참여자 id를 처음 만나면 `onUnknownParticipant`를 부른다. `TripView`가 참여자 목록을 다시 받는다(결정 0008).
+- 접속 상태로 `participant`(연결 뒤 한 번)와 `selection`(카드를 열고 닫을 때)을 보낸다.
 
 ## 테스트
 
@@ -99,6 +164,9 @@ src/
 - 화면 테스트는 파일 첫 줄에 `// @vitest-environment jsdom`을 쓰고 Testing Library로 띄운다. `afterEach`에서 `cleanup()`을 부른다.
 - API는 `src/test/helpers.ts`의 `fakeFetch`로 흉내 낸다. `"GET /api/me"` 꼴의 키로 응답을 정하고, 정하지 않은 요청은 서버가 꺼진 것처럼 실패한다.
 - 앱 전체는 `src/test/renderApp.tsx`의 `renderApp(주소)`로 띄운다. 지금 주소는 `data-testid="location"`에 보인다.
+- jsdom에는 카카오 SDK가 없다. 지도는 `src/test/fakeMapView.ts`의 `fakeMapLoader()`로 바꿔 끼운다.
+  - 여행 화면 전체를 띄우는 테스트는 `vi.mock("../map/kakaoMapView")`로 `loadKakaoMap`을 바꾼다.
+- 접속 상태는 `src/test/awarenessPair.ts`의 `createAwarenessGroup(n)`으로 기기 여러 대를 흉내 낸다. 끝에 `destroyAwareness`를 부른다.
 
 ## 규칙
 

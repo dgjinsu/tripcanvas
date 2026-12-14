@@ -1,5 +1,6 @@
 import { act } from "@testing-library/react";
 import { vi } from "vitest";
+import * as Y from "yjs";
 import type {
   ConnectionState,
   TripConnection,
@@ -21,7 +22,8 @@ let state: ConnectionState = {
 
 export const fakeConnection = {
   connectTrip: vi.fn((): TripConnection => ({
-    doc: undefined as never,
+    doc: new Y.Doc(),
+    awareness: null,
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);

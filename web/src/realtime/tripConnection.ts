@@ -1,6 +1,7 @@
 import { HocuspocusProvider, WebSocketStatus } from "@hocuspocus/provider";
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
+import type { AwarenessLike } from "../presence/awareness";
 import { tripDocumentName } from "../trip/links";
 
 // 여행 문서 `trip:{여행 id}`를 실시간 서버와 이 기기의 IndexedDB에 함께 잇는다(결정 0014, docs/realtime.md).
@@ -47,6 +48,8 @@ export function retryDelay(attempt: number): number {
 
 export interface TripConnection {
   readonly doc: Y.Doc;
+  /** 접속 상태(awareness). 커서, 보는 영역, 선택, 끄는 위치를 보낸다. 공급자가 주지 않으면 null이다. */
+  readonly awareness: AwarenessLike | null;
   getState(): ConnectionState;
   subscribe(listener: (state: ConnectionState) => void): () => void;
   destroy(): void;
@@ -64,6 +67,8 @@ export interface ProviderEvents {
 
 export interface ProviderLike {
   readonly isSynced: boolean;
+  /** Hocuspocus 공급자의 접속 상태. 테스트용 가짜는 없어도 된다. */
+  readonly awareness?: AwarenessLike | null;
   /** 열린 소켓에 토큰을 다시 보내고 문서를 다시 맞춘다. 이미 인증됐거나 소켓이 닫혔으면 아무것도 안 한다. */
   authenticate(): Promise<void>;
   destroy(): void;
@@ -216,6 +221,7 @@ export function connectTrip({
 
   return {
     doc,
+    awareness: provider.awareness ?? null,
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);

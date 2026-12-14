@@ -1,0 +1,577 @@
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import type { InviteCodes, Participant, Place, Trip } from "../api/endpoints";
+import {
+  createDroppedPin,
+  createKakaoPin,
+  deletePin,
+  movePin,
+  renamePin,
+  setPinCategory,
+  setPinMemo,
+  type PinWriteContext,
+} from "../collab/pins";
+import { createTripUndo } from "../collab/undo";
+import { Notice } from "../components/ui";
+import { isLatLng } from "../geo/latLng";
+import { MapCanvas } from "../map/MapCanvas";
+import { PinLayer } from "../map/PinLayer";
+import { loadKakaoMap } from "../map/kakaoMapView";
+import type { MapLoader, MapView } from "../map/mapView";
+import { CursorLayer } from "../presence/CursorLayer";
+import { PresenceAvatars } from "../presence/PresenceAvatars";
+import { setPresenceField } from "../presence/awareness";
+import { pinDragHandlers } from "../presence/senders";
+import { useMapPresence } from "../presence/usePresence";
+import { createPlaceResolver } from "../places/placeResolver";
+import { createApiPlaceSearch } from "../places/placeSearch";
+import {
+  createPlaceSearchBox,
+  type PlaceSearchState,
+} from "../places/placeSearchBox";
+import type {
+  ConnectionState,
+  TripConnection,
+} from "../realtime/tripConnection";
+import { formatDate, formatDateRange, tripDays } from "../trip/days";
+import { ConnectionBadge } from "./ConnectionBadge";
+import { PeoplePanel } from "./PeoplePanel";
+import { PinCard } from "./PinCard";
+import { PinList } from "./PinList";
+import { SearchBox } from "./SearchBox";
+import {
+  buildPinRows,
+  buildPinViews,
+  drawablePositions,
+  foundPlace,
+  isPreviewPinId,
+  pinLabel,
+  pinLocated,
+  placesSettled,
+} from "./pinViews";
+import {
+  createPinsStore,
+  createPlaceLookupStore,
+  createRemotePinStore,
+  type Store,
+} from "./stores";
+import "./tripMap.css";
+import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
+
+type Panel = { type: "pin"; id: string } | { type: "people" } | null;
+
+/** 지도를 처음 맞출 때 핀 둘레에 둘 여백(px) */
+const FIT_PADDING = 80;
+/** 검색 결과를 눌렀을 때 이 레벨보다 넓게 보고 있으면 이 레벨로 확대한다 */
+const FOCUS_LEVEL = 4;
+/** 핀이 없을 때 여행 지역을 보여 주는 레벨 */
+const REGION_LEVEL = 8;
+/** 되돌리기 안내를 보여 주는 시간 */
+const UNDO_NOTE_MS = 4000;
+
+/**
+ * 여행 지도 화면(M3). 지도가 화면을 채우고 카드가 그 위에 뜬다(design-rules.md의 B안).
+ * 핀은 여행 문서에 바로 쓰고, 커서·선택·끄는 위치는 접속 상태로만 보낸다(docs/realtime.md).
+ */
+export function TripMapScreen({
+  trip,
+  participants,
+  meId,
+  token,
+  readOnly,
+  connection,
+  state,
+  invites,
+  onUnknownParticipant,
+  loadMap = loadKakaoMap,
+}: {
+  trip: Trip;
+  participants: Participant[];
+  meId: string;
+  token: string;
+  readOnly: boolean;
+  connection: TripConnection;
+  state: ConnectionState;
+  invites: InviteCodes | null;
+  /** 문서나 접속 상태에서 목록에 없는 참여자를 만났다. 부르는 쪽이 목록을 다시 받는다(결정 0008) */
+  onUnknownParticipant?: () => void;
+  /** 테스트는 가짜 지도를 넘긴다 */
+  loadMap?: MapLoader;
+}) {
+  const { doc, awareness } = connection;
+  const canEdit = !readOnly;
+
+  // 화면 하나에 하나씩. 토큰이 바뀌면 TripPage가 key로 TripView째 새로 만들어 연결도 새것이 된다.
+  // 되돌리기는 따로 치우지 않는다. 연결을 닫으면 문서가 없어지고 그때 함께 없어진다.
+  const [undo] = useState(() => createTripUndo(doc));
+  const [search] = useState(() => createApiPlaceSearch(() => token));
+  const [resolver] = useState(() => createPlaceResolver(search));
+  const [searchBox] = useState(() => createPlaceSearchBox(search));
+  const [lookupStore] = useState(() => createPlaceLookupStore(resolver));
+  const [pinsStore] = useState(() => createPinsStore(doc));
+  const [remoteStore] = useState(() => createRemotePinStore(awareness));
+
+  const pins = useSyncExternalStore(pinsStore.subscribe, pinsStore.getSnapshot);
+  const places = useSyncExternalStore(
+    lookupStore.subscribe,
+    lookupStore.getSnapshot,
+  );
+  const remote = useSyncExternalStore(
+    remoteStore.subscribe,
+    remoteStore.getSnapshot,
+  );
+  const [searchStore] = useState<Store<PlaceSearchState>>(() => ({
+    subscribe: (listener) => searchBox.subscribe(listener),
+    getSnapshot: () => searchBox.getState(),
+  }));
+  const searchState = useSyncExternalStore(
+    searchStore.subscribe,
+    searchStore.getSnapshot,
+  );
+  // 화면을 떠나면 기다리는 검색과 받는 중인 응답을 버린다. dispose()는 쓰지 않는다.
+  // StrictMode가 이펙트를 두 번 돌리면 dispose한 상자를 다시 쓰게 되기 때문이다.
+  useEffect(() => () => searchBox.setInput(""), [searchBox]);
+  const [subscribeUndo] = useState(
+    () => (listener: () => void) => undo.onChange(listener),
+  );
+  const canUndo = useSyncExternalStore(subscribeUndo, () => undo.canUndo());
+  const canRedo = useSyncExternalStore(subscribeUndo, () => undo.canRedo());
+
+  const [map, setMap] = useState<MapView | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [searchText, setSearchText] = useState("");
+  const dragPresence = useMapPresence(map, awareness);
+
+  const ctx: PinWriteContext = useMemo(
+    () => ({ participantId: meId, origin: undo.origin }),
+    [meId, undo],
+  );
+  const me = participants.find((p) => p.id === meId) ?? null;
+
+  // 목록에 없는 참여자를 처음 만날 때만 다시 받게 한다. 다시 받아도 없는 id로 계속 부르지 않는다.
+  const askedIds = useRef(new Set<string>());
+  const reportUnknown = useEffectEvent(() => onUnknownParticipant?.());
+  useEffect(() => {
+    const known = new Set(participants.map((p) => p.id));
+    const fresh = [
+      ...pins.map((pin) => pin.createdBy),
+      ...remote.participantIds,
+    ].filter(
+      (id): id is string =>
+        id !== null && !known.has(id) && !askedIds.current.has(id),
+    );
+    if (fresh.length > 0) {
+      for (const id of fresh) {
+        askedIds.current.add(id);
+      }
+      reportUnknown();
+    }
+  }, [pins, remote.participantIds, participants]);
+  const selectedPin =
+    panel?.type === "pin"
+      ? (pins.find((p) => p.id === panel.id) ?? null)
+      : null;
+
+  // 다른 사람이 새로 넣은 카카오 핀도 이 화면이 직접 찾는다(결정 0007).
+  useEffect(() => {
+    lookupStore.ensure(
+      pins.flatMap((pin) => (pin.kind === "kakao" ? [pin.kakao] : [])),
+    );
+  }, [pins, lookupStore]);
+
+  // 접속 상태: 나는 누구인지, 무엇을 골랐는지.
+  useEffect(() => {
+    if (awareness && me) {
+      setPresenceField(awareness, "participant", {
+        id: me.id,
+        nickname: me.nickname,
+        color: me.color,
+      });
+    }
+  }, [awareness, me]);
+  const selectedId = selectedPin?.id ?? null;
+  useEffect(() => {
+    if (awareness) {
+      setPresenceField(awareness, "selection", selectedId);
+    }
+  }, [awareness, selectedId]);
+
+  // 처음 한 번 핀이 다 보이게 지도를 맞춘다. 핀이 없으면 여행 지역으로 옮긴다.
+  const fitted = useRef(false);
+  const settled =
+    (state.status === "synced" || state.localLoaded) &&
+    placesSettled(pins, places);
+  useEffect(() => {
+    if (!map || fitted.current || !settled) {
+      return;
+    }
+    fitted.current = true;
+    const positions = drawablePositions(pins, places);
+    if (positions.length > 0) {
+      map.fitBounds(positions, FIT_PADDING);
+      return;
+    }
+    // 찾은 위치는 지도를 옮기는 데만 쓰고 어디에도 두지 않는다.
+    search.searchPlaces(trip.region, 1).then(
+      ({ places: found }) => {
+        const first = found[0];
+        if (first) {
+          map.setView({ lat: first.lat, lng: first.lng }, REGION_LEVEL);
+        }
+      },
+      () => undefined,
+    );
+  }, [map, settled, pins, places, search, trip.region]);
+
+  // 우클릭하거나 길게 누르면 그 자리에 직접 핀을 만든다(F-04). 검색 미리보기는 지운다(결정 0007).
+  useEffect(() => {
+    if (!map || !canEdit) {
+      return;
+    }
+    return map.onContextMenu((latlng) => {
+      if (!isLatLng(latlng)) {
+        return;
+      }
+      setSearchText("");
+      searchBox.setInput("");
+      const id = createDroppedPin(doc, { position: latlng }, ctx);
+      setPanel({ type: "pin", id });
+    });
+  }, [map, canEdit, doc, ctx, searchBox]);
+
+  // 되돌리기가 효과 없이 끝나면(남이 이미 바꾼 단계) 잠깐 알린다(결정 0017).
+  const [undoNote, setUndoNote] = useState<string | null>(null);
+  const runUndo = useCallback(
+    (action: UndoAction) => {
+      const ready = action === "undo" ? undo.canUndo() : undo.canRedo();
+      const changed = action === "undo" ? undo.undo() : undo.redo();
+      if (ready && !changed) {
+        setUndoNote("다른 사람이 이미 바꾼 내용이라 그대로 뒀어요.");
+      }
+    },
+    [undo],
+  );
+  useEffect(() => {
+    if (undoNote === null) {
+      return;
+    }
+    const timer = setTimeout(() => setUndoNote(null), UNDO_NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [undoNote]);
+
+  // Esc는 카드를 닫는다. 되돌리기 단축키는 편집 권한일 때 입력칸 밖에서만 받는다.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (!isTextTarget(event.target)) {
+          setPanel(null);
+        }
+        return;
+      }
+      const action = canEdit ? undoKeyAction(event) : null;
+      if (action) {
+        event.preventDefault();
+        runUndo(action);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canEdit, runUndo]);
+
+  const views = useMemo(
+    () =>
+      buildPinViews({
+        pins,
+        places,
+        drags: remote.drags,
+        selections: remote.selections,
+        previews: searchState.places,
+        canEdit,
+      }),
+    [pins, places, remote, searchState.places, canEdit],
+  );
+  const rows = useMemo(() => buildPinRows(pins, places), [pins, places]);
+  const pinnedByPlace = useMemo(() => {
+    const byPlace = new Map<string, string>();
+    for (const pin of pins) {
+      if (pin.kind === "kakao" && !byPlace.has(pin.kakao.placeId)) {
+        byPlace.set(pin.kakao.placeId, pin.id);
+      }
+    }
+    return byPlace;
+  }, [pins]);
+
+  const dragHandlers = useMemo(
+    () =>
+      pinDragHandlers(
+        dragPresence,
+        (pinId, latlng) =>
+          isLatLng(latlng) && movePin(doc, pinId, latlng, undo.origin),
+      ),
+    [dragPresence, doc, undo],
+  );
+
+  const changeSearch = (text: string) => {
+    setSearchText(text);
+    searchBox.setInput(text);
+  };
+
+  const focusPlace = (place: Place) => {
+    if (map) {
+      map.setView(
+        { lat: place.lat, lng: place.lng },
+        Math.min(map.getView().level, FOCUS_LEVEL),
+      );
+    }
+  };
+
+  const addPlace = (place: Place) => {
+    // 핀의 검색어는 입력칸 글이 아니라 이 결과를 찾은 검색어다. 다시 찾을 때 같은 결과가 나와야 한다.
+    const query = searchState.query;
+    if (!query) {
+      return;
+    }
+    resolver.remember(place);
+    const id = createKakaoPin(doc, { placeId: place.placeId, query }, ctx);
+    setPanel({ type: "pin", id });
+    focusPlace(place);
+  };
+
+  const showPin = (pinId: string) => {
+    setPanel({ type: "pin", id: pinId });
+    const pin = pins.find((p) => p.id === pinId);
+    const position = pin ? drawablePositions([pin], places)[0] : undefined;
+    if (map && position) {
+      map.panTo(position);
+    }
+  };
+
+  return (
+    <div className="trip-screen">
+      <div className="trip-map">
+        <MapCanvas loadMap={loadMap} onReady={setMap}>
+          {(view) => (
+            <>
+              <PinLayer
+                map={view}
+                pins={views}
+                onSelect={(id) => {
+                  if (!isPreviewPinId(id)) {
+                    setPanel({ type: "pin", id });
+                  }
+                }}
+                {...(canEdit ? dragHandlers : {})}
+              />
+              {awareness && <CursorLayer map={view} awareness={awareness} />}
+            </>
+          )}
+        </MapCanvas>
+      </div>
+
+      <aside className="trip-card card">
+        <TripHeader trip={trip} />
+        <ConnectionBadge state={state} />
+        {readOnly && (
+          <Notice>보기 전용으로 들어왔어요. 내용을 볼 수만 있어요.</Notice>
+        )}
+        {canEdit && (
+          <SearchBox
+            text={searchText}
+            state={searchState}
+            pinnedByPlace={pinnedByPlace}
+            onText={changeSearch}
+            onFocusPlace={focusPlace}
+            onAdd={addPlace}
+            onShowPin={showPin}
+            onMore={() => searchBox.loadMore()}
+            onRetry={() => searchBox.retry()}
+          />
+        )}
+        <TripTabs
+          trip={trip}
+          candidates={
+            <PinList
+              rows={rows}
+              selectedId={selectedId}
+              onSelect={showPin}
+              onRetry={(row) => {
+                const pin = pins.find((p) => p.id === row.id);
+                if (pin?.kind === "kakao") {
+                  lookupStore.retry(pin.kakao);
+                }
+              }}
+            />
+          }
+          candidateCount={rows.length}
+        />
+      </aside>
+
+      <div className="trip-top-right">
+        {awareness && <PresenceAvatars awareness={awareness} />}
+        <button
+          type="button"
+          className="btn"
+          aria-expanded={panel?.type === "people"}
+          onClick={() =>
+            setPanel((current) =>
+              current?.type === "people" ? null : { type: "people" },
+            )
+          }
+        >
+          {invites !== null ? "초대" : "참여자"}
+        </button>
+      </div>
+
+      {panel?.type === "people" && (
+        <div className="trip-panel">
+          <PeoplePanel
+            participants={participants}
+            meId={meId}
+            invites={invites}
+          />
+        </div>
+      )}
+      {selectedPin && (
+        <div className="trip-panel">
+          <PinCard
+            key={selectedPin.id}
+            pin={selectedPin}
+            label={pinLabel(selectedPin, places)}
+            place={foundPlace(selectedPin, places)}
+            located={pinLocated(selectedPin, places)}
+            participants={participants}
+            canEdit={canEdit}
+            findAddress={(latlng) => search.addressAt(latlng)}
+            onRename={(name) =>
+              renamePin(doc, selectedPin.id, name, undo.origin)
+            }
+            onMemo={(memo) =>
+              setPinMemo(doc, selectedPin.id, memo, undo.origin)
+            }
+            onCategory={(category) =>
+              setPinCategory(doc, selectedPin.id, category, undo.origin)
+            }
+            onDelete={() => {
+              deletePin(doc, selectedPin.id, undo.origin);
+              setPanel(null);
+            }}
+            onClose={() => setPanel(null)}
+          />
+        </div>
+      )}
+
+      {canEdit && (
+        <div className="trip-toolbar" role="toolbar" aria-label="편집">
+          <button
+            type="button"
+            className="btn"
+            disabled={!canUndo}
+            onClick={() => runUndo("undo")}
+          >
+            되돌리기
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!canRedo}
+            onClick={() => runUndo("redo")}
+          >
+            다시 하기
+          </button>
+          <span className="faint" role="status">
+            {undoNote ?? "지도를 우클릭하면 그 자리에 장소를 넣어요."}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TripHeader({ trip }: { trip: Trip }) {
+  return (
+    <div>
+      <h1 className="trip-title">{trip.title}</h1>
+      <p className="row sub">
+        <span>{formatDateRange(trip.startDate, trip.endDate)}</span>
+        <span aria-hidden="true">·</span>
+        <span>{trip.region}</span>
+      </p>
+    </div>
+  );
+}
+
+const CANDIDATES_TAB = 0;
+
+/** Day 탭과 후보 탭. 동선(F-07)은 M6에서 Day 탭에 채운다 */
+function TripTabs({
+  trip,
+  candidates,
+  candidateCount,
+}: {
+  trip: Trip;
+  candidates: ReactNode;
+  candidateCount: number;
+}) {
+  const id = useId();
+  const days = tripDays(trip.startDate, trip.endDate);
+  const [selected, setSelected] = useState(1);
+  const day = days.find((d) => d.number === selected);
+
+  return (
+    <div className="trip-tabs">
+      <div className="tabs" role="tablist" aria-label="Day와 후보">
+        {days.map((d) => (
+          <button
+            key={d.number}
+            type="button"
+            role="tab"
+            id={`${id}-tab-${d.number}`}
+            aria-selected={d.number === selected}
+            aria-controls={`${id}-panel`}
+            className="tab"
+            onClick={() => setSelected(d.number)}
+          >
+            Day {d.number}
+          </button>
+        ))}
+        <button
+          type="button"
+          role="tab"
+          id={`${id}-tab-${CANDIDATES_TAB}`}
+          aria-selected={selected === CANDIDATES_TAB}
+          aria-controls={`${id}-panel`}
+          className="tab"
+          onClick={() => setSelected(CANDIDATES_TAB)}
+        >
+          후보 {candidateCount}
+        </button>
+      </div>
+      <div
+        id={`${id}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${id}-tab-${selected}`}
+        className="trip-tab-panel"
+      >
+        {day ? (
+          <>
+            <strong>
+              Day {day.number} · {formatDate(day.date)}
+            </strong>
+            <span className="faint">아직 동선에 넣은 장소가 없어요.</span>
+          </>
+        ) : (
+          candidates
+        )}
+      </div>
+    </div>
+  );
+}

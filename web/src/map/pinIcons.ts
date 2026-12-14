@@ -1,18 +1,12 @@
 // 카테고리 아이콘. 지도에서는 색이 아니라 아이콘으로 카테고리를 가른다(결정 0006).
 // 선으로 그린 SVG만 쓴다. 이모지를 쓰지 않는다(design-rules.md).
 
-/** 핀 카테고리. 이름과 값은 결정 0016의 `category` 필드와 같다 */
-export type PinCategory =
-  "lodging" | "food" | "cafe" | "sight" | "transport" | "other";
+import { CATEGORIES, type Category } from "../collab/pins";
 
-export const PIN_CATEGORIES: readonly PinCategory[] = [
-  "lodging",
-  "food",
-  "cafe",
-  "sight",
-  "transport",
-  "other",
-];
+/** 핀 카테고리. 핀 데이터(src/collab/pins.ts)의 `category`와 같은 타입이다(결정 0016) */
+export type PinCategory = Category;
+
+export const PIN_CATEGORIES: readonly PinCategory[] = CATEGORIES;
 
 export type IconShape =
   | { tag: "path"; d: string }

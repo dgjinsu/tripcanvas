@@ -12,6 +12,12 @@ vi.mock("../realtime/tripConnection", async (importOriginal) => ({
     .connectTrip,
 }));
 
+// jsdom에는 카카오 SDK가 없다. 지도는 가짜로 바꿔 끼운다.
+vi.mock("../map/kakaoMapView", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  loadKakaoMap: (await import("../test/fakeMapView")).fakeMapLoader(),
+}));
+
 const trip = {
   id: "t-1",
   title: "부산 2박 3일",
@@ -59,7 +65,7 @@ describe("여행 화면", () => {
       await screen.findByRole("heading", { name: "부산 2박 3일" }),
     ).toBeTruthy();
     const tabs = screen.getAllByRole("tab").map((t) => t.textContent);
-    expect(tabs).toEqual(["Day 1", "Day 2", "Day 3"]);
+    expect(tabs).toEqual(["Day 1", "Day 2", "Day 3", "후보 0"]);
     expect(screen.getByRole("tabpanel").textContent).toContain(
       "Day 1 · 3월 14일(토)",
     );
@@ -68,6 +74,7 @@ describe("여행 화면", () => {
       "Day 3 · 3월 16일(월)",
     );
 
+    await userEvent.click(screen.getByRole("button", { name: "참여자" }));
     const people = screen.getByRole("heading", {
       name: "참여자 2명",
     }).parentElement!;
@@ -152,9 +159,11 @@ describe("여행 화면", () => {
         },
       }),
     );
-    expect(
-      await screen.findByRole("textbox", { name: "편집용 링크" }),
-    ).toHaveProperty("value", "http://localhost:3000/join/e-code");
+    await userEvent.click(await screen.findByRole("button", { name: "초대" }));
+    expect(screen.getByRole("textbox", { name: "편집용 링크" })).toHaveProperty(
+      "value",
+      "http://localhost:3000/join/e-code",
+    );
     await userEvent.click(
       screen.getByRole("button", { name: "보기용 링크 복사" }),
     );

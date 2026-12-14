@@ -1,0 +1,165 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as Y from "yjs";
+import type { Place } from "../api/endpoints";
+import { createDroppedPin, renamePin } from "../collab/pins";
+import type { PlaceResolver } from "../places/placeResolver";
+import { createAwarenessGroup, destroyAwareness } from "../test/awarenessPair";
+import {
+  createPinsStore,
+  createPlaceLookupStore,
+  createRemotePinStore,
+} from "./stores";
+
+const place = (placeId: string): Place => ({
+  placeId,
+  name: "국제시장",
+  category: null,
+  address: null,
+  roadAddress: null,
+  phone: null,
+  lat: 35.1,
+  lng: 129.03,
+  placeUrl: null,
+});
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("핀 저장소", () => {
+  it("핀이 바뀔 때만 새 목록을 만든다", () => {
+    const doc = new Y.Doc();
+    const store = createPinsStore(doc);
+    const listener = vi.fn();
+    const off = store.subscribe(listener);
+    const empty = store.getSnapshot();
+    expect(store.getSnapshot()).toBe(empty);
+
+    const id = createDroppedPin(
+      doc,
+      { position: { lat: 35, lng: 129 } },
+      { participantId: "p1", origin: "me" },
+    );
+    expect(listener).toHaveBeenCalledTimes(1);
+    const one = store.getSnapshot();
+    expect(one.map((p) => p.id)).toEqual([id]);
+
+    renamePin(doc, id, "시장", "me");
+    expect(store.getSnapshot()).not.toBe(one);
+    expect(store.getSnapshot()[0]?.name).toBe("시장");
+    off();
+  });
+});
+
+describe("카카오 핀 다시 찾기 저장소", () => {
+  function fakeResolver() {
+    const pending = new Map<
+      string,
+      { resolve: (p: Place | null) => void; reject: (e: unknown) => void }
+    >();
+    const known = new Map<string, Place>();
+    const resolver: Pick<PlaceResolver, "resolveKakaoPin" | "peek"> = {
+      resolveKakaoPin: vi.fn(
+        ({ placeId }: { placeId: string }) =>
+          new Promise<Place | null>((resolve, reject) =>
+            pending.set(placeId, { resolve, reject }),
+          ),
+      ),
+      peek: (placeId) => known.get(placeId),
+    };
+    return { resolver, pending, known };
+  }
+
+  it("한 장소는 한 번만 찾고, 찾음·못 찾음을 기억한다", async () => {
+    const { resolver, pending } = fakeResolver();
+    const store = createPlaceLookupStore(resolver);
+    const refs = [
+      { placeId: "k1", query: "국제시장" },
+      { placeId: "k2", query: "없는 곳" },
+    ];
+    store.ensure(refs);
+    store.ensure(refs);
+    expect(resolver.resolveKakaoPin).toHaveBeenCalledTimes(2);
+    expect(store.getSnapshot().get("k1")).toEqual({ status: "loading" });
+
+    pending.get("k1")?.resolve(place("k1"));
+    pending.get("k2")?.resolve(null);
+    await flush();
+    expect(store.getSnapshot().get("k1")).toMatchObject({ status: "found" });
+    expect(store.getSnapshot().get("k2")).toEqual({ status: "missing" });
+
+    store.ensure(refs);
+    store.retry(refs[1]!);
+    expect(resolver.resolveKakaoPin).toHaveBeenCalledTimes(2);
+  });
+
+  it("실패는 다시 찾을 수 있다", async () => {
+    const { resolver, pending } = fakeResolver();
+    const store = createPlaceLookupStore(resolver);
+    const ref = { placeId: "k1", query: "국제시장" };
+    store.ensure([ref]);
+    pending.get("k1")?.reject(new Error("502"));
+    await flush();
+    expect(store.getSnapshot().get("k1")).toEqual({ status: "error" });
+
+    store.retry(ref);
+    expect(resolver.resolveKakaoPin).toHaveBeenCalledTimes(2);
+    pending.get("k1")?.resolve(place("k1"));
+    await flush();
+    expect(store.getSnapshot().get("k1")).toMatchObject({ status: "found" });
+  });
+
+  it("검색 결과로 넣어 둔 장소는 부르지 않고 바로 쓴다", () => {
+    const { resolver, known } = fakeResolver();
+    known.set("k1", place("k1"));
+    const store = createPlaceLookupStore(resolver);
+    store.ensure([{ placeId: "k1", query: "국제시장" }]);
+    expect(resolver.resolveKakaoPin).not.toHaveBeenCalled();
+    expect(store.getSnapshot().get("k1")).toMatchObject({ status: "found" });
+  });
+});
+
+describe("남의 끌기와 선택 저장소", () => {
+  const groups: ReturnType<typeof createAwarenessGroup>[] = [];
+  afterEach(() => {
+    for (const group of groups.splice(0)) {
+      destroyAwareness(...group);
+    }
+  });
+
+  it("커서만 바뀌면 새 값을 만들지 않고, 끌기·선택이 바뀌면 만든다", () => {
+    const group = createAwarenessGroup(2);
+    groups.push(group);
+    const [me, other] = group as [(typeof group)[0], (typeof group)[0]];
+    other.setLocalStateField("participant", {
+      id: "p2",
+      nickname: "민지",
+      color: "#DB2777",
+    });
+    const store = createRemotePinStore(me);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const first = store.getSnapshot();
+
+    other.setLocalStateField("cursor", { lat: 35, lng: 129, t: 1 });
+    expect(listener).not.toHaveBeenCalled();
+    expect(store.getSnapshot()).toBe(first);
+
+    other.setLocalStateField("drag", { pinId: "c", lat: 36, lng: 128 });
+    other.setLocalStateField("selection", "c");
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(store.getSnapshot().drags.get("c")?.position).toEqual({
+      lat: 36,
+      lng: 128,
+    });
+    expect(store.getSnapshot().selections.get("c")).toBe("#DB2777");
+
+    // 내 기기의 선택은 남의 선택이 아니다.
+    me.setLocalStateField("selection", "d");
+    expect(store.getSnapshot().selections.has("d")).toBe(false);
+  });
+
+  it("접속 상태가 없으면 비어 있다", () => {
+    const store = createRemotePinStore(null);
+    expect(store.getSnapshot().drags.size).toBe(0);
+    expect(store.subscribe(() => undefined)).toBeTypeOf("function");
+  });
+});

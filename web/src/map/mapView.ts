@@ -1,10 +1,9 @@
 // 지도 어댑터. 화면 코드는 이 인터페이스만 쓰고 카카오 SDK를 직접 부르지 않는다(결정 0004, 0016).
 // 카카오 구현은 kakaoMapView.ts, 테스트용 가짜는 src/test/fakeMapView.ts에 있다.
 
-export interface LatLng {
-  lat: number;
-  lng: number;
-}
+import type { LatLng } from "../geo/latLng";
+
+export { isLatLng, sameLatLng, type LatLng } from "../geo/latLng";
 
 /** 지도 상자 왼쪽 위를 (0, 0)으로 둔 화면 좌표(px). */
 export interface Point {
@@ -79,27 +78,3 @@ export const MARKER_ATTRIBUTE = "data-map-marker";
  * 내 커서 보내기는 포인터가 이 안에 있으면 지도 위로 본다.
  */
 export const MAP_AREA_ATTRIBUTE = "data-map-area";
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
-
-/** 위도 -90~90, 경도 -180~180 안의 숫자인지 본다. */
-export function isLatLng(value: unknown): value is LatLng {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const { lat, lng } = value as Record<string, unknown>;
-  return (
-    isFiniteNumber(lat) &&
-    isFiniteNumber(lng) &&
-    lat >= -90 &&
-    lat <= 90 &&
-    lng >= -180 &&
-    lng <= 180
-  );
-}
-
-export function sameLatLng(a: LatLng, b: LatLng): boolean {
-  return a.lat === b.lat && a.lng === b.lng;
-}

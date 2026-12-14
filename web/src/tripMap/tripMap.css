@@ -1,0 +1,265 @@
+/* 여행 지도 화면. 지도가 화면을 채우고 카드가 위에 뜬다(docs/mockups/design-rules.md의 '데스크톱 배치'). */
+
+.trip-screen {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.trip-map {
+  position: absolute;
+  inset: 0;
+}
+
+/* 떠 있는 카드 */
+.trip-card,
+.trip-panel,
+.trip-toolbar,
+.trip-top-right .btn {
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16);
+}
+
+.trip-card {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 40;
+  width: 300px;
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+}
+
+.trip-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.connection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.trip-top-right {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.trip-panel {
+  position: absolute;
+  top: 64px;
+  right: 16px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 360px;
+  max-height: calc(100% - 80px);
+  overflow-y: auto;
+  border-radius: 14px;
+}
+
+.trip-toolbar {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--card);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* 장소 검색 */
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.result-list,
+.pin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.result,
+.pin-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.result-main,
+.pin-row-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.result-main {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.result-main:hover,
+.pin-row-main:hover,
+.pin-row-main[aria-current="true"] {
+  background: var(--field);
+}
+
+.result-main strong,
+.result-main span,
+.pin-row-text strong {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pin-row-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #6b7280;
+  border-radius: 999px;
+  background: #fff;
+  color: #4b5563;
+}
+
+.pin-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.attribution {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.btn.small {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  flex: none;
+}
+
+.btn.danger {
+  border-color: var(--danger-text);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+/* Day와 후보 탭 */
+.trip-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trip-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* 핀 카드 */
+.pin-card .field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field-label {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--text-sub);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.category-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.category-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line-input);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text-sub);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.category-pick[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.category-pick:disabled {
+  cursor: default;
+}
+
+.pin-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.pin-facts dt {
+  color: var(--text-faint);
+}
+
+.pin-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

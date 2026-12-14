@@ -148,10 +148,9 @@ export function joinInvite(
 // --- M3: 장소(결정 0016) ---
 // 카카오 장소 API를 API 서버가 대신 부른다. 응답은 화면 메모리에만 두고 저장하지 않는다(결정 0007).
 
-export interface LatLng {
-  lat: number;
-  lng: number;
-}
+import type { LatLng } from "../geo/latLng";
+
+export type { LatLng };
 
 /** 카카오 키워드 검색 결과 하나. 빈 값은 null이다. */
 export interface Place {
