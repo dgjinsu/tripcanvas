@@ -8,6 +8,8 @@ export type ErrorContext =
 
 const SERVER_DOWN = "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
 const UNKNOWN = "문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.";
+const KAKAO_UNAVAILABLE =
+  "지금은 장소를 찾을 수 없어요. 잠시 뒤 다시 시도해 주세요.";
 
 export function errorMessage(
   error: unknown,
@@ -15,6 +17,10 @@ export function errorMessage(
 ): string {
   if (!(error instanceof ApiError)) {
     return UNKNOWN;
+  }
+  // 502지만 API 서버는 살아 있다. 카카오가 답하지 않거나 한도를 넘었다.
+  if (error.code === "KAKAO_UNAVAILABLE") {
+    return KAKAO_UNAVAILABLE;
   }
   if (error.status === NETWORK_ERROR_STATUS || error.status >= 500) {
     return SERVER_DOWN;

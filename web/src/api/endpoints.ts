@@ -1,7 +1,7 @@
 import type { Role } from "../auth/participantToken";
 import { apiRequest, isApiError } from "./client";
 
-// M2 API. 경로와 모양은 docs/architecture.md의 'API'를 따른다.
+// M2·M3 API. 경로와 모양은 docs/architecture.md의 'API'를 따른다.
 
 export interface Trip {
   id: string;
@@ -142,5 +142,61 @@ export function joinInvite(
 ): Promise<Joined> {
   return apiRequest<Joined>("POST", path("invites", code, "join"), {
     body: request,
+  });
+}
+
+// --- M3: 장소(결정 0016) ---
+// 카카오 장소 API를 API 서버가 대신 부른다. 응답은 화면 메모리에만 두고 저장하지 않는다(결정 0007).
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+/** 카카오 키워드 검색 결과 하나. 빈 값은 null이다. */
+export interface Place {
+  placeId: string;
+  name: string | null;
+  category: string | null;
+  address: string | null;
+  roadAddress: string | null;
+  phone: string | null;
+  lat: number;
+  lng: number;
+  placeUrl: string | null;
+}
+
+export interface PlaceSearchResult {
+  places: Place[];
+  /** 다음 쪽이 없으면 true다. */
+  isEnd: boolean;
+}
+
+/** 좌표의 주소. 바다처럼 주소가 없는 좌표면 둘 다 null이다. */
+export interface Address {
+  address: string | null;
+  roadAddress: string | null;
+}
+
+/** 키워드로 장소를 찾는다. 한 쪽에 15개, page는 1~3이다. */
+export function searchPlaces(
+  token: string,
+  query: string,
+  page = 1,
+): Promise<PlaceSearchResult> {
+  const params = new URLSearchParams({ query, page: String(page) });
+  return apiRequest<PlaceSearchResult>("GET", `/api/places/search?${params}`, {
+    auth: participant(token),
+  });
+}
+
+/** 좌표의 지번·도로명 주소를 찾는다. */
+export function addressAt(token: string, latlng: LatLng): Promise<Address> {
+  const params = new URLSearchParams({
+    lat: String(latlng.lat),
+    lng: String(latlng.lng),
+  });
+  return apiRequest<Address>("GET", `/api/places/address?${params}`, {
+    auth: participant(token),
   });
 }

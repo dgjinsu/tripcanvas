@@ -108,6 +108,12 @@ describe("errorMessage", () => {
     expect(errorMessage(e(502, null))).toBe(down);
   });
 
+  it("카카오가 답하지 않으면(502 KAKAO_UNAVAILABLE) 장소 검색 안내다", () => {
+    expect(errorMessage(e(502, "KAKAO_UNAVAILABLE"), "trip")).toBe(
+      "지금은 장소를 찾을 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+    );
+  });
+
   it("입장에서 403은 만든 사람에게 카카오 로그인을 안내한다", () => {
     expect(errorMessage(e(403, "FORBIDDEN"), "join")).toBe(
       "만든 사람은 카카오로 로그인해서 들어와요.",
