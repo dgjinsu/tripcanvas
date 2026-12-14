@@ -1,0 +1,99 @@
+package com.tripcanvas.api.auth;
+
+import static org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.pathPattern;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+
+/**
+ * 인증은 두 가지다(결정 0014).
+ *
+ * <ul>
+ *   <li><b>참여자 토큰</b>: {@code Authorization: Bearer}로 받는 JWT. 아래 {@link #PARTICIPANT_REQUESTS}만 이것으로 부른다.
+ *       세션을 보지 않고 CSRF도 검사하지 않는다.
+ *   <li><b>세션</b>: 카카오로 로그인한 만든 사람의 쿠키. 나머지 요청은 모두 이쪽이다.
+ *       {@code POST}는 {@code XSRF-TOKEN} 쿠키 값을 {@code X-XSRF-TOKEN} 헤더로 보내야 한다.
+ *       {@code /api/invites/**}는 로그인과 CSRF 없이 부른다.
+ * </ul>
+ *
+ * <p>요청 경로로 체인을 고른다. 헤더로 고르지 않으므로 세션 요청에 토큰이 붙어도, 토큰 요청에 쿠키가 붙어도 섞이지 않는다.
+ */
+@Configuration(proxyBeanMethods = false)
+class SecurityConfig {
+
+    /** 참여자 토큰으로 부르는 요청. M3 이후 토큰 요청이 늘면 여기에 더한다. */
+    static final RequestMatcher PARTICIPANT_REQUESTS = new OrRequestMatcher(
+            pathPattern(HttpMethod.GET, "/api/trips/{id}"),
+            pathPattern(HttpMethod.GET, "/api/trips/{id}/participants"));
+
+    static final String KAKAO_LOGIN_START = "/oauth2/authorization/kakao";
+
+    @Bean
+    @Order(1)
+    SecurityFilterChain participantTokenChain(HttpSecurity http, JwtDecoder participantTokenDecoder,
+            ProblemSupport problems) throws Exception {
+        http.securityMatcher(PARTICIPANT_REQUESTS)
+                .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+                .oauth2ResourceServer(server -> server
+                        .jwt(jwt -> jwt.decoder(participantTokenDecoder))
+                        .authenticationEntryPoint(problems)
+                        .accessDeniedHandler(problems))
+                // 세션을 만들지도 읽지도 않는다. 쿠키만 있는 요청은 401이다.
+                // STATELESS를 주면 SessionManagementFilter가 붙고, 그 기본 세션 고정 보호가 토큰 인증마다 세션 ID를 바꾼다.
+                // 브라우저는 토큰 요청에도 만든 사람의 세션 쿠키를 실으므로, 그대로 두면 동시에 나간 세션 요청이 401이 된다.
+                // 그래서 이 체인에서만 끈다. 세션 체인의 로그인 때 세션 고정 보호는 그대로다.
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                        .sessionFixation(fixation -> fixation.none()))
+                // 토큰은 브라우저가 저절로 붙이지 않으므로 CSRF 검사가 필요 없다.
+                .csrf(AbstractHttpConfigurer::disable)
+                .requestCache(AbstractHttpConfigurer::disable)
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(problems)
+                        .accessDeniedHandler(problems));
+        return http.build();
+    }
+
+    @Bean
+    @Order(2)
+    SecurityFilterChain sessionChain(HttpSecurity http, ProblemSupport problems) throws Exception {
+        http.authorizeHttpRequests(requests -> requests
+                        .requestMatchers("/api/invites/**").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers("/error").permitAll()
+                        .anyRequest().authenticated())
+                // 화면이 /oauth2/authorization/kakao로 이동해 로그인을 시작한다.
+                // 카카오가 돌려보내는 주소는 {baseUrl}/login/oauth2/code/kakao다(application.yml).
+                .oauth2Login(login -> login
+                        .loginPage(KAKAO_LOGIN_START)
+                        .defaultSuccessUrl("/", true)
+                        .failureUrl("/?login=failed"))
+                .logout(logout -> logout
+                        .logoutUrl("/api/logout")
+                        .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT))
+                        .deleteCookies("JSESSIONID"))
+                // XSRF-TOKEN 쿠키(스크립트가 읽는다) + X-XSRF-TOKEN 헤더.
+                .csrf(csrf -> csrf
+                        .spa()
+                        .ignoringRequestMatchers("/api/invites/**"))
+                .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
+                // 로그인 전 요청을 세션에 저장하지 않는다. 로그인 뒤에는 늘 /로 간다.
+                .requestCache(AbstractHttpConfigurer::disable)
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(problems)
+                        .accessDeniedHandler(problems));
+        return http.build();
+    }
+}

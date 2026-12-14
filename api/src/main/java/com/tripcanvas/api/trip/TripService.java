@@ -1,0 +1,127 @@
+package com.tripcanvas.api.trip;
+
+import com.tripcanvas.api.auth.KakaoAccount;
+import com.tripcanvas.api.auth.ParticipantToken;
+import com.tripcanvas.api.auth.ParticipantTokens;
+import com.tripcanvas.api.error.ApiException;
+import com.tripcanvas.api.error.ErrorCode;
+import com.tripcanvas.api.invite.Invite;
+import com.tripcanvas.api.invite.InviteCodes;
+import com.tripcanvas.api.invite.InviteRepository;
+import com.tripcanvas.api.invite.InviteRole;
+import com.tripcanvas.api.participant.Participant;
+import com.tripcanvas.api.participant.ParticipantColor;
+import com.tripcanvas.api.participant.ParticipantRepository;
+import com.tripcanvas.api.participant.ParticipantResponse;
+import com.tripcanvas.api.trip.TripDtos.CreateTripRequest;
+import com.tripcanvas.api.trip.TripDtos.CreateTripResponse;
+import com.tripcanvas.api.trip.TripDtos.InviteCodesResponse;
+import com.tripcanvas.api.trip.TripDtos.MyTrip;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class TripService {
+
+    private final TripRepository trips;
+    private final TripSummaryRepository summaries;
+    private final ParticipantRepository participants;
+    private final InviteRepository invites;
+    private final ParticipantTokens tokens;
+
+    TripService(TripRepository trips, TripSummaryRepository summaries, ParticipantRepository participants,
+            InviteRepository invites, ParticipantTokens tokens) {
+        this.trips = trips;
+        this.summaries = summaries;
+        this.participants = participants;
+        this.invites = invites;
+        this.tokens = tokens;
+    }
+
+    /** 여행, 만든 사람의 참여자 행, 편집용·보기용 초대를 함께 만들고 편집 권한 토큰을 준다. */
+    @Transactional
+    public CreateTripResponse create(KakaoAccount me, CreateTripRequest request) {
+        Trip trip = trips.save(new Trip(request.title(), request.startDate(), request.endDate(), request.region()));
+        Participant owner = participants.save(new Participant(trip, me.nickname(), ParticipantColor.OWNER, me.id()));
+        // 여행과 만든 사람은 서로를 가리킨다. 둘 다 저장한 뒤 채운다(api/CLAUDE.md 'DB').
+        trip.setCreatedBy(owner);
+        invites.save(new Invite(trip, InviteCodes.generate(), InviteRole.EDIT, null));
+        invites.save(new Invite(trip, InviteCodes.generate(), InviteRole.VIEW, null));
+        String token = tokens.issue(owner.getId(), trip.getId(), InviteRole.EDIT);
+        return new CreateTripResponse(TripResponse.of(trip), token);
+    }
+
+    /** 내가 만든 여행. 최근에 만든 것부터. 장소 수는 {@code trip_summary}에서 읽는다. */
+    @Transactional(readOnly = true)
+    public List<MyTrip> listMine(KakaoAccount me) {
+        List<Trip> mine = trips.findAllCreatedBy(me.id());
+        if (mine.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, Integer> pinCounts = summaries.findByTripIdIn(mine.stream().map(Trip::getId).toList()).stream()
+                .collect(Collectors.toMap(TripSummary::getTripId, TripSummary::getPinCount));
+        return mine.stream()
+                .map(trip -> MyTrip.of(trip, pinCounts.getOrDefault(trip.getId(), 0)))
+                .toList();
+    }
+
+    /** 만든 사람의 참여자 토큰을 다시 발급한다. */
+    @Transactional(readOnly = true)
+    public String reissueOwnerToken(KakaoAccount me, UUID tripId) {
+        Trip trip = ownedTrip(me, tripId);
+        return tokens.issue(trip.getCreatedBy().getId(), trip.getId(), InviteRole.EDIT);
+    }
+
+    /** 편집용·보기용 초대 코드. 권한마다 가장 최근 것을 준다. */
+    @Transactional(readOnly = true)
+    public InviteCodesResponse inviteCodes(KakaoAccount me, UUID tripId) {
+        ownedTrip(me, tripId);
+        List<Invite> all = invites.findByTrip_IdOrderByIdDesc(tripId);
+        return new InviteCodesResponse(latestCode(all, InviteRole.EDIT), latestCode(all, InviteRole.VIEW));
+    }
+
+    @Transactional(readOnly = true)
+    public TripResponse get(ParticipantToken token, UUID tripId) {
+        requireSameTrip(token, tripId);
+        return trips.findById(tripId).map(TripResponse::of).orElseThrow(TripService::tripNotFound);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ParticipantResponse> participants(ParticipantToken token, UUID tripId) {
+        requireSameTrip(token, tripId);
+        Trip trip = trips.findById(tripId).orElseThrow(TripService::tripNotFound);
+        return ParticipantResponse.listOf(participants.findByTrip_IdOrderByIdAsc(tripId), trip.getCreatedBy());
+    }
+
+    private Trip ownedTrip(KakaoAccount me, UUID tripId) {
+        Trip trip = trips.findById(tripId).orElseThrow(TripService::tripNotFound);
+        Participant owner = trip.getCreatedBy();
+        if (owner == null || !Objects.equals(owner.getKakaoAccountId(), me.id())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "내가 만든 여행이 아니다.");
+        }
+        return trip;
+    }
+
+    private static void requireSameTrip(ParticipantToken token, UUID tripId) {
+        if (!token.tripId().equals(tripId)) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "토큰의 여행이 아니다.");
+        }
+    }
+
+    private static String latestCode(List<Invite> newestFirst, InviteRole role) {
+        return newestFirst.stream()
+                .filter(invite -> invite.getRole() == role)
+                .map(Invite::getToken)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static ApiException tripNotFound() {
+        return new ApiException(ErrorCode.NOT_FOUND, "여행이 없다.");
+    }
+}

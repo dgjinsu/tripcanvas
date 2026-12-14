@@ -13,17 +13,12 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.transaction.annotation.Transactional;
 
 /** PostgreSQL 컨테이너에 붙어 컨텍스트가 뜨고, Flyway가 돌고, 엔티티가 테이블과 맞는지 본다. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApiIntegrationTest
 class ApiApplicationTests {
 
     @Autowired
@@ -49,15 +44,15 @@ class ApiApplicationTests {
     }
 
     @Test
-    @DisplayName("Flyway가 첫 마이그레이션을 적용해 네 테이블을 만든다")
+    @DisplayName("Flyway가 마이그레이션을 모두 적용해 다섯 테이블을 만든다")
     void flywayCreatesTables() {
         assertThat(flyway.info().pending()).isEmpty();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("1");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("2");
 
         List<String> tables = jdbc.queryForList(
                 "select table_name from information_schema.tables where table_schema = 'public'",
                 String.class);
-        assertThat(tables).contains("trip", "participant", "invite", "yjs_document");
+        assertThat(tables).contains("trip", "participant", "invite", "yjs_document", "trip_summary");
     }
 
     @Test

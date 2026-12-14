@@ -8,7 +8,7 @@ import org.testcontainers.utility.DockerImageName;
 
 /** 테스트마다 PostgreSQL 컨테이너를 띄운다. infra/docker-compose.yml과 같은 이미지를 쓴다. */
 @TestConfiguration(proxyBeanMethods = false)
-class TestcontainersConfiguration {
+public class TestcontainersConfiguration {
 
     @Bean
     @ServiceConnection
