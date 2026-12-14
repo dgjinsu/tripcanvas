@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isApiError } from "../api/client";
 import { errorMessage } from "../api/errorMessages";
 import {
@@ -10,11 +10,10 @@ import {
   type Trip,
 } from "../api/endpoints";
 import type { ParticipantClaims } from "../auth/participantToken";
-import { Avatar, Loading, Notice, TopBar } from "../components/ui";
-import type { ConnectionState } from "../realtime/tripConnection";
+import { Loading, Notice, TopBar } from "../components/ui";
+import type { MapLoader } from "../map/mapView";
 import { useTripConnection } from "../realtime/useTripConnection";
-import { formatDate, formatDateRange, tripDays } from "../trip/days";
-import { inviteLink } from "../trip/links";
+import { TripMapScreen } from "../tripMap/TripMapScreen";
 
 type Loaded<T> =
   | { status: "loading" }
@@ -26,25 +25,28 @@ interface TripData {
   participants: Participant[];
 }
 
-/** 여행 화면. 지도는 아직 없다. 여행 정보, Day 탭, 참여자, 연결 상태를 보여 준다. */
+/** 여행 화면. 여행 정보와 참여자를 받고 여행 문서에 연결한 뒤 지도 화면을 띄운다. */
 export function TripView({
   tripId,
   token,
   claims,
   onTokenRejected,
+  loadMap,
 }: {
   tripId: string;
   token: string;
   claims: ParticipantClaims;
   /** 서버가 이 토큰을 거절했다. 어떤 토큰인지 함께 알린다. */
   onTokenRejected: (token: string) => void;
+  /** 테스트는 가짜 지도를 넘긴다 */
+  loadMap?: MapLoader;
 }) {
   const rejectToken = useCallback(
     () => onTokenRejected(token),
     [onTokenRejected, token],
   );
   // 기기 저장은 편집 권한일 때만 한다. 보기 연결은 서버가 변경을 받지 않기 때문이다.
-  const connection = useTripConnection(
+  const { state, connection } = useTripConnection(
     tripId,
     token,
     claims.role === "EDIT",
@@ -87,40 +89,58 @@ export function TripView({
     };
   }, [tripId]);
 
-  const readOnly = claims.role === "VIEW" || connection.readOnly;
-  const trip = data.status === "ok" ? data.data.trip : null;
+  // 목록에 없는 참여자를 만나면 목록을 다시 받는다(결정 0008).
+  // 받는 중에 온 요청은 버리지 않고 끝난 뒤 한 번 더 받는다. 그사이 온 요청은 그 한 번으로 묶는다.
+  // 실패하면 거절해서 부른 쪽이 다음에 다시 묻게 한다. 지금 목록은 그대로 쓴다.
+  const lastRefresh = useRef<Promise<void>>(Promise.resolve());
+  const queuedRefresh = useRef<Promise<void> | null>(null);
+  const refreshParticipants = useCallback((): Promise<void> => {
+    if (queuedRefresh.current) {
+      return queuedRefresh.current;
+    }
+    const next = lastRefresh.current
+      .catch(() => undefined)
+      .then(() => {
+        queuedRefresh.current = null;
+        return getParticipants(tripId, token);
+      })
+      .then((participants) =>
+        setData((current) =>
+          current.status === "ok"
+            ? { status: "ok", data: { ...current.data, participants } }
+            : current,
+        ),
+      );
+    queuedRefresh.current = next;
+    lastRefresh.current = next;
+    return next;
+  }, [tripId, token]);
+
+  // 쓰기 막기는 서버의 읽기 전용 표시만 믿지 않는다. 인증 응답 전에는 false라서 토큰의 권한으로도 본다.
+  const readOnly = claims.role === "VIEW" || state.readOnly;
+
+  if (data.status === "ok" && connection !== null) {
+    return (
+      <TripMapScreen
+        trip={data.data.trip}
+        participants={data.data.participants}
+        meId={claims.participantId}
+        token={token}
+        readOnly={readOnly}
+        connection={connection}
+        state={state}
+        invites={invites}
+        onUnknownParticipant={refreshParticipants}
+        {...(loadMap ? { loadMap } : {})}
+      />
+    );
+  }
 
   return (
     <div className="page">
-      <TopBar
-        end={
-          data.status === "ok" ? (
-            <div className="avatars" aria-hidden="true">
-              {data.data.participants.map((p) => (
-                <Avatar key={p.id} nickname={p.nickname} color={p.color} />
-              ))}
-            </div>
-          ) : undefined
-        }
-      >
-        {trip !== null && (
-          <span className="row">
-            <span aria-hidden="true" className="faint">
-              /
-            </span>
-            <strong>{trip.title}</strong>
-          </span>
-        )}
-      </TopBar>
+      <TopBar />
       <main className="content">
-        <ConnectionBadge state={connection} />
-        {readOnly && (
-          <Notice>보기 전용으로 들어왔어요. 내용을 볼 수만 있어요.</Notice>
-        )}
-        {data.status === "loading" && (
-          <Loading label="여행 정보를 불러오는 중이에요." />
-        )}
-        {data.status === "error" && (
+        {data.status === "error" ? (
           <Notice tone="warn">
             <span>{data.message}</span>
             <button
@@ -134,210 +154,10 @@ export function TripView({
               다시 시도
             </button>
           </Notice>
-        )}
-        {data.status === "ok" && (
-          <>
-            <TripSummaryCard trip={data.data.trip} />
-            <ParticipantsCard
-              participants={data.data.participants}
-              meId={claims.participantId}
-            />
-            {invites !== null && <InviteCard codes={invites} />}
-          </>
+        ) : (
+          <Loading label="여행 정보를 불러오는 중이에요." />
         )}
       </main>
-    </div>
-  );
-}
-
-const CONNECTION_TEXT: Record<
-  ConnectionState["status"],
-  { text: string; tone: "ok" | "warn" | "danger" | "" }
-> = {
-  connecting: { text: "연결하는 중이에요", tone: "" },
-  connected: { text: "여행 문서를 맞추는 중이에요", tone: "" },
-  synced: { text: "실시간으로 연결됐어요", tone: "ok" },
-  disconnected: {
-    text: "연결이 끊겼어요. 다시 연결하는 중이에요",
-    tone: "warn",
-  },
-  unavailable: {
-    text: "서버가 여행 문서를 열지 못했어요. 다시 시도하는 중이에요",
-    tone: "warn",
-  },
-  rejected: { text: "실시간 서버가 연결을 거절했어요", tone: "danger" },
-};
-
-function ConnectionBadge({ state }: { state: ConnectionState }) {
-  const { text, tone } = CONNECTION_TEXT[state.status];
-  return (
-    <div className="row" role="status" aria-label="연결 상태">
-      <span className={`chip ${tone}`}>
-        <span className="dot" aria-hidden="true" />
-        {text}
-      </span>
-      {(state.status === "disconnected" || state.status === "unavailable") &&
-        state.localLoaded && (
-          <span className="faint">이 기기에 저장된 내용은 그대로 있어요.</span>
-        )}
-    </div>
-  );
-}
-
-function TripSummaryCard({ trip }: { trip: Trip }) {
-  const id = useId();
-  const days = tripDays(trip.startDate, trip.endDate);
-  const [selected, setSelected] = useState(1);
-  const day = days.find((d) => d.number === selected) ?? days[0];
-
-  return (
-    <section className="card" aria-labelledby={`${id}-title`}>
-      <div>
-        <h1 id={`${id}-title`} className="page-title">
-          {trip.title}
-        </h1>
-        <p className="row sub">
-          <span>{formatDateRange(trip.startDate, trip.endDate)}</span>
-          <span aria-hidden="true">·</span>
-          <span>{trip.region}</span>
-        </p>
-      </div>
-      <div className="tabs" role="tablist" aria-label="Day">
-        {days.map((d) => (
-          <button
-            key={d.number}
-            type="button"
-            role="tab"
-            id={`${id}-tab-${d.number}`}
-            aria-selected={d.number === day?.number}
-            aria-controls={`${id}-panel`}
-            className="tab"
-            onClick={() => setSelected(d.number)}
-          >
-            Day {d.number}
-          </button>
-        ))}
-      </div>
-      {day !== undefined && (
-        <div
-          id={`${id}-panel`}
-          role="tabpanel"
-          aria-labelledby={`${id}-tab-${day.number}`}
-          className="notice"
-        >
-          <strong>
-            Day {day.number} · {formatDate(day.date)}
-          </strong>
-          <span>아직 넣은 장소가 없어요.</span>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function ParticipantsCard({
-  participants,
-  meId,
-}: {
-  participants: Participant[];
-  meId: string;
-}) {
-  const id = useId();
-  return (
-    <section className="card" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className="section-title">
-        참여자 {participants.length}명
-      </h2>
-      <ul className="people">
-        {participants.map((p) => (
-          <li key={p.id}>
-            <Avatar nickname={p.nickname} color={p.color} />
-            <span>{p.nickname}</span>
-            {p.owner && <span className="chip">만든 사람</span>}
-            {p.id === meId && <span className="chip accent">나</span>}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function InviteCard({ codes }: { codes: InviteCodes }) {
-  const id = useId();
-  const origin = window.location.origin;
-  return (
-    <section className="card" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className="section-title">
-        초대 링크
-      </h2>
-      <InviteRow
-        label="편집용 링크"
-        hint="받은 사람이 같이 고칠 수 있어요."
-        url={inviteLink(origin, codes.edit)}
-      />
-      <InviteRow
-        label="보기용 링크"
-        hint="받은 사람은 보기만 할 수 있어요."
-        url={inviteLink(origin, codes.view)}
-      />
-    </section>
-  );
-}
-
-function InviteRow({
-  label,
-  hint,
-  url,
-}: {
-  label: string;
-  hint: string;
-  url: string;
-}) {
-  const [copied, setCopied] = useState<"done" | "failed" | null>(null);
-
-  useEffect(() => {
-    if (copied === null) {
-      return;
-    }
-    const timer = setTimeout(() => setCopied(null), 2000);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied("done");
-    } catch {
-      setCopied("failed");
-    }
-  };
-
-  return (
-    <div className="invite-row">
-      <span>
-        <strong>{label}</strong> <span className="faint">{hint}</span>
-      </span>
-      <div className="row">
-        <input
-          className="input"
-          readOnly
-          value={url}
-          aria-label={label}
-          onFocus={(e) => e.target.select()}
-        />
-        <button
-          type="button"
-          className="btn primary"
-          onClick={() => void copy()}
-        >
-          {copied === "done" ? "복사했어요" : `${label} 복사`}
-        </button>
-      </div>
-      {copied === "failed" && (
-        <span className="field-error">
-          복사하지 못했어요. 링크를 직접 골라 복사해 주세요.
-        </span>
-      )}
     </div>
   );
 }

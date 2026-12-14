@@ -1,0 +1,191 @@
+// 여행 지도 화면이 useSyncExternalStore로 구독하는 저장소들. React 없이 쓰고 테스트한다.
+import type * as Y from "yjs";
+import { observePins, readPins, type Pin } from "../collab/pins";
+import {
+  otherDevices,
+  remoteDrags,
+  remoteSelections,
+  type AwarenessLike,
+  type RemoteDrag,
+} from "../presence/awareness";
+import type { KakaoPinRef, PlaceResolver } from "../places/placeResolver";
+import type { PlaceLookup } from "./pinViews";
+
+/** useSyncExternalStore에 그대로 넘길 수 있게 함수 속성으로 둔다 */
+export interface Store<T> {
+  subscribe: (listener: () => void) => () => void;
+  getSnapshot: () => T;
+}
+
+/**
+ * 여행 문서의 핀 목록. 핀이 바뀔 때만 새 배열을 만든다.
+ * 구독할 때 다시 읽는다. 첫 렌더와 구독 사이에 서버나 기기 저장에서 들어온 핀을 놓치지 않는다.
+ */
+export function createPinsStore(doc: Y.Doc): Store<Pin[]> {
+  let snapshot: Pin[] | null = null;
+  return {
+    subscribe(listener) {
+      const off = observePins(doc, () => {
+        snapshot = null;
+        listener();
+      });
+      if (snapshot !== null) {
+        const fresh = readPins(doc);
+        if (JSON.stringify(fresh) !== JSON.stringify(snapshot)) {
+          snapshot = fresh;
+          listener();
+        }
+      }
+      return off;
+    },
+    getSnapshot() {
+      snapshot ??= readPins(doc);
+      return snapshot;
+    },
+  };
+}
+
+export interface PlaceLookupStore extends Store<
+  ReadonlyMap<string, PlaceLookup>
+> {
+  /** 아직 찾지 않은 카카오 핀을 찾기 시작한다. 이미 찾았거나 찾는 중이면 넘어간다 */
+  ensure(refs: readonly KakaoPinRef[]): void;
+  /** 못 찾은(실패한) 장소를 다시 찾는다 */
+  retry(ref: KakaoPinRef): void;
+}
+
+/**
+ * 카카오 핀을 다시 찾은 결과(결정 0007, 0016). 장소 id가 키다. 화면 메모리에만 둔다.
+ * 실패(error)는 다시 시도할 수 있고, 못 찾음(missing)은 그대로 둔다.
+ */
+export function createPlaceLookupStore(
+  resolver: Pick<PlaceResolver, "resolveKakaoPin" | "peek">,
+): PlaceLookupStore {
+  let lookups = new Map<string, PlaceLookup>();
+  const listeners = new Set<() => void>();
+
+  const set = (placeId: string, lookup: PlaceLookup) => {
+    lookups = new Map(lookups).set(placeId, lookup);
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+
+  const start = (ref: KakaoPinRef) => {
+    const known = resolver.peek(ref.placeId);
+    if (known) {
+      set(ref.placeId, { status: "found", place: known });
+      return;
+    }
+    set(ref.placeId, { status: "loading" });
+    resolver.resolveKakaoPin(ref).then(
+      (place) =>
+        set(
+          ref.placeId,
+          place ? { status: "found", place } : { status: "missing" },
+        ),
+      () => set(ref.placeId, { status: "error" }),
+    );
+  };
+
+  return {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getSnapshot: () => lookups,
+    ensure(refs) {
+      for (const ref of refs) {
+        const current = lookups.get(ref.placeId);
+        // 찾는 중에 검색 결과로 넣어 둔 장소가 생기면 바로 쓴다.
+        if (
+          !current ||
+          (current.status !== "found" && resolver.peek(ref.placeId))
+        ) {
+          start(ref);
+        }
+      }
+    },
+    retry(ref) {
+      if (lookups.get(ref.placeId)?.status === "error") {
+        start(ref);
+      }
+    },
+  };
+}
+
+export interface RemotePinState {
+  /** 남이 끄는 핀. 핀 종류는 그릴 때 본다(직접 핀만 흐리게 그린다) */
+  drags: ReadonlyMap<string, RemoteDrag>;
+  /** 남이 고른 핀 → 고른 사람 색 */
+  selections: ReadonlyMap<string, string>;
+  /** 접속한 다른 기기의 참여자 id. 정렬했고 겹치지 않는다. 목록에 없는 사람을 찾는 데 쓴다(결정 0008) */
+  participantIds: readonly string[];
+}
+
+const EMPTY_REMOTE: RemotePinState = {
+  drags: new Map(),
+  selections: new Map(),
+  participantIds: [],
+};
+
+function remoteKey(state: RemotePinState): string {
+  return JSON.stringify([
+    [...state.drags],
+    [...state.selections],
+    state.participantIds,
+  ]);
+}
+
+/**
+ * 남의 끌기, 선택, 접속한 참여자. 커서만 바뀌는 접속 상태 변경(초당 20번)에는 새 값을 만들지 않는다.
+ * 그래야 커서가 움직일 때마다 지도 화면 전체를 다시 그리지 않는다.
+ */
+export function createRemotePinStore(
+  awareness: AwarenessLike | null,
+): Store<RemotePinState> {
+  let snapshot = EMPTY_REMOTE;
+  let key = remoteKey(snapshot);
+  const compute = () => {
+    if (!awareness) {
+      return;
+    }
+    const devices = otherDevices(awareness.getStates(), awareness.clientID);
+    const next = {
+      drags: remoteDrags(devices, () => true),
+      selections: remoteSelections(devices),
+      participantIds: [
+        ...new Set(
+          devices.flatMap(({ presence }) =>
+            presence.participant ? [presence.participant.id] : [],
+          ),
+        ),
+      ].sort(),
+    };
+    const nextKey = remoteKey(next);
+    if (nextKey !== key) {
+      snapshot = next;
+      key = nextKey;
+    }
+  };
+  compute();
+  return {
+    subscribe(listener) {
+      if (!awareness) {
+        return () => undefined;
+      }
+      const handler = () => {
+        const before = snapshot;
+        compute();
+        if (snapshot !== before) {
+          listener();
+        }
+      };
+      awareness.on("change", handler);
+      // 처음 읽은 뒤 구독하기 전에 바뀐 접속 상태를 놓치지 않는다.
+      handler();
+      return () => awareness.off("change", handler);
+    },
+    getSnapshot: () => snapshot,
+  };
+}

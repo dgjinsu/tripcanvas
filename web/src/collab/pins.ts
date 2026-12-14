@@ -1,5 +1,8 @@
 import * as Y from "yjs";
+import { isLatLng, type LatLng } from "../geo/latLng";
 import { tripMaps, voteKeyPrefix, type WriteOrigin } from "./tripDoc";
+
+export { isLatLng, type LatLng };
 
 // 핀 필드와 규칙은 결정 0016의 '핀'과 '다른 맵의 핀 id', 읽기 규칙은 결정 0017을 따른다.
 //
@@ -23,11 +26,6 @@ export type Category = (typeof CATEGORIES)[number];
 
 /** 이름, 메모, 검색어는 앞뒤 공백을 지우고 이 길이까지 받는다. 길이는 JS 문자열 길이(UTF-16)로 센다. 입력칸의 maxLength와 같다. */
 export const PIN_TEXT_MAX = 100;
-
-export interface LatLng {
-  lat: number;
-  lng: number;
-}
 
 /** 카카오 연결. 장소 id와 사람이 친 검색어만 둔다(결정 0007). */
 export interface KakaoLink {
@@ -84,24 +82,6 @@ export function isCategory(value: unknown): value is Category {
   return (
     typeof value === "string" &&
     (CATEGORIES as readonly string[]).includes(value)
-  );
-}
-
-/** 위도 -90~90, 경도 -180~180의 유한한 숫자면 true다. */
-export function isLatLng(value: unknown): value is LatLng {
-  if (!isRecord(value)) {
-    return false;
-  }
-  const { lat, lng } = value;
-  return (
-    typeof lat === "number" &&
-    typeof lng === "number" &&
-    Number.isFinite(lat) &&
-    Number.isFinite(lng) &&
-    lat >= -90 &&
-    lat <= 90 &&
-    lng >= -180 &&
-    lng <= 180
   );
 }
 
