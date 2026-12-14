@@ -16,8 +16,12 @@ export const REALTIME_PATH = "/realtime";
 
 /**
  * 연결을 거절할 때 공급자가 받는 이유(`authenticationFailed`의 `reason`).
- * - `permission-denied`: 토큰이 틀렸거나 만료됐거나 다른 여행의 문서다.
- * - `document-unavailable`: 토큰은 맞지만 서버가 문서를 DB에서 읽지 못했다. 잠시 뒤 다시 연결하면 된다.
+ * - `permission-denied`: 토큰이 틀렸거나 만료됐거나 다른 여행의 문서다. 토큰 문제에만 쓴다.
+ * - `document-unavailable`: 토큰은 맞지만 서버가 문서를 열지 못했다(DB에서 못 읽었거나 저장본이 깨졌다).
+ *   DB 장애면 잠시 뒤 다시 연결하면 된다. 저장본이 깨졌으면 다시 연결해도 낫지 않는다.
+ *
+ * Hocuspocus는 연결 중에 reason 없이 던진 오류를 모두 `permission-denied`로 보낸다.
+ * 그래서 연결 중에 던지는 오류는 모두 이유를 단 `ConnectionRejected`로 바꿔 던진다.
  */
 export const REJECT_REASON = {
   permissionDenied: "permission-denied",
@@ -84,6 +88,26 @@ export function createRealtimeServer(
   // 서버를 끝내는 중에 저장하지 못한 문서. 쌓인 저장마다 다시 해서 끝나는 시간이 늘지 않게 한다.
   const failedWhileShuttingDown = new Set<string>();
 
+  /** 저장본을 읽는다. DB가 잠깐 끊긴 정도는 몇 번 다시 해서 넘긴다. 그래도 안 되면 토큰 거절과 다른 이유로 거절한다. */
+  async function loadState(documentName: string): Promise<Uint8Array | null> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await storage.load(documentName);
+      } catch (error) {
+        if (attempt >= loadAttempts) {
+          logError(
+            `문서를 읽지 못해 연결을 거절했다 (${documentName}): ${errorMessage(error)}`,
+          );
+          throw new ConnectionRejected(REJECT_REASON.documentUnavailable);
+        }
+        warn(
+          `문서를 읽지 못해 다시 한다 (${documentName}, ${String(attempt)}번째): ${errorMessage(error)}`,
+        );
+        await sleep(retryDelay(attempt));
+      }
+    }
+  }
+
   return new Server<RealtimeContext>({
     name: "tripcanvas-realtime",
     port: config.port,
@@ -114,6 +138,7 @@ export function createRealtimeServer(
       try {
         participant = await verifyParticipantToken(token, config.jwtSecret);
       } catch (error) {
+        // 키는 시작할 때 확인했으니 여기서 나는 오류는 모두 토큰 문제다.
         warn(`토큰을 거절했다 (${documentName}): ${errorMessage(error)}`);
         throw new ConnectionRejected(REJECT_REASON.permissionDenied);
       }
@@ -128,23 +153,24 @@ export function createRealtimeServer(
       return participant;
     },
 
-    async onLoadDocument({ documentName }) {
-      // DB가 잠깐 끊긴 정도는 몇 번 다시 해서 넘긴다. 그래도 안 되면 토큰 거절과 다른 이유로 거절한다.
-      for (let attempt = 1; ; attempt += 1) {
-        try {
-          return (await storage.load(documentName)) ?? undefined;
-        } catch (error) {
-          if (attempt >= loadAttempts) {
-            logError(
-              `문서를 읽지 못해 연결을 거절했다 (${documentName}): ${errorMessage(error)}`,
-            );
-            throw new ConnectionRejected(REJECT_REASON.documentUnavailable);
-          }
-          warn(
-            `문서를 읽지 못해 다시 한다 (${documentName}, ${String(attempt)}번째): ${errorMessage(error)}`,
-          );
-          await sleep(retryDelay(attempt));
+    async onLoadDocument({ documentName, document }) {
+      // 여기서 나가는 오류에는 모두 이유를 단다. 토큰은 이미 확인했으니 무엇이든 document-unavailable이다.
+      try {
+        const state = await loadState(documentName);
+        // 불러온 상태는 여기서 적용한다. Hocuspocus에 돌려주면 이 hook 밖에서 적용해서,
+        // 저장본이 깨져 던진 오류가 이유 없이 나가 permission-denied가 된다.
+        // 반쯤 적용하고 던져도 Hocuspocus가 이 문서를 버린다. 연결을 붙이지도, 저장하지도 않는다.
+        if (state !== null) {
+          Y.applyUpdate(document, state);
         }
+      } catch (error) {
+        if (error instanceof ConnectionRejected) {
+          throw error;
+        }
+        logError(
+          `문서를 열지 못해 연결을 거절했다. 저장본이 깨졌을 수 있다 (${documentName}): ${errorMessage(error)}`,
+        );
+        throw new ConnectionRejected(REJECT_REASON.documentUnavailable);
       }
     },
 
@@ -248,6 +274,14 @@ function requestPath(url: string | undefined): string {
   }
 }
 
+/** 로그에 남길 오류 설명. 무엇을 받아도 던지지 않는다(거절 이유를 다는 catch 안에서 부른다). */
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  if (error instanceof Error) {
+    return error.message;
+  }
+  try {
+    return String(error);
+  } catch {
+    return "설명할 수 없는 오류";
+  }
 }

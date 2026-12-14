@@ -134,8 +134,14 @@ class MemoryStorage implements DocumentStorage {
   storeCalls = 0;
   /** 성공한 저장 횟수 */
   storedCount = 0;
+  /** 실패한 것까지 센 읽기 횟수 */
+  loadCalls = 0;
+  /** 읽기는 이 약속이 풀릴 때까지 기다린다 */
+  loadGate: Promise<void> = Promise.resolve();
   /** 앞으로 실패할 읽기 횟수 */
   failLoads = 0;
+  /** 읽기가 실패할 때 던지는 값 */
+  loadFailure: unknown = new Error("읽기 실패 흉내");
   /** true인 동안 저장이 실패한다 */
   failStores = false;
 
@@ -143,12 +149,14 @@ class MemoryStorage implements DocumentStorage {
     return Promise.resolve();
   }
 
-  load(name: string): Promise<Uint8Array | null> {
+  async load(name: string): Promise<Uint8Array | null> {
+    this.loadCalls += 1;
+    await this.loadGate;
     if (this.failLoads > 0) {
       this.failLoads -= 1;
-      return Promise.reject(new Error("읽기 실패 흉내"));
+      throw this.loadFailure;
     }
-    return Promise.resolve(this.saved.get(name) ?? null);
+    return this.saved.get(name) ?? null;
   }
 
   store(name: string, state: Uint8Array): Promise<void> {
@@ -805,4 +813,109 @@ describe("DB 실패", () => {
     );
     expect(server.hocuspocus.getDocumentsCount()).toBe(0);
   });
+});
+
+// 화면은 permission-denied면 토큰을 버리고 다시 받는다. 그 밖의 이유는 일시 장애로 보고 토큰을 지킨다.
+// Hocuspocus는 reason 없는 오류를 permission-denied로 보내므로, 토큰과 관계없는 실패가 그리로 새지 않는지 본다.
+describe("토큰과 관계없는 실패의 거절 이유", () => {
+  /** 거절 이유, 또는 서버가 잘못 받아 줘서 동기화까지 됐으면 "synced". 제한 시간까지 기다리지 않고 바로 실패하게 한다. */
+  function outcome(client: ReturnType<typeof connect>): Promise<string> {
+    return Promise.race([
+      client.authenticationFailed,
+      client.synced.then(() => "synced"),
+    ]);
+  }
+
+  it.each([
+    {
+      case: "아무 뜻 없는 바이트면",
+      corrupt: () => new Uint8Array([255, 255, 255, 255, 255]),
+    },
+    {
+      // Yjs는 핀을 넣은 뒤 지우기 정보를 읽다가 던진다. 문서가 반쯤 적용된 채 남는 경우다.
+      case: "끝이 잘렸으면",
+      corrupt: () => {
+        const document = new Y.Doc();
+        addPin(document, "잘린 저장본의 핀");
+        return Y.encodeStateAsUpdate(document).slice(0, -1);
+      },
+    },
+  ])(
+    "저장본이 $case document-unavailable로 거절하고 저장본을 덮어쓰지 않는다",
+    async ({ corrupt }) => {
+      const state = corrupt();
+      expect(() => {
+        Y.applyUpdate(new Y.Doc(), state);
+      }).toThrow();
+      const storage = new MemoryStorage();
+      const tripId = randomUUID();
+      const name = tripDocumentName(tripId);
+      storage.saved.set(name, state);
+      let releaseLoad: () => void = () => undefined;
+      storage.loadGate = new Promise((resolve) => {
+        releaseLoad = resolve;
+      });
+      const { server, url } = await startServer({ storage, timing: FAST });
+      const validToken = await token({ tripId });
+
+      // 두 사람이 같은 문서를 동시에 연다. 둘 다 문서를 읽는 중에 들어오게 읽기를 붙잡아 둔다.
+      // 서버는 문서를 열기 전에 authenticated를 보낸다. 그래서 둘 다 그것을 받은 뒤 읽기를 풀어 준다.
+      const clients = [
+        connect(url, name, validToken),
+        connect(url, name, validToken),
+      ];
+      await Promise.all(
+        clients.map((client) =>
+          Promise.race([client.authenticated, client.authenticationFailed]),
+        ),
+      );
+      releaseLoad();
+
+      expect(await Promise.all(clients.map(outcome))).toEqual([
+        REJECT_REASON.documentUnavailable,
+        REJECT_REASON.documentUnavailable,
+      ]);
+      expect(storage.loadCalls).toBe(1);
+      // 저장 간격보다 오래 기다려도 반쯤 적용된 문서를 들고 있거나 저장하지 않는다.
+      await sleep(FAST.maxDebounceMs * 2);
+      expect(server.hocuspocus.getDocumentsCount()).toBe(0);
+      expect(storage.storeCalls).toBe(0);
+      expect(storage.saved.get(name)).toBe(state);
+    },
+  );
+
+  it.each([
+    {
+      case: "permission-denied를 reason으로 단 오류로",
+      failure: Object.assign(new Error("reason을 단 오류"), {
+        reason: REJECT_REASON.permissionDenied,
+      }),
+    },
+    { case: "undefined로", failure: undefined },
+    { case: "문자열로", failure: "읽기 실패" },
+    {
+      case: "문자열로 바꿀 수 없는 값으로",
+      failure: Object.create(null) as unknown,
+    },
+  ])(
+    "읽기가 $case 실패해도 document-unavailable로 거절한다",
+    async ({ failure }) => {
+      const storage = new MemoryStorage();
+      storage.failLoads = Number.POSITIVE_INFINITY;
+      storage.loadFailure = failure;
+      const { url } = await startServer({
+        storage,
+        timing: { ...FAST, loadAttempts: 2 },
+      });
+      const tripId = randomUUID();
+
+      const client = connect(
+        url,
+        tripDocumentName(tripId),
+        await token({ tripId }),
+      );
+
+      expect(await outcome(client)).toBe(REJECT_REASON.documentUnavailable);
+    },
+  );
 });
