@@ -15,13 +15,9 @@ import {
   saveJoin,
 } from "../auth/tokenStorage";
 import { Avatar, Loading, Notice, TopBar } from "../components/ui";
-import {
-  availableColors,
-  isOwnerParticipant,
-  PARTICIPANT_COLORS,
-  sameColor,
-} from "../trip/colors";
+import { availableColors, PARTICIPANT_COLORS, sameColor } from "../trip/colors";
 import { formatDateRange } from "../trip/days";
+import { findSameNickname, rejoinCandidates } from "../trip/participants";
 import { withTopic } from "../text/korean";
 import { NICKNAME_MAX, nicknameError } from "../trip/tripForm";
 import type { JoinRedirectState } from "./TripPage";
@@ -144,7 +140,7 @@ function JoinForm({
   const { trip, role, participants, pinCount } = invite;
   const freeColors = availableColors(participants);
   // 만든 사람은 카카오 로그인으로 들어오므로 이름 고르기에서 뺀다(결정 0009).
-  const pickable = participants.filter((p) => !isOwnerParticipant(p));
+  const pickable = rejoinCandidates(participants);
 
   const [mode, setMode] = useState<Mode>(
     expired || freeColors.length === 0 ? "rejoin" : "new",
@@ -203,7 +199,7 @@ function JoinForm({
       return;
     }
     const trimmed = nickname.trim();
-    const existing = pickable.find((p) => p.nickname === trimmed);
+    const existing = findSameNickname(pickable, trimmed);
     if (existing !== undefined && sameName === null) {
       setSameName(existing);
       return;

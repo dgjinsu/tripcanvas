@@ -19,6 +19,8 @@ export interface Participant {
   id: string;
   nickname: string;
   color: string;
+  /** 만든 사람만 true다. 만든 사람은 색이 아니라 이 값으로 알아본다. */
+  owner: boolean;
 }
 
 export interface Me {

@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  availableColors,
-  colorName,
-  isOwnerParticipant,
-  PARTICIPANT_COLORS,
-} from "./colors";
+import { availableColors, colorName, PARTICIPANT_COLORS } from "./colors";
 
 describe("availableColors", () => {
   it("아무도 없으면 6개 모두 쓸 수 있다", () => {
@@ -28,14 +23,9 @@ describe("availableColors", () => {
   });
 });
 
-describe("색 이름과 만든 사람", () => {
+describe("colorName", () => {
   it("색 값으로 이름을 찾는다", () => {
     expect(colorName("#0e7490")).toBe("청록");
     expect(colorName("#000000")).toBe("");
-  });
-
-  it("파랑은 만든 사람이다", () => {
-    expect(isOwnerParticipant({ color: "#2563eb" })).toBe(true);
-    expect(isOwnerParticipant({ color: "#DB2777" })).toBe(false);
   });
 });

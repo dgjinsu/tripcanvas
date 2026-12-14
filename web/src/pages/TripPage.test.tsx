@@ -20,8 +20,8 @@ const trip = {
   region: "부산",
 };
 const participants = [
-  { id: "p-owner", nickname: "나", color: "#2563EB" },
-  { id: "p-minji", nickname: "민지", color: "#DB2777" },
+  { id: "p-owner", nickname: "진수", color: "#2563EB", owner: true },
+  { id: "p-minji", nickname: "민지", color: "#DB2777", owner: false },
 ];
 
 function tripRoutes(
@@ -74,6 +74,12 @@ describe("여행 화면", () => {
     expect(
       within(people).getByText("민지").parentElement?.textContent,
     ).toContain("나");
+    expect(
+      within(people).getByText("진수").parentElement?.textContent,
+    ).toContain("만든 사람");
+    expect(
+      within(people).getByText("민지").parentElement?.textContent,
+    ).not.toContain("만든 사람");
 
     expect(fakeConnection.connectTrip).toHaveBeenCalledWith({
       tripId: "t-1",

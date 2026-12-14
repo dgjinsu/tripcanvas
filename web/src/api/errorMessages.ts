@@ -29,7 +29,10 @@ export function errorMessage(
         ? "이 기기의 입장 정보가 맞지 않아요. 다시 들어와 주세요."
         : "로그인이 끝났어요. 다시 로그인해 주세요.";
     case "FORBIDDEN":
-      return "이 여행에 들어갈 수 없어요.";
+      // 초대 링크로 만든 사람의 이름을 고르면 403이다(결정 0009).
+      return context === "join"
+        ? "만든 사람은 카카오로 로그인해서 들어와요."
+        : "이 여행에 들어갈 수 없어요.";
     case "NOT_FOUND":
       if (context === "invite") {
         return "없는 초대 링크예요. 링크를 다시 확인해 주세요.";

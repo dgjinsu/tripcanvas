@@ -14,9 +14,6 @@ export const PARTICIPANT_COLORS: readonly ParticipantColor[] = [
   { value: "#0E7490", name: "청록" },
 ];
 
-/** 만든 사람은 늘 이 색이다. 색이 여행 안에서 겹치지 않으므로 이 색이면 만든 사람이다. */
-export const OWNER_COLOR = "#2563EB";
-
 /** 색을 비교할 때 대소문자를 무시한다. */
 export function sameColor(a: string, b: string): boolean {
   return a.toUpperCase() === b.toUpperCase();
@@ -33,9 +30,4 @@ export function availableColors(
 
 export function colorName(value: string): string {
   return PARTICIPANT_COLORS.find((c) => sameColor(c.value, value))?.name ?? "";
-}
-
-/** 만든 사람의 참여자 행인지 본다. 만든 사람은 이름 고르기에서 뺀다(결정 0009). */
-export function isOwnerParticipant(participant: { color: string }): boolean {
-  return sameColor(participant.color, OWNER_COLOR);
 }

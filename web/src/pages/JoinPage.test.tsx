@@ -19,8 +19,18 @@ const trip = {
   endDate: "2026-03-16",
   region: "부산",
 };
-const owner = { id: "p-owner", nickname: "나", color: "#2563EB" };
-const minji = { id: "p-minji", nickname: "민지", color: "#DB2777" };
+const owner = {
+  id: "p-owner",
+  nickname: "진수",
+  color: "#2563EB",
+  owner: true,
+};
+const minji = {
+  id: "p-minji",
+  nickname: "민지",
+  color: "#DB2777",
+  owner: false,
+};
 
 function invite(overrides: object = {}) {
   return {
@@ -145,7 +155,7 @@ describe("입장 화면", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "전에 들어왔어요" }),
     );
-    expect(screen.queryByRole("radio", { name: /나/ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /진수/ })).toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: /민지/ }));
     await userEvent.click(
       screen.getByRole("button", { name: "편집자로 입장하기" }),
@@ -155,6 +165,23 @@ describe("입장 화면", () => {
     expect(api.calls.find((c) => c.method === "POST")?.body).toEqual({
       participantId: "p-minji",
     });
+  });
+
+  it("만든 사람으로 들어오려다 403이면 카카오 로그인을 안내한다", async () => {
+    setup({
+      "GET /api/invites/code-a": invite(),
+      "POST /api/invites/code-a/join": problem(403, "FORBIDDEN"),
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "전에 들어왔어요" }),
+    );
+    await userEvent.click(screen.getByRole("radio", { name: /민지/ }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "편집자로 입장하기" }),
+    );
+    expect(
+      await screen.findByText("만든 사람은 카카오로 로그인해서 들어와요."),
+    ).toBeTruthy();
   });
 
   it("이미 있는 닉네임을 넣으면 전에 들어왔는지 한 번 묻는다", async () => {
@@ -204,7 +231,12 @@ describe("입장 화면", () => {
     const api = setup({
       "GET /api/invites/code-a": () => {
         calls += 1;
-        const joo = { id: "p-joo", nickname: "준", color: "#047857" };
+        const joo = {
+          id: "p-joo",
+          nickname: "준",
+          color: "#047857",
+          owner: false,
+        };
         return invite({
           participants: calls === 1 ? [owner, minji] : [owner, minji, joo],
         });

@@ -242,6 +242,7 @@ function ParticipantsCard({
           <li key={p.id}>
             <Avatar nickname={p.nickname} color={p.color} />
             <span>{p.nickname}</span>
+            {p.owner && <span className="chip">만든 사람</span>}
             {p.id === meId && <span className="chip accent">나</span>}
           </li>
         ))}

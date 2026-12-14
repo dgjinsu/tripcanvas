@@ -108,6 +108,15 @@ describe("errorMessage", () => {
     expect(errorMessage(e(502, null))).toBe(down);
   });
 
+  it("입장에서 403은 만든 사람에게 카카오 로그인을 안내한다", () => {
+    expect(errorMessage(e(403, "FORBIDDEN"), "join")).toBe(
+      "만든 사람은 카카오로 로그인해서 들어와요.",
+    );
+    expect(errorMessage(e(403, "FORBIDDEN"), "trip")).toBe(
+      "이 여행에 들어갈 수 없어요.",
+    );
+  });
+
   it("여행에서 404는 없는 여행이다", () => {
     expect(errorMessage(e(404, "NOT_FOUND"), "trip")).toBe("없는 여행이에요.");
   });
