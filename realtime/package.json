@@ -18,13 +18,17 @@
   },
   "dependencies": {
     "@hocuspocus/server": "4.10.0",
+    "jose": "6.3.1",
+    "pg": "8.23.1",
     "y-protocols": "1.0.7",
     "yjs": "13.6.33"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@hocuspocus/provider": "4.10.0",
+    "@testcontainers/postgresql": "12.2.2",
     "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
     "globals": "17.15.0",

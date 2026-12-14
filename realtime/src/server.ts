@@ -1,25 +1,287 @@
-import { Server } from "@hocuspocus/server";
+import { type Hocuspocus, Server } from "@hocuspocus/server";
+import { createHash } from "node:crypto";
+import type { Socket } from "node:net";
+import { setTimeout as sleep } from "node:timers/promises";
+import * as Y from "yjs";
 import type { RealtimeConfig } from "./config.js";
+import type { DocumentStorage, TripSummary } from "./storage.js";
+import {
+  type Participant,
+  tripDocumentName,
+  verifyParticipantToken,
+} from "./token.js";
+
+/** WebSocket을 받는 경로. Vite와 Nginx가 이 경로를 바꾸지 않고 넘긴다(결정 0014). */
+export const REALTIME_PATH = "/realtime";
+
+/**
+ * 연결을 거절할 때 공급자가 받는 이유(`authenticationFailed`의 `reason`).
+ * - `permission-denied`: 토큰이 틀렸거나 만료됐거나 다른 여행의 문서다. 토큰 문제에만 쓴다.
+ * - `document-unavailable`: 토큰은 맞지만 서버가 문서를 열지 못했다(DB에서 못 읽었거나 저장본이 깨졌다).
+ *   DB 장애면 잠시 뒤 다시 연결하면 된다. 저장본이 깨졌으면 다시 연결해도 낫지 않는다.
+ *
+ * Hocuspocus는 연결 중에 reason 없이 던진 오류를 모두 `permission-denied`로 보낸다.
+ * 그래서 연결 중에 던지는 오류는 모두 이유를 단 `ConnectionRejected`로 바꿔 던진다.
+ */
+export const REJECT_REASON = {
+  permissionDenied: "permission-denied",
+  documentUnavailable: "document-unavailable",
+} as const;
+
+export interface StoreTiming {
+  /** 변경이 멈추고 이만큼 지나면 저장한다(ms). */
+  debounceMs: number;
+  /** 계속 고쳐도 이만큼마다는 저장한다(ms). */
+  maxDebounceMs: number;
+  /** 저장·읽기가 실패하면 처음에 이만큼 기다렸다 다시 한다(ms). 실패할 때마다 두 배로 늘린다. */
+  retryInitialMs: number;
+  /** 다시 하기 전에 기다리는 가장 긴 시간(ms). */
+  retryMaxMs: number;
+  /** 문서 읽기를 몇 번까지 해 보는가. 저장은 성공할 때까지 한다. */
+  loadAttempts: number;
+}
+
+export const DEFAULT_TIMING: StoreTiming = {
+  debounceMs: 2_000,
+  maxDebounceMs: 10_000,
+  retryInitialMs: 1_000,
+  retryMaxMs: 10_000,
+  loadAttempts: 4,
+};
+
+/** 연결마다 Hocuspocus context에 두는 값. 토큰에서 확인한 참여자다. */
+export type RealtimeContext = Participant;
 
 export interface ServerOptions {
-  /** 시작 화면 로그를 끈다. 테스트에서 쓴다. */
+  /** 시작 화면과 로그를 끈다. 테스트에서 쓴다. */
   quiet?: boolean;
   /** SIGINT·SIGTERM을 받으면 연결을 정리하고 끝낸다. 테스트에서는 끈다. */
   stopOnSignals?: boolean;
+  /** 저장 간격과 다시 하기 간격. 테스트에서 줄인다. */
+  timing?: Partial<StoreTiming>;
 }
 
 /**
  * Hocuspocus 서버를 만든다. listen()은 부르는 쪽에서 한다.
- * 토큰 확인과 PostgreSQL 저장은 아직 없다(#8).
+ * 서버를 끝낼 때(destroy) 남은 문서를 저장한 뒤 storage를 닫는다.
  */
 export function createRealtimeServer(
-  config: RealtimeConfig,
-  { quiet = false, stopOnSignals = true }: ServerOptions = {},
-): Server {
-  return new Server({
+  config: Pick<RealtimeConfig, "port" | "jwtSecret">,
+  storage: DocumentStorage,
+  { quiet = false, stopOnSignals = true, timing = {} }: ServerOptions = {},
+): Server<RealtimeContext> {
+  const {
+    debounceMs,
+    maxDebounceMs,
+    retryInitialMs,
+    retryMaxMs,
+    loadAttempts,
+  } = { ...DEFAULT_TIMING, ...timing };
+  const noop = () => undefined;
+  const warn = quiet ? noop : console.warn;
+  const logError = quiet ? noop : console.error;
+  const retryDelay = (attempt: number) =>
+    Math.min(retryInitialMs * 2 ** (attempt - 1), retryMaxMs);
+  // 문서마다 마지막으로 저장에 성공한 내용의 지문. DB가 끊긴 동안 쌓인 저장이 같은 내용을 거듭 쓰지 않게 한다.
+  // 상태 벡터는 지우기를 담지 않아서 쓰지 않는다. 핀을 지운 변경을 건너뛰게 된다.
+  const storedFingerprints = new Map<string, string>();
+  // 서버를 끝내는 중에 저장하지 못한 문서. 쌓인 저장마다 다시 해서 끝나는 시간이 늘지 않게 한다.
+  const failedWhileShuttingDown = new Set<string>();
+
+  /** 저장본을 읽는다. DB가 잠깐 끊긴 정도는 몇 번 다시 해서 넘긴다. 그래도 안 되면 토큰 거절과 다른 이유로 거절한다. */
+  async function loadState(documentName: string): Promise<Uint8Array | null> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await storage.load(documentName);
+      } catch (error) {
+        if (attempt >= loadAttempts) {
+          logError(
+            `문서를 읽지 못해 연결을 거절했다 (${documentName}): ${errorMessage(error)}`,
+          );
+          throw new ConnectionRejected(REJECT_REASON.documentUnavailable);
+        }
+        warn(
+          `문서를 읽지 못해 다시 한다 (${documentName}, ${String(attempt)}번째): ${errorMessage(error)}`,
+        );
+        await sleep(retryDelay(attempt));
+      }
+    }
+  }
+
+  return new Server<RealtimeContext>({
     name: "tripcanvas-realtime",
     port: config.port,
     quiet,
     stopOnSignals,
+    debounce: debounceMs,
+    maxDebounce: maxDebounceMs,
+
+    async onUpgrade({ request, socket }) {
+      if (requestPath(request.url) === REALTIME_PATH) {
+        return;
+      }
+      const rejected = socket as Socket;
+      // 업그레이드 소켓에는 Node의 오류 처리기가 없다. 끊는 중 오류로 프로세스가 죽지 않게 한다.
+      rejected.on("error", () => {
+        rejected.destroy();
+      });
+      rejected.end(
+        "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+      );
+      // 값이 빈 거절은 Hocuspocus가 "업그레이드하지 않는다"로 받는다(Server.setupHttpUpgrade).
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+      return Promise.reject();
+    },
+
+    async onAuthenticate({ token, documentName, connectionConfig }) {
+      let participant: Participant;
+      try {
+        participant = await verifyParticipantToken(token, config.jwtSecret);
+      } catch (error) {
+        // 키는 시작할 때 확인했으니 여기서 나는 오류는 모두 토큰 문제다.
+        warn(`토큰을 거절했다 (${documentName}): ${errorMessage(error)}`);
+        throw new ConnectionRejected(REJECT_REASON.permissionDenied);
+      }
+      if (documentName !== tripDocumentName(participant.tripId)) {
+        warn(
+          `토큰의 여행과 문서가 다르다 (${documentName}, 참여자 ${participant.participantId})`,
+        );
+        throw new ConnectionRejected(REJECT_REASON.permissionDenied);
+      }
+      connectionConfig.readOnly = participant.role === "VIEW";
+      // 돌려준 값은 이 연결의 context에 들어간다.
+      return participant;
+    },
+
+    async onLoadDocument({ documentName, document }) {
+      // 여기서 나가는 오류에는 모두 이유를 단다. 토큰은 이미 확인했으니 무엇이든 document-unavailable이다.
+      try {
+        const state = await loadState(documentName);
+        // 불러온 상태는 여기서 적용한다. Hocuspocus에 돌려주면 이 hook 밖에서 적용해서,
+        // 저장본이 깨져 던진 오류가 이유 없이 나가 permission-denied가 된다.
+        // 반쯤 적용하고 던져도 Hocuspocus가 이 문서를 버린다. 연결을 붙이지도, 저장하지도 않는다.
+        if (state !== null) {
+          Y.applyUpdate(document, state);
+        }
+      } catch (error) {
+        if (error instanceof ConnectionRejected) {
+          throw error;
+        }
+        logError(
+          `문서를 열지 못해 연결을 거절했다. 저장본이 깨졌을 수 있다 (${documentName}): ${errorMessage(error)}`,
+        );
+        throw new ConnectionRejected(REJECT_REASON.documentUnavailable);
+      }
+    },
+
+    async onStoreDocument({ documentName, document, instance }) {
+      // 실패하면 성공할 때까지 다시 한다. 그동안 저장 잠금을 쥐고 있어서 문서가 메모리에서 내려가지 않는다.
+      // Hocuspocus는 실패한 저장을 서버를 끝낼 때만 다시 하고, 그 전에 마지막 연결이 끊기면 문서를 내려 버린다.
+      for (let attempt = 1; ; attempt += 1) {
+        if (
+          instance.isShuttingDown &&
+          failedWhileShuttingDown.has(documentName)
+        ) {
+          throw new Error(
+            `서버를 끝내는 중에 이미 저장하지 못해 다시 하지 않는다 (${documentName})`,
+          );
+        }
+        // 매번 지금 상태를 다시 읽는다. 기다리는 동안 들어온 변경도 함께 저장한다.
+        const state = Y.encodeStateAsUpdate(document);
+        const fingerprint = createHash("sha256").update(state).digest("base64");
+        if (storedFingerprints.get(documentName) === fingerprint) {
+          return;
+        }
+        try {
+          await storage.store(
+            documentName,
+            state,
+            tripSummaryOf(documentName, document),
+          );
+          storedFingerprints.set(documentName, fingerprint);
+          return;
+        } catch (error) {
+          // 서버를 끝내는 중이면 더 기다리지 않는다. Hocuspocus가 로그를 남기고 문서를 내린다.
+          if (instance.isShuttingDown) {
+            failedWhileShuttingDown.add(documentName);
+            throw error;
+          }
+          const delay = retryDelay(attempt);
+          logError(
+            `저장하지 못해 ${String(delay)}ms 뒤 다시 한다 (${documentName}): ${errorMessage(error)}`,
+          );
+          await sleepUnlessShuttingDown(instance, delay);
+        }
+      }
+    },
+
+    afterUnloadDocument({ documentName }) {
+      storedFingerprints.delete(documentName);
+      failedWhileShuttingDown.delete(documentName);
+      return Promise.resolve();
+    },
+
+    async onDestroy() {
+      await storage.close();
+    },
   });
+}
+
+/** 여행 문서면 핀 수를 센다(결정 0010). 여행 문서가 아니면 null이다. */
+export function tripSummaryOf(
+  documentName: string,
+  document: Y.Doc,
+): TripSummary | null {
+  const prefix = tripDocumentName("");
+  if (!documentName.startsWith(prefix)) {
+    return null;
+  }
+  return {
+    tripId: documentName.slice(prefix.length),
+    pinCount: document.getMap("pins").size,
+  };
+}
+
+/**
+ * 연결 거절. 공급자는 `reason`을 `authenticationFailed`로 받는다.
+ * message를 비워 둔다. Hocuspocus는 message가 있는 오류를 토큰 내용까지 통째로 로그에 남기기 때문이다.
+ * 거절 이유는 거절한 곳에서 한 줄로 남긴다.
+ */
+class ConnectionRejected extends Error {
+  constructor(readonly reason: string) {
+    super("");
+    this.name = "ConnectionRejected";
+  }
+}
+
+/** 서버를 끝내기 시작하면 일찍 깬다. */
+async function sleepUnlessShuttingDown(
+  instance: Hocuspocus,
+  ms: number,
+): Promise<void> {
+  const until = Date.now() + ms;
+  while (!instance.isShuttingDown && Date.now() < until) {
+    await sleep(Math.min(100, until - Date.now()));
+  }
+}
+
+/** 요청 주소의 경로. 읽을 수 없는 주소면 빈 문자열이다(거절된다). */
+function requestPath(url: string | undefined): string {
+  try {
+    return new URL(url ?? "/", "http://localhost").pathname;
+  } catch {
+    return "";
+  }
+}
+
+/** 로그에 남길 오류 설명. 무엇을 받아도 던지지 않는다(거절 이유를 다는 catch 안에서 부른다). */
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  try {
+    return String(error);
+  } catch {
+    return "설명할 수 없는 오류";
+  }
 }

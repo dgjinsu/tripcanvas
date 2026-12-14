@@ -1,56 +1,921 @@
-import { HocuspocusProvider } from "@hocuspocus/provider";
+import {
+  HocuspocusProvider,
+  HocuspocusProviderWebsocket,
+} from "@hocuspocus/provider";
 import type { Server } from "@hocuspocus/server";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  PostgreSqlContainer,
+  type StartedPostgreSqlContainer,
+} from "@testcontainers/postgresql";
+import { SignJWT } from "jose";
+import { randomUUID } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { connect as connectTcp } from "node:net";
+import { setTimeout as sleep } from "node:timers/promises";
+import { Pool } from "pg";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import * as Y from "yjs";
-import { createRealtimeServer } from "./server.js";
+import type { PostgresConfig } from "./config.js";
+import {
+  createRealtimeServer,
+  DEFAULT_TIMING,
+  REALTIME_PATH,
+  type RealtimeContext,
+  REJECT_REASON,
+  type StoreTiming,
+} from "./server.js";
+import {
+  createPool,
+  type DocumentStorage,
+  PostgresStorage,
+} from "./storage.js";
+import { type Role, TOKEN_ISSUER, tripDocumentName } from "./token.js";
 
-function connect(url: string, name: string) {
+// 실제 서버와 DB를 쓰므로 느린 CI에서도 넉넉히 기다린다. eventually()의 제한(10초)보다 길게 둔다.
+vi.setConfig({ testTimeout: 20_000 });
+
+const SECRET = new TextEncoder().encode("test-secret-0123456789abcdef-0123");
+
+// 스키마는 api의 Flyway 마이그레이션 그대로 만든다(결정 0013).
+const MIGRATIONS = new URL(
+  "../../api/src/main/resources/db/migration/",
+  import.meta.url,
+);
+
+/** Flyway 파일 이름 `V{버전}__{설명}.sql`의 버전을 숫자 배열로 읽는다. */
+function migrationVersion(file: string): number[] {
+  const version = /^V([\d._]+)__/.exec(file)?.[1] ?? "";
+  return version.split(/[._]/).map(Number);
+}
+
+function compareVersions(a: number[], b: number[]): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+async function migrate(db: Pool): Promise<void> {
+  const files = (await readdir(MIGRATIONS))
+    .filter((file) => /^V[\d._]+__.+\.sql$/.test(file))
+    .sort((a, b) => compareVersions(migrationVersion(a), migrationVersion(b)));
+  for (const file of files) {
+    await db.query(await readFile(new URL(file, MIGRATIONS), "utf8"));
+  }
+  // TODO(api V2): api의 V2 마이그레이션이 main에 들어오면 아래를 지운다.
+  // V2가 없을 때만 결정 0014 'DB' 절의 trip_summary를 직접 만든다.
+  await db.query(`
+    create table if not exists trip_summary (
+      trip_id    uuid        primary key references trip (id) on delete cascade,
+      pin_count  integer     not null check (pin_count >= 0),
+      updated_at timestamptz not null
+    )`);
+}
+
+let container: StartedPostgreSqlContainer;
+let postgres: PostgresConfig;
+/** 확인용 연결. 서버가 쓰는 연결과 따로 둔다. */
+let db: Pool;
+
+beforeAll(async () => {
+  container = await new PostgreSqlContainer("postgres:18-alpine").start();
+  postgres = {
+    host: container.getHost(),
+    port: container.getPort(),
+    database: container.getDatabase(),
+    user: container.getUsername(),
+    password: container.getPassword(),
+  };
+  db = createPool(postgres);
+  await migrate(db);
+}, 180_000);
+
+afterAll(async () => {
+  await db.end();
+  await container.stop();
+});
+
+const servers: Server<RealtimeContext>[] = [];
+const providers: HocuspocusProvider[] = [];
+const sockets: HocuspocusProviderWebsocket[] = [];
+
+afterEach(async () => {
+  providers.splice(0).forEach((provider) => {
+    provider.destroy();
+  });
+  sockets.splice(0).forEach((socket) => {
+    socket.destroy();
+  });
+  await Promise.all(servers.splice(0).map((server) => server.destroy()));
+});
+
+/** 저장·다시 하기 간격을 줄인 설정. 실패를 흉내 내는 테스트에서 쓴다. */
+const FAST = {
+  debounceMs: 50,
+  maxDebounceMs: 200,
+  retryInitialMs: 20,
+  retryMaxMs: 100,
+} satisfies Partial<StoreTiming>;
+
+/** 메모리에 두는 가짜 저장소. DB 실패를 흉내 내고 호출 횟수를 센다. */
+class MemoryStorage implements DocumentStorage {
+  readonly saved = new Map<string, Uint8Array>();
+  /** 실패한 것까지 센 저장 시도 횟수 */
+  storeCalls = 0;
+  /** 성공한 저장 횟수 */
+  storedCount = 0;
+  /** 실패한 것까지 센 읽기 횟수 */
+  loadCalls = 0;
+  /** 읽기는 이 약속이 풀릴 때까지 기다린다 */
+  loadGate: Promise<void> = Promise.resolve();
+  /** 앞으로 실패할 읽기 횟수 */
+  failLoads = 0;
+  /** 읽기가 실패할 때 던지는 값 */
+  loadFailure: unknown = new Error("읽기 실패 흉내");
+  /** true인 동안 저장이 실패한다 */
+  failStores = false;
+
+  check(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  async load(name: string): Promise<Uint8Array | null> {
+    this.loadCalls += 1;
+    await this.loadGate;
+    if (this.failLoads > 0) {
+      this.failLoads -= 1;
+      throw this.loadFailure;
+    }
+    return this.saved.get(name) ?? null;
+  }
+
+  store(name: string, state: Uint8Array): Promise<void> {
+    this.storeCalls += 1;
+    if (this.failStores) {
+      return Promise.reject(new Error("저장 실패 흉내"));
+    }
+    this.saved.set(name, state);
+    this.storedCount += 1;
+    return Promise.resolve();
+  }
+
+  close(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  document(name: string): Y.Doc | null {
+    const state = this.saved.get(name);
+    if (state === undefined) return null;
+    const document = new Y.Doc();
+    Y.applyUpdate(document, state);
+    return document;
+  }
+}
+
+interface StartOptions {
+  /** 주지 않으면 테스트 컨테이너의 PostgreSQL에 쓴다. */
+  storage?: DocumentStorage;
+  timing?: Partial<StoreTiming>;
+}
+
+/** 서버를 빈 포트에 띄운다. 끝낼 때 storage도 닫힌다. */
+async function startServer({ storage, timing }: StartOptions = {}) {
+  const server = createRealtimeServer(
+    { port: 0, jwtSecret: SECRET },
+    storage ?? new PostgresStorage(createPool(postgres)),
+    { quiet: true, stopOnSignals: false, timing },
+  );
+  servers.push(server);
+  await server.listen();
+  const origin = `ws://127.0.0.1:${String(server.address.port)}`;
+  return { server, origin, url: `${origin}${REALTIME_PATH}` };
+}
+
+interface TokenOptions {
+  tripId: string;
+  role?: Role;
+  participantId?: string;
+  secret?: Uint8Array;
+  issuer?: string;
+  expiresInSeconds?: number;
+}
+
+function token({
+  tripId,
+  role = "EDIT",
+  participantId = randomUUID(),
+  secret = SECRET,
+  issuer = TOKEN_ISSUER,
+  expiresInSeconds = 3600,
+}: TokenOptions): Promise<string> {
+  return new SignJWT({ trip: tripId, role })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuer(issuer)
+    .setSubject(participantId)
+    .setIssuedAt()
+    .setExpirationTime(Math.floor(Date.now() / 1000) + expiresInSeconds)
+    .sign(secret);
+}
+
+/** 공급자를 붙인다. socket을 주면 그 소켓 하나를 여러 문서가 나눠 쓴다. */
+function connect(
+  url: string,
+  name: string,
+  token: string,
+  socket?: HocuspocusProviderWebsocket,
+) {
   const document = new Y.Doc();
-  const provider = new HocuspocusProvider({ url, name, document });
+  const provider =
+    socket === undefined
+      ? new HocuspocusProvider({ url, name, document, token })
+      : new HocuspocusProvider({
+          websocketProvider: socket,
+          name,
+          document,
+          token,
+        });
+  providers.push(provider);
   const synced = new Promise<void>((resolve) => {
     provider.on("synced", () => {
       resolve();
     });
   });
-  return { document, provider, synced };
+  const authenticated = new Promise<string>((resolve) => {
+    provider.on("authenticated", ({ scope }: { scope: string }) => {
+      resolve(scope);
+    });
+  });
+  const authenticationFailed = new Promise<string>((resolve) => {
+    provider.on("authenticationFailed", ({ reason }: { reason: string }) => {
+      resolve(reason);
+    });
+  });
+  // 나눠 쓰는 소켓에는 직접 붙인다. 리스너를 단 뒤에 붙여야 인증 결과를 놓치지 않는다.
+  if (socket !== undefined) provider.attach();
+  return { document, provider, synced, authenticated, authenticationFailed };
 }
 
-describe("실시간 서버", () => {
-  let server: Server;
-  let url: string;
-  const providers: HocuspocusProvider[] = [];
+/** 느린 CI에서도 기다릴 수 있게 제한을 넉넉히 둔 vi.waitFor. */
+function eventually<T>(check: () => T | Promise<T>): Promise<T> {
+  return vi.waitFor(check, { timeout: 10_000, interval: 50 });
+}
 
-  beforeEach(async () => {
-    // 포트 0은 빈 포트를 아무거나 고른다.
-    server = createRealtimeServer(
-      { port: 0 },
-      { quiet: true, stopOnSignals: false },
-    );
-    await server.listen();
-    url = `ws://127.0.0.1:${String(server.address.port)}`;
-  });
-
-  afterEach(async () => {
-    providers.splice(0).forEach((provider) => {
-      provider.destroy();
+/** 다른 연결에서 이 표시가 담긴 접속 상태를 받을 때까지 기다린다. */
+function awarenessMarker(provider: HocuspocusProvider, marker: string) {
+  const awareness = provider.awareness;
+  if (awareness === null) throw new Error("awareness가 없다");
+  return new Promise<void>((resolve) => {
+    awareness.on("change", () => {
+      for (const state of awareness.getStates().values()) {
+        if (state.marker === marker) resolve();
+      }
     });
-    await server.destroy();
+  });
+}
+
+/** 핀 하나를 만든다. 핀은 필드를 담은 맵이고, 만드는 사람이 한 트랜잭션에서 만든다. */
+function addPin(document: Y.Doc, name: string): string {
+  const pinId = randomUUID();
+  document.transact(() => {
+    const pin = new Y.Map<unknown>();
+    document.getMap("pins").set(pinId, pin);
+    pin.set("name", name);
+  });
+  return pinId;
+}
+
+/** 공급자가 보낸 변경을 서버가 모두 받아 적용할 때까지 기다린다. */
+async function untilServerApplied(provider: HocuspocusProvider) {
+  await eventually(() => {
+    expect(provider.hasUnsyncedChanges).toBe(false);
+  });
+}
+
+async function insertTrip(tripId: string) {
+  await db.query(
+    `insert into trip (id, title, start_date, end_date, region)
+     values ($1, '테스트 여행', '2027-01-10', '2027-01-12', '부산')`,
+    [tripId],
+  );
+}
+
+async function storedDocument(name: string): Promise<Y.Doc | null> {
+  const result = await db.query<{ state: Buffer }>(
+    "select state from yjs_document where name = $1",
+    [name],
+  );
+  const state = result.rows[0]?.state;
+  if (state === undefined) return null;
+  const document = new Y.Doc();
+  Y.applyUpdate(document, state);
+  return document;
+}
+
+async function tripSummary(tripId: string) {
+  const result = await db.query<{ pin_count: number; updated_at: Date }>(
+    "select pin_count, updated_at from trip_summary where trip_id = $1",
+    [tripId],
+  );
+  return result.rows[0] ?? null;
+}
+
+/** 소켓이 열리면 "open", 서버가 업그레이드를 거절하면 "rejected"다. */
+function openSocket(url: string): Promise<"open" | "rejected"> {
+  return new Promise((resolve) => {
+    const socket = new WebSocket(url);
+    socket.addEventListener("open", () => {
+      socket.close();
+      resolve("open");
+    });
+    socket.addEventListener("error", () => {
+      resolve("rejected");
+    });
+  });
+}
+
+describe("경로", () => {
+  it(`${REALTIME_PATH}에서 WebSocket을 받는다`, async () => {
+    const { origin } = await startServer();
+
+    expect(await openSocket(`${origin}/realtime`)).toBe("open");
+    expect(await openSocket(`${origin}/realtime?x=1`)).toBe("open");
   });
 
-  it("같은 문서에 붙은 두 연결이 서로의 변경을 받는다", async () => {
-    const a = connect(url, "trip:test");
-    const b = connect(url, "trip:test");
-    providers.push(a.provider, b.provider);
-    await Promise.all([a.synced, b.synced]);
+  it(`${REALTIME_PATH}가 아닌 경로는 거절한다`, async () => {
+    const { origin } = await startServer();
 
-    const received = new Promise<void>((resolve) => {
-      b.document.getMap("smoke").observe(() => {
+    expect(await openSocket(`${origin}/`)).toBe("rejected");
+    expect(await openSocket(`${origin}/realtime/x`)).toBe("rejected");
+    expect(await openSocket(`${origin}/other`)).toBe("rejected");
+  });
+
+  it("읽을 수 없는 요청 주소로 업그레이드해도 서버가 죽지 않는다", async () => {
+    const { server, origin } = await startServer();
+
+    // URL로 읽으면 던지는 요청 대상이다.
+    await new Promise<void>((resolve) => {
+      const socket = connectTcp(server.address.port, "127.0.0.1", () => {
+        socket.write(
+          [
+            "GET http://[ HTTP/1.1",
+            "Host: localhost",
+            "Connection: Upgrade",
+            "Upgrade: websocket",
+            "Sec-WebSocket-Version: 13",
+            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+            "",
+            "",
+          ].join("\r\n"),
+        );
+      });
+      socket.on("error", () => undefined);
+      // 응답을 읽어 버려야 끝(end)을 받고 닫힌다.
+      socket.resume();
+      socket.on("close", () => {
         resolve();
       });
     });
-    a.document.getMap("smoke").set("hello", "world");
-    await received;
 
-    expect(b.document.getMap("smoke").toJSON()).toEqual({ hello: "world" });
+    expect(await openSocket(`${origin}/realtime`)).toBe("open");
   });
+});
+
+describe("토큰 확인", () => {
+  it("편집 권한 토큰이면 읽고 쓰는 연결로 받는다", async () => {
+    const { url } = await startServer();
+    const tripId = randomUUID();
+
+    const client = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId }),
+    );
+
+    expect(await client.authenticated).toBe("read-write");
+    await client.synced;
+  });
+
+  it.each([
+    {
+      case: "다른 키로 서명한 토큰은",
+      options: { secret: new TextEncoder().encode("x".repeat(40)) },
+    },
+    { case: "만료된 토큰은", options: { expiresInSeconds: -60 } },
+    { case: "iss가 다른 토큰은", options: { issuer: "someone-else" } },
+    { case: "다른 여행의 토큰은", options: { tripId: randomUUID() } },
+  ])("$case 거절한다", async ({ options }) => {
+    const { server, url } = await startServer();
+    const tripId = randomUUID();
+
+    const client = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId, ...options }),
+    );
+
+    expect(await client.authenticationFailed).toBe("permission-denied");
+    // 거절한 연결은 문서를 열지 않는다.
+    expect(server.hocuspocus.getDocumentsCount()).toBe(0);
+  });
+
+  it("여행 문서가 아닌 이름은 거절한다", async () => {
+    const { url } = await startServer();
+    const tripId = randomUUID();
+    const validToken = await token({ tripId });
+
+    for (const name of [`page:${randomUUID()}`, tripId, `trip:${tripId}:x`]) {
+      const client = connect(url, name, validToken);
+      expect(await client.authenticationFailed).toBe("permission-denied");
+    }
+  });
+
+  it("토큰이 없으면 거절한다", async () => {
+    const { url } = await startServer();
+    const client = connect(url, tripDocumentName(randomUUID()), "");
+
+    expect(await client.authenticationFailed).toBe("permission-denied");
+  });
+
+  it("소켓 하나를 나눠 써도 문서마다 따로 확인한다", async () => {
+    const { server, url } = await startServer({ storage: new MemoryStorage() });
+    const tripA = randomUUID();
+    const tripB = randomUUID();
+    const editA = await token({ tripId: tripA });
+    const socket = new HocuspocusProviderWebsocket({ url });
+    sockets.push(socket);
+
+    const a = connect(url, tripDocumentName(tripA), editA, socket);
+    expect(await a.authenticated).toBe("read-write");
+
+    // A의 편집 토큰으로 같은 소켓에서 B 문서를 열 수 없다.
+    const aOnB = connect(url, tripDocumentName(tripB), editA, socket);
+    expect(await aOnB.authenticationFailed).toBe(
+      REJECT_REASON.permissionDenied,
+    );
+    expect(server.hocuspocus.documents.has(tripDocumentName(tripB))).toBe(
+      false,
+    );
+
+    // 같은 소켓의 B 보기 연결은 읽기 전용이다.
+    const bView = connect(
+      url,
+      tripDocumentName(tripB),
+      await token({ tripId: tripB, role: "VIEW" }),
+      socket,
+    );
+    expect(await bView.authenticated).toBe("readonly");
+    await Promise.all([a.synced, bView.synced]);
+  });
+});
+
+describe("보기 권한", () => {
+  it("보기 권한의 변경은 다른 사람에게 퍼지지 않고 저장되지도 않는다", async () => {
+    const { url } = await startServer();
+    const tripId = randomUUID();
+    const name = tripDocumentName(tripId);
+    const editor = connect(url, name, await token({ tripId, role: "EDIT" }));
+    const viewer = connect(url, name, await token({ tripId, role: "VIEW" }));
+    await Promise.all([editor.synced, viewer.synced]);
+    expect(await viewer.authenticated).toBe("readonly");
+
+    // 보는 사람이 자기 문서를 고친다. 서버는 이 변경을 받지 않는다.
+    const viewerPinId = addPin(viewer.document, "보는 사람이 넣은 핀");
+    // 같은 연결로 뒤따라 보낸 접속 상태가 편집자에게 오면 서버가 앞의 변경을 이미 처리한 것이다.
+    const viewerSentAfterEdit = awarenessMarker(editor.provider, "after-edit");
+    viewer.provider.setAwarenessField("marker", "after-edit");
+    await viewerSentAfterEdit;
+    expect(editor.document.getMap("pins").has(viewerPinId)).toBe(false);
+
+    // 편집자의 변경은 보는 사람에게 간다.
+    const editorPinId = addPin(editor.document, "편집자가 넣은 핀");
+    await eventually(() => {
+      expect(viewer.document.getMap("pins").has(editorPinId)).toBe(true);
+    });
+
+    // 연결을 끊으면 저장한다. 저장본에는 편집자의 핀만 있다.
+    await untilServerApplied(editor.provider);
+    editor.provider.destroy();
+    viewer.provider.destroy();
+    await eventually(async () => {
+      expect(await storedDocument(name)).not.toBeNull();
+    });
+    const stored = await storedDocument(name);
+    expect([...(stored?.getMap("pins").keys() ?? [])]).toEqual([editorPinId]);
+  });
+
+  it("보기 권한만 다녀가면 편집 토큰을 다시 보내도 저장하지 않는다", async () => {
+    const storage = new MemoryStorage();
+    const { server, url } = await startServer({ storage, timing: FAST });
+    const tripId = randomUUID();
+    const name = tripDocumentName(tripId);
+    const watcher = connect(url, name, await token({ tripId, role: "VIEW" }));
+    const viewer = connect(url, name, await token({ tripId, role: "VIEW" }));
+    await Promise.all([watcher.synced, viewer.synced]);
+    expect(await viewer.authenticated).toBe("readonly");
+
+    // 연결된 뒤 편집 토큰으로 바꿔 다시 보내도 권한이 오르지 않는다.
+    // setConfiguration은 소켓을 새로 만들어 바꿔 끼우므로 토큰만 바꾼다.
+    viewer.provider.configuration.token = await token({ tripId });
+    await viewer.provider.sendToken();
+    addPin(viewer.document, "보는 사람이 넣은 핀");
+    const viewerSentAfterEdit = awarenessMarker(watcher.provider, "after-edit");
+    viewer.provider.setAwarenessField("marker", "after-edit");
+    await viewerSentAfterEdit;
+    expect(watcher.document.getMap("pins").size).toBe(0);
+
+    // 모두 나가 문서가 내려갈 때까지 한 번도 저장하지 않는다.
+    watcher.provider.destroy();
+    viewer.provider.destroy();
+    await eventually(() => {
+      expect(server.hocuspocus.getDocumentsCount()).toBe(0);
+    });
+    expect(storage.storeCalls).toBe(0);
+  });
+});
+
+describe("저장", () => {
+  it("2초 쉬면 저장하고, 계속 고쳐도 10초마다 저장하게 설정한다", async () => {
+    const { server } = await startServer();
+
+    expect(DEFAULT_TIMING.debounceMs).toBe(2_000);
+    expect(DEFAULT_TIMING.maxDebounceMs).toBe(10_000);
+    expect(server.configuration.debounce).toBe(DEFAULT_TIMING.debounceMs);
+    expect(server.configuration.maxDebounce).toBe(DEFAULT_TIMING.maxDebounceMs);
+  });
+
+  it("쉬지 않고 계속 고쳐도 maxDebounce마다 저장한다", async () => {
+    const storage = new MemoryStorage();
+    // 쉬는 간격(300ms)보다 자주 고친다. maxDebounce가 없으면 고치는 동안 한 번도 저장하지 않는다.
+    const { url } = await startServer({
+      storage,
+      timing: { debounceMs: 300, maxDebounceMs: 800 },
+    });
+    const tripId = randomUUID();
+    const client = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId }),
+    );
+    await client.synced;
+
+    const until = Date.now() + 2_000;
+    while (Date.now() < until) {
+      addPin(client.document, "계속 넣는 핀");
+      await sleep(100);
+    }
+
+    expect(storage.storeCalls).toBeGreaterThanOrEqual(2);
+  });
+
+  it("연결이 열린 채로도 변경이 멈추면 저장한다", async () => {
+    const { url } = await startServer();
+    const tripId = randomUUID();
+    const name = tripDocumentName(tripId);
+    const client = connect(url, name, await token({ tripId }));
+    await client.synced;
+
+    const pinId = addPin(client.document, "해운대");
+
+    await vi.waitFor(
+      async () => {
+        const stored = await storedDocument(name);
+        expect(stored?.getMap("pins").has(pinId)).toBe(true);
+      },
+      { timeout: DEFAULT_TIMING.debounceMs + 5_000, interval: 200 },
+    );
+  });
+
+  it("저장한 뒤 서버를 다시 띄워도 문서가 돌아온다", async () => {
+    const tripId = randomUUID();
+    const name = tripDocumentName(tripId);
+    const first = await startServer();
+    const writer = connect(first.url, name, await token({ tripId }));
+    await writer.synced;
+    const pinIds = [
+      addPin(writer.document, "광안리"),
+      addPin(writer.document, "감천문화마을"),
+    ];
+    await untilServerApplied(writer.provider);
+    writer.provider.destroy();
+    await eventually(async () => {
+      expect(await storedDocument(name)).not.toBeNull();
+    });
+    await first.server.destroy();
+
+    const second = await startServer();
+    const reader = connect(second.url, name, await token({ tripId }));
+    await reader.synced;
+
+    const pins = reader.document.getMap<Y.Map<unknown>>("pins");
+    expect([...pins.keys()].sort()).toEqual([...pinIds].sort());
+    expect(pins.get(pinIds[0] ?? "")?.get("name")).toBe("광안리");
+  });
+
+  it("여행 문서를 저장할 때 핀 수를 trip_summary에 덮어쓴다", async () => {
+    const { url } = await startServer();
+    const tripId = randomUUID();
+    const name = tripDocumentName(tripId);
+    await insertTrip(tripId);
+    expect(await tripSummary(tripId)).toBeNull();
+
+    // 핀 3개를 넣고 연결을 끊으면 저장한다.
+    const first = connect(url, name, await token({ tripId }));
+    await first.synced;
+    const pinIds = ["해운대", "광안리", "남포동"].map((pin) =>
+      addPin(first.document, pin),
+    );
+    await untilServerApplied(first.provider);
+    first.provider.destroy();
+    await eventually(async () => {
+      expect((await tripSummary(tripId))?.pin_count).toBe(3);
+    });
+    const firstSavedAt = (await tripSummary(tripId))?.updated_at;
+
+    // 다시 들어와 하나를 지우면 2로 덮어쓴다.
+    const second = connect(url, name, await token({ tripId }));
+    await second.synced;
+    second.document.getMap("pins").delete(pinIds[0] ?? "");
+    await untilServerApplied(second.provider);
+    second.provider.destroy();
+    await eventually(async () => {
+      expect((await tripSummary(tripId))?.pin_count).toBe(2);
+    });
+    const summary = await tripSummary(tripId);
+    expect(summary?.updated_at.getTime()).toBeGreaterThanOrEqual(
+      firstSavedAt?.getTime() ?? Infinity,
+    );
+    const stored = await storedDocument(name);
+    expect(stored?.getMap("pins").size).toBe(2);
+  });
+
+  it("여행 행이 없으면 요약 없이 저장본만 쓴다", async () => {
+    const { url } = await startServer();
+    const tripId = randomUUID();
+    const name = tripDocumentName(tripId);
+
+    const client = connect(url, name, await token({ tripId }));
+    await client.synced;
+    addPin(client.document, "서면");
+    await untilServerApplied(client.provider);
+    client.provider.destroy();
+
+    await eventually(async () => {
+      expect((await storedDocument(name))?.getMap("pins").size).toBe(1);
+    });
+    expect(await tripSummary(tripId)).toBeNull();
+  });
+});
+
+describe("DB 실패", () => {
+  it("저장이 실패하면 성공할 때까지 다시 하고, 그동안 문서를 내리지 않는다", async () => {
+    const storage = new MemoryStorage();
+    const { server, url } = await startServer({ storage, timing: FAST });
+    const tripId = randomUUID();
+    const name = tripDocumentName(tripId);
+    const writer = connect(url, name, await token({ tripId }));
+    await writer.synced;
+
+    // DB가 끊긴 채로 핀을 넣고 나간다.
+    storage.failStores = true;
+    const pinId = addPin(writer.document, "해운대");
+    await untilServerApplied(writer.provider);
+    writer.provider.destroy();
+    await eventually(() => {
+      expect(storage.storeCalls).toBeGreaterThanOrEqual(3);
+    });
+    expect(server.hocuspocus.getDocumentsCount()).toBe(1);
+
+    // 보기 권한 사람이 들어왔다 나가도 문서를 내리지 않는다.
+    const viewer = connect(url, name, await token({ tripId, role: "VIEW" }));
+    await viewer.synced;
+    expect(viewer.document.getMap("pins").has(pinId)).toBe(true);
+    viewer.provider.destroy();
+    await eventually(() => {
+      expect(server.hocuspocus.getConnectionsCount()).toBe(0);
+    });
+    await sleep(200);
+    expect(server.hocuspocus.getDocumentsCount()).toBe(1);
+
+    // DB가 돌아오면 저장하고 내린다.
+    storage.failStores = false;
+    await eventually(() => {
+      expect(server.hocuspocus.getDocumentsCount()).toBe(0);
+    });
+    expect(storage.document(name)?.getMap("pins").has(pinId)).toBe(true);
+  });
+
+  it("DB가 끊긴 동안 쌓인 저장은 돌아온 뒤 같은 내용을 거듭 쓰지 않는다", async () => {
+    const storage = new MemoryStorage();
+    const { url } = await startServer({ storage, timing: FAST });
+    const tripId = randomUUID();
+    const name = tripDocumentName(tripId);
+    const writer = connect(url, name, await token({ tripId }));
+    await writer.synced;
+
+    // 끊긴 동안 쉬어 가며 여러 번 고친다. 고칠 때마다 저장이 하나씩 쌓인다.
+    storage.failStores = true;
+    for (let i = 0; i < 5; i += 1) {
+      addPin(writer.document, `핀 ${String(i)}`);
+      await sleep(FAST.debounceMs * 3);
+    }
+    await untilServerApplied(writer.provider);
+
+    storage.failStores = false;
+    await eventually(() => {
+      expect(storage.document(name)?.getMap("pins").size).toBe(5);
+    });
+    // 쌓인 저장이 모두 돌 때까지 기다린다.
+    await sleep(500);
+    expect(storage.storedCount).toBe(1);
+  });
+
+  it("서버를 끝낼 때는 저장이 실패해도 기다리지 않고 끝낸다", async () => {
+    // Hocuspocus가 끝내는 중의 저장 실패를 console.error로 남긴다. 테스트 출력에서는 감춘다.
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    onTestFinished(() => {
+      consoleError.mockRestore();
+    });
+    const storage = new MemoryStorage();
+    const { server, url } = await startServer({
+      storage,
+      timing: { ...FAST, retryInitialMs: 30_000, retryMaxMs: 30_000 },
+    });
+    const tripId = randomUUID();
+    const writer = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId }),
+    );
+    await writer.synced;
+    storage.failStores = true;
+    // 쉬어 가며 여러 번 고쳐 저장을 쌓는다. 첫 저장은 30초 기다리는 중이다.
+    for (let i = 0; i < 4; i += 1) {
+      addPin(writer.document, `핀 ${String(i)}`);
+      await sleep(FAST.debounceMs * 3);
+    }
+    await untilServerApplied(writer.provider);
+    await eventually(() => {
+      expect(storage.storeCalls).toBe(1);
+    });
+
+    // 30초 기다리는 중이어도 곧 끝난다. 쌓인 저장마다 다시 하지 않고 한 번만 더 해 본다.
+    const startedAt = Date.now();
+    await server.destroy();
+    expect(Date.now() - startedAt).toBeLessThan(3_000);
+    expect(storage.storeCalls).toBe(2);
+  });
+
+  it("문서를 읽다 잠깐 실패하면 다시 읽어 연결한다", async () => {
+    const storage = new MemoryStorage();
+    storage.failLoads = 2;
+    const { url } = await startServer({ storage, timing: FAST });
+    const tripId = randomUUID();
+
+    const client = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId }),
+    );
+
+    await client.synced;
+    expect(storage.failLoads).toBe(0);
+  });
+
+  it("문서를 끝내 읽지 못하면 document-unavailable로 거절한다", async () => {
+    const storage = new MemoryStorage();
+    storage.failLoads = Number.POSITIVE_INFINITY;
+    const { server, url } = await startServer({
+      storage,
+      timing: { ...FAST, loadAttempts: 2 },
+    });
+    const tripId = randomUUID();
+
+    const client = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId }),
+    );
+
+    expect(await client.authenticationFailed).toBe(
+      REJECT_REASON.documentUnavailable,
+    );
+    expect(server.hocuspocus.getDocumentsCount()).toBe(0);
+  });
+});
+
+// 화면은 permission-denied면 토큰을 버리고 다시 받는다. 그 밖의 이유는 일시 장애로 보고 토큰을 지킨다.
+// Hocuspocus는 reason 없는 오류를 permission-denied로 보내므로, 토큰과 관계없는 실패가 그리로 새지 않는지 본다.
+describe("토큰과 관계없는 실패의 거절 이유", () => {
+  /** 거절 이유, 또는 서버가 잘못 받아 줘서 동기화까지 됐으면 "synced". 제한 시간까지 기다리지 않고 바로 실패하게 한다. */
+  function outcome(client: ReturnType<typeof connect>): Promise<string> {
+    return Promise.race([
+      client.authenticationFailed,
+      client.synced.then(() => "synced"),
+    ]);
+  }
+
+  it.each([
+    {
+      case: "아무 뜻 없는 바이트면",
+      corrupt: () => new Uint8Array([255, 255, 255, 255, 255]),
+    },
+    {
+      // Yjs는 핀을 넣은 뒤 지우기 정보를 읽다가 던진다. 문서가 반쯤 적용된 채 남는 경우다.
+      case: "끝이 잘렸으면",
+      corrupt: () => {
+        const document = new Y.Doc();
+        addPin(document, "잘린 저장본의 핀");
+        return Y.encodeStateAsUpdate(document).slice(0, -1);
+      },
+    },
+  ])(
+    "저장본이 $case document-unavailable로 거절하고 저장본을 덮어쓰지 않는다",
+    async ({ corrupt }) => {
+      const state = corrupt();
+      expect(() => {
+        Y.applyUpdate(new Y.Doc(), state);
+      }).toThrow();
+      const storage = new MemoryStorage();
+      const tripId = randomUUID();
+      const name = tripDocumentName(tripId);
+      storage.saved.set(name, state);
+      let releaseLoad: () => void = () => undefined;
+      storage.loadGate = new Promise((resolve) => {
+        releaseLoad = resolve;
+      });
+      const { server, url } = await startServer({ storage, timing: FAST });
+      const validToken = await token({ tripId });
+
+      // 두 사람이 같은 문서를 동시에 연다. 둘 다 문서를 읽는 중에 들어오게 읽기를 붙잡아 둔다.
+      // 서버는 문서를 열기 전에 authenticated를 보낸다. 그래서 둘 다 그것을 받은 뒤 읽기를 풀어 준다.
+      const clients = [
+        connect(url, name, validToken),
+        connect(url, name, validToken),
+      ];
+      await Promise.all(
+        clients.map((client) =>
+          Promise.race([client.authenticated, client.authenticationFailed]),
+        ),
+      );
+      releaseLoad();
+
+      expect(await Promise.all(clients.map(outcome))).toEqual([
+        REJECT_REASON.documentUnavailable,
+        REJECT_REASON.documentUnavailable,
+      ]);
+      expect(storage.loadCalls).toBe(1);
+      // 저장 간격보다 오래 기다려도 반쯤 적용된 문서를 들고 있거나 저장하지 않는다.
+      await sleep(FAST.maxDebounceMs * 2);
+      expect(server.hocuspocus.getDocumentsCount()).toBe(0);
+      expect(storage.storeCalls).toBe(0);
+      expect(storage.saved.get(name)).toBe(state);
+    },
+  );
+
+  it.each([
+    {
+      case: "permission-denied를 reason으로 단 오류로",
+      failure: Object.assign(new Error("reason을 단 오류"), {
+        reason: REJECT_REASON.permissionDenied,
+      }),
+    },
+    { case: "undefined로", failure: undefined },
+    { case: "문자열로", failure: "읽기 실패" },
+    {
+      case: "문자열로 바꿀 수 없는 값으로",
+      failure: Object.create(null) as unknown,
+    },
+  ])(
+    "읽기가 $case 실패해도 document-unavailable로 거절한다",
+    async ({ failure }) => {
+      const storage = new MemoryStorage();
+      storage.failLoads = Number.POSITIVE_INFINITY;
+      storage.loadFailure = failure;
+      const { url } = await startServer({
+        storage,
+        timing: { ...FAST, loadAttempts: 2 },
+      });
+      const tripId = randomUUID();
+
+      const client = connect(
+        url,
+        tripDocumentName(tripId),
+        await token({ tripId }),
+      );
+
+      expect(await outcome(client)).toBe(REJECT_REASON.documentUnavailable);
+    },
+  );
 });
