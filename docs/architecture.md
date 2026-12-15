@@ -76,6 +76,7 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 | 사진 | 여행, 파일 이름, 형식, 크기, 올린 사람, 올린 시각 | 파일 저장소 + PostgreSQL `photo` | 페이지엔 사진 주소만 |
 | Yjs 저장본 | 문서 이름, 바이너리, 저장 시각, 여행 id(이름에서 꺼낸 생성 열) | PostgreSQL | — |
 | 여행 요약 | 여행 id, 핀 수, 갱신 시각 | PostgreSQL. 실시간 서버가 저장할 때 쓰고 API 서버는 읽기만 한다 | 아니오 |
+| 사진 정리 할 일 | 지운 여행 id, 지운 시각, 파일을 지울 시각 | PostgreSQL `trip_photo_cleanup`. 파일을 지우면 행도 지운다([결정 0042](decisions/0042-trip-photo-cleanup-and-backup.md)) | 아니오 |
 | 링크 미리보기 | 주소, 제목, 설명, 사진 주소, 읽은 시각 | PostgreSQL `link_preview` (하루 보관, [결정 0022](decisions/0022-link-preview-db-cache-and-separate-place-search.md)) | 아니오 |
 | 커서·보는 영역 | 위도·경도, 지도 영역, 선택한 핀 | 서버 메모리만 | 예 |
 
@@ -86,7 +87,7 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 - **카카오 장소 정보는 장소 id만 저장한다.** 이름·위치·주소·전화는 화면이 볼 때마다 검색해 메모리에만 둔다. API 서버도 카카오 응답을 캐시하지 않는다([결정 0007](decisions/0007-kakao-place-store-id-only.md)).
 - **참여자 목록은 API 서버가 준다.** 화면은 접속하지 않은 사람의 이름과 색을 이 목록에서 찾는다. 참여자는 지우지 않는다([결정 0008](decisions/0008-participant-list-from-api.md)).
 - **내보낸 참여자는 `removed_at`만 채운다.** 행과 색은 남는다. 두 서버가 이 열을 보고 그 사람의 토큰을 막는다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)).
-- **여행을 지우면 DB가 나머지를 지운다.** 참여자, 초대, 여행 요약, Yjs 저장본이 `trip`에 `on delete cascade`로 걸려 있다. Yjs 저장본은 이름에서 꺼낸 `trip_id` 생성 열로 건다(결정 0036).
+- **여행을 지우면 DB가 나머지를 지운다.** 참여자, 초대, 여행 요약, Yjs 저장본이 `trip`에 `on delete cascade`로 걸려 있다. Yjs 저장본은 이름에서 꺼낸 `trip_id` 생성 열로 건다(결정 0036). 사진 파일은 DB 밖에 있어 API 서버가 나중에 지운다(아래 '사진').
 - **PostgreSQL 테이블은 API 서버의 Flyway가 모두 만든다.** 실시간 서버가 쓰는 Yjs 저장본(`yjs_document`)과 여행 요약도 그렇다. 실시간 서버는 테이블을 만들지 않는다([결정 0013](decisions/0013-flyway-owns-schema-uuid-v7.md)).
 - **Yjs 저장본 테이블은 실시간 서버만 읽고 쓴다.** API 서버에는 이 테이블의 엔티티가 없다.
 - **id는 UUID v7이다.** 여행 id는 주소와 Yjs 문서 이름에, 참여자 id는 투표 키에 들어가기 때문이다.
@@ -114,7 +115,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `POST /api/trips/{id}/invites` | 세션 | 그 권한의 링크를 새로 만든다. 이전 링크는 만료한다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)) |
 | `DELETE /api/trips/{id}/invites/{role}` | 세션 | 그 권한(`EDIT`, `VIEW`)의 링크를 닫는다. 다시 열 때는 새로 만든다 |
 | `DELETE /api/trips/{id}/participants/{participantId}` | 세션 | 참여자를 내보낸다. 그 사람의 토큰과 실시간 연결이 끊긴다. 204 |
-| `DELETE /api/trips/{id}` | 세션 | 여행을 지운다. 참여자, 초대, 여행 문서가 함께 지워진다. 204 |
+| `DELETE /api/trips/{id}` | 세션 | 여행을 지운다. 참여자, 초대, 여행 문서가 함께 지워진다. 사진 파일은 한 시간쯤 뒤에 지운다([결정 0042](decisions/0042-trip-photo-cleanup-and-backup.md)). 204 |
 | `GET /api/trips/{id}` | 참여자 토큰 | 여행 정보. 토큰의 여행이 아니면 403 |
 | `PUT /api/trips/{id}` | 참여자 토큰 | 제목, 기간, 지역을 고친다. 편집 권한이어야 한다. 토큰의 여행이 아니거나 보기 권한이면 403([결정 0033](decisions/0033-trip-period-edit-keeps-day-numbers.md)) |
 | `GET /api/trips/{id}/participants` | 참여자 토큰 | 참여자 목록([결정 0008](decisions/0008-participant-list-from-api.md)). 내보낸 사람도 들어 있다. 토큰의 여행이 아니면 403 |
@@ -259,7 +260,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 400 | `VALIDATION` | 본문이 비었을 때 |
 | 401 | `UNAUTHORIZED` | 토큰이 없거나 틀릴 때 |
 | 403 | `FORBIDDEN` | 토큰의 여행이 다를 때, 보기 권한으로 올릴 때 |
-| 404 | `NOT_FOUND` | 여행이나 사진이 없을 때, 경로의 id가 UUID가 아닐 때 |
+| 404 | `NOT_FOUND` | 여행이나 사진이 없을 때, 올리는 사이 여행이 지워졌을 때, 경로의 id가 UUID가 아닐 때 |
 | 409 | `PHOTO_QUOTA_EXCEEDED` | 올리면 여행의 사진 용량 상한을 넘을 때 |
 | 413 | `PHOTO_TOO_LARGE` | 한 장이 5MB를 넘을 때 |
 | 415 | `UNSUPPORTED_PHOTO` | JPEG, PNG, WebP가 아닐 때 |
@@ -323,6 +324,11 @@ API 서버는 바깥과 통하는 일만 맡는다.
 - 핀 페이지의 사진 블록에는 사진 주소(`/api/trips/{여행 id}/photos/{사진 id}`)만 들어간다.
 - 볼 때는 화면이 참여자 토큰을 실어 받고 blob 주소로 그린다. 보기 권한도 본다. 여행 밖 사람은 주소를 알아도 볼 수 없다.
 - 파일은 저장소의 `trips/{여행 id}/` 아래에 있고, 크기와 올린 사람은 PostgreSQL `photo` 테이블에 있다.
+- **여행을 지우면 사진 파일도 지운다**([결정 0042](decisions/0042-trip-photo-cleanup-and-backup.md)).
+  - 여행을 지우는 트랜잭션이 `trip_photo_cleanup`에 한 줄을 적는다. 저장소가 꺼져 있어도 여행은 지워진다.
+  - API 서버가 10분마다 때가 된 여행의 `trips/{여행 id}/` 아래를 지우고 줄을 없앤다. 실패하면 줄이 남아 다시 한다.
+  - 여행을 지운 뒤 1시간을 기다린다. 지우기와 겹쳐 늦게 들어온 파일까지 지우고, 백업이 사진을 다 받게 한다.
+- 핀 페이지에서 뺀 사진은 지우지 않는다. 되돌리면 같은 주소로 돌아온다(결정 0034).
 
 ## 배포
 
@@ -337,7 +343,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 프록시 뒤 주소 | Nginx가 `Host`, `X-Forwarded-Host`, `X-Forwarded-Proto`를 넘기고 API 서버가 `forward-headers-strategy=framework`로 읽는다. 로그인 Redirect URI가 `https://{도메인}/...`이 된다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
 | 빌드·배포 | `main`에 들어오면 GitHub Actions가 이미지 셋을 GHCR에 올리고 SSH로 서버의 `deploy.sh`를 부른다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
 | 지표·로그 | Prometheus(Actuator, postgres-exporter), Loki(Alloy가 컨테이너 로그를 모음), Grafana. 서버 안에만 열고 SSH 터널로 본다 | [0030](decisions/0030-monitoring-inside-server-only.md) |
-| 백업 | 매일 `pg_dump`를 떠서 서버에 14일 둔다. 사진 파일은 들어가지 않고 손으로 받아 둔다 | [0032](decisions/0032-daily-pg-dump-on-server.md), [0034](decisions/0034-photo-upload-through-api-rustfs.md) |
+| 백업 | 매일 `pg_dump`를 뜨고, 그 덤프에 든 사진 중 새것만 S3 API로 받는다. 서버에 14일 둔다 | [0032](decisions/0032-daily-pg-dump-on-server.md), [0042](decisions/0042-trip-photo-cleanup-and-backup.md) |
 
 - 바깥에 여는 포트는 80과 443뿐이다. API 서버의 Actuator는 관리 포트(8081)로 떼고 Nginx가 넘기지 않는다.
 - DB, 사진 저장소, 모니터링은 바깥으로 나가지 못하는 Docker 네트워크에 둔다.

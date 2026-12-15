@@ -56,7 +56,7 @@ class PhotoService {
             throw new ApiException(ErrorCode.UNSUPPORTED_PHOTO, "JPEG, PNG, WebP 사진만 올릴 수 있다.");
         }
         if (!trips.existsById(tripId)) {
-            throw new ApiException(ErrorCode.NOT_FOUND, "여행이 없다.");
+            throw tripNotFound();
         }
         long quota = properties.tripQuota().toBytes();
         // 저장소에 넣기 전에 한 번 본다. 넘을 사진을 저장소에 올렸다 지우지 않게 한다.
@@ -64,7 +64,7 @@ class PhotoService {
             throw quotaExceeded();
         }
 
-        String key = "trips/" + tripId + "/" + UUID.randomUUID() + "." + type.extension;
+        String key = PhotoStorage.tripPrefix(tripId) + UUID.randomUUID() + "." + type.extension;
         try {
             storage.put(key, bytes, type.contentType);
         } catch (StorageException e) {
@@ -74,7 +74,9 @@ class PhotoService {
         try {
             return transaction.execute(status -> {
                 // 같은 여행의 올리기를 한 줄로 세운다. 합을 센 뒤 다른 요청이 끼어들지 못한다.
-                jdbc.sql("select id from trip where id = ? for update").param(tripId).query(UUID.class).single();
+                // 파일을 넣는 사이 여행이 지워졌으면 404다. 아래에서 파일을 못 지워도 PhotoCleanup이 나중에 지운다(결정 0042).
+                jdbc.sql("select id from trip where id = ? for update").param(tripId).query(UUID.class).optional()
+                        .orElseThrow(PhotoService::tripNotFound);
                 long used = photos.totalSize(tripId);
                 if (used + bytes.length > quota) {
                     throw quotaExceeded();
@@ -121,6 +123,10 @@ class PhotoService {
     private ApiException quotaExceeded() {
         return new ApiException(ErrorCode.PHOTO_QUOTA_EXCEEDED,
                 "이 여행의 사진 용량(" + properties.tripQuota().toMegabytes() + "MB)을 넘는다.");
+    }
+
+    private static ApiException tripNotFound() {
+        return new ApiException(ErrorCode.NOT_FOUND, "여행이 없다.");
     }
 
     private static ApiException unavailable(StorageException e) {

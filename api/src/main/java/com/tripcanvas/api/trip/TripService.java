@@ -14,6 +14,7 @@ import com.tripcanvas.api.participant.ParticipantColor;
 import com.tripcanvas.api.participant.ParticipantRepository;
 import com.tripcanvas.api.participant.ParticipantResponse;
 import com.tripcanvas.api.participant.RealtimeAccessNotifier;
+import com.tripcanvas.api.photo.PhotoCleanup;
 import com.tripcanvas.api.trip.TripDtos.TripRequest;
 import com.tripcanvas.api.trip.TripDtos.CreateTripResponse;
 import com.tripcanvas.api.trip.TripDtos.InviteCodesResponse;
@@ -36,15 +37,18 @@ public class TripService {
     private final InviteRepository invites;
     private final ParticipantTokens tokens;
     private final RealtimeAccessNotifier realtime;
+    private final PhotoCleanup photoCleanup;
 
     TripService(TripRepository trips, TripSummaryRepository summaries, ParticipantRepository participants,
-            InviteRepository invites, ParticipantTokens tokens, RealtimeAccessNotifier realtime) {
+            InviteRepository invites, ParticipantTokens tokens, RealtimeAccessNotifier realtime,
+            PhotoCleanup photoCleanup) {
         this.trips = trips;
         this.summaries = summaries;
         this.participants = participants;
         this.invites = invites;
         this.tokens = tokens;
         this.realtime = realtime;
+        this.photoCleanup = photoCleanup;
     }
 
     /** 여행, 만든 사람의 참여자 행, 편집용·보기용 초대를 함께 만들고 편집 권한 토큰을 준다. */
@@ -134,11 +138,13 @@ public class TripService {
     /**
      * 여행을 지운다(결정 0036). 참여자, 초대, 여행 요약, Yjs 저장본이 DB cascade로 함께 지워진다.
      * 실시간 서버는 알림을 받아 이 여행의 연결을 모두 닫는다.
+     * 사진 파일은 지울 일만 적어 두고 나중에 지운다(결정 0042). 저장소가 꺼져 있어도 여행은 지워진다.
      */
     @Transactional
     public void delete(KakaoAccount me, UUID tripId) {
         ownedTrip(me, tripId);
         realtime.tripDeleted(tripId);
+        photoCleanup.schedule(tripId);
         trips.deleteTrip(tripId);
     }
 

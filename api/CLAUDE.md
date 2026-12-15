@@ -69,6 +69,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
   - 내 여행 목록과 초대 화면의 참여자에서는 뺀다. 여행 화면의 참여자 목록에는 `removed: true`로 남긴다.
   - 내보낸 참여자는 이름을 골라 다시 들어오지 못한다(404).
 - 여행을 지우면 `trip` 행 하나만 지운다. 참여자, 초대, 여행 요약, Yjs 저장본은 DB의 `on delete cascade`가 지운다.
+  - 사진 파일은 DB 밖에 있다. 아래 '지운 여행의 사진 정리'가 나중에 지운다.
   - `yjs_document.trip_id`는 문서 이름에서 꺼낸 생성 열이다(V4). API 서버는 이 열도 읽거나 쓰지 않는다.
 - `trip_summary`는 실시간 서버가 쓴다. API 서버의 `TripSummary`는 읽기 전용(`@Immutable`)이고 저장 메서드를 두지 않는다.
 
@@ -154,6 +155,17 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | `max-size` | `5MB` | 사진 한 장의 상한. 넘으면 413 `PHOTO_TOO_LARGE`다 |
 | `trip-quota` | `500MB` | 여행 하나의 사진 크기 합. 넘으면 409 `PHOTO_QUOTA_EXCEEDED`다 |
 | `timeout` | `10s` | 저장소 연결과 응답 시간. 넘으면 502 `STORAGE_UNAVAILABLE`이다 |
+| `cleanup-delay` | `1h` | 여행을 지운 뒤 사진 파일을 지우기까지 기다리는 시간. `timeout`의 두 배보다 훨씬 길게 둔다 |
+| `cleanup-interval` | `10m` | 지운 여행의 파일을 정리하는 주기. 실패하면 이만큼 뒤에 다시 한다 |
+
+### 지운 여행의 사진 정리
+
+[결정 0042](../docs/decisions/0042-trip-photo-cleanup-and-backup.md)를 `PhotoCleanup`이 옮긴다.
+
+- **여행을 지우는 코드는 같은 트랜잭션에서 `PhotoCleanup.schedule(여행 id)`를 부른다.** 거기서 저장소를 부르지 않는다.
+- 저장소의 파일은 `PhotoStorage.deleteTrip(여행 id)`로만 한꺼번에 지운다. 접두사를 문자열로 받는 메서드를 만들지 않는다.
+- 저장소 안의 이름은 `PhotoStorage.tripPrefix(...)`로 시작한다. 다른 곳에 두면 정리에서 빠진다.
+- 할 일 테이블(`trip_photo_cleanup`)은 엔티티 없이 SQL로 다룬다.
 
 ## 오류
 
@@ -180,6 +192,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 카카오 로컬 API는 `FakeKakaoLocalServer`(JDK HTTP 서버)가 흉내 낸다. `FakeKakaoConfiguration`이 띄우고 `tripcanvas.kakao.local.base-url`을 그 주소로 바꾼다. 경로마다 `reply(...)`로 응답을 정하고, `requests()`로 받은 요청(헤더, 디코딩한 파라미터)을 본다. 모든 클래스가 나눠 쓰므로 쓰는 테스트는 앞뒤로 `reset()`을 부른다.
 - 참여자 토큰은 DB에 그 참여자가 있어야 받는다. 여행 내용과 상관없는 테스트는 `TestTrips`로 여행과 참여자 행을 넣고 토큰을 받는다(`token(권한)`, `newMember(권한)`, `join(여행 id, 권한)`).
 - 사진 저장소는 `TestcontainersConfiguration`의 RustFS 컨테이너(`rustfs/rustfs:1.0.7`)다. 테스트는 사진 한 장 64KB, 여행 하나 150KB로 상한을 줄인다(`ApiIntegrationTest`). 서버는 앞 바이트만 보므로 앞머리만 맞춘 작은 파일로 시험한다.
+- 사진 정리의 주기 작업은 테스트에서 돌지 않는다(`cleanup-interval=1d`). `PhotoCleanupTest`가 `run()`을 직접 부르고, `run_after`를 앞당겨 기다리는 시간을 건너뛴다.
 - 링크 미리보기가 읽는 사이트는 `FakeSitesConfiguration`이 흉내 낸다. 실제 DNS와 인터넷을 쓰지 않는다.
   - 공용 사이트는 127.0.0.2의 `FakeSiteServer`이고 `*.site.test` 이름으로 부른다. 테스트의 `AddressGuard`는 운영 규칙에서 이 주소 하나만 통과시킨다.
   - 내부망 서버는 127.0.0.1의 `FakeSiteServer`다. 차단 테스트는 여기에 요청이 하나도 오지 않았는지 본다.

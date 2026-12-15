@@ -15,6 +15,8 @@ import org.springframework.util.unit.DataSize;
  * @param maxSize 사진 한 장의 상한. 화면이 긴 변 2000px로 줄여 올리므로 보통 1MB 안팎이다
  * @param tripQuota 여행 하나에 올릴 수 있는 사진 크기의 합
  * @param timeout 저장소에 연결하고 답을 받는 시간
+ * @param cleanupDelay 여행을 지운 뒤 파일을 지우기까지 기다리는 시간. 올리기 하나가 걸리는 시간보다 훨씬 길어야 한다(결정 0042)
+ * @param cleanupInterval 지운 여행의 파일을 정리하는 주기. 실패하면 이만큼 뒤에 다시 한다
  */
 @ConfigurationProperties("tripcanvas.photos")
 record PhotoProperties(
@@ -25,7 +27,9 @@ record PhotoProperties(
         String secretAccessKey,
         DataSize maxSize,
         DataSize tripQuota,
-        Duration timeout) {
+        Duration timeout,
+        Duration cleanupDelay,
+        Duration cleanupInterval) {
 
     boolean storageConfigured() {
         return notBlank(endpoint) && notBlank(bucket) && notBlank(accessKeyId) && notBlank(secretAccessKey);

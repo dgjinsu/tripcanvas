@@ -1,6 +1,7 @@
 package com.tripcanvas.api.photo;
 
 import java.net.URI;
+import java.util.UUID;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
@@ -14,6 +15,7 @@ import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.S3Object;
 
 /**
  * S3 호환 저장소(RustFS, MinIO, Cloudflare R2)에 사진을 둔다(결정 0034).
@@ -78,6 +80,26 @@ class S3PhotoStorage implements PhotoStorage, AutoCloseable {
         } catch (SdkException e) {
             throw failed("지우기", e);
         }
+    }
+
+    @Override
+    public int deleteTrip(UUID tripId) {
+        String prefix = PhotoStorage.tripPrefix(tripId);
+        int deleted = 0;
+        try {
+            // 한 번에 1000개까지 준다. 다음 쪽은 SDK가 이어서 부른다.
+            for (S3Object object : s3.listObjectsV2Paginator(request -> request.bucket(bucket).prefix(prefix))
+                    .contents()) {
+                // 한 요청으로 여러 개를 지우는 DeleteObjects는 체크섬 머리글이 필요해 저장소마다 다르다. 하나씩 지운다.
+                delete(object.key());
+                deleted++;
+            }
+        } catch (NoSuchBucketException e) {
+            return 0;
+        } catch (SdkException e) {
+            throw failed("목록", e);
+        }
+        return deleted;
     }
 
     private void ensureBucket() {

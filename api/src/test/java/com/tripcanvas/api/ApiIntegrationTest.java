@@ -31,6 +31,8 @@ import org.springframework.context.annotation.Import;
                 // 사진 상한을 작게 둬서 작은 파일로 상한과 용량을 시험한다(photo/PhotoApiTest).
                 "tripcanvas.photos.max-size=" + ApiIntegrationTest.PHOTO_MAX_SIZE,
                 "tripcanvas.photos.trip-quota=" + ApiIntegrationTest.PHOTO_TRIP_QUOTA,
+                // 주기 작업이 테스트 중간에 끼어들지 않게 한다. 테스트가 직접 부른다(photo/PhotoCleanupTest).
+                "tripcanvas.photos.cleanup-interval=1d",
         })
 @AutoConfigureMockMvc
 // 테스트는 지표 내보내기를 꺼 두는데, /actuator/prometheus를 확인하려고 켠다.
