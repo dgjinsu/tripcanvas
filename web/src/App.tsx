@@ -2,6 +2,7 @@ import { Route, Routes } from "react-router";
 import { HomePage } from "./pages/HomePage";
 import { JoinPage } from "./pages/JoinPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { SharePage } from "./pages/SharePage";
 import { TripPage } from "./pages/TripPage";
 
 /** 화면 경로는 docs/architecture.md의 '주소'를 따른다. */
@@ -11,6 +12,7 @@ export default function App() {
       <Route path="/" element={<HomePage />} />
       <Route path="/trips/:tripId" element={<TripPage />} />
       <Route path="/join/:code" element={<JoinPage />} />
+      <Route path="/share" element={<SharePage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );

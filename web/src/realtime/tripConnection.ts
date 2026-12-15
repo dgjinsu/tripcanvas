@@ -41,6 +41,8 @@ export const TOKEN_REJECTED_REASON = "permission-denied";
 
 const RETRY_BASE_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
+/** `waitForLocal`일 때 기기 저장본을 기다리는 가장 긴 시간 */
+export const LOCAL_WAIT_MS = 2_000;
 
 /** 문서를 다시 열기 전에 기다리는 시간. 1초부터 두 배씩 늘려 30초에서 멈춘다. */
 export function retryDelay(attempt: number): number {
@@ -61,12 +63,29 @@ export interface TripConnection {
   destroy(): void;
 }
 
+/** 내 변경을 서버가 받았는지도 알려 주는 연결. 넣고 바로 떠나는 화면(공유받기, 결정 0039)이 쓴다. */
+export interface TrackedConnection extends TripConnection {
+  // 화면이 useSyncExternalStore에 떼어 넘기므로 메서드가 아니라 함수 속성이다.
+  /**
+   * 서버가 아직 받았다고 알리지 않은 내 변경이 있다. 문서를 맞추기 전에도 true다.
+   * 다시 연결하면 문서를 맞출 때까지 다시 true다. 한 번 false를 본 변경은 그 뒤로도 서버에 있다.
+   *
+   * 공급자가 변경마다 받는 확인을 세어 정한다. 소켓이 열리기 전에 쌓인 변경의 확인은 한 번 더 세어진다.
+   * 그래서 false를 믿으려면 `waitForLocal`로 기기 저장본을 먼저 다 읽고 연결해야 한다.
+   * DB에는 서버가 받은 뒤 10초 안에 저장된다.
+   */
+  hasUnsent: () => boolean;
+  subscribeUnsent: (listener: () => void) => () => void;
+}
+
 /** 공급자에게서 받는 알림. 테스트에서 공급자를 바꿔 끼울 수 있게 필요한 것만 둔다. */
 export interface ProviderEvents {
   onStatus: (data: { status: WebSocketStatus }) => void;
   onAuthenticated: (data: { scope: string }) => void;
   onAuthenticationFailed: (data: { reason: string }) => void;
   onSynced: (data: { state: boolean }) => void;
+  /** 서버가 받았다고 알리지 않은 변경 수. 다시 연결하면 문서를 다 맞출 때까지 0이 되지 않는다. */
+  onUnsyncedChanges: (data: { number: number }) => void;
   /** 소켓이 닫혔거나, 서버가 이 문서의 연결만 닫았다. */
   onClose: () => void;
 }
@@ -104,6 +123,11 @@ export interface DocumentConnectOptions {
    * 보기 연결은 서버가 변경을 받지 않으므로, 기기에만 남은 내용을 서버와 같은 것처럼 보여 주지 않게 한다.
    */
   persistLocally: boolean;
+  /**
+   * 기기 저장본을 다 읽은 뒤에 서버에 연결한다. `hasUnsent`를 믿어야 하는 화면만 켠다.
+   * IndexedDB가 답하지 않으면 `LOCAL_WAIT_MS`만 기다린다. 연결하기 전의 `awareness`는 null이다.
+   */
+  waitForLocal?: boolean;
   createProvider?: (options: ProviderOptions) => ProviderLike;
   createLocalStore?: (name: string, doc: Y.Doc) => LocalStoreLike | null;
   /** 문서를 만들자마자, 기기 저장본과 서버보다 먼저 부른다. 핀 페이지는 여기서 씨앗을 넣는다(결정 0028) */
@@ -138,7 +162,7 @@ function createIndexeddb(name: string, doc: Y.Doc): LocalStoreLike | null {
 export function connectTrip({
   tripId,
   ...options
-}: ConnectOptions): TripConnection {
+}: ConnectOptions): TrackedConnection {
   return connectDocument({ ...options, name: tripDocumentName(tripId) });
 }
 
@@ -156,17 +180,24 @@ export function connectDocument({
   token,
   url,
   persistLocally,
+  waitForLocal = false,
   createProvider = createHocuspocusProvider,
   createLocalStore = createIndexeddb,
   prepare,
-}: DocumentConnectOptions): TripConnection {
+}: DocumentConnectOptions): TrackedConnection {
   const doc = new Y.Doc();
   prepare?.(doc);
   const listeners = new Set<(state: ConnectionState) => void>();
+  const unsentListeners = new Set<() => void>();
+  // 아직 한 번도 맞추지 않았다. 기기 저장본에 안 보낸 변경이 있을 수 있다.
+  let unsent = true;
   let state = INITIAL_CONNECTION_STATE;
   let destroyed = false;
   let retryAttempt = 0;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let localTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 기기 저장본을 기다리는 동안에는 null이다 */
+  let provider: ProviderLike | null = null;
   // 소켓이 새로 연결될 때마다 센다. 그 사이 다시 연결됐으면 공급자가 스스로 인증하므로 예약한 재시도를 건너뛴다.
   let socketGeneration = 0;
 
@@ -194,78 +225,111 @@ export function connectDocument({
     retryTimer = setTimeout(() => {
       retryTimer = null;
       if (!destroyed && generation === socketGeneration) {
-        void provider.authenticate();
+        void provider?.authenticate();
       }
     }, retryDelay(retryAttempt));
     retryAttempt += 1;
   };
 
-  const provider = createProvider({
-    url,
-    name,
-    document: doc,
-    token,
-    onStatus: ({ status }) => {
-      if (state.status === "rejected") {
-        return;
-      }
-      if (status === WebSocketStatus.Connected) {
-        socketGeneration += 1;
-        update({ status: provider.isSynced ? "synced" : "connected" });
-      } else if (status === WebSocketStatus.Disconnected) {
+  const open = () => {
+    if (destroyed || provider !== null) {
+      return;
+    }
+    if (localTimer !== null) {
+      clearTimeout(localTimer);
+      localTimer = null;
+    }
+    provider = createProvider({
+      url,
+      name,
+      document: doc,
+      token,
+      onStatus: ({ status }) => {
+        if (state.status === "rejected") {
+          return;
+        }
+        if (status === WebSocketStatus.Connected) {
+          socketGeneration += 1;
+          update({ status: provider?.isSynced ? "synced" : "connected" });
+        } else if (status === WebSocketStatus.Disconnected) {
+          update({ status: "disconnected" });
+        } else if (state.status !== "disconnected") {
+          // 끊긴 뒤 다시 잇는 시도는 끊김으로 둔다. 시도마다 화면의 끊김 알림이 깜빡이지 않게 한다.
+          update({ status: "connecting" });
+        }
+      },
+      onAuthenticated: ({ scope }) => {
+        const readOnly = scope === "readonly";
+        // 다시 시도해서 들어왔다. 이미 맞춘 문서면 synced 알림이 다시 오지 않으므로 여기서 상태를 바꾼다.
+        if (state.status === "unavailable" || state.status === "disconnected") {
+          update({
+            readOnly,
+            status: provider?.isSynced ? "synced" : "connected",
+          });
+        } else {
+          update({ readOnly });
+        }
+      },
+      onAuthenticationFailed: ({ reason }) => {
+        if (state.status === "rejected") {
+          return;
+        }
+        if (reason === TOKEN_REJECTED_REASON) {
+          update({ status: "rejected" });
+          return;
+        }
+        // DB가 잠깐 멈춘 것처럼 토큰과 상관없는 실패다. 토큰을 지우지 않고 다시 연다.
+        update({ status: "unavailable" });
+        scheduleRetry();
+      },
+      onSynced: ({ state: synced }) => {
+        if (synced && state.status !== "rejected") {
+          retryAttempt = 0;
+          update({ status: "synced" });
+        }
+      },
+      onUnsyncedChanges: ({ number }) => {
+        const next = number > 0;
+        if (next === unsent || destroyed) {
+          return;
+        }
+        unsent = next;
+        for (const listener of unsentListeners) {
+          listener();
+        }
+      },
+      onClose: () => {
+        if (state.status === "rejected" || state.status === "unavailable") {
+          return;
+        }
+        // 서버가 이 문서의 연결만 닫으면 상태 알림이 오지 않는다. 직접 끊김으로 바꾸고 다시 연다.
         update({ status: "disconnected" });
-      } else if (state.status !== "disconnected") {
-        // 끊긴 뒤 다시 잇는 시도는 끊김으로 둔다. 시도마다 화면의 끊김 알림이 깜빡이지 않게 한다.
-        update({ status: "connecting" });
-      }
-    },
-    onAuthenticated: ({ scope }) => {
-      const readOnly = scope === "readonly";
-      // 다시 시도해서 들어왔다. 이미 맞춘 문서면 synced 알림이 다시 오지 않으므로 여기서 상태를 바꾼다.
-      if (state.status === "unavailable" || state.status === "disconnected") {
-        update({
-          readOnly,
-          status: provider.isSynced ? "synced" : "connected",
-        });
-      } else {
-        update({ readOnly });
-      }
-    },
-    onAuthenticationFailed: ({ reason }) => {
-      if (state.status === "rejected") {
-        return;
-      }
-      if (reason === TOKEN_REJECTED_REASON) {
-        update({ status: "rejected" });
-        return;
-      }
-      // DB가 잠깐 멈춘 것처럼 토큰과 상관없는 실패다. 토큰을 지우지 않고 다시 연다.
-      update({ status: "unavailable" });
-      scheduleRetry();
-    },
-    onSynced: ({ state: synced }) => {
-      if (synced && state.status !== "rejected") {
-        retryAttempt = 0;
-        update({ status: "synced" });
-      }
-    },
-    onClose: () => {
-      if (state.status === "rejected" || state.status === "unavailable") {
-        return;
-      }
-      // 서버가 이 문서의 연결만 닫으면 상태 알림이 오지 않는다. 직접 끊김으로 바꾸고 다시 연다.
-      update({ status: "disconnected" });
-      scheduleRetry();
-    },
-  });
+        scheduleRetry();
+      },
+    });
+  };
+
+  if (waitForLocal && local !== null) {
+    localTimer = setTimeout(open, LOCAL_WAIT_MS);
+    void local.whenSynced.then(open);
+  } else {
+    open();
+  }
 
   return {
     doc,
-    awareness: provider.awareness ?? null,
+    get awareness() {
+      return provider?.awareness ?? null;
+    },
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    hasUnsent: () => unsent,
+    subscribeUnsent: (listener) => {
+      unsentListeners.add(listener);
+      return () => unsentListeners.delete(listener);
     },
     reconnect() {
       if (destroyed || state.status === "rejected") {
@@ -275,19 +339,24 @@ export function connectDocument({
       if (retryTimer !== null) {
         clearTimeout(retryTimer);
         retryTimer = null;
-        void provider.authenticate();
+        void provider?.authenticate();
       }
       // 소켓이 끊겼으면 공급자의 기다림을 끊고 바로 연다. 열려 있으면 아무것도 안 한다.
-      void provider.connect();
+      void provider?.connect();
     },
     destroy() {
       destroyed = true;
       listeners.clear();
+      unsentListeners.clear();
       if (retryTimer !== null) {
         clearTimeout(retryTimer);
         retryTimer = null;
       }
-      provider.destroy();
+      if (localTimer !== null) {
+        clearTimeout(localTimer);
+        localTimer = null;
+      }
+      provider?.destroy();
       void local?.destroy();
       doc.destroy();
     },

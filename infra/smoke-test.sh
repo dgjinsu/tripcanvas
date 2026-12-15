@@ -49,6 +49,17 @@ loc=$(c -o /dev/null -w '%{redirect_url}' "http://localhost:$HTTP_PORT/some/path
 check "HTTP는 HTTPS로 보낸다 ($loc)" '[ "$loc" = "$ORIGIN/some/path?x=1" ]'
 c -D "$tmp/h" -o /dev/null "$ORIGIN/"
 check "보안 머리글을 붙인다" 'grep -qi "^x-content-type-options: nosniff" "$tmp/h"'
+type=$(c -o "$tmp/manifest" -w '%{http_code} %{content_type}' "$ORIGIN/manifest.webmanifest")
+check "매니페스트를 알맞은 종류로 내준다 ($type)" '[ "$type" = "200 application/manifest+json" ] && grep -q "\"share_target\"" "$tmp/manifest"'
+marker=smoke-share-$(date +%s)
+code=$(c -D "$tmp/h" -o "$tmp/share.html" -w '%{http_code}' "$ORIGIN/share?text=$marker")
+check "공유받기 경로가 화면을 주고 Referer에 주소를 싣지 않게 한다 ($code)" '[ "$code" = 200 ] && grep -q "<div id=\"root\">" "$tmp/share.html" && grep -qi "^referrer-policy: strict-origin.\{0,1\}$" "$tmp/h"'
+c -o /dev/null "http://localhost:$HTTP_PORT/share?text=$marker"
+# 다른 주소는 남는지도 본다. 로그를 못 읽어서 통과하는 일을 막는다.
+c -o /dev/null "$ORIGIN/?plain=$marker"
+sleep 1
+$COMPOSE logs nginx > "$tmp/nginx.log" 2>/dev/null || true
+check "공유받은 글이 접근 로그에 남지 않는다" 'grep -q "plain=$marker" "$tmp/nginx.log" && ! grep -q "text=$marker" "$tmp/nginx.log"'
 issuer=$(echo | openssl s_client -connect "${ORIGIN#https://}" -servername localhost 2>/dev/null | openssl x509 -noout -subject 2>/dev/null || true)
 check "인증서를 내준다 ($issuer)" '[ -n "$issuer" ]'
 
