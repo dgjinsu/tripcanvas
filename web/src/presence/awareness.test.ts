@@ -6,7 +6,10 @@ import {
   leave,
 } from "../test/awarenessPair";
 import {
+  announceTripRevision,
   groupPeople,
+  hasNewTripRevision,
+  remoteTripRevisions,
   listDevices,
   otherDevices,
   parseCursor,
@@ -308,5 +311,50 @@ describe("기기 두 대로 주고받기", () => {
     a.setLocalState(null);
     setPresenceFields(a, { cursor: null });
     expect(a.getLocalState()).toBeNull();
+  });
+});
+
+describe("여행 정보 고침 알림", () => {
+  let group: Awareness[] = [];
+  afterEach(() => {
+    destroyAwareness(...group);
+    group = [];
+  });
+
+  it("다른 기기가 고쳤다고 알리면 새 값으로 본다", () => {
+    group = createAwarenessGroup(2);
+    const [a, b] = group as [Awareness, Awareness];
+    let seen = remoteTripRevisions(b.getStates(), b.clientID);
+    expect(seen.size).toBe(0);
+
+    announceTripRevision(a, 1000);
+    const current = remoteTripRevisions(b.getStates(), b.clientID);
+    expect(current).toEqual(new Map([[a.clientID, 1000]]));
+    expect(hasNewTripRevision(seen, current)).toBe(true);
+    seen = current;
+
+    // 내 값과 같은 값을 다시 보면 새것이 아니다.
+    expect(
+      hasNewTripRevision(seen, remoteTripRevisions(b.getStates(), b.clientID)),
+    ).toBe(false);
+    // 내가 알린 값은 보지 않는다.
+    announceTripRevision(b, 2000);
+    expect(remoteTripRevisions(b.getStates(), b.clientID)).toEqual(seen);
+  });
+
+  it("같은 값을 가진 기기가 나갔다 다시 들어오면 새것으로 본다", () => {
+    const seen = new Map([[1, 1000]]);
+    expect(hasNewTripRevision(seen, new Map())).toBe(false);
+    expect(hasNewTripRevision(new Map(), new Map([[1, 1000]]))).toBe(true);
+  });
+
+  it("숫자가 아닌 값은 읽지 않는다", () => {
+    const states = new Map<number, unknown>([
+      [1, { tripRevision: "x" }],
+      [2, { tripRevision: Infinity }],
+      [3, { tripRevision: 5 }],
+      [4, null],
+    ]);
+    expect(remoteTripRevisions(states, 9)).toEqual(new Map([[3, 5]]));
   });
 });

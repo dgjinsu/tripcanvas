@@ -3,6 +3,7 @@ import { makeToken, MemoryStorage } from "../test/helpers";
 import {
   findTripIdByInviteCode,
   inviteKey,
+  listUsableTokens,
   readInviteCode,
   readUsableToken,
   removeToken,
@@ -57,6 +58,24 @@ describe("readUsableToken", () => {
     saveToken(storage, "t-1", makeToken({ trip: "t-1" }));
     removeToken(storage, "t-1");
     expect(readUsableToken(storage, "t-1", now)).toBeNull();
+  });
+});
+
+describe("listUsableTokens", () => {
+  it("쓸 수 있는 토큰이 있는 여행만 돌려준다", () => {
+    const storage = new MemoryStorage();
+    const now = Date.now();
+    saveToken(storage, "t-1", makeToken({ trip: "t-1", sub: "p-1" }));
+    saveToken(storage, "t-2", makeToken({ trip: "t-2", exp: 1 }));
+    saveToken(storage, "t-3", makeToken({ trip: "t-other" }));
+    saveJoin(storage, "t-4", makeToken({ trip: "t-4", role: "VIEW" }), "code");
+    storage.setItem("다른 키", "x");
+
+    const list = listUsableTokens(storage, now);
+    expect(list.map((t) => t.tripId).sort()).toEqual(["t-1", "t-4"]);
+    expect(list.find((t) => t.tripId === "t-4")?.stored.claims.role).toBe(
+      "VIEW",
+    );
   });
 });
 

@@ -13,7 +13,7 @@ import com.tripcanvas.api.participant.Participant;
 import com.tripcanvas.api.participant.ParticipantColor;
 import com.tripcanvas.api.participant.ParticipantRepository;
 import com.tripcanvas.api.participant.ParticipantResponse;
-import com.tripcanvas.api.trip.TripDtos.CreateTripRequest;
+import com.tripcanvas.api.trip.TripDtos.TripRequest;
 import com.tripcanvas.api.trip.TripDtos.CreateTripResponse;
 import com.tripcanvas.api.trip.TripDtos.InviteCodesResponse;
 import com.tripcanvas.api.trip.TripDtos.MyTrip;
@@ -45,7 +45,7 @@ public class TripService {
 
     /** 여행, 만든 사람의 참여자 행, 편집용·보기용 초대를 함께 만들고 편집 권한 토큰을 준다. */
     @Transactional
-    public CreateTripResponse create(KakaoAccount me, CreateTripRequest request) {
+    public CreateTripResponse create(KakaoAccount me, TripRequest request) {
         Trip trip = trips.save(new Trip(request.title(), request.startDate(), request.endDate(), request.region()));
         Participant owner = participants.save(new Participant(trip, me.nickname(), ParticipantColor.OWNER, me.id()));
         // 여행과 만든 사람은 서로를 가리킨다. 둘 다 저장한 뒤 채운다(api/CLAUDE.md 'DB').
@@ -63,10 +63,15 @@ public class TripService {
         if (mine.isEmpty()) {
             return List.of();
         }
-        Map<UUID, Integer> pinCounts = summaries.findByTripIdIn(mine.stream().map(Trip::getId).toList()).stream()
+        List<UUID> ids = mine.stream().map(Trip::getId).toList();
+        Map<UUID, Integer> pinCounts = summaries.findByTripIdIn(ids).stream()
                 .collect(Collectors.toMap(TripSummary::getTripId, TripSummary::getPinCount));
+        Map<UUID, List<Participant>> people = participants.findByTrip_IdInOrderByIdAsc(ids).stream()
+                .collect(Collectors.groupingBy(participant -> participant.getTrip().getId()));
         return mine.stream()
-                .map(trip -> MyTrip.of(trip, pinCounts.getOrDefault(trip.getId(), 0)))
+                .map(trip -> MyTrip.of(trip, pinCounts.getOrDefault(trip.getId(), 0),
+                        ParticipantResponse.listOf(people.getOrDefault(trip.getId(), List.of()),
+                                trip.getCreatedBy())))
                 .toList();
     }
 
@@ -89,6 +94,21 @@ public class TripService {
     public TripResponse get(ParticipantToken token, UUID tripId) {
         requireSameTrip(token, tripId);
         return trips.findById(tripId).map(TripResponse::of).orElseThrow(TripService::tripNotFound);
+    }
+
+    /**
+     * 제목, 기간, 지역을 바꾼다. 편집 권한이면 누구나 한다(결정 0033).
+     * 핀과 동선은 Day 번호로 붙어 있다. 기간이 줄어 밖으로 나간 Day의 동선과 밤의 숙소는 지우지 않고 숨긴다.
+     */
+    @Transactional
+    public TripResponse update(ParticipantToken token, UUID tripId, TripRequest request) {
+        requireSameTrip(token, tripId);
+        if (token.role() != InviteRole.EDIT) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "보기 권한으로는 여행 정보를 고칠 수 없다.");
+        }
+        Trip trip = trips.findById(tripId).orElseThrow(TripService::tripNotFound);
+        trip.update(request.title(), request.startDate(), request.endDate(), request.region());
+        return TripResponse.of(trip);
     }
 
     @Transactional(readOnly = true)

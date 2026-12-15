@@ -5,6 +5,7 @@ import {
   getInviteCodes,
   getParticipants,
   getTrip,
+  updateTrip,
   type InviteCodes,
   type Participant,
   type Trip,
@@ -12,7 +13,14 @@ import {
 import type { ParticipantClaims } from "../auth/participantToken";
 import { Loading, Notice, TopBar } from "../components/ui";
 import type { MapLoader } from "../map/mapView";
+import {
+  announceTripRevision,
+  hasNewTripRevision,
+  remoteTripRevisions,
+} from "../presence/awareness";
 import { useTripConnection } from "../realtime/useTripConnection";
+import type { TripFormValues } from "../trip/tripForm";
+import { createTripRefresher, type TripRefresher } from "../trip/tripRefresh";
 import { TripMapScreen } from "../tripMap/TripMapScreen";
 
 type Loaded<T> =
@@ -116,6 +124,83 @@ export function TripView({
     return next;
   }, [tripId, token]);
 
+  // 여행 정보는 문서가 아니라 API 서버에 있다(결정 0033). 고친 기기가 접속 상태로 알리면 다시 받는다.
+  // 알림을 놓쳤을 수도 있으니 화면으로 돌아올 때와 서버와 문서를 다시 맞출 때도 다시 받는다.
+  // 2초에 한 번으로 묶고, 마지막 요청의 응답만 쓴다. 실패하면 지금 값을 그대로 쓴다.
+  // 이펙트가 만들고 치운다. 아래 이펙트들보다 먼저 선언해 먼저 돈다.
+  const refresher = useRef<TripRefresher<Trip> | null>(null);
+  useEffect(() => {
+    const next = createTripRefresher<Trip>({
+      load: () => getTrip(tripId, token),
+      apply: (trip) =>
+        setData((current) =>
+          current.status === "ok"
+            ? { status: "ok", data: { ...current.data, trip } }
+            : current,
+        ),
+      onError: (error) => {
+        if (isApiError(error, 401)) {
+          rejectToken();
+        }
+      },
+    });
+    refresher.current = next;
+    return () => {
+      next.dispose();
+      refresher.current = null;
+    };
+  }, [tripId, token, rejectToken]);
+  const refreshTrip = useCallback(() => refresher.current?.request(), []);
+
+  // 끊겼다 다시 맞추면 그사이 고친 기기가 나갔을 수 있다. 그 기기의 알림은 오지 않는다.
+  const synced = state.status === "synced";
+  useEffect(() => {
+    if (synced) {
+      refreshTrip();
+    }
+  }, [synced, refreshTrip]);
+
+  const awareness = connection?.awareness ?? null;
+  useEffect(() => {
+    if (awareness === null) {
+      return;
+    }
+    let seen = remoteTripRevisions(awareness.getStates(), awareness.clientID);
+    const onChange = () => {
+      const current = remoteTripRevisions(
+        awareness.getStates(),
+        awareness.clientID,
+      );
+      if (hasNewTripRevision(seen, current)) {
+        refreshTrip();
+      }
+      seen = current;
+    };
+    awareness.on("change", onChange);
+    return () => awareness.off("change", onChange);
+  }, [awareness, refreshTrip]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        refreshTrip();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refreshTrip]);
+
+  const saveTrip = useCallback(
+    async (values: TripFormValues) => {
+      const trip = await updateTrip(tripId, token, values);
+      refresher.current?.saved(trip);
+      if (awareness !== null) {
+        announceTripRevision(awareness, Date.now());
+      }
+    },
+    [tripId, token, awareness],
+  );
+
   // 쓰기 막기는 서버의 읽기 전용 표시만 믿지 않는다. 인증 응답 전에는 false라서 토큰의 권한으로도 본다.
   const readOnly = claims.role === "VIEW" || state.readOnly;
 
@@ -131,6 +216,7 @@ export function TripView({
         state={state}
         invites={invites}
         onUnknownParticipant={refreshParticipants}
+        onSaveTrip={saveTrip}
         {...(loadMap ? { loadMap } : {})}
       />
     );

@@ -41,7 +41,15 @@ import {
 import { confirmPin, moveStop, setPinDay, unconfirmPin } from "../collab/route";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
+import { TripForm } from "../components/TripForm";
 import { Notice } from "../components/ui";
+import {
+  mergeTripEdit,
+  sameTripValues,
+  type TripFormValues,
+} from "../trip/tripForm";
+import { Link } from "react-router";
+import { describeImpact, periodImpact, type PeriodImpact } from "./periodEdit";
 import { isLatLng, type LatLng } from "../geo/latLng";
 import { LineLayer } from "../map/LineLayer";
 import { MapCanvas } from "../map/MapCanvas";
@@ -152,6 +160,7 @@ export function TripMapScreen({
   state,
   invites,
   onUnknownParticipant,
+  onSaveTrip,
   loadMap = loadKakaoMap,
 }: {
   trip: Trip;
@@ -167,6 +176,8 @@ export function TripMapScreen({
    * 받기가 실패하면 거절되는 약속을 돌려준다
    */
   onUnknownParticipant?: () => Promise<void>;
+  /** 여행 정보를 고친다(결정 0033). 실패하면 던진다. 없으면 고치기 단추를 숨긴다 */
+  onSaveTrip?: (values: TripFormValues) => Promise<void>;
   /** 테스트는 가짜 지도를 넘긴다 */
   loadMap?: MapLoader;
 }) {
@@ -256,7 +267,12 @@ export function TripMapScreen({
   const [map, setMap] = useState<MapView | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   // 고른 탭. Day 번호거나 후보 탭(CANDIDATES_TAB)이다. 고른 Day의 동선을 지도에 진하게 그린다.
-  const [tab, setTab] = useState(1);
+  const [pickedTab, setTab] = useState(1);
+  // 기간을 줄여 고른 Day가 없어지면 마지막 Day를 보여 준다.
+  const tab =
+    pickedTab === CANDIDATES_TAB || pickedTab <= days.length
+      ? pickedTab
+      : (days.at(-1)?.number ?? CANDIDATES_TAB);
   // 숙소 비교를 여는 동안 지도에 숙소 핀만 그린다. 패널에서 끌 수 있다.
   const [onlyLodging, setOnlyLodging] = useState(true);
   const focusDay = days.some((d) => d.number === tab) ? tab : null;
@@ -706,7 +722,21 @@ export function TripMapScreen({
       </div>
 
       <aside className="trip-card card">
-        <TripHeader trip={trip} />
+        <TripHeader
+          trip={trip}
+          {...(canEdit && onSaveTrip
+            ? {
+                onSave: onSaveTrip,
+                impactOf: (values: TripFormValues) =>
+                  periodImpact(
+                    route,
+                    lodging,
+                    values.startDate,
+                    values.endDate,
+                  ),
+              }
+            : {})}
+        />
         <ConnectionBadge state={state} />
         {readOnly && (
           <Notice>보기 전용으로 들어왔어요. 내용을 볼 수만 있어요.</Notice>
@@ -1059,10 +1089,86 @@ function LodgingNote({
   );
 }
 
-function TripHeader({ trip }: { trip: Trip }) {
+/** 여행 제목, 기간, 지역. 편집 권한이면 `고치기`로 그 자리에서 고친다(결정 0033) */
+function TripHeader({
+  trip,
+  onSave,
+  impactOf,
+}: {
+  trip: Trip;
+  onSave?: (values: TripFormValues) => Promise<void>;
+  impactOf?: (values: TripFormValues) => PeriodImpact | null;
+}) {
+  // 폼을 연 때의 값. 그 뒤 남이 고친 칸은 내가 바꾸지 않았으면 지금 값으로 보낸다.
+  const [opened, setOpened] = useState<TripFormValues | null>(null);
+  const current: TripFormValues = {
+    title: trip.title,
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    region: trip.region,
+  };
+  const setEditing = (on: boolean) => setOpened(on ? current : null);
+  if (opened !== null && onSave) {
+    const changedByOthers = !sameTripValues(opened, current);
+    return (
+      <TripForm
+        className="trip-edit"
+        heading="여행 정보 고치기"
+        initial={opened}
+        submitLabel="저장"
+        sendingLabel="저장하는 중이에요"
+        errorContext="updateTrip"
+        canCancel
+        onCancel={() => setEditing(false)}
+        submit={async (values) => {
+          await onSave(mergeTripEdit(opened, values, current));
+          setEditing(false);
+        }}
+        note={(values) => {
+          const impact = impactOf?.(mergeTripEdit(opened, values, current));
+          const lines = impact ? describeImpact(impact) : [];
+          return (
+            <>
+              {changedByOthers && (
+                <Notice>
+                  폼을 연 뒤 다른 사람이 여행 정보를 바꿨어요. 내가 고친 칸만
+                  저장하고 나머지는 바뀐 값을 그대로 둬요.
+                </Notice>
+              )}
+              <p className="faint">
+                Day 번호는 그대로예요. 시작 날짜를 옮기면 Day마다 날짜만
+                바뀌어요.
+              </p>
+              {lines.length > 0 && (
+                <Notice tone="warn">
+                  {lines.map((line) => (
+                    <span key={line}>{line}</span>
+                  ))}
+                </Notice>
+              )}
+            </>
+          );
+        }}
+      />
+    );
+  }
   return (
     <div>
-      <h1 className="trip-title">{trip.title}</h1>
+      <Link className="back-link" to="/">
+        ← 내 여행
+      </Link>
+      <div className="row spread">
+        <h1 className="trip-title">{trip.title}</h1>
+        {onSave && (
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => setEditing(true)}
+          >
+            고치기
+          </button>
+        )}
+      </div>
       <p className="row sub">
         <span>{formatDateRange(trip.startDate, trip.endDate)}</span>
         <span aria-hidden="true">·</span>

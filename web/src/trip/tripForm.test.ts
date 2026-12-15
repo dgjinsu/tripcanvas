@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { nicknameError, validateTripForm } from "./tripForm";
+import {
+  mergeTripEdit,
+  nicknameError,
+  sameTripValues,
+  validateTripForm,
+} from "./tripForm";
 
 const good = {
   title: "부산 2박 3일",
@@ -86,5 +91,45 @@ describe("nicknameError", () => {
     expect(nicknameError("가".repeat(31))).toBe(
       "이름은 30자까지 쓸 수 있어요.",
     );
+  });
+});
+
+describe("mergeTripEdit", () => {
+  const opened = {
+    title: "부산 2박 3일",
+    startDate: "2027-03-14",
+    endDate: "2027-03-16",
+    region: "부산",
+  };
+
+  it("남이 바꾼 칸은 지금 값을, 내가 바꾼 칸은 내 값을 쓴다", () => {
+    const current = { ...opened, title: "부산 여행" };
+    const edited = { ...opened, endDate: "2027-03-17" };
+    expect(mergeTripEdit(opened, edited, current)).toEqual({
+      ...opened,
+      title: "부산 여행",
+      endDate: "2027-03-17",
+    });
+  });
+
+  it("기간은 시작과 끝을 한 묶음으로 본다", () => {
+    const current = {
+      ...opened,
+      startDate: "2027-03-10",
+      endDate: "2027-03-12",
+    };
+    const edited = { ...opened, endDate: "2027-03-15" };
+    expect(mergeTripEdit(opened, edited, current)).toMatchObject({
+      startDate: "2027-03-14",
+      endDate: "2027-03-15",
+    });
+    expect(
+      mergeTripEdit(opened, { ...opened, title: "새 제목" }, current),
+    ).toMatchObject({ title: "새 제목", startDate: "2027-03-10" });
+  });
+
+  it("같은 값인지 본다", () => {
+    expect(sameTripValues(opened, { ...opened })).toBe(true);
+    expect(sameTripValues(opened, { ...opened, region: "해운대" })).toBe(false);
   });
 });

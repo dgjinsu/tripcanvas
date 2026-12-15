@@ -74,6 +74,24 @@ export function readInviteCode(
   return storage.getItem(inviteKey(tripId));
 }
 
+/** 이 기기에 쓸 수 있는 토큰이 있는 여행들. 내 여행 목록의 "초대받은 여행"에 쓴다. */
+export function listUsableTokens(
+  storage: KeyValueStorage,
+  nowMs: number,
+): { tripId: string; stored: StoredToken }[] {
+  const ids: string[] = [];
+  for (let i = 0; i < storage.length; i += 1) {
+    const key = storage.key(i);
+    if (key !== null && key.startsWith(TOKEN_PREFIX)) {
+      ids.push(key.slice(TOKEN_PREFIX.length));
+    }
+  }
+  return ids.flatMap((tripId) => {
+    const stored = readUsableToken(storage, tripId, nowMs);
+    return stored === null ? [] : [{ tripId, stored }];
+  });
+}
+
 /** 이 초대 코드로 들어온 적 있는 여행 id를 찾는다. */
 export function findTripIdByInviteCode(
   storage: KeyValueStorage,

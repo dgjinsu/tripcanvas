@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Awareness } from "y-protocols/awareness";
+import { announceTripRevision } from "../presence/awareness";
+import { createAwarenessGroup, destroyAwareness } from "../test/awarenessPair";
 import { fakeConnection } from "../test/fakeConnection";
 import { fakeFetch, makeToken, problem, type FakeReply } from "../test/helpers";
 import { renderApp } from "../test/renderApp";
@@ -304,4 +307,52 @@ describe("여행 화면", () => {
       api.calls.filter((c) => c.url === "/api/trips/t-1/token"),
     ).toHaveLength(1);
   });
+});
+
+describe("여행 정보 다시 받기 (결정 0033)", () => {
+  const groups: Awareness[][] = [];
+  afterEach(() => {
+    for (const group of groups.splice(0)) {
+      destroyAwareness(...group);
+    }
+  });
+
+  it("다른 기기가 고쳤다고 알리거나 다시 맞추면 여행을 다시 받아 Day 탭을 바꾼다", async () => {
+    const group = createAwarenessGroup(2);
+    groups.push(group);
+    const [mine, theirs] = group as [Awareness, Awareness];
+    fakeConnection.setAwareness(mine);
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
+    );
+    let current = trip;
+    const api = setup(
+      tripRoutes({
+        "GET /api/trips/t-1": () => ({ status: 200, body: current }),
+      }),
+    );
+    await screen.findByRole("heading", { name: "부산 2박 3일" });
+    const tripGets = () =>
+      api.calls.filter((c) => c.method === "GET" && c.url === "/api/trips/t-1")
+        .length;
+    const before = tripGets();
+
+    current = { ...trip, endDate: "2026-03-15" };
+    act(() => announceTripRevision(theirs, 1));
+    await waitFor(() =>
+      expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+        "Day 1",
+        "Day 2",
+        "후보 0",
+      ]),
+    );
+    expect(tripGets()).toBe(before + 1);
+
+    // 끊긴 사이 고친 기기가 나갔으면 알림이 없다. 다시 맞출 때 받는다(2초에 한 번으로 묶는다).
+    current = trip;
+    await act(() => new Promise((resolve) => setTimeout(resolve, 2100)));
+    fakeConnection.emit({ status: "synced" });
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(4));
+  }, 10_000);
 });

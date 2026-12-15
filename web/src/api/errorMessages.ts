@@ -4,7 +4,7 @@ import { ApiError, NETWORK_ERROR_STATUS } from "./client";
 
 /** 오류가 어디서 났는가. 같은 404라도 초대와 여행의 안내가 다르다. */
 export type ErrorContext =
-  "general" | "invite" | "trip" | "createTrip" | "join";
+  "general" | "invite" | "trip" | "createTrip" | "updateTrip" | "join";
 
 const SERVER_DOWN = "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
 const UNKNOWN = "문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.";
@@ -27,7 +27,9 @@ export function errorMessage(
   }
   switch (error.code) {
     case "VALIDATION":
-      return context === "createTrip" || context === "join"
+      return context === "createTrip" ||
+        context === "updateTrip" ||
+        context === "join"
         ? "입력한 내용을 다시 확인해 주세요."
         : UNKNOWN;
     case "UNAUTHORIZED":
@@ -36,8 +38,11 @@ export function errorMessage(
         : "로그인이 끝났어요. 다시 로그인해 주세요.";
     case "FORBIDDEN":
       // 초대 링크로 만든 사람의 이름을 고르면 403이다(결정 0009).
-      return context === "join"
-        ? "만든 사람은 카카오로 로그인해서 들어와요."
+      if (context === "join") {
+        return "만든 사람은 카카오로 로그인해서 들어와요.";
+      }
+      return context === "updateTrip"
+        ? "보기 권한으로는 여행 정보를 고칠 수 없어요."
         : "이 여행에 들어갈 수 없어요.";
     case "NOT_FOUND":
       if (context === "invite") {

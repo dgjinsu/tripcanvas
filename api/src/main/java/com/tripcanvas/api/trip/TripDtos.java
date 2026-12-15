@@ -5,7 +5,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import com.tripcanvas.api.participant.ParticipantResponse;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 
 /** {@code /api/trips}의 요청과 응답 모양(docs/architecture.md 'API > M2'). */
@@ -17,14 +19,14 @@ public final class TripDtos {
     private TripDtos() {
     }
 
-    /** {@code POST /api/trips} 요청. 앞뒤 공백을 지운 뒤 길이를 본다. */
-    public record CreateTripRequest(
+    /** {@code POST /api/trips}와 {@code PUT /api/trips/{id}} 요청. 앞뒤 공백을 지운 뒤 길이를 본다. */
+    public record TripRequest(
             @NotBlank(message = "1~100자로 쓴다.") @Size(max = 100, message = "1~100자로 쓴다.") String title,
             @NotNull(message = "시작 날짜가 없다.") LocalDate startDate,
             @NotNull(message = "끝 날짜가 없다.") LocalDate endDate,
             @NotBlank(message = "1~50자로 쓴다.") @Size(max = 50, message = "1~50자로 쓴다.") String region) {
 
-        public CreateTripRequest {
+        public TripRequest {
             title = title == null ? null : title.strip();
             region = region == null ? null : region.strip();
         }
@@ -45,13 +47,13 @@ public final class TripDtos {
     public record CreateTripResponse(TripResponse trip, String participantToken) {
     }
 
-    /** {@code GET /api/trips}의 한 줄. 여행의 필드와 장소 수. */
+    /** {@code GET /api/trips}의 한 줄. 여행의 필드, 장소 수, 참여자(들어온 순서). */
     public record MyTrip(UUID id, String title, LocalDate startDate, LocalDate endDate, String region,
-            int pinCount) {
+            int pinCount, List<ParticipantResponse> participants) {
 
-        static MyTrip of(Trip trip, int pinCount) {
+        static MyTrip of(Trip trip, int pinCount, List<ParticipantResponse> participants) {
             return new MyTrip(trip.getId(), trip.getTitle(), trip.getStartDate(), trip.getEndDate(),
-                    trip.getRegion(), pinCount);
+                    trip.getRegion(), pinCount, participants);
         }
     }
 

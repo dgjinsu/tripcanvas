@@ -36,6 +36,7 @@
 | [0030](0030-monitoring-inside-server-only.md) | 모니터링은 같은 서버의 Prometheus·Loki·Grafana로 하고, 바깥에 열지 않는다 | 2026-12-15 |
 | [0031](0031-nginx-certbot-ghcr-ssh-deploy.md) | 화면 이미지의 Nginx가 맨 앞에 서고, 인증서는 certbot webroot로, 배포는 GHCR과 SSH로 한다 | 2026-12-15 |
 | [0032](0032-daily-pg-dump-on-server.md) | PostgreSQL은 매일 한 번 pg_dump로 떠서 서버에 14일 둔다 | 2026-12-15 |
+| [0033](0033-trip-period-edit-keeps-day-numbers.md) | 여행 기간은 편집 권한이면 고치고, Day 번호는 그대로 둔다 | 2026-12-15 |
 
 ## 쓰는 방법
 

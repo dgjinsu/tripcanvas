@@ -68,6 +68,14 @@ public class Trip {
         return region;
     }
 
+    /** 제목, 기간, 지역을 바꾼다. 핀과 동선은 Day 번호로 붙어 있어서 날짜만 함께 밀린다(결정 0033). */
+    public void update(String title, LocalDate startDate, LocalDate endDate, String region) {
+        this.title = title;
+        this.startDate = startDate;
+        this.endDate = endDate;
+        this.region = region;
+    }
+
     public Participant getCreatedBy() {
         return createdBy;
     }

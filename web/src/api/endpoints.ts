@@ -13,6 +13,8 @@ export interface Trip {
 
 export interface TripSummary extends Trip {
   pinCount: number;
+  /** 들어온 순서. 만든 사람이 맨 앞이다 */
+  participants: Participant[];
 }
 
 export interface Participant {
@@ -116,6 +118,18 @@ export function getInviteCodes(tripId: string): Promise<InviteCodes> {
 export function getTrip(tripId: string, token: string): Promise<Trip> {
   return apiRequest<Trip>("GET", path("trips", tripId), {
     auth: participant(token),
+  });
+}
+
+/** 제목, 기간, 지역을 고친다. 편집 권한 토큰이어야 한다(결정 0033) */
+export function updateTrip(
+  tripId: string,
+  token: string,
+  input: NewTrip,
+): Promise<Trip> {
+  return apiRequest<Trip>("PUT", path("trips", tripId), {
+    auth: participant(token),
+    body: input,
   });
 }
 

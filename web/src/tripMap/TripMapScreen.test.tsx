@@ -9,9 +9,11 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
+import { ApiError } from "../api/client";
 import type { Participant, Place, Trip } from "../api/endpoints";
 import {
   createDroppedPin,
@@ -32,6 +34,7 @@ import type {
 import { createAwarenessGroup, destroyAwareness } from "../test/awarenessPair";
 import { fakeMapLoader } from "../test/fakeMapView";
 import { fakeFetch, type FakeReply } from "../test/helpers";
+import type { TripFormValues } from "../trip/tripForm";
 import { TripMapScreen } from "./TripMapScreen";
 
 const trip: Trip = {
@@ -82,11 +85,13 @@ function setup({
   routes = {},
   doc = new Y.Doc(),
   onUnknownParticipant,
+  onSaveTrip,
 }: {
   role?: "EDIT" | "VIEW";
   routes?: Record<string, FakeReply>;
   doc?: Y.Doc;
   onUnknownParticipant?: () => Promise<void>;
+  onSaveTrip?: (values: TripFormValues) => Promise<void>;
 } = {}) {
   const api = fakeFetch({
     // 핀이 없으면 여행 지역으로 지도를 옮긴다.
@@ -109,27 +114,33 @@ function setup({
     destroy: () => undefined,
   };
   const loader = fakeMapLoader();
-  render(
-    <TripMapScreen
-      trip={trip}
-      participants={participants}
-      meId="p-minji"
-      token="token-a"
-      readOnly={role === "VIEW"}
-      connection={connection}
-      state={synced}
-      invites={null}
-      loadMap={loader}
-      {...(onUnknownParticipant ? { onUnknownParticipant } : {})}
-    />,
+  const screenFor = (shown: Trip) => (
+    <MemoryRouter>
+      <TripMapScreen
+        trip={shown}
+        participants={participants}
+        meId="p-minji"
+        token="token-a"
+        readOnly={role === "VIEW"}
+        connection={connection}
+        state={synced}
+        invites={null}
+        loadMap={loader}
+        {...(onUnknownParticipant ? { onUnknownParticipant } : {})}
+        {...(onSaveTrip ? { onSaveTrip } : {})}
+      />
+    </MemoryRouter>
   );
+  const { rerender } = render(screenFor(trip));
+  /** 여행 정보가 바뀐 것처럼 다시 그린다 */
+  const showTrip = (shown: Trip) => rerender(screenFor(shown));
   const map = async () => {
     await waitFor(() => expect(loader.created()).not.toBeNull());
     // 지도를 만든 뒤 화면이 우클릭·끌기 처리를 붙일 때까지 이펙트를 다 돌린다.
     await act(() => Promise.resolve());
     return loader.created()!;
   };
-  return { api, doc, mine, theirs, map };
+  return { api, doc, mine, theirs, map, showTrip };
 }
 
 function firePointer(target: EventTarget, type: string, x: number, y: number) {
@@ -1214,5 +1225,125 @@ describe("날짜별 동선 (F-07)", () => {
       within(dayList(1)).queryAllByRole("button", { name: /순서 바꾸기$/ }),
     ).toHaveLength(0);
     expect(screen.getByText("직선 거리 합 1.1km")).toBeTruthy();
+  });
+});
+
+describe("여행 정보 고치기 (결정 0033)", () => {
+  it("편집 권한이면 그 자리에서 고치고, 줄이는 기간 밖의 장소를 알린다", async () => {
+    const user = userEvent.setup();
+    const doc = new Y.Doc();
+    const id = createDroppedPin(
+      doc,
+      { position: { lat: 35.2, lng: 129.1 }, name: "해운대" },
+      { participantId: "p-owner", origin: "remote" },
+    );
+    confirmPin(doc, id, 3, { participantId: "p-owner", origin: "remote" });
+    const onSaveTrip = vi.fn(() => Promise.resolve());
+    setup({ doc, onSaveTrip });
+
+    expect(
+      screen.getByRole("link", { name: "← 내 여행" }).getAttribute("href"),
+    ).toBe("/");
+    await user.click(screen.getByRole("button", { name: "고치기" }));
+    const form = screen.getByRole("form", { name: "여행 정보 고치기" });
+    expect(within(form).getByLabelText<HTMLInputElement>("제목").value).toBe(
+      "부산 2박 3일",
+    );
+
+    const end = within(form).getByLabelText("끝 날짜");
+    await user.clear(end);
+    await user.type(end, "2026-03-15");
+    expect(
+      within(form).getByText(
+        "Day 3의 장소 1곳이 기간 밖으로 나가요. 후보 탭의 'Day를 정하지 않은 확정 장소'에 보여요.",
+      ),
+    ).toBeTruthy();
+
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    expect(onSaveTrip).toHaveBeenCalledWith({
+      title: "부산 2박 3일",
+      startDate: "2026-03-14",
+      endDate: "2026-03-15",
+      region: "busan",
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("form", { name: "여행 정보 고치기" }),
+      ).toBeNull(),
+    );
+  });
+
+  it("폼을 연 뒤 남이 바꾼 칸은 되돌리지 않고 내가 고친 칸만 보낸다", async () => {
+    const user = userEvent.setup();
+    const onSaveTrip = vi.fn(() => Promise.resolve());
+    const { showTrip } = setup({ onSaveTrip });
+    await user.click(screen.getByRole("button", { name: "고치기" }));
+    showTrip({ ...trip, title: "부산 여행" });
+    const form = screen.getByRole("form", { name: "여행 정보 고치기" });
+    expect(
+      within(form).getByText(/폼을 연 뒤 다른 사람이 여행 정보를 바꿨어요/),
+    ).toBeTruthy();
+    const region = within(form).getByLabelText("지역");
+    await user.clear(region);
+    await user.type(region, "해운대");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    expect(onSaveTrip).toHaveBeenCalledWith({
+      title: "부산 여행",
+      startDate: "2026-03-14",
+      endDate: "2026-03-16",
+      region: "해운대",
+    });
+  });
+
+  it("기간을 줄이면 기간 밖 Day의 장소가 Day를 정하지 않은 확정 장소로 가고, 늘리면 돌아온다", async () => {
+    const user = userEvent.setup();
+    const doc = new Y.Doc();
+    const id = createDroppedPin(
+      doc,
+      { position: { lat: 35.2, lng: 129.1 }, name: "해운대" },
+      { participantId: "p-owner", origin: "remote" },
+    );
+    confirmPin(doc, id, 3, { participantId: "p-owner", origin: "remote" });
+    const { showTrip } = setup({ doc });
+    await user.click(screen.getByRole("tab", { name: "Day 3" }));
+    expect(
+      screen.getByRole("list", { name: "Day 3 동선" }).textContent,
+    ).toContain("해운대");
+
+    showTrip({ ...trip, endDate: "2026-03-15" });
+    // 고른 Day 3이 없어지면 마지막 Day를 보여 준다.
+    expect(
+      screen.getByRole("tab", { name: "Day 2" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    await user.click(screen.getByRole("tab", { name: /^후보/ }));
+    expect(
+      screen.getByRole("list", { name: "Day를 정하지 않은 확정 장소" })
+        .textContent,
+    ).toContain("해운대");
+
+    showTrip(trip);
+    await user.click(screen.getByRole("tab", { name: "Day 3" }));
+    expect(
+      screen.getByRole("list", { name: "Day 3 동선" }).textContent,
+    ).toContain("해운대");
+  });
+
+  it("저장이 실패하면 폼에 안내하고 닫지 않는다", async () => {
+    const user = userEvent.setup();
+    const onSaveTrip = vi.fn(() =>
+      Promise.reject(new ApiError(403, "FORBIDDEN", null)),
+    );
+    setup({ onSaveTrip });
+    await user.click(screen.getByRole("button", { name: "고치기" }));
+    await user.click(screen.getByRole("button", { name: "저장" }));
+    expect(
+      await screen.findByText("보기 권한으로는 여행 정보를 고칠 수 없어요."),
+    ).toBeTruthy();
+    expect(screen.getByRole("form", { name: "여행 정보 고치기" })).toBeTruthy();
+  });
+
+  it("보기 권한이면 고치기 단추가 없다", () => {
+    setup({ role: "VIEW", onSaveTrip: () => Promise.resolve() });
+    expect(screen.queryByRole("button", { name: "고치기" })).toBeNull();
   });
 });

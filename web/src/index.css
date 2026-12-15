@@ -378,6 +378,32 @@ p {
   font-size: 15px;
 }
 
+.trip-section,
+.joined-trips {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.joined-trips .trip-section {
+  margin-top: 4px;
+}
+
+.trip-people .av {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+
+/* 여행 화면에서 목록으로 */
+.back-link {
+  display: inline-block;
+  margin-bottom: 4px;
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
 /* Day 탭 */
 .tabs {
   display: flex;
