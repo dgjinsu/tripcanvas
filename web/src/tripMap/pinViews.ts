@@ -98,9 +98,9 @@ function mapLabel(pin: Pin, label: string, votes: number): string {
     : label;
 }
 
-type PinLook = Pick<PinView, "kind" | "dayColor" | "number">;
+type PinLook = Pick<PinView, "kind" | "dayColor" | "number" | "dimmed">;
 
-function pinLook(pin: Pin, route: Route): PinLook {
+function pinLook(pin: Pin, route: Route, focusDay: number | null): PinLook {
   if (pin.category === "lodging") {
     return { kind: "lodging" };
   }
@@ -112,7 +112,12 @@ function pinLook(pin: Pin, route: Route): PinLook {
     return { kind: "confirmed" };
   }
   const number = (route.days.get(day) ?? []).indexOf(pin.id) + 1;
-  return { kind: "stop", dayColor: dayColor(day), number };
+  return {
+    kind: "stop",
+    dayColor: dayColor(day),
+    number,
+    ...(focusDay !== null && focusDay !== day ? { dimmed: true } : {}),
+  };
 }
 
 /** 비어 있는 동선. 테스트와 아직 읽지 않은 화면이 쓴다 */
@@ -137,6 +142,8 @@ export interface PinViewInput {
   votes?: ReadonlyMap<string, readonly Voter[]>;
   /** 확정 핀의 Day와 순서 */
   route?: Route;
+  /** 고른 Day. 다른 Day의 동선 핀은 흐리게 그린다. 후보 탭이면 null이다 */
+  focusDay?: number | null;
 }
 
 /**
@@ -153,6 +160,7 @@ export function buildPinViews({
   canEdit,
   votes = new Map(),
   route = EMPTY_ROUTE,
+  focusDay = null,
 }: PinViewInput): PinView[] {
   const views: PinView[] = [];
   const pinnedPlaces = new Set<string>();
@@ -175,7 +183,7 @@ export function buildPinViews({
         pinLabel(pin, places),
         votes.get(pin.id)?.length ?? 0,
       ),
-      ...pinLook(pin, route),
+      ...pinLook(pin, route, focusDay),
       ...(drag ? { ghost: true } : {}),
       ...(selectedColor ? { selectedColor } : {}),
       ...(canEdit && pin.kind === "dropped" ? { draggable: true } : {}),

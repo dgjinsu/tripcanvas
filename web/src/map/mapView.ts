@@ -19,6 +19,23 @@ export interface MapViewState {
 /** 지도 영역의 네 꼭짓점. 왼쪽 위부터 시계 방향이다. */
 export type Corners = [LatLng, LatLng, LatLng, LatLng];
 
+/** addLine으로 그린 선의 모양 */
+export interface LineStyle {
+  /** `#RRGGBB` */
+  color: string;
+  /** 두께(px) */
+  width: number;
+  /** 0~1 */
+  opacity: number;
+}
+
+/** addLine으로 그린 선. 핀(addMarker)보다 아래에 그린다 */
+export interface LineHandle {
+  setPath(path: readonly LatLng[]): void;
+  setStyle(style: LineStyle): void;
+  remove(): void;
+}
+
 /** addMarker로 얹은 요소. 지도가 움직여도 지도가 위치를 맞춘다. */
 export interface MarkerHandle {
   setPosition(latlng: LatLng): void;
@@ -49,6 +66,8 @@ export interface MapView {
    * 요소는 CSS로 자기 기준점을 맞춘다(예: translate(-50%, -100%)).
    */
   addMarker(element: HTMLElement, latlng: LatLng): MarkerHandle;
+  /** 점들을 차례로 잇는 선을 그린다. 동선 연결선에 쓴다. 핀 아래에 놓인다 */
+  addLine(path: readonly LatLng[], style: LineStyle): LineHandle;
   /** 핀을 끄는 동안 지도 끌기를 막는다 */
   setDraggable(enabled: boolean): void;
   /** 어댑터가 단 이벤트를 모두 뗀다. 지도 상자는 그대로 둔다 */

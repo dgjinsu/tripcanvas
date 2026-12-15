@@ -1002,3 +1002,216 @@ describe("붙여넣기로 후보 모으기(F-11)", () => {
     expect(api.calls.some((c) => c.method === "POST")).toBe(false);
   });
 });
+
+describe("날짜별 동선 (F-07)", () => {
+  // 위도 0.01도는 약 1.1km다.
+  const BUSAN = { lat: 35.1, lng: 129.0 };
+  const NORTH = { lat: 35.11, lng: 129.0 };
+  const FAR_NORTH = { lat: 35.13, lng: 129.0 };
+
+  function addStop(
+    doc: Y.Doc,
+    name: string,
+    position: { lat: number; lng: number },
+    day: number | null,
+    createdAt: number,
+  ): string {
+    let id = "";
+    act(() => {
+      id = createDroppedPin(
+        doc,
+        { position, name },
+        { participantId: "p-owner", origin: "remote", now: () => createdAt },
+      );
+      confirmPin(doc, id, day, { participantId: "p-owner", origin: "remote" });
+    });
+    return id;
+  }
+
+  const pointer = (target: Element, type: string, x: number, y: number) =>
+    act(() => firePointer(target, type, x, y));
+
+  const dayList = (day: number) =>
+    screen.getByRole("list", { name: `Day ${day} 동선` });
+  const rowNames = (day: number) =>
+    within(dayList(day))
+      .getAllByRole("button", { name: /순서 바꾸기$/ })
+      .map((b) => b.getAttribute("aria-label")!.replace(/ 순서 바꾸기$/, ""));
+
+  afterEach(() => {
+    // 놓을 자리 찾기에 쓰는 elementFromPoint를 테스트마다 바꿔 끼운다.
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+  });
+
+  it("Day 탭에 구간 직선 거리와 합을 적고, 지도에는 Day 색 선을 긋는다", async () => {
+    const { doc, map } = setup();
+    const fake = await map();
+    addStop(doc, "부산역", BUSAN, 1, 1);
+    addStop(doc, "초량", NORTH, 1, 2);
+    addStop(doc, "범일", FAR_NORTH, 1, 3);
+    addStop(doc, "해운대", NORTH, 2, 4);
+
+    const list = dayList(1);
+    expect(within(list).getByText("직선 1.1km")).toBeTruthy();
+    expect(within(list).getByText("직선 2.2km")).toBeTruthy();
+    expect(
+      screen.getByText("직선 거리 합 3.3km · 끌어서 순서를 바꿔요"),
+    ).toBeTruthy();
+
+    // Day 1을 고른 상태다. Day 1 선은 진하게, Day 2는 점이 하나라 긋지 않는다.
+    expect(fake.lines()).toEqual([
+      {
+        path: [BUSAN, NORTH, FAR_NORTH],
+        style: { color: "#2563EB", width: 4, opacity: 1 },
+      },
+    ]);
+    // 다른 Day의 동선 핀은 흐리게 그린다.
+    await userEvent.click(screen.getByRole("tab", { name: "Day 2" }));
+    expect(fake.lines()[0]?.style).toEqual({
+      color: "#2563EB",
+      width: 3,
+      opacity: 0.3,
+    });
+    const ids = readPins(doc).map((p) => p.id);
+    expect(pinElement(ids[0]!)?.className).toContain("map-pin--dimmed");
+    expect(pinElement(ids[3]!)?.className).not.toContain("map-pin--dimmed");
+  });
+
+  it("손잡이에서 화살표를 누르면 한 칸 옮기고, 포커스를 지키고, 되돌리기 한 번에 돌아간다", async () => {
+    const { doc, map } = setup();
+    await map();
+    addStop(doc, "부산역", BUSAN, 1, 1);
+    addStop(doc, "초량", NORTH, 1, 2);
+    addStop(doc, "범일", FAR_NORTH, 1, 3);
+    expect(rowNames(1)).toEqual(["부산역", "초량", "범일"]);
+
+    const grip = screen.getByRole("button", { name: "범일 순서 바꾸기" });
+    grip.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(rowNames(1)).toEqual(["부산역", "범일", "초량"]);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "범일 순서 바꾸기",
+    );
+    expect(screen.getByText("범일: 2번째로 옮겼어요.")).toBeTruthy();
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}");
+    expect(rowNames(1)).toEqual(["범일", "부산역", "초량"]);
+
+    (document.activeElement as HTMLElement).blur();
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(rowNames(1)).toEqual(["부산역", "범일", "초량"]);
+  });
+
+  it("후보 탭의 Day가 없는 확정 장소를 Day 탭으로 끌어 넣는다. 끄는 동안은 문서에 쓰지 않는다", async () => {
+    const { doc, map } = setup();
+    await map();
+    addStop(doc, "부산역", BUSAN, 2, 1);
+    const loose = addStop(doc, "자갈치시장", NORTH, null, 2);
+    await userEvent.click(screen.getByRole("tab", { name: /^후보/ }));
+
+    const row = within(
+      screen.getByRole("list", { name: "Day를 정하지 않은 확정 장소" }),
+    ).getByText("자갈치시장");
+    const grip = row.closest("li")!.querySelector(".route-grip")!;
+    const day2 = screen.getByRole("tab", { name: "Day 2" });
+    document.elementFromPoint = vi.fn(() => day2);
+    const updates = vi.fn();
+    doc.on("update", updates);
+
+    pointer(grip, "pointerdown", 10, 10);
+    pointer(grip, "pointermove", 40, 40);
+    pointer(grip, "pointermove", 50, 50);
+    expect(day2.className).toContain("drop-over");
+    expect(document.querySelector(".route-drag-ghost")?.textContent).toBe(
+      "자갈치시장",
+    );
+    expect(updates).not.toHaveBeenCalled();
+
+    pointer(grip, "pointerup", 50, 50);
+    expect(updates).toHaveBeenCalledTimes(1);
+    expect(tripMaps(doc).stops.get(loose)).toMatchObject({ day: 2 });
+    expect(document.querySelector(".route-drag-ghost")).toBeNull();
+
+    await userEvent.click(day2);
+    expect(rowNames(2)).toEqual(["부산역", "자갈치시장"]);
+  });
+
+  it("Day 목록 안에서 끌어 두 줄 사이에 놓는다. Esc를 누르면 놓지 않는다", async () => {
+    const { doc, map } = setup();
+    await map();
+    addStop(doc, "부산역", BUSAN, 1, 1);
+    addStop(doc, "초량", NORTH, 1, 2);
+    addStop(doc, "범일", FAR_NORTH, 1, 3);
+    const rows = [...dayList(1).querySelectorAll("li.route-row")];
+    rows.forEach((row, i) =>
+      vi
+        .spyOn(row, "getBoundingClientRect")
+        .mockReturnValue(new DOMRect(0, 100 + i * 40, 200, 40)),
+    );
+    document.elementFromPoint = vi.fn(() => rows[0]!);
+    const grip = screen.getByRole("button", { name: "범일 순서 바꾸기" });
+
+    // Esc로 취소하면 쓰지 않는다.
+    pointer(grip, "pointerdown", 10, 190);
+    pointer(grip, "pointermove", 10, 130);
+    expect(dayList(1).querySelector(".route-drop-line")).not.toBeNull();
+    act(() => {
+      fireEvent.keyDown(window, { key: "Escape" });
+    });
+    pointer(grip, "pointerup", 10, 130);
+    expect(rowNames(1)).toEqual(["부산역", "초량", "범일"]);
+
+    // 부산역(가운데 120)과 초량(가운데 160) 사이에 놓는다.
+    pointer(grip, "pointerdown", 10, 190);
+    pointer(grip, "pointermove", 10, 130);
+    pointer(grip, "pointerup", 10, 130);
+    expect(rowNames(1)).toEqual(["부산역", "범일", "초량"]);
+    expect(readPins(doc)).toHaveLength(3);
+  });
+
+  it("끄는 사이 남이 그 줄을 다른 Day로 옮겨도 손을 떼면 끝나고, 놓은 자리를 따른다", async () => {
+    const { doc, map } = setup();
+    await map();
+    addStop(doc, "부산역", BUSAN, 1, 1);
+    const moving = addStop(doc, "초량", NORTH, 1, 2);
+    const day2 = screen.getByRole("tab", { name: "Day 2" });
+    document.elementFromPoint = vi.fn(() => day2);
+    const grip = screen.getByRole("button", { name: "초량 순서 바꾸기" });
+
+    pointer(grip, "pointerdown", 10, 10);
+    pointer(grip, "pointermove", 40, 40);
+    // 남이 그 핀을 Day 3으로 옮겨 손잡이가 사라진다. 손을 떼는 이벤트는 다른 요소로 간다.
+    act(() => {
+      tripMaps(doc).stops.set(moving, { day: 3, order: "a0" });
+    });
+    expect(
+      screen.queryByRole("button", { name: "초량 순서 바꾸기" }),
+    ).toBeNull();
+    pointer(document.body, "pointerup", 40, 40);
+
+    expect(tripMaps(doc).stops.get(moving)).toMatchObject({ day: 2 });
+    expect(document.querySelector(".route-drag-ghost")).toBeNull();
+
+    // 다음 끌기도 된다.
+    const next = screen.getByRole("button", { name: "부산역 순서 바꾸기" });
+    pointer(next, "pointerdown", 10, 10);
+    pointer(next, "pointermove", 40, 40);
+    expect(document.querySelector(".route-drag-ghost")?.textContent).toBe(
+      "부산역",
+    );
+    pointer(next, "pointerup", 40, 40);
+    await userEvent.click(day2);
+    expect(rowNames(2)).toEqual(["초량", "부산역"]);
+  });
+
+  it("보기 권한이면 손잡이와 끌기 안내가 없다", async () => {
+    const { doc, map } = setup({ role: "VIEW" });
+    await map();
+    addStop(doc, "부산역", BUSAN, 1, 1);
+    addStop(doc, "초량", NORTH, 1, 2);
+
+    expect(
+      within(dayList(1)).queryAllByRole("button", { name: /순서 바꾸기$/ }),
+    ).toHaveLength(0);
+    expect(screen.getByText("직선 거리 합 1.1km")).toBeTruthy();
+  });
+});

@@ -71,8 +71,9 @@
   cursor: grabbing;
 }
 
-/* 남이 끄는 중인 핀 */
-.map-pin--ghost {
+/* 남이 끄는 중인 핀, 고르지 않은 Day의 동선 핀 */
+.map-pin--ghost,
+.map-pin--dimmed {
   opacity: 0.5;
 }
 

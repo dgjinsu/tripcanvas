@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import { createDroppedPin, deletePin, readPin, setPinCategory } from "./pins";
 import {
   confirmPin,
+  moveStop,
   observeRoute,
   readRoute,
   setPinDay,
@@ -288,6 +289,446 @@ describe("동시에 확정", () => {
 
     expect(readPin(a, "p1")).toBeNull();
     expect(readRoute(a, DAYS).days.size).toBe(0);
+    expect(snapshot(a)).toEqual(snapshot(b));
+  });
+});
+
+/** 핀들을 이 순서로 그 Day에 확정한다 */
+function confirmAll(doc: Y.Doc, day: number, ...ids: string[]): void {
+  for (const id of ids) {
+    confirmPin(doc, id, day, ctx());
+  }
+}
+
+const orderOf = (doc: Y.Doc, pinId: string) =>
+  (tripMaps(doc).stops.get(pinId) as { order: string }).order;
+
+describe("순서 바꾸기", () => {
+  it("두 이웃 사이로 옮기고 다른 항목은 건드리지 않는다", () => {
+    const doc = new Y.Doc();
+    withPins("p1", "p2", "p3", "p4")(doc);
+    confirmAll(doc, 1, "p1", "p2", "p3", "p4");
+    const before = stopsOf(doc);
+    const origins: unknown[] = [];
+    doc.on("afterTransaction", (tr) => origins.push(tr.origin));
+
+    expect(moveStop(doc, "p4", 1, "p1", "p2", ORIGIN)).toBe(true);
+
+    expect(origins).toEqual([ORIGIN]);
+    expect(dayList(doc, 1)).toEqual(["p1", "p4", "p2", "p3"]);
+    const after = stopsOf(doc);
+    expect({ ...after, p4: undefined }).toEqual({ ...before, p4: undefined });
+  });
+
+  it("맨 앞과 맨 뒤로 옮긴다", () => {
+    const doc = new Y.Doc();
+    withPins("p1", "p2", "p3")(doc);
+    confirmAll(doc, 1, "p1", "p2", "p3");
+
+    moveStop(doc, "p3", 1, null, "p1", ORIGIN);
+    expect(dayList(doc, 1)).toEqual(["p3", "p1", "p2"]);
+    moveStop(doc, "p3", 1, "p2", null, ORIGIN);
+    expect(dayList(doc, 1)).toEqual(["p1", "p2", "p3"]);
+  });
+
+  it("다른 Day의 두 이웃 사이로 옮긴다", () => {
+    const doc = new Y.Doc();
+    withPins("p1", "p2", "p3")(doc);
+    confirmAll(doc, 1, "p1");
+    confirmAll(doc, 2, "p2", "p3");
+
+    expect(moveStop(doc, "p1", 2, "p2", "p3", ORIGIN)).toBe(true);
+    expect(dayList(doc, 1)).toEqual([]);
+    expect(dayList(doc, 2)).toEqual(["p2", "p1", "p3"]);
+  });
+
+  it("Day가 없는 확정 핀을 Day에 넣는다. 빈 Day면 이웃이 없다", () => {
+    const doc = new Y.Doc();
+    withPins("p1", "p2")(doc);
+    confirmPin(doc, "p1", null, ctx());
+
+    expect(moveStop(doc, "p1", 3, null, null, ORIGIN)).toBe(true);
+    expect(dayList(doc, 3)).toEqual(["p1"]);
+    expect(readRoute(doc, DAYS).unscheduled).toEqual([]);
+  });
+
+  it("자리가 그대로면 쓰지 않는다", () => {
+    const doc = new Y.Doc();
+    withPins("p1", "p2", "p3")(doc);
+    confirmAll(doc, 1, "p1", "p2", "p3");
+    const update = vi.fn();
+    doc.on("update", update);
+
+    expect(moveStop(doc, "p2", 1, "p1", "p3", ORIGIN)).toBe(true);
+    expect(moveStop(doc, "p1", 1, null, "p2", ORIGIN)).toBe(true);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("후보, 숙소 핀, 없는 핀은 false고 아무것도 쓰지 않는다. 틀린 Day는 던진다", () => {
+    const doc = new Y.Doc();
+    withPins("p1", "p2", "p3")(doc);
+    confirmAll(doc, 1, "p2");
+    setPinCategory(doc, "p3", "lodging", ORIGIN);
+    const before = stopsOf(doc);
+
+    expect(moveStop(doc, "p1", 1, null, null, ORIGIN)).toBe(false);
+    expect(moveStop(doc, "p3", 1, null, null, ORIGIN)).toBe(false);
+    expect(moveStop(doc, "nope", 1, null, null, ORIGIN)).toBe(false);
+    expect(stopsOf(doc)).toEqual(before);
+    expect(() => moveStop(doc, "p2", 0, null, null, ORIGIN)).toThrow(
+      RangeError,
+    );
+  });
+
+  it("이웃이 그사이 사라졌으면 남은 이웃을 따른다", () => {
+    const doc = new Y.Doc();
+    withPins("p1", "p2", "p3", "p4")(doc);
+    confirmAll(doc, 1, "p1", "p2", "p3", "p4");
+
+    // 앞 이웃 p1이 없으면 뒤 이웃 p3 앞으로 간다.
+    unconfirmPin(doc, "p1", ORIGIN);
+    moveStop(doc, "p4", 1, "p1", "p3", ORIGIN);
+    expect(dayList(doc, 1)).toEqual(["p2", "p4", "p3"]);
+
+    // 둘 다 없고 앞 이웃을 줬으면 맨 뒤로 간다.
+    moveStop(doc, "p2", 1, "gone", "gone2", ORIGIN);
+    expect(dayList(doc, 1)).toEqual(["p4", "p3", "p2"]);
+  });
+
+  it("키가 같은 두 이웃 사이에 넣으면 뒤 이웃의 키를 다시 짓는다", () => {
+    const doc = new Y.Doc();
+    withPins("p1", "p2", "p3", "p4", "p5")(doc);
+    confirmAll(doc, 1, "p1", "p2", "p3", "p4");
+    confirmPin(doc, "p5", null, ctx());
+    // p1, p2, p3이 모두 같은 키다. 핀 id 순서로 p1, p2, p3, p4가 된다.
+    doc.transact(() => {
+      const { stops } = tripMaps(doc);
+      for (const id of ["p1", "p2", "p3"]) {
+        stops.set(id, { day: 1, order: "a1" });
+      }
+      stops.set("p4", { day: 1, order: "a2" });
+    });
+    const origins: unknown[] = [];
+    doc.on("afterTransaction", (tr) => origins.push(tr.origin));
+
+    expect(moveStop(doc, "p5", 1, "p1", "p2", ORIGIN)).toBe(true);
+
+    expect(origins).toEqual([ORIGIN]);
+    expect(dayList(doc, 1)).toEqual(["p1", "p5", "p2", "p3", "p4"]);
+    // 키가 모두 다르고 p4의 키는 그대로다.
+    const keys = ["p1", "p5", "p2", "p3", "p4"].map((id) => orderOf(doc, id));
+    expect(new Set(keys).size).toBe(5);
+    expect(orderOf(doc, "p4")).toBe("a2");
+    expect(orderOf(doc, "p1")).toBe("a1");
+  });
+
+  it("키가 같은 항목들 사이에서 한 칸씩 옮길 수 있다", () => {
+    const doc = new Y.Doc();
+    withPins("p1", "p2", "p3")(doc);
+    confirmAll(doc, 1, "p1", "p2", "p3");
+    doc.transact(() => {
+      const { stops } = tripMaps(doc);
+      for (const id of ["p1", "p2", "p3"]) {
+        stops.set(id, { day: 1, order: "a1" });
+      }
+    });
+
+    moveStop(doc, "p1", 1, "p2", "p3", ORIGIN);
+    expect(dayList(doc, 1)).toEqual(["p2", "p1", "p3"]);
+    moveStop(doc, "p3", 1, null, "p2", ORIGIN);
+    expect(dayList(doc, 1)).toEqual(["p3", "p2", "p1"]);
+  });
+
+  it("되돌리기 한 번에 옮기기와 다시 지은 키가 함께 돌아간다", () => {
+    const doc = new Y.Doc();
+    withPins("p1", "p2", "p3")(doc);
+    confirmAll(doc, 1, "p1", "p2", "p3");
+    doc.transact(() => {
+      const { stops } = tripMaps(doc);
+      stops.set("p1", { day: 1, order: "a1" });
+      stops.set("p2", { day: 1, order: "a1" });
+    });
+    const before = snapshot(doc);
+    const undo = createTripUndo(doc);
+
+    moveStop(doc, "p3", 1, "p1", "p2", undo.origin);
+    expect(dayList(doc, 1)).toEqual(["p1", "p3", "p2"]);
+
+    expect(undo.undo()).toBe(true);
+    expect(snapshot(doc)).toEqual(before);
+    expect(dayList(doc, 1)).toEqual(["p1", "p2", "p3"]);
+    expect(undo.canUndo()).toBe(false);
+  });
+});
+
+describe("동시에 순서 바꾸기", () => {
+  it("두 사람이 같은 자리에 동시에 넣으면 키가 같아도 둘 다 남고 순서가 같다", () => {
+    const [a, b] = twoDocs((doc) => {
+      withPins("p1", "p2", "p3", "p4")(doc);
+      confirmAll(doc, 1, "p1", "p2", "p3", "p4");
+    });
+    moveStop(a, "p4", 1, "p1", "p2", ORIGIN);
+    moveStop(b, "p3", 1, "p1", "p2", ORIGIN);
+    sync(a, b);
+
+    expect(orderOf(a, "p3")).toBe(orderOf(a, "p4"));
+    expect(dayList(a, 1)).toEqual(["p1", "p3", "p4", "p2"]);
+    expect(dayList(b, 1)).toEqual(dayList(a, 1));
+    expect(snapshot(a)).toEqual(snapshot(b));
+
+    // 그 둘 사이에도 넣을 수 있다.
+    moveStop(a, "p2", 1, "p3", "p4", ORIGIN);
+    expect(dayList(a, 1)).toEqual(["p1", "p3", "p2", "p4"]);
+  });
+
+  it("같은 핀을 동시에 다른 자리로 옮기면 한 자리에만 남고 두 문서가 같다", () => {
+    const [a, b] = twoDocs((doc) => {
+      withPins("p1", "p2", "p3", "p4")(doc);
+      confirmAll(doc, 1, "p1", "p2", "p3");
+      confirmAll(doc, 2, "p4");
+    });
+    moveStop(a, "p3", 1, null, "p1", ORIGIN);
+    moveStop(b, "p3", 2, "p4", null, ORIGIN);
+    sync(a, b);
+
+    const route = readRoute(a, DAYS);
+    const all = [...route.days.values()].flat();
+    expect(all.filter((id) => id === "p3")).toEqual(["p3"]);
+    expect(all.sort()).toEqual(["p1", "p2", "p3", "p4"]);
+    expect(readRoute(b, DAYS)).toEqual(route);
+    expect(snapshot(a)).toEqual(snapshot(b));
+  });
+
+  it("옮기는 사이 남이 확정을 되돌리면 항목이 남아도 동선에 나오지 않는다", () => {
+    const [a, b] = twoDocs((doc) => {
+      withPins("p1", "p2", "p3")(doc);
+      confirmAll(doc, 1, "p1", "p2", "p3");
+    });
+    moveStop(a, "p3", 1, null, "p1", ORIGIN);
+    unconfirmPin(b, "p3", ORIGIN);
+    sync(a, b);
+
+    expect(readPin(a, "p3")?.confirmed).toBeUndefined();
+    expect(dayList(a, 1)).toEqual(["p1", "p2"]);
+    expect(readRoute(a, DAYS).unscheduled).toEqual([]);
+    expect(snapshot(a)).toEqual(snapshot(b));
+  });
+
+  it("옮기는 사이 남이 핀을 지우면 고아 항목은 동선에 나오지 않는다", () => {
+    const [a, b] = twoDocs((doc) => {
+      withPins("p1", "p2", "p3")(doc);
+      confirmAll(doc, 1, "p1", "p2", "p3");
+    });
+    moveStop(a, "p3", 2, null, null, ORIGIN);
+    deletePin(b, "p3", ORIGIN);
+    sync(a, b);
+
+    expect(readPin(a, "p3")).toBeNull();
+    expect(dayList(a, 1)).toEqual(["p1", "p2"]);
+    expect(dayList(a, 2)).toEqual([]);
+    expect(snapshot(a)).toEqual(snapshot(b));
+  });
+
+  it("남이 옮긴 이웃 사이에 넣어도 두 문서가 같은 순서가 된다", () => {
+    const [a, b] = twoDocs((doc) => {
+      withPins("p1", "p2", "p3", "p4")(doc);
+      confirmAll(doc, 1, "p1", "p2", "p3", "p4");
+    });
+    // A는 p4를 p1 뒤로, B는 그 사이 p1을 맨 뒤로 옮긴다.
+    moveStop(a, "p4", 1, "p1", "p2", ORIGIN);
+    moveStop(b, "p1", 1, "p4", null, ORIGIN);
+    sync(a, b);
+
+    const list = dayList(a, 1);
+    expect([...list].sort()).toEqual(["p1", "p2", "p3", "p4"]);
+    expect(dayList(b, 1)).toEqual(list);
+    expect(snapshot(a)).toEqual(snapshot(b));
+  });
+
+  it("키를 다시 짓는 동안 남이 그 항목을 옮기면 한쪽 값만 남고 중복이 없다", () => {
+    const [a, b] = twoDocs((doc) => {
+      withPins("p1", "p2", "p3", "p4")(doc);
+      confirmAll(doc, 1, "p1", "p2", "p3");
+      confirmAll(doc, 2, "p4");
+      const { stops } = tripMaps(doc);
+      doc.transact(() => {
+        stops.set("p1", { day: 1, order: "a1" });
+        stops.set("p2", { day: 1, order: "a1" });
+      });
+    });
+    // A는 p1과 p2 사이에 넣느라 p2의 키를 다시 짓는다. B는 그 사이 p2를 Day 2로 옮긴다.
+    moveStop(a, "p3", 1, "p1", "p2", ORIGIN);
+    moveStop(b, "p2", 2, "p4", null, ORIGIN);
+    sync(a, b);
+
+    const route = readRoute(a, DAYS);
+    expect([...route.days.values()].flat().sort()).toEqual([
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+    ]);
+    expect(readRoute(b, DAYS)).toEqual(route);
+    expect(snapshot(a)).toEqual(snapshot(b));
+  });
+
+  it("지운 핀을 되돌려 그 자리에 남이 넣은 핀과 키가 같아도 둘 사이에 넣을 수 있다", () => {
+    const [a, b] = twoDocs((doc) => {
+      withPins("p1", "p2", "p3", "p4", "p5")(doc);
+      confirmAll(doc, 1, "p1", "p2", "p3");
+      confirmAll(doc, 2, "p4", "p5");
+    });
+    const undo = createTripUndo(a);
+    deletePin(a, "p2", undo.origin);
+    sync(a, b);
+    // B가 p2가 있던 p1과 p3 사이에 p4를 넣는다. 같은 이웃이라 p2와 같은 키가 된다.
+    moveStop(b, "p4", 1, "p1", "p3", ORIGIN);
+    sync(a, b);
+    expect(undo.undo()).toBe(true);
+    sync(a, b);
+
+    expect(orderOf(a, "p2")).toBe(orderOf(a, "p4"));
+    expect(dayList(a, 1)).toEqual(["p1", "p2", "p4", "p3"]);
+
+    moveStop(b, "p5", 1, "p2", "p4", ORIGIN);
+    sync(a, b);
+    expect(dayList(a, 1)).toEqual(["p1", "p2", "p5", "p4", "p3"]);
+    expect(snapshot(a)).toEqual(snapshot(b));
+  });
+
+  it("되돌리기는 내 옮기기 한 단계만 되돌리고 남의 옮기기는 덮지 않는다", () => {
+    const [a, b] = twoDocs((doc) => {
+      withPins("p1", "p2", "p3", "p4")(doc);
+      confirmAll(doc, 1, "p1", "p2", "p3", "p4");
+    });
+    const undo = createTripUndo(a);
+    moveStop(a, "p1", 1, "p2", "p3", undo.origin);
+    moveStop(a, "p4", 1, null, "p2", undo.origin);
+    sync(a, b);
+    expect(dayList(a, 1)).toEqual(["p4", "p2", "p1", "p3"]);
+    // B가 p1을 다시 옮긴다. A가 그 단계를 되돌려도 B의 값을 덮지 않는다.
+    moveStop(b, "p1", 1, "p3", null, ORIGIN);
+    sync(a, b);
+
+    const bKey = orderOf(a, "p1");
+
+    // 맨 위 단계(p4 옮기기)만 되돌린다. p4는 원래 키로 돌아가 B가 지은 p1의 키와 같아진다.
+    expect(undo.undo()).toBe(true);
+    expect(dayList(a, 1)).toEqual(["p2", "p3", "p1", "p4"]);
+    // p1 옮기기는 B가 나중에 덮어써서 효과가 없다. 아무것도 바꾸지 않는다.
+    expect(undo.undo()).toBe(false);
+    expect(orderOf(a, "p1")).toBe(bKey);
+    sync(a, b);
+    expect(dayList(b, 1)).toEqual(["p2", "p3", "p1", "p4"]);
+    expect(snapshot(a)).toEqual(snapshot(b));
+  });
+});
+
+describe("순서 바꾸기와 다른 쓰기가 겹칠 때", () => {
+  it("키가 같은 두 이웃 사이에 두 사람이 동시에 넣어도 두 문서가 같고 사이에 둘 다 들어간다", () => {
+    const [a, b] = twoDocs((doc) => {
+      withPins("p1", "p2", "x", "y")(doc);
+      confirmAll(doc, 1, "x", "y");
+      confirmAll(doc, 2, "p1", "p2");
+      doc.transact(() => {
+        const { stops } = tripMaps(doc);
+        stops.set("x", { day: 1, order: "a1" });
+        stops.set("y", { day: 1, order: "a1" });
+      });
+    });
+    moveStop(a, "p1", 1, "x", "y", ORIGIN);
+    moveStop(b, "p2", 1, "x", "y", ORIGIN);
+    sync(a, b);
+
+    const list = dayList(a, 1);
+    expect(list[0]).toBe("x");
+    expect(list.at(-1)).toBe("y");
+    expect([...list].sort()).toEqual(["p1", "p2", "x", "y"]);
+    expect(dayList(b, 1)).toEqual(list);
+    expect(snapshot(a)).toEqual(snapshot(b));
+  });
+
+  it("같은 Day에 남은 낡은 항목은 이웃으로도 다시 짓기로도 보지 않는다", () => {
+    const doc = new Y.Doc();
+    withPins("p1", "p2", "old", "stay")(doc);
+    confirmAll(doc, 1, "p1", "p2", "stay");
+    setPinCategory(doc, "stay", "lodging", ORIGIN);
+    doc.transact(() => {
+      const { stops } = tripMaps(doc);
+      stops.set("p1", { day: 1, order: "a1" });
+      stops.set("p2", { day: 1, order: "a1" });
+      // 후보 핀의 낡은 항목과 숙소 핀의 항목이 같은 키로 남아 있다.
+      stops.set("old", { day: 1, order: "a1" });
+      stops.set("stay", { day: 1, order: "a1" });
+    });
+    confirmPin(doc, "p2", null, ctx());
+    confirmPin(doc, "p2", 1, ctx());
+    expect(dayList(doc, 1)).toEqual(["p1", "p2"]);
+
+    moveStop(doc, "p2", 1, null, "p1", ORIGIN);
+    expect(dayList(doc, 1)).toEqual(["p2", "p1"]);
+    expect(stopsOf(doc).old).toEqual({ day: 1, order: "a1" });
+    expect(stopsOf(doc).stay).toEqual({ day: 1, order: "a1" });
+
+    // 낡은 항목의 핀을 다시 확정하면 맨 뒤로 간다.
+    confirmPin(doc, "old", 1, ctx());
+    expect(dayList(doc, 1)).toEqual(["p2", "p1", "old"]);
+  });
+
+  it("옮기는 사이 남이 Day를 빼거나 다시 확정해도 한 자리에만 남고 두 문서가 같다", () => {
+    const setupDocs = () =>
+      twoDocs((doc) => {
+        withPins("p1", "p2", "p3")(doc);
+        confirmAll(doc, 1, "p1", "p2", "p3");
+      });
+
+    const [a, b] = setupDocs();
+    moveStop(a, "p3", 1, null, "p1", ORIGIN);
+    setPinDay(b, "p3", null, ORIGIN);
+    sync(a, b);
+    const route = readRoute(a, DAYS);
+    const placed = [...route.days.values()].flat().concat(route.unscheduled);
+    expect(placed.filter((id) => id === "p3")).toEqual(["p3"]);
+    expect(readRoute(b, DAYS)).toEqual(route);
+    expect(snapshot(a)).toEqual(snapshot(b));
+
+    const [c, d] = setupDocs();
+    moveStop(c, "p3", 1, null, "p1", ORIGIN);
+    confirmPin(d, "p3", 2, ctx("u2"));
+    sync(c, d);
+    const again = readRoute(c, DAYS);
+    expect([...again.days.values()].flat().filter((id) => id === "p3")).toEqual(
+      ["p3"],
+    );
+    expect(readRoute(d, DAYS)).toEqual(again);
+    expect(snapshot(c)).toEqual(snapshot(d));
+  });
+
+  it("다시 지은 남의 항목을 그사이 남이 옮겼으면 되돌려도 그 값을 덮지 않는다", () => {
+    const [a, b] = twoDocs((doc) => {
+      withPins("x", "y", "p", "q")(doc);
+      confirmAll(doc, 1, "x", "y");
+      confirmAll(doc, 2, "p", "q");
+      doc.transact(() => {
+        const { stops } = tripMaps(doc);
+        stops.set("x", { day: 1, order: "a1" });
+        stops.set("y", { day: 1, order: "a1" });
+      });
+    });
+    const undo = createTripUndo(a);
+    // A가 x와 y 사이에 p를 넣느라 y의 키를 다시 짓는다.
+    moveStop(a, "p", 1, "x", "y", undo.origin);
+    sync(a, b);
+    // B가 y를 Day 2로 옮긴다.
+    moveStop(b, "y", 2, "q", null, ORIGIN);
+    sync(a, b);
+    const yByB: unknown = stopsOf(a).y;
+
+    expect(undo.undo()).toBe(true);
+    sync(a, b);
+    expect(stopsOf(a).y).toEqual(yByB);
+    expect([...dayList(a, 2)].sort()).toEqual(["p", "q", "y"]);
+    expect(dayList(a, 1)).toEqual(["x"]);
     expect(snapshot(a)).toEqual(snapshot(b));
   });
 });

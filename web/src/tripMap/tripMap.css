@@ -552,3 +552,97 @@
   background: #dde3ea;
   object-fit: cover;
 }
+
+/* 동선(F-07). 줄 사이에 구간 직선 거리, 맨 아래에 합 */
+.route-list {
+  gap: 0;
+}
+
+.route-row {
+  gap: 2px;
+}
+
+.route-row.dragging {
+  opacity: 0.4;
+}
+
+.route-gap {
+  padding: 0 0 0 40px;
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.route-total {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.route-total:empty {
+  display: none;
+}
+
+/* 끌기 손잡이. 누르는 동안 글 고르기와 화면 밀기를 막는다 */
+.route-grip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.route-grip:hover,
+.route-grip:focus-visible {
+  background: var(--field);
+  color: var(--text-sub);
+}
+
+.route-grip:active,
+.route-grip.dragging {
+  cursor: grabbing;
+}
+
+/* 놓을 자리. 포인터를 받지 않아야 그 아래 줄로 자리를 고른다 */
+.route-drop-line {
+  height: 0;
+  margin: 1px 0;
+  border-top: 2px solid var(--accent);
+  pointer-events: none;
+}
+
+.route-empty {
+  min-height: 48px;
+}
+
+/* 끄는 동안 포인터를 따라오는 이름표 */
+.route-drag-ghost {
+  position: fixed;
+  z-index: 50;
+  max-width: 240px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translate(12px, -50%);
+  pointer-events: none;
+}
+
+.tab.drop-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: 1px;
+}

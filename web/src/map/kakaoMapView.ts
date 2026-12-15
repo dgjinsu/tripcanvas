@@ -16,6 +16,8 @@ const DEFAULT_FIT_PADDING = 48;
 
 /** 핀은 지도 타일 위, 다른 오버레이와 같은 층에 둔다 */
 const MARKER_Z_INDEX = 3;
+/** 선은 핀 아래에 둔다 */
+const LINE_Z_INDEX = 1;
 
 const toKakao = (latlng: LatLng) =>
   new kakao.maps.LatLng(latlng.lat, latlng.lng);
@@ -157,6 +159,27 @@ export function createKakaoMapView(
       return {
         setPosition: (next) => overlay.setPosition(toKakao(next)),
         remove: () => overlay.setMap(null),
+      };
+    },
+    addLine: (path, style) => {
+      const polyline = new kakao.maps.Polyline({
+        map,
+        path: path.map(toKakao),
+        strokeWeight: style.width,
+        strokeColor: style.color,
+        strokeOpacity: style.opacity,
+        strokeStyle: "solid",
+        zIndex: LINE_Z_INDEX,
+      });
+      return {
+        setPath: (next) => polyline.setPath(next.map(toKakao)),
+        setStyle: (next) =>
+          polyline.setOptions({
+            strokeWeight: next.width,
+            strokeColor: next.color,
+            strokeOpacity: next.opacity,
+          }),
+        remove: () => polyline.setMap(null),
       };
     },
     setDraggable: (enabled) => map.setDraggable(enabled),
