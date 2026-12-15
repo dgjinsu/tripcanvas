@@ -13,6 +13,7 @@
 | `npm run build` | 타입 검사 후 `dist/`로 빌드 |
 | `npm run preview` | 빌드 결과를 띄워 보기 |
 | `npm test` | Vitest 한 번 실행 |
+| `npm run e2e` | 숙소 고르기 E2E 한 번 실행. 아래 'E2E'를 본다 |
 | `npm run lint` | ESLint와 Prettier 검사 |
 | `npm run format` | Prettier로 고치기 |
 | `npm run typecheck` | 타입 검사만 |
@@ -69,6 +70,13 @@ src/
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
+e2e/
+  lodging.e2e.ts  숙소 고르기 장면
+  stack.ts        DB와 서버를 띄우고 치운다(Playwright globalSetup)
+  settings.ts     E2E 포트와 가짜 값
+  seed.ts         여행과 초대를 테스트 DB에 넣기
+  vite.config.ts  E2E용 화면 설정
+  fakes/          가짜 카카오 로컬 서버, 가짜 지도 SDK, 지어낸 장소
 ```
 
 - `api/`, `auth/`, `trip/`, `text/`, `geo/`, `places/`는 React를 가져오지 않는 순수 함수다. 화면에서 쓸 계산은 여기에 두고 테스트한다.
@@ -316,6 +324,20 @@ src/
   - 여행 화면 전체를 띄우는 테스트는 `vi.mock("../map/kakaoMapView")`로 `loadKakaoMap`을 바꾼다.
 - 접속 상태는 `src/test/awarenessPair.ts`의 `createAwarenessGroup(n)`으로 기기 여러 대를 흉내 낸다. 끝에 `destroyAwareness`를 부른다.
 - 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`). 사진 블록의 주소 채우기와 지우기도 여기서 본다.
+
+## E2E (`e2e/`)
+
+브라우저 E2E는 숙소 고르기 장면 하나만 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에 있다.
+
+- 처음 한 번은 `web/`과 `realtime/`에서 `npm ci`를 하고, `web/`에서 `npx playwright install --only-shell chromium`으로 브라우저를 받는다. Docker가 켜져 있고 JDK 21이 있어야 한다.
+- `npm run e2e`가 PostgreSQL 컨테이너, 가짜 카카오, API 서버, 실시간 서버, 화면을 띄우고 끝나면 치운다. 개발 DB와 루트 `.env`는 쓰지 않는다.
+- 포트는 화면 5177, API 8094, 실시간 1244, 가짜 카카오 8194, DB 5444다. 이미 쓰고 있으면 시작하지 않는다.
+- 실패하면 `npx playwright show-report`로 trace와 화면 사진을 본다. 서버 로그는 `e2e/logs/`에 있다.
+- 파일 이름은 `*.e2e.ts`다. Vitest는 `src/`의 `*.test.ts(x)`만 돌린다.
+- 요소는 역할과 이름으로 찾는다. 고정된 시간을 기다리지 않고 화면 상태를 기다린다.
+- 화면 글을 바꾸면 이 테스트의 글도 같이 바꾼다.
+- 카카오 SDK에서 새로 쓰는 것이 생기면 `kakao.d.ts`와 함께 `e2e/fakes/kakaoMapSdk.js`에도 더한다.
+- 새 바깥 주소를 부르면 테스트가 실패한다. `lodging.e2e.ts`의 `replaceOutside`에 가짜를 더한다.
 
 ## 규칙
 

@@ -30,6 +30,8 @@ export default defineConfig(({ mode }) => {
     test: {
       // 순수 함수 테스트는 DOM 없이 돈다. 화면 테스트는 파일 첫 줄에 `// @vitest-environment jsdom`을 쓴다.
       environment: "node",
+      // e2e/의 브라우저 테스트는 Playwright가 돌린다(`npm run e2e`).
+      include: ["src/**/*.test.{ts,tsx}"],
     },
   };
 });
