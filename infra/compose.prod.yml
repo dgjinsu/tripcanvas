@@ -1,0 +1,293 @@
+# 운영 Compose. 서버 한 대에 화면(Nginx), API 서버, 실시간 서버, PostgreSQL, 백업, 모니터링을 함께 올린다.
+# 서버에서는 이 폴더(infra/)를 통째로 받은 자리에서 deploy.sh가 돌린다. 값은 옆의 .env에서 읽는다.
+# 로컬에서 돌려 보는 방법은 infra/README.md의 '운영 구성을 로컬에서 돌려 보기'에 있다.
+#
+# 바깥에 여는 포트는 HTTP(80)와 HTTPS(443)뿐이다. Grafana는 서버 안(127.0.0.1)에만 열고 SSH 터널로 본다.
+name: tripcanvas-prod
+
+x-logging: &logging
+  # 컨테이너 로그 파일이 디스크를 채우지 않게 자른다. Loki에는 14일 남는다.
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-collect-logs: &collect-logs
+  # Alloy가 이 라벨이 붙은 컨테이너의 로그만 Loki로 보낸다.
+  tripcanvas.logs: "true"
+
+services:
+  nginx:
+    image: ${IMAGE_PREFIX:-ghcr.io/dgjinsu/tripcanvas}-web:${IMAGE_TAG:-latest}
+    entrypoint: ["/bin/sh", "/opt/tripcanvas/nginx-start.sh"]
+    environment:
+      DOMAIN: ${DOMAIN:?.env에 DOMAIN을 넣는다}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?.env에 PUBLIC_ORIGIN을 넣는다}
+      CERT_MODE: ${CERT_MODE:-letsencrypt}
+    ports:
+      - "${HTTP_PORT:-80}:8080"
+      - "${HTTPS_PORT:-443}:8443"
+    volumes:
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      - ./nginx/nginx-start.sh:/opt/tripcanvas/nginx-start.sh:ro
+      - certs:/certs:ro
+      - acme-webroot:/var/www/certbot:ro
+    depends_on:
+      - certbot
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    labels: *collect-logs
+    logging: *logging
+    mem_limit: 128m
+    restart: unless-stopped
+
+  # 인증서를 받고 12시간마다 갱신을 시도한다. 로컬은 자체 서명 인증서를 만든다(certbot/certbot.sh).
+  certbot:
+    image: certbot/certbot:v5.11.0
+    entrypoint: ["/bin/sh", "/opt/tripcanvas/certbot.sh"]
+    environment:
+      DOMAIN: ${DOMAIN}
+      CERT_MODE: ${CERT_MODE:-letsencrypt}
+      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL:-}
+      LETSENCRYPT_STAGING: ${LETSENCRYPT_STAGING:-}
+    volumes:
+      - ./certbot/certbot.sh:/opt/tripcanvas/certbot.sh:ro
+      - letsencrypt:/etc/letsencrypt
+      - certs:/certs
+      - acme-webroot:/var/www/certbot
+    networks: [edge]
+    labels: *collect-logs
+    logging: *logging
+    mem_limit: 128m
+    restart: unless-stopped
+
+  api:
+    image: ${IMAGE_PREFIX:-ghcr.io/dgjinsu/tripcanvas}-api:${IMAGE_TAG:-latest}
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-tripcanvas}
+      POSTGRES_USER: ${POSTGRES_USER:-tripcanvas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env에 POSTGRES_PASSWORD를 넣는다}
+      KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:?.env에 KAKAO_REST_API_KEY를 넣는다}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
+      JWT_SECRET: ${JWT_SECRET:?.env에 JWT_SECRET을 넣는다}
+      # Nginx 뒤에서 https와 브라우저가 연 주소를 알아본다. 카카오 로그인 리다이렉트 주소가 이 값으로 만들어진다.
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+      # 지표와 헬스 체크는 8081로 뗀다. Nginx는 8080만 넘긴다(결정 0030).
+      MANAGEMENT_SERVER_PORT: "8081"
+      TZ: ${TZ:-Asia/Seoul}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [edge, db, monitoring]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8081/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 90s
+    labels: *collect-logs
+    logging: *logging
+    mem_limit: 768m
+    restart: unless-stopped
+
+  realtime:
+    image: ${IMAGE_PREFIX:-ghcr.io/dgjinsu/tripcanvas}-realtime:${IMAGE_TAG:-latest}
+    environment:
+      REALTIME_PORT: "1234"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-tripcanvas}
+      POSTGRES_USER: ${POSTGRES_USER:-tripcanvas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      TZ: ${TZ:-Asia/Seoul}
+    depends_on:
+      # 테이블은 API 서버의 Flyway가 만든다. 실시간 서버는 테이블이 없으면 뜨지 않는다.
+      api:
+        condition: service_healthy
+    networks: [edge, db]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:1234/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+    # 끝낼 때 남은 문서를 저장할 시간을 준다.
+    stop_grace_period: 30s
+    labels: *collect-logs
+    logging: *logging
+    mem_limit: 384m
+    restart: unless-stopped
+
+  postgres:
+    # 개발 Compose와 api 테스트(Testcontainers)와 같은 이미지다.
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tripcanvas}
+      POSTGRES_USER: ${POSTGRES_USER:-tripcanvas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ:-Asia/Seoul}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks: [db]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    labels: *collect-logs
+    logging: *logging
+    mem_limit: 512m
+    restart: unless-stopped
+
+  # 매일 BACKUP_TIME에 pg_dump를 뜨고 BACKUP_KEEP_DAYS일 둔다(backup/backup.sh).
+  backup:
+    image: postgres:18-alpine
+    entrypoint: ["/bin/sh", "/opt/tripcanvas/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:-tripcanvas}
+      PGUSER: ${POSTGRES_USER:-tripcanvas}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_TIME: ${BACKUP_TIME:-04:00}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: ${TZ:-Asia/Seoul}
+    volumes:
+      - ./backup:/opt/tripcanvas:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [db]
+    labels: *collect-logs
+    logging: *logging
+    mem_limit: 256m
+    restart: unless-stopped
+
+  # --- 모니터링: 모두 내부망에만 있다. Grafana만 서버 안(127.0.0.1)에 연다. ---
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks: [monitoring]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    logging: *logging
+    mem_limit: 512m
+    restart: unless-stopped
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    environment:
+      DATA_SOURCE_URI: postgres:5432/${POSTGRES_DB:-tripcanvas}?sslmode=disable
+      DATA_SOURCE_USER: ${POSTGRES_USER:-tripcanvas}
+      DATA_SOURCE_PASS: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [db, monitoring]
+    logging: *logging
+    mem_limit: 64m
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    networks: [monitoring]
+    logging: *logging
+    mem_limit: 512m
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.23.0
+    command:
+      - run
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # 컨테이너 로그를 읽으려고 Docker에 붙는다. 읽기만 한다.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - loki
+    networks: [monitoring]
+    logging: *logging
+    mem_limit: 256m
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.3.3
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?.env에 GRAFANA_ADMIN_PASSWORD를 넣는다}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/tripcanvas.json
+    ports:
+      # 서버 안에서만 붙는다. 내 PC에서는 ssh -L 3000:127.0.0.1:3000으로 본다.
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+    networks: [monitoring, grafana]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    logging: *logging
+    mem_limit: 256m
+    restart: unless-stopped
+
+networks:
+  # 바깥과 통한다. Nginx가 받고, API 서버가 카카오와 링크 미리보기 사이트로 나간다.
+  edge: {}
+  # DB에 붙는 컨테이너만 둔다. 바깥으로 나가지 못한다.
+  db:
+    internal: true
+  # 지표와 로그. 바깥으로 나가지 못한다.
+  monitoring:
+    internal: true
+  # Grafana의 127.0.0.1 포트를 열려고만 둔다. 내부망(internal)에는 포트를 열 수 없다.
+  grafana: {}
+
+volumes:
+  postgres-data:
+  letsencrypt:
+  certs:
+  acme-webroot:
+  prometheus-data:
+  loki-data:
+  alloy-data:
+  grafana-data:

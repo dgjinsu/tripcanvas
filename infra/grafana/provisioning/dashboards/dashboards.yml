@@ -1,0 +1,11 @@
+# infra/grafana/dashboards/의 JSON을 대시보드로 올린다.
+apiVersion: 1
+
+providers:
+  - name: tripcanvas
+    folder: 트립캔버스
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

@@ -33,3 +33,7 @@ logs/
 
 # Claude Code 개인 설정
 .claude/settings.local.json
+
+# 운영 구성을 돌려 볼 때 생기는 백업 덤프 (infra/)
+infra/backups/
+infra/backups-local/
