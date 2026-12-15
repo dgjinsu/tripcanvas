@@ -28,4 +28,14 @@ public final class PlaceDtos {
     /** {@code GET /api/places/address} 응답. 주소가 없는 좌표면 둘 다 {@code null}이다. */
     public record AddressResponse(String address, String roadAddress) {
     }
+
+    /**
+     * {@code GET /api/places/nearest-station} 응답. 반경 5km 안에 역이 없으면 셋 다 {@code null}이다.
+     *
+     * @param name 카카오가 주는 역 이름. 예: "해운대역 2호선"
+     * @param distance 좌표에서 역까지 직선 거리(m)
+     * @param walkMinutes 걸어서 걸리는 시간(분). {@link WalkingTime}의 식으로 거리에서 계산한다
+     */
+    public record NearestStationResponse(String name, Integer distance, Integer walkMinutes) {
+    }
 }

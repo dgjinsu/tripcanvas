@@ -3,6 +3,7 @@ package com.tripcanvas.api.place;
 import com.tripcanvas.api.error.ApiException;
 import com.tripcanvas.api.error.ErrorCode;
 import com.tripcanvas.api.place.PlaceDtos.AddressResponse;
+import com.tripcanvas.api.place.PlaceDtos.NearestStationResponse;
 import com.tripcanvas.api.place.PlaceDtos.PlaceSearchResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -10,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 장소 검색과 좌표로 주소 찾기(결정 0016). 카카오 로컬 API를 대신 부른다.
+ * 장소 검색, 좌표로 주소 찾기(결정 0016), 가까운 역 찾기(결정 0023). 카카오 로컬 API를 대신 부른다.
  *
  * <p>참여자 토큰으로 부른다. 편집과 보기 권한 모두 된다. 토큰의 여행은 보지 않는다.
  */
@@ -41,13 +42,24 @@ class PlaceController {
 
     @GetMapping("/address")
     AddressResponse address(@RequestParam double lat, @RequestParam double lng) {
+        checkCoordinate(lat, lng);
+        return kakao.coordToAddress(lat, lng);
+    }
+
+    /** 숙소 비교표의 '가까운 역'(F-13). 카카오 카테고리 검색(지하철역)이다. */
+    @GetMapping("/nearest-station")
+    NearestStationResponse nearestStation(@RequestParam double lat, @RequestParam double lng) {
+        checkCoordinate(lat, lng);
+        return kakao.nearestStation(lat, lng);
+    }
+
+    private static void checkCoordinate(double lat, double lng) {
         if (!within(lat, 90)) {
             throw new ApiException(ErrorCode.VALIDATION, "lat: -90~90 사이의 숫자다.");
         }
         if (!within(lng, 180)) {
             throw new ApiException(ErrorCode.VALIDATION, "lng: -180~180 사이의 숫자다.");
         }
-        return kakao.coordToAddress(lat, lng);
     }
 
     private static boolean within(double value, double limit) {
