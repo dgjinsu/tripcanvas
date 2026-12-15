@@ -71,8 +71,11 @@ export interface PasteReview {
   // 화면이 useSyncExternalStore에 떼어 넘기므로 메서드가 아니라 함수 속성이다.
   getState: () => PasteState;
   subscribe: (listener: () => void) => () => void;
-  /** 붙여 넣은 글을 보낸다. 화면이 pasteProblem으로 먼저 막는다. 막힐 글이면 아무것도 하지 않는다 */
-  submit(text: string): void;
+  /**
+   * 붙여 넣은 글을 보낸다. 화면이 pasteProblem으로 먼저 막는다. 막힐 글이면 아무것도 하지 않는다.
+   * `category`는 줄마다 처음 고를 카테고리다. 숙소 비교에서 붙여 넣으면 숙소다(F-13). 기본은 기타다.
+   */
+  submit(text: string, category?: Category): void;
   /** 처음 입력으로 돌아간다. 찾는 중인 응답은 버린다 */
   reset(): void;
   setQuery(key: string, query: string): void;
@@ -269,7 +272,7 @@ export function createPasteReview(deps: PasteReviewDeps): PasteReview {
       return () => listeners.delete(listener);
     },
 
-    submit(text) {
+    submit(text, category = "other") {
       if (state.phase === "loading" || pasteProblem(text) !== null) {
         return;
       }
@@ -290,7 +293,7 @@ export function createPasteReview(deps: PasteReviewDeps): PasteReview {
             chosen: null,
             spot: null,
             include: false,
-            category: "other",
+            category,
             result: null,
           }));
           emit({ ...INITIAL_PASTE_STATE, phase: "review", rows });

@@ -57,7 +57,8 @@
 }
 
 /* 숙소: 꼬리 끝이 그 자리다. */
-.map-pin--lodging {
+.map-pin--lodging,
+.map-pin--stay {
   transform: translate(-50%, -100%);
   gap: 0;
 }
@@ -158,6 +159,37 @@
   border-left: 6px solid transparent;
   border-right: 6px solid transparent;
   border-top: 7px solid #1a1d23;
+}
+
+/* 확정한 숙소: 검은 알약 */
+.map-pin--stay .map-pin-pill {
+  background: #1a1d23;
+  color: #fff;
+}
+
+/* 탈락한 숙소 후보: 흐리게, 이름에 줄 */
+.map-pin--rejected {
+  opacity: 0.5;
+}
+
+.map-pin--rejected .map-pin-pill-text {
+  text-decoration: line-through;
+}
+
+/* 동선 중심 점(F-13). 누를 수 없다 */
+.map-pin--center {
+  transform: translate(-50%, -7px);
+  pointer-events: none;
+}
+
+.map-pin-center {
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: #1a1d23;
+  box-shadow: 0 1px 4px rgba(16, 24, 40, 0.35);
 }
 
 /* 다른 사람이 고른 핀: 그 사람 색 테두리 */

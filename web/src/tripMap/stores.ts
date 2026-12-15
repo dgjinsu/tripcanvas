@@ -1,5 +1,6 @@
 // 여행 지도 화면이 useSyncExternalStore로 구독하는 저장소들. React 없이 쓰고 테스트한다.
 import type * as Y from "yjs";
+import { observeLodging, readLodging, type Lodging } from "../collab/lodging";
 import { observePins, readPins, type Pin } from "../collab/pins";
 import { observeRoute, readRoute, type Route } from "../collab/route";
 import { observeVotes, readVotes, type Voter } from "../collab/votes";
@@ -81,6 +82,21 @@ export function createRouteStore(doc: Y.Doc, dayCount: number): Store<Route> {
     (listener) => observeRoute(doc, listener),
     () => readRoute(doc, dayCount),
     (route) => JSON.stringify([[...route.days.entries()], route.unscheduled]),
+  );
+}
+
+/**
+ * 밤마다 정한 숙소. `dayCount`는 여행 기간의 Day 수다. 기간 밖 밤과 지워진 숙소는 없는 것으로 본다(결정 0026).
+ * 기간이 바뀌면 화면이 저장소를 새로 만든다.
+ */
+export function createLodgingStore(
+  doc: Y.Doc,
+  dayCount: number,
+): Store<Lodging> {
+  return createDocStore(
+    (listener) => observeLodging(doc, listener),
+    () => readLodging(doc, dayCount),
+    (lodging) => JSON.stringify([...lodging.nights]),
   );
 }
 

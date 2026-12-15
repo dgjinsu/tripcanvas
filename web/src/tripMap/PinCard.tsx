@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import type { Address, Participant, Place } from "../api/endpoints";
 import {
   CATEGORIES,
@@ -40,6 +40,7 @@ export function PinCard({
   onUnconfirm,
   onDelete,
   onClose,
+  lodging,
 }: {
   pin: Pin;
   /** 지도와 목록에 보이는 이름 */
@@ -67,6 +68,8 @@ export function PinCard({
   onUnconfirm: () => void;
   onDelete: () => void;
   onClose: () => void;
+  /** 숙소 핀일 때 확정 자리에 둘 내용(F-13). 숙소 확정은 숙소 비교에서 한다 */
+  lodging?: ReactNode;
 }) {
   const id = useId();
   const creator = participants.find((p) => p.id === pin.createdBy);
@@ -177,6 +180,7 @@ export function PinCard({
         onVote={onVote}
       />
 
+      {pin.category === "lodging" && lodging}
       {pin.category !== "lodging" && (
         <ConfirmSection
           pin={pin}
