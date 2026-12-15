@@ -1,4 +1,4 @@
-# 운영 Compose. 서버 한 대에 화면(Nginx), API 서버, 실시간 서버, PostgreSQL, 백업, 모니터링을 함께 올린다.
+# 운영 Compose. 서버 한 대에 화면(Nginx), API 서버, 실시간 서버, PostgreSQL, 사진 저장소, 백업, 모니터링을 함께 올린다.
 # 서버에서는 이 폴더(infra/)를 통째로 받은 자리에서 deploy.sh가 돌린다. 값은 옆의 .env에서 읽는다.
 # 로컬에서 돌려 보는 방법은 infra/README.md의 '운영 구성을 로컬에서 돌려 보기'에 있다.
 #
@@ -78,6 +78,12 @@ services:
       KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:?.env에 KAKAO_REST_API_KEY를 넣는다}
       KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
       JWT_SECRET: ${JWT_SECRET:?.env에 JWT_SECRET을 넣는다}
+      # 사진 저장소(결정 0034). 주소는 Compose가 정한다. 키는 rustfs와 같은 값이다.
+      S3_ENDPOINT: http://rustfs:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-tripcanvas-photos}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?.env에 S3_ACCESS_KEY_ID를 넣는다}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?.env에 S3_SECRET_ACCESS_KEY를 넣는다}
       # Nginx 뒤에서 https와 브라우저가 연 주소를 알아본다. 카카오 로그인 리다이렉트 주소가 이 값으로 만들어진다.
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
@@ -87,7 +93,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    networks: [edge, db, monitoring]
+      rustfs:
+        condition: service_healthy
+    networks: [edge, db, storage, monitoring]
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8081/actuator/health | grep -q UP"]
       interval: 10s
@@ -147,6 +155,29 @@ services:
     labels: *collect-logs
     logging: *logging
     mem_limit: 512m
+    restart: unless-stopped
+
+  # 사진 저장소(S3 호환, 결정 0034). API 서버만 붙는다. 바깥과 브라우저는 닿지 않는다.
+  # 파일은 rustfs-data 볼륨에 있다. 매일 백업(pg_dump)에는 들어가지 않는다. 받아 두는 법은 README의 '백업과 복구'에 있다.
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY}
+      RUSTFS_CONSOLE_ENABLE: "false"
+      TZ: ${TZ:-Asia/Seoul}
+    volumes:
+      - rustfs-data:/data
+    networks: [storage]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+    labels: *collect-logs
+    logging: *logging
+    mem_limit: 384m
     restart: unless-stopped
 
   # 매일 BACKUP_TIME에 pg_dump를 뜨고 BACKUP_KEEP_DAYS일 둔다(backup/backup.sh).
@@ -276,6 +307,9 @@ networks:
   # DB에 붙는 컨테이너만 둔다. 바깥으로 나가지 못한다.
   db:
     internal: true
+  # 사진 저장소. API 서버와 rustfs만 있다. 바깥으로 나가지 못한다.
+  storage:
+    internal: true
   # 지표와 로그. 바깥으로 나가지 못한다.
   monitoring:
     internal: true
@@ -284,6 +318,7 @@ networks:
 
 volumes:
   postgres-data:
+  rustfs-data:
   letsencrypt:
   certs:
   acme-webroot:

@@ -4,7 +4,7 @@
 #   sh infra/smoke-test.sh
 #
 # 띄우는 명령은 infra/README.md의 '운영 구성을 로컬에서 돌려 보기'에 있다. 값은 infra/local.env를 읽는다.
-# 필요한 것: docker, curl, openssl.
+# 필요한 것: docker, curl, openssl, cmp.
 # 검사 조건은 작은따옴표 글로 넘겨 eval로 푼다. 그래서 변수가 늦게 풀리는 것이 맞다.
 # shellcheck disable=SC2016,SC2034
 set -eu
@@ -81,6 +81,25 @@ c -o "$tmp/preview.json" -X POST "$ORIGIN/api/trips/$trip/candidates/preview" \
 total=$(grep -o '"status":"[A-Z]*"' "$tmp/preview.json" | wc -l | tr -d ' ')
 blocked=$(grep -o '"status":"BLOCKED"' "$tmp/preview.json" | wc -l | tr -d ' ')
 check "컨테이너 이름과 내부 주소 7개를 모두 막는다 ($blocked/$total)" '[ "$total" = 7 ] && [ "$blocked" = 7 ]'
+
+echo "== 사진 올리기 (Nginx → API → RustFS)"
+# 여행과 참여자 행이 있어야 올린다. 위 토큰의 여행과 참여자를 DB에 바로 넣는다.
+pg_user=$(val POSTGRES_USER)
+pg_db=$(val POSTGRES_DB)
+participant=0194b3a0-0000-7000-8000-000000000002
+$COMPOSE exec -T postgres psql -q -v ON_ERROR_STOP=1 -U "${pg_user:-tripcanvas}" -d "${pg_db:-tripcanvas}" -c \
+  "insert into trip (id, title, start_date, end_date, region) values ('$trip', '스모크', '2027-01-01', '2027-01-02', '부산') on conflict do nothing;
+   insert into participant (id, trip_id, nickname, color) values ('$participant', '$trip', '스모크', '#2563EB') on conflict do nothing;" > /dev/null
+# 기본 body 상한(1MB)보다 큰 2MB JPEG. 서버는 앞 바이트로 형식을 본다.
+{ printf '\377\330\377\340'; head -c 2097148 /dev/urandom; } > "$tmp/photo.jpg"
+code=$(c -o "$tmp/photo.json" -w '%{http_code}' -X POST "$ORIGIN/api/trips/$trip/photos" \
+  -H "Authorization: Bearer $header.$payload.$sig" -H "Content-Type: image/jpeg" --data-binary "@$tmp/photo.jpg")
+check "2MB 사진을 올린다 ($code)" '[ "$code" = 201 ]'
+url=$(sed -n 's/.*"url":"\([^"]*\)".*/\1/p' "$tmp/photo.json")
+code=$(c -o "$tmp/photo.back" -w '%{http_code}' -H "Authorization: Bearer $header.$payload.$sig" "$ORIGIN$url")
+check "올린 사진을 그대로 받는다 ($code)" '[ "$code" = 200 ] && cmp -s "$tmp/photo.jpg" "$tmp/photo.back"'
+code=$(c -o /dev/null -w '%{http_code}' "$ORIGIN$url")
+check "토큰 없이는 사진을 받지 못한다 ($code)" '[ "$code" = 401 ]'
 
 echo "== 모니터링 (Grafana를 거쳐 묻는다)"
 g() { curl -s --max-time 10 -u "$GRAFANA_AUTH" -G "$@"; }
