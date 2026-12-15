@@ -739,3 +739,46 @@ describe("지우기", () => {
     expectSameDocs(a, b);
   });
 });
+
+describe("원본 링크와 미리보기 사진(결정 0024)", () => {
+  it("http·https 주소만 쓰고 읽는다", () => {
+    const doc = new Y.Doc();
+    const id = createDroppedPin(
+      doc,
+      {
+        position: SEOUL,
+        sourceUrl: "https://blog.example.com/post/1",
+        imageUrl: "http://img.example.com/a.jpg",
+      },
+      ctx(),
+    );
+    expect(readPin(doc, id)).toMatchObject({
+      sourceUrl: "https://blog.example.com/post/1",
+      imageUrl: "http://img.example.com/a.jpg",
+    });
+
+    for (const bad of [
+      "javascript:alert(1)",
+      "data:image/png;base64,AAAA",
+      "/relative.jpg",
+      " https://a.example.com",
+      "https://a.example.com/" + "x".repeat(2000),
+    ]) {
+      expect(() =>
+        createDroppedPin(doc, { position: SEOUL, imageUrl: bad }, ctx()),
+      ).toThrow(RangeError);
+    }
+  });
+
+  it("문서에 틀린 주소가 있으면 없는 것으로 읽는다", () => {
+    const doc = new Y.Doc();
+    const id = createKakaoPin(doc, { placeId: "1", query: "부산역" }, ctx());
+    const map = tripMaps(doc).pins.get(id) as Y.Map<unknown>;
+    map.set("sourceUrl", "javascript:alert(1)");
+    map.set("imageUrl", 42);
+
+    const pin = readPin(doc, id);
+    expect(pin).not.toHaveProperty("sourceUrl");
+    expect(pin).not.toHaveProperty("imageUrl");
+  });
+});

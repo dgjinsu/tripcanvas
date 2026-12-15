@@ -103,7 +103,7 @@ export function createPlaceResolver(
 }
 
 /** 동시에 `max`개까지만 돌리고 나머지는 온 순서대로 기다리게 한다. */
-function createLimiter(max: number) {
+export function createLimiter(max: number) {
   let active = 0;
   const waiting: (() => void)[] = [];
 

@@ -27,6 +27,9 @@ export type Category = (typeof CATEGORIES)[number];
 /** 이름, 메모, 검색어는 앞뒤 공백을 지우고 이 길이까지 받는다. 길이는 JS 문자열 길이(UTF-16)로 센다. 입력칸의 maxLength와 같다. */
 export const PIN_TEXT_MAX = 100;
 
+/** 원본 링크와 미리보기 사진 주소는 이 길이까지 받는다. 더 긴 주소는 화면이 쓰지 않고 넘긴다(결정 0024). */
+export const PIN_URL_MAX = 2000;
+
 /**
  * 확정. 값이 있으면 확정 핀이다. 확정한 사람과 시각은 모양이 틀리면 null이다.
  * 숙소 핀은 읽지 않는다. 숙소 확정은 `lodging`으로만 판단한다(결정 0005, 0021).
@@ -55,6 +58,10 @@ interface PinBase {
   memo?: string;
   /** 없으면 후보다. 숙소 핀은 늘 없다 */
   confirmed?: Confirmation;
+  /** 붙여 넣은 원본 링크. http·https 주소만 읽는다(결정 0024) */
+  sourceUrl?: string;
+  /** 링크 미리보기 사진의 원본 주소. http·https 주소만 읽는다 */
+  imageUrl?: string;
 }
 
 /** 장소 검색으로 넣은 핀. 위치는 문서에 없고 화면이 검색어로 다시 찾는다. */
@@ -108,6 +115,36 @@ function readKakaoLink(value: unknown): KakaoLink | null {
     return null;
   }
   return { placeId, query };
+}
+
+/**
+ * http·https 절대 주소이고 PIN_URL_MAX자까지면 true다.
+ * `javascript:`나 `data:` 같은 주소를 링크나 사진으로 쓰지 않게 쓸 때와 읽을 때 모두 본다.
+ */
+export function isWebUrl(value: unknown): value is string {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > PIN_URL_MAX ||
+    value.trim() !== value
+  ) {
+    return false;
+  }
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function checkUrl(value: string, field: string): string {
+  if (!isWebUrl(value)) {
+    throw new RangeError(
+      `${field}: ${PIN_URL_MAX}자까지의 http·https 주소여야 한다`,
+    );
+  }
+  return value;
 }
 
 function readText(value: unknown): string | undefined {
@@ -176,6 +213,14 @@ function toPin(id: string, value: unknown): Pin | null {
   const memo = readText(map.get("memo"));
   if (memo !== undefined) {
     base.memo = memo;
+  }
+  const sourceUrl = map.get("sourceUrl");
+  if (isWebUrl(sourceUrl)) {
+    base.sourceUrl = sourceUrl;
+  }
+  const imageUrl = map.get("imageUrl");
+  if (isWebUrl(imageUrl)) {
+    base.imageUrl = imageUrl;
   }
   if (base.category !== "lodging") {
     const confirmed = readConfirmation(map.get("confirmed"));
@@ -268,27 +313,43 @@ export function observePins(doc: Y.Doc, listener: () => void): () => void {
 interface NewPinFields {
   category?: Category;
   name?: string;
+  /** 붙여 넣은 원본 링크(F-11). http·https 주소 */
+  sourceUrl?: string;
+  /** 링크 미리보기 사진 주소(F-11). http·https 주소 */
+  imageUrl?: string;
 }
 
-function insertPin(
-  doc: Y.Doc,
-  link: ["kakao", KakaoLink] | ["position", LatLng],
-  fields: NewPinFields,
+/** 새 핀 하나. `kakao`와 `position` 중 하나만 있다. */
+export type NewPin = NewPinFields &
+  (
+    | { kakao: { placeId: string; query: string }; position?: never }
+    | { position: LatLng; kakao?: never }
+  );
+
+/** 입력을 검사하고 새 핀 Y.Map에 넣을 필드를 만든다. 잘못된 입력은 RangeError다. */
+function pinEntries(
+  input: NewPin,
   ctx: PinWriteContext,
-): string {
+  createdAt: number,
+): [string, unknown][] {
   if (ctx.participantId === "") {
     throw new RangeError("participantId: 비어 있다");
   }
-  const category = checkCategory(fields.category ?? "other");
-  const name = cleanText(fields.name ?? "", "name");
-  const id = ctx.newId ? ctx.newId() : crypto.randomUUID();
-  const createdAt = ctx.now ? ctx.now() : Date.now();
-
-  const pins = tripMaps(doc).pins;
-  // 핀 Y.Map은 새 id로 만들 때만 넣는다. 이미 있는 키에 넣으면 동시에 넣은 쪽이 통째로 사라진다.
-  if (pins.has(id)) {
-    throw new Error(`이미 있는 핀 id다 (${id})`);
+  let link: [string, unknown];
+  if (input.kakao !== undefined) {
+    if (input.kakao.placeId.trim() === "") {
+      throw new RangeError("placeId: 비어 있다");
+    }
+    const query = cleanText(input.kakao.query, "query");
+    if (query === "") {
+      throw new RangeError("query: 비어 있다");
+    }
+    link = ["kakao", { placeId: input.kakao.placeId, query }];
+  } else {
+    link = ["position", checkLatLng(input.position)];
   }
+  const category = checkCategory(input.category ?? "other");
+  const name = cleanText(input.name ?? "", "name");
   const entries: [string, unknown][] = [
     link,
     ["category", category],
@@ -298,10 +359,51 @@ function insertPin(
   if (name !== "") {
     entries.push(["name", name]);
   }
-  doc.transact(() => {
-    pins.set(id, new Y.Map<unknown>(entries));
-  }, ctx.origin);
-  return id;
+  if (input.sourceUrl !== undefined) {
+    entries.push(["sourceUrl", checkUrl(input.sourceUrl, "sourceUrl")]);
+  }
+  if (input.imageUrl !== undefined) {
+    entries.push(["imageUrl", checkUrl(input.imageUrl, "imageUrl")]);
+  }
+  return entries;
+}
+
+/**
+ * 핀 여러 개를 한 트랜잭션에서 만들고 새 핀 id를 같은 순서로 돌려준다. 되돌리기 한 번에 모두 사라진다.
+ * 하나라도 입력이 잘못되면 아무것도 쓰지 않고 던진다.
+ */
+export function createPins(
+  doc: Y.Doc,
+  inputs: readonly NewPin[],
+  ctx: PinWriteContext,
+): string[] {
+  const pins = tripMaps(doc).pins;
+  const createdAt = ctx.now ? ctx.now() : Date.now();
+  // 모두 검사한 뒤에 쓴다. 중간에 던져서 반쯤 쓴 트랜잭션이 남지 않게 한다.
+  const prepared = inputs.map((input) => {
+    const id = ctx.newId ? ctx.newId() : crypto.randomUUID();
+    // 핀 Y.Map은 새 id로 만들 때만 넣는다. 이미 있는 키에 넣으면 동시에 넣은 쪽이 통째로 사라진다.
+    if (pins.has(id)) {
+      throw new Error(`이미 있는 핀 id다 (${id})`);
+    }
+    return { id, entries: pinEntries(input, ctx, createdAt) };
+  });
+  if (new Set(prepared.map((p) => p.id)).size !== prepared.length) {
+    throw new Error("핀 id가 겹친다");
+  }
+  if (prepared.length > 0) {
+    doc.transact(() => {
+      for (const { id, entries } of prepared) {
+        pins.set(id, new Y.Map<unknown>(entries));
+      }
+    }, ctx.origin);
+  }
+  return prepared.map((p) => p.id);
+}
+
+function insertPin(doc: Y.Doc, input: NewPin, ctx: PinWriteContext): string {
+  const [id] = createPins(doc, [input], ctx);
+  return id as string;
 }
 
 /**
@@ -313,19 +415,8 @@ export function createKakaoPin(
   input: { placeId: string; query: string } & NewPinFields,
   ctx: PinWriteContext,
 ): string {
-  if (input.placeId.trim() === "") {
-    throw new RangeError("placeId: 비어 있다");
-  }
-  const query = cleanText(input.query, "query");
-  if (query === "") {
-    throw new RangeError("query: 비어 있다");
-  }
-  return insertPin(
-    doc,
-    ["kakao", { placeId: input.placeId, query }],
-    input,
-    ctx,
-  );
+  const { placeId, query, ...fields } = input;
+  return insertPin(doc, { ...fields, kakao: { placeId, query } }, ctx);
 }
 
 /** 지도에 찍은 자리에 직접 핀을 만들고 새 핀 id를 돌려준다. */
@@ -334,7 +425,7 @@ export function createDroppedPin(
   input: { position: LatLng } & NewPinFields,
   ctx: PinWriteContext,
 ): string {
-  return insertPin(doc, ["position", checkLatLng(input.position)], input, ctx);
+  return insertPin(doc, input, ctx);
 }
 
 // --- 고치기 ---

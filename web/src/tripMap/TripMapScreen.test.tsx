@@ -773,3 +773,229 @@ describe("투표와 확정 (F-12)", () => {
     expect(pinElement(id)?.textContent).toContain("1");
   });
 });
+
+describe("붙여넣기로 후보 모으기(F-11)", () => {
+  const previewRoute = "POST /api/trips/t-1/candidates/preview";
+  const blog = {
+    kind: "LINK",
+    line: "https://blog.example.com/1",
+    name: null,
+    url: "https://blog.example.com/1",
+    kakaoPlaceId: null,
+    status: "OK",
+    title: "gukje market",
+    description: "시장 구경",
+    imageUrl: "https://img.example.com/1.jpg",
+  };
+  const nameLine = (name: string) => ({
+    kind: "NAME",
+    line: `- ${name}`,
+    name,
+    url: null,
+    kakaoPlaceId: null,
+    status: null,
+    title: null,
+    description: null,
+    imageUrl: null,
+  });
+
+  async function openPaste() {
+    await userEvent.click(screen.getByRole("button", { name: "붙여넣기" }));
+    return screen.getByRole("region", { name: "후보 모으기" });
+  }
+
+  it("링크 제목과 이름으로 찾고, 체크한 줄만 한 번에 넣고, 이미 있는 장소는 넣지 않는다", async () => {
+    const doc = new Y.Doc();
+    const undo = createTripUndo(doc);
+    const otherMarket = { ...market, placeId: "k-other", name: "다른 시장" };
+    const { api, map } = setup({
+      doc,
+      routes: {
+        [previewRoute]: {
+          status: 200,
+          body: {
+            candidates: [blog, nameLine("jagalchi"), nameLine("sijang")],
+          },
+        },
+        [searchUrl("gukje market")]: {
+          status: 200,
+          body: { places: [market], isEnd: true },
+        },
+        [searchUrl("jagalchi")]: {
+          status: 200,
+          body: { places: [], isEnd: true },
+        },
+        [searchUrl("sijang")]: {
+          status: 200,
+          body: { places: [market, otherMarket], isEnd: true },
+        },
+      },
+    });
+    await map();
+    const panel = await openPaste();
+
+    await userEvent.type(
+      within(panel).getByLabelText(/한 줄에 하나씩/),
+      "https://blog.example.com/1{Enter}- jagalchi{Enter}- sijang",
+    );
+    await userEvent.click(
+      within(panel).getByRole("button", { name: "확인하기" }),
+    );
+
+    expect(api.calls.find((c) => c.method === "POST")?.body).toEqual({
+      text: "https://blog.example.com/1\n- jagalchi\n- sijang",
+    });
+    // 링크 제목으로 하나를 찾아 바로 골랐다.
+    const blogBox = await within(panel).findByRole("checkbox", {
+      name: "gukje market 넣기",
+    });
+    await waitFor(() =>
+      expect((blogBox as HTMLInputElement).checked).toBe(true),
+    );
+    expect(within(panel).getByText("시장 구경")).toBeTruthy();
+    expect(await within(panel).findByText(/찾은 장소가 없어요/)).toBeTruthy();
+    expect(within(panel).getByText(/2곳이 나왔어요/)).toBeTruthy();
+    // 결과가 하나인 줄만 넣을 수 있다.
+    expect(
+      within(panel).getByRole("button", { name: "1곳을 후보에 추가" }),
+    ).toBeTruthy();
+
+    // 여럿이 나온 줄에서 첫 결과를 고르면 같은 장소라서 "이미" 넣을 줄과 겹친다. 둘째를 고른다.
+    await userEvent.click(
+      within(panel).getAllByRole("radio")[1] as HTMLElement,
+    );
+    await userEvent.click(
+      within(panel).getByRole("button", { name: "2곳을 후보에 추가" }),
+    );
+
+    const pins = readPins(doc);
+    expect(pins).toHaveLength(2);
+    expect(pins).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "kakao",
+          kakao: { placeId: "k-market", query: "gukje market" },
+          sourceUrl: "https://blog.example.com/1",
+          imageUrl: "https://img.example.com/1.jpg",
+        }),
+        expect.objectContaining({
+          kind: "kakao",
+          kakao: { placeId: "k-other", query: "sijang" },
+        }),
+      ]),
+    );
+    // 카카오에서 받은 이름은 문서에 없다.
+    expect(pins.every((pin) => pin.name === undefined)).toBe(true);
+    expect(within(panel).getByText("2곳을 넣었어요.")).toBeTruthy();
+    expect(within(panel).getAllByText("넣었어요.")).toHaveLength(2);
+
+    // 한 번에 넣은 것은 되돌리기 한 번에 사라진다.
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(readPins(doc)).toEqual([]);
+    expect(undo.canUndo()).toBe(false);
+  });
+
+  it("이미 있는 장소는 체크할 수 없고 그 핀을 보여 준다", async () => {
+    const doc = new Y.Doc();
+    const existing = createKakaoPin(
+      doc,
+      { placeId: "k-market", query: "국제시장" },
+      { participantId: "p-owner", origin: "seed" },
+    );
+    setup({
+      doc,
+      routes: {
+        [previewRoute]: { status: 200, body: { candidates: [blog] } },
+        [searchUrl("gukje market")]: {
+          status: 200,
+          body: { places: [market], isEnd: true },
+        },
+        [searchUrl("국제시장")]: {
+          status: 200,
+          body: { places: [market], isEnd: true },
+        },
+      },
+    });
+    const panel = await openPaste();
+    await userEvent.type(
+      within(panel).getByLabelText(/한 줄에 하나씩/),
+      "https://blog.example.com/1",
+    );
+    await userEvent.click(
+      within(panel).getByRole("button", { name: "확인하기" }),
+    );
+
+    expect(await within(panel).findByText("이미 있어요.")).toBeTruthy();
+    expect(within(panel).getByRole<HTMLInputElement>("checkbox").disabled).toBe(
+      true,
+    );
+    await userEvent.click(within(panel).getByRole("button", { name: "보기" }));
+    expect(screen.getByRole("region", { name: /국제시장/ })).toBeTruthy();
+    expect(readPins(doc).map((p) => p.id)).toEqual([existing]);
+  });
+
+  it("못 찾은 줄은 지도에서 찍은 자리에 이름과 함께 직접 핀으로 넣는다", async () => {
+    const { doc, map } = setup({
+      routes: {
+        [previewRoute]: {
+          status: 200,
+          body: { candidates: [nameLine("할매 국밥")] },
+        },
+        [searchUrl("할매 국밥")]: {
+          status: 200,
+          body: { places: [], isEnd: true },
+        },
+      },
+    });
+    const view = await map();
+    const panel = await openPaste();
+    await userEvent.type(
+      within(panel).getByLabelText(/한 줄에 하나씩/),
+      "- 할매 국밥",
+    );
+    await userEvent.click(
+      within(panel).getByRole("button", { name: "확인하기" }),
+    );
+    await within(panel).findByText(/찾은 장소가 없어요/);
+
+    await userEvent.click(
+      within(panel).getByRole("button", { name: "지도에서 직접 찍기" }),
+    );
+    // 찍는 동안의 우클릭은 바로 핀을 만들지 않고 이 줄의 자리가 된다.
+    act(() => view.fireContextMenu({ lat: 35.2, lng: 129.1 }));
+    expect(readPins(doc)).toEqual([]);
+    expect(
+      within(panel).getByText("지도에서 찍은 자리로 넣어요."),
+    ).toBeTruthy();
+
+    await userEvent.click(
+      within(panel).getByRole("button", { name: "1곳을 후보에 추가" }),
+    );
+    expect(readPins(doc)).toMatchObject([
+      {
+        kind: "dropped",
+        name: "할매 국밥",
+        position: { lat: 35.2, lng: 129.1 },
+      },
+    ]);
+  });
+
+  it("20개나 10,000자를 넘으면 보내지 않는다", async () => {
+    const { api } = setup();
+    const panel = await openPaste();
+    const box = within(panel).getByLabelText(/한 줄에 하나씩/);
+    fireEvent.change(box, {
+      target: {
+        value: Array.from({ length: 21 }, (_, i) => `장소 ${i}`).join("\n"),
+      },
+    });
+    expect(within(panel).getByText(/20개까지 넣을 수 있어요/)).toBeTruthy();
+    expect(
+      within(panel).getByRole<HTMLButtonElement>("button", { name: "확인하기" })
+        .disabled,
+    ).toBe(true);
+    fireEvent.change(box, { target: { value: "가".repeat(10_001) } });
+    expect(within(panel).getByText(/10,000자까지/)).toBeTruthy();
+    expect(api.calls.some((c) => c.method === "POST")).toBe(false);
+  });
+});

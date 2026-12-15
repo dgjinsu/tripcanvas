@@ -9,7 +9,14 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { InviteCodes, Participant, Place, Trip } from "../api/endpoints";
+import {
+  previewCandidates,
+  type InviteCodes,
+  type Participant,
+  type Place,
+  type Trip,
+} from "../api/endpoints";
+import { addCandidates } from "../collab/candidates";
 import {
   createDroppedPin,
   createKakaoPin,
@@ -54,6 +61,8 @@ import {
 } from "../trip/days";
 import { CandidatesTab } from "./CandidatesTab";
 import { ConnectionBadge } from "./ConnectionBadge";
+import { PastePanel } from "./PastePanel";
+import { createPasteReview, isRowReady, rowToPin } from "./pasteReview";
 import { PeoplePanel } from "./PeoplePanel";
 import { PinCard } from "./PinCard";
 import { PinList } from "./PinList";
@@ -81,7 +90,8 @@ import {
 import "./tripMap.css";
 import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
 
-type Panel = { type: "pin"; id: string } | { type: "people" } | null;
+type Panel =
+  { type: "pin"; id: string } | { type: "people" } | { type: "paste" } | null;
 
 /** 지도를 처음 맞출 때 핀 둘레에 둘 여백(px) */
 const FIT_PADDING = 80;
@@ -137,6 +147,13 @@ export function TripMapScreen({
   const [pinsStore] = useState(() => createPinsStore(doc));
   const [remoteStore] = useState(() => createRemotePinStore(awareness));
   const [votesStore] = useState(() => createVotesStore(doc));
+  // 붙여넣기(F-11). 패널을 닫아도 확인 중인 줄을 지킨다.
+  const [pasteReview] = useState(() =>
+    createPasteReview({
+      preview: (text) => previewCandidates(trip.id, token, text),
+      search,
+    }),
+  );
   const days = useMemo(
     () => tripDays(trip.startDate, trip.endDate),
     [trip.startDate, trip.endDate],
@@ -176,6 +193,11 @@ export function TripMapScreen({
   // 화면을 떠나면 기다리는 검색과 받는 중인 응답을 버린다. dispose()는 쓰지 않는다.
   // StrictMode가 이펙트를 두 번 돌리면 dispose한 상자를 다시 쓰게 되기 때문이다.
   useEffect(() => () => searchBox.setInput(""), [searchBox]);
+  const pasteState = useSyncExternalStore(
+    pasteReview.subscribe,
+    pasteReview.getState,
+  );
+  const [pasteSummary, setPasteSummary] = useState<string | null>(null);
   const [subscribeUndo] = useState(
     () => (listener: () => void) => undo.onChange(listener),
   );
@@ -293,6 +315,11 @@ export function TripMapScreen({
     searchBox.setInput("");
   }, [searchBox]);
 
+  // 붙여넣기에서 '지도에서 직접 찍기'를 고른 줄이 있으면 그 줄의 자리로 쓴다(F-11).
+  const placeForPaste = useEffectEvent(
+    (latlng: LatLng) => panel?.type === "paste" && pasteReview.placeAt(latlng),
+  );
+
   // 우클릭하거나 길게 누르면 그 자리에 직접 핀을 만든다(F-04).
   useEffect(() => {
     if (!map || !canEdit) {
@@ -303,6 +330,9 @@ export function TripMapScreen({
         return;
       }
       clearSearch();
+      if (placeForPaste(latlng)) {
+        return;
+      }
       const id = createDroppedPin(doc, { position: latlng }, ctx);
       setPanel({ type: "pin", id });
     });
@@ -347,6 +377,28 @@ export function TripMapScreen({
     return () => window.removeEventListener("keydown", onKey);
   }, [canEdit, runUndo]);
 
+  // 붙여넣기에서 고른 장소도 점선 미리보기로 그린다. 자리를 찍는 동안에는 그리지 않는다(결정 0007).
+  const pastePlacing =
+    panel?.type === "paste" && pasteState.placingKey !== null;
+  const previews = useMemo(() => {
+    if (pastePlacing) {
+      return [];
+    }
+    const byPlace = new Map(searchState.places.map((p) => [p.placeId, p]));
+    if (panel?.type === "paste") {
+      for (const row of pasteState.rows) {
+        if (
+          row.chosen &&
+          row.result === null &&
+          !byPlace.has(row.chosen.placeId)
+        ) {
+          byPlace.set(row.chosen.placeId, row.chosen);
+        }
+      }
+    }
+    return [...byPlace.values()];
+  }, [pastePlacing, searchState.places, panel?.type, pasteState.rows]);
+
   const views = useMemo(
     () =>
       buildPinViews({
@@ -354,12 +406,12 @@ export function TripMapScreen({
         places,
         drags: remote.drags,
         selections: remote.selections,
-        previews: searchState.places,
+        previews,
         canEdit,
         votes,
         route,
       }),
-    [pins, places, remote, searchState.places, canEdit, votes, route],
+    [pins, places, remote, previews, canEdit, votes, route],
   );
   const candidateRows = useMemo(
     () => buildCandidateRows(pins, places, votes),
@@ -423,6 +475,41 @@ export function TripMapScreen({
     const id = createKakaoPin(doc, { placeId: place.placeId, query }, ctx);
     setPanel({ type: "pin", id });
     focusPlace(place);
+  };
+
+  // 체크한 줄을 한 트랜잭션에서 넣는다. 같은 장소의 핀이 있으면 "이미 있음"이다(결정 0024).
+  const addPasted = () => {
+    const rows = pasteState.rows.filter(
+      (row) => row.include && isRowReady(row),
+    );
+    const inputs = rows.flatMap((row) => {
+      const input = rowToPin(row);
+      return input ? [{ row, input }] : [];
+    });
+    if (inputs.length === 0) {
+      return;
+    }
+    const results = addCandidates(
+      doc,
+      inputs.map((i) => i.input),
+      ctx,
+    );
+    for (const { row } of inputs) {
+      if (row.chosen) {
+        resolver.remember(row.chosen);
+      }
+    }
+    pasteReview.markAdded(
+      inputs.map((i) => i.row.key),
+      results,
+    );
+    const created = results.filter((r) => r.status === "created").length;
+    const existed = results.length - created;
+    setPasteSummary(
+      existed > 0
+        ? `${created}곳을 넣었어요. ${existed}곳은 이미 있어요.`
+        : `${created}곳을 넣었어요.`,
+    );
   };
 
   const retryRow = (row: PinRow) => {
@@ -554,6 +641,26 @@ export function TripMapScreen({
           />
         </div>
       )}
+      {panel?.type === "paste" && canEdit && (
+        <div className="trip-panel wide">
+          <PastePanel
+            state={pasteState}
+            review={pasteReview}
+            pinnedByPlace={pinnedByPlace}
+            summary={pasteSummary}
+            onAdd={addPasted}
+            onStartPlacing={(key) => {
+              if (key !== null) {
+                clearSearch();
+              }
+              pasteReview.startPlacing(key);
+            }}
+            onFocusPlace={focusPlace}
+            onShowPin={showPin}
+            onClose={() => setPanel(null)}
+          />
+        </div>
+      )}
       {selectedPin && (
         <div className="trip-panel">
           <PinCard
@@ -616,9 +723,24 @@ export function TripMapScreen({
           >
             다시 하기
           </button>
+          <button
+            type="button"
+            className="btn"
+            aria-expanded={panel?.type === "paste"}
+            onClick={() => {
+              setPasteSummary(null);
+              setPanel((current) =>
+                current?.type === "paste" ? null : { type: "paste" },
+              );
+            }}
+          >
+            붙여넣기
+          </button>
           <span className="faint" role="status">
             {undoNote ??
-              "지도를 우클릭하거나 길게 누르면 그 자리에 장소를 넣어요."}
+              (pastePlacing
+                ? "붙여 넣은 장소의 자리를 지도에서 우클릭하거나 길게 눌러 찍어 주세요."
+                : "지도를 우클릭하거나 길게 누르면 그 자리에 장소를 넣어요.")}
           </span>
         </div>
       )}

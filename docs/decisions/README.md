@@ -27,6 +27,7 @@
 | [0021](0021-confirm-picks-day-stops-keyed-by-pin.md) | 확정할 때 Day를 고르고, 동선 항목은 핀 id를 키로 쓴다 | 2026-12-15 |
 | [0022](0022-link-preview-db-cache-and-separate-place-search.md) | 링크 미리보기는 DB에 하루 두고, 위치 찾기는 화면이 장소 검색 API로 따로 부른다 | 2026-12-15 |
 | [0023](0023-nearest-station-radius-and-walk-time.md) | 가까운 역은 반경 5km에서 찾고, 걷는 시간은 직선 거리로 어림한다 | 2026-12-15 |
+| [0024](0024-paste-candidates-query-links-and-duplicates.md) | 붙여넣기 후보의 카카오 핀은 장소를 찾은 검색어를 남기고, 같은 장소는 넣을 때만 거른다 | 2026-12-15 |
 
 ## 쓰는 방법
 

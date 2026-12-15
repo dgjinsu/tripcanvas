@@ -199,3 +199,46 @@ export function addressAt(token: string, latlng: LatLng): Promise<Address> {
     auth: participant(token),
   });
 }
+
+// --- M4: 붙여넣기로 후보 모으기(F-11, 결정 0022) ---
+// 서버는 줄을 나누고 링크의 제목·설명·사진만 읽는다. 위치는 화면이 searchPlaces로 따로 찾는다.
+
+/** NAME: 장소 이름 줄. LINK: 읽으려 한 링크. KAKAO_MAP: 카카오맵 링크. 서버가 읽지 않는다 */
+export type CandidateKind = "NAME" | "LINK" | "KAKAO_MAP";
+
+/** 링크를 읽은 결과. OK: 읽었다. FAILED: 못 읽었다. BLOCKED: 내부망 주소라 연결하지 않았다 */
+export type LinkStatus = "OK" | "FAILED" | "BLOCKED";
+
+/** 후보 한 줄. 종류마다 채우는 필드가 다르고 나머지는 null이다(docs/architecture.md 'API > M4'). */
+export interface PastedCandidate {
+  kind: CandidateKind;
+  /** 이 후보가 나온 줄. 앞뒤 공백만 지웠다 */
+  line: string;
+  /** NAME: 목록 표시를 뗀 장소 이름 */
+  name: string | null;
+  /** LINK, KAKAO_MAP: 붙여 넣은 링크 */
+  url: string | null;
+  /** KAKAO_MAP: 링크 안의 장소 id. 짧은 링크(kko.to)면 null이다 */
+  kakaoPlaceId: string | null;
+  /** LINK: 읽은 결과 */
+  status: LinkStatus | null;
+  /** LINK이고 OK: 페이지 제목. 없으면 null */
+  title: string | null;
+  description: string | null;
+  /** 대표 사진의 원본 주소 */
+  imageUrl: string | null;
+}
+
+/** 붙여 넣은 글을 후보로 나누고 링크를 읽는다. 편집 권한 토큰이어야 한다. 최악 3초 남짓 걸린다. */
+export async function previewCandidates(
+  tripId: string,
+  token: string,
+  text: string,
+): Promise<PastedCandidate[]> {
+  const result = await apiRequest<{ candidates: PastedCandidate[] }>(
+    "POST",
+    path("trips", tripId, "candidates", "preview"),
+    { auth: participant(token), body: { text } },
+  );
+  return result.candidates;
+}
