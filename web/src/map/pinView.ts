@@ -22,6 +22,8 @@ export interface PinView {
   kind: PinKind;
   /** 남이 끄는 중이라 흐리게 그린다 */
   ghost?: boolean;
+  /** 고르지 않은 Day의 동선 핀이라 흐리게 그린다(design-rules.md의 '핀') */
+  dimmed?: boolean;
   /** 고른 사람의 색. 이 색으로 테두리를 두른다 */
   selectedColor?: string;
   /** 누른 채 끌어 옮길 수 있다. 직접 핀이고 편집 권한일 때만 켠다 */
@@ -39,6 +41,7 @@ export function samePinView(a: PinView, b: PinView): boolean {
     a.label === b.label &&
     a.kind === b.kind &&
     (a.ghost ?? false) === (b.ghost ?? false) &&
+    (a.dimmed ?? false) === (b.dimmed ?? false) &&
     (a.selectedColor ?? "") === (b.selectedColor ?? "") &&
     (a.draggable ?? false) === (b.draggable ?? false) &&
     (a.dayColor ?? "") === (b.dayColor ?? "") &&
@@ -85,6 +88,9 @@ export function renderPin(element: HTMLElement, pin: PinView): void {
   const classes = ["map-pin", `map-pin--${pin.kind}`];
   if (pin.ghost) {
     classes.push("map-pin--ghost");
+  }
+  if (pin.dimmed) {
+    classes.push("map-pin--dimmed");
   }
   if (pin.draggable) {
     classes.push("map-pin--draggable");

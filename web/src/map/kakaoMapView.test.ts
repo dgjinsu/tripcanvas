@@ -120,6 +120,35 @@ class FakeOverlay {
   }
 }
 
+class FakePolyline {
+  static all: FakePolyline[] = [];
+  map: FakeMap | null;
+  path: FakeLatLng[];
+  constructor(
+    public options: {
+      map: FakeMap;
+      path: FakeLatLng[];
+      strokeWeight: number;
+      strokeColor: string;
+      strokeOpacity: number;
+      zIndex: number;
+    },
+  ) {
+    this.map = options.map;
+    this.path = options.path;
+    FakePolyline.all.push(this);
+  }
+  setPath(path: FakeLatLng[]) {
+    this.path = path;
+  }
+  setOptions(options: Partial<FakePolyline["options"]>) {
+    this.options = { ...this.options, ...options };
+  }
+  setMap(map: FakeMap | null) {
+    this.map = map;
+  }
+}
+
 let listeners: { target: unknown; type: string; handler: Handler }[];
 
 function emit(type: string, ...args: unknown[]) {
@@ -131,6 +160,7 @@ function emit(type: string, ...args: unknown[]) {
 beforeEach(() => {
   listeners = [];
   FakeOverlay.all = [];
+  FakePolyline.all = [];
   (globalThis as { kakao?: unknown }).kakao = {
     maps: {
       LatLng: FakeLatLng,
@@ -138,6 +168,7 @@ beforeEach(() => {
       LatLngBounds: FakeBounds,
       Map: FakeMap,
       CustomOverlay: FakeOverlay,
+      Polyline: FakePolyline,
       event: {
         addListener: (target: unknown, type: string, handler: Handler) =>
           listeners.push({ target, type, handler }),
@@ -308,6 +339,40 @@ describe("카카오 지도 어댑터", () => {
     expect([overlay?.position.lat, overlay?.position.lng]).toEqual([35, 129]);
     marker.remove();
     expect(overlay?.map).toBeNull();
+  });
+
+  it("addLine은 핀 아래에 선을 그리고 점, 모양 바꾸기와 내리기를 돌려준다", () => {
+    const view = createKakaoMapView(document.createElement("div"));
+    const line = view.addLine([seoul, { lat: 35, lng: 129 }], {
+      color: "#2563EB",
+      width: 4,
+      opacity: 1,
+    });
+    const [polyline] = FakePolyline.all;
+    expect(polyline?.map).toBe(FakeMap.last);
+    expect(polyline?.path.map((p) => [p.lat, p.lng])).toEqual([
+      [seoul.lat, seoul.lng],
+      [35, 129],
+    ]);
+    expect(polyline?.options).toMatchObject({
+      strokeColor: "#2563EB",
+      strokeWeight: 4,
+      strokeOpacity: 1,
+    });
+    view.addMarker(document.createElement("button"), seoul);
+    const markerZ = (FakeOverlay.all[0]?.options as { zIndex?: number }).zIndex;
+    expect(polyline?.options.zIndex).toBeLessThan(markerZ ?? 0);
+
+    line.setPath([seoul]);
+    expect(polyline?.path).toHaveLength(1);
+    line.setStyle({ color: "#C2410C", width: 3, opacity: 0.3 });
+    expect(polyline?.options).toMatchObject({
+      strokeColor: "#C2410C",
+      strokeWeight: 3,
+      strokeOpacity: 0.3,
+    });
+    line.remove();
+    expect(polyline?.map).toBeNull();
   });
 
   it("setDraggable은 지도 끌기를 켜고 끈다", () => {

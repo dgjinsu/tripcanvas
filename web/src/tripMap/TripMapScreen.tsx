@@ -27,11 +27,12 @@ import {
   setPinMemo,
   type PinWriteContext,
 } from "../collab/pins";
-import { confirmPin, setPinDay, unconfirmPin } from "../collab/route";
+import { confirmPin, moveStop, setPinDay, unconfirmPin } from "../collab/route";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
 import { Notice } from "../components/ui";
 import { isLatLng, type LatLng } from "../geo/latLng";
+import { LineLayer } from "../map/LineLayer";
 import { MapCanvas } from "../map/MapCanvas";
 import { PinLayer } from "../map/PinLayer";
 import { loadKakaoMap } from "../map/kakaoMapView";
@@ -63,9 +64,9 @@ import { CandidatesTab } from "./CandidatesTab";
 import { ConnectionBadge } from "./ConnectionBadge";
 import { PastePanel } from "./PastePanel";
 import { createPasteReview, isRowReady, rowToPin } from "./pasteReview";
+import { DayRoute, GripIcon } from "./DayRoute";
 import { PeoplePanel } from "./PeoplePanel";
 import { PinCard } from "./PinCard";
-import { PinList } from "./PinList";
 import { SearchBox } from "./SearchBox";
 import {
   buildCandidateRows,
@@ -87,8 +88,16 @@ import {
   createVotesStore,
   type Store,
 } from "./stores";
+import {
+  DROP_ATTRIBUTES,
+  neighborsAt,
+  stepNeighbors,
+  type RouteDropTarget,
+} from "./routeDrag";
+import { buildRouteLines, dayLegs } from "./routeViews";
 import "./tripMap.css";
 import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
+import { useRouteDrag } from "./useRouteDrag";
 
 type Panel =
   { type: "pin"; id: string } | { type: "people" } | { type: "paste" } | null;
@@ -206,6 +215,9 @@ export function TripMapScreen({
 
   const [map, setMap] = useState<MapView | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  // 고른 탭. Day 번호거나 후보 탭(CANDIDATES_TAB)이다. 고른 Day의 동선을 지도에 진하게 그린다.
+  const [tab, setTab] = useState(1);
+  const focusDay = days.some((d) => d.number === tab) ? tab : null;
   const [searchText, setSearchText] = useState("");
   const dragPresence = useMapPresence(map, awareness);
 
@@ -410,8 +422,14 @@ export function TripMapScreen({
         canEdit,
         votes,
         route,
+        focusDay,
       }),
-    [pins, places, remote, previews, canEdit, votes, route],
+    [pins, places, remote, previews, canEdit, votes, route, focusDay],
+  );
+  const lines = useMemo(
+    () =>
+      buildRouteLines({ route, pins, places, drags: remote.drags, focusDay }),
+    [route, pins, places, remote.drags, focusDay],
   );
   const candidateRows = useMemo(
     () => buildCandidateRows(pins, places, votes),
@@ -424,6 +442,39 @@ export function TripMapScreen({
   const dayRows = (day: number) =>
     buildRowsFor(route.days.get(day) ?? [], pins, places, votes);
   const pinIds = useMemo(() => new Set(pins.map((pin) => pin.id)), [pins]);
+
+  // 동선 끌기(F-07). 끄는 동안은 화면 상태로만 두고, 손을 뗄 때 한 번만 문서에 쓴다.
+  // 놓을 때의 문서를 기준으로 쓴다. 끄는 사이 남이 Day를 바꿨어도 놓은 자리를 따른다.
+  // 같은 Day 탭에 놓았는지는 setPinDay가 지금 문서를 보고 판단한다.
+  const dropStop = (pinId: string, target: RouteDropTarget) => {
+    if (!canEdit) {
+      return;
+    }
+    if (target.kind === "list") {
+      const { before, after } = neighborsAt(
+        route.days.get(target.day) ?? [],
+        pinId,
+        target.index,
+      );
+      moveStop(doc, pinId, target.day, before, after, undo.origin);
+    } else {
+      setPinDay(
+        doc,
+        pinId,
+        target.kind === "day" ? target.day : null,
+        undo.origin,
+      );
+    }
+  };
+  const { drag: routeDrag, grip } = useRouteDrag(dropStop);
+  const stepStop = (day: number, pinId: string, delta: -1 | 1) => {
+    const step = stepNeighbors(route.days.get(day) ?? [], pinId, delta);
+    if (!canEdit || step === null) {
+      return null;
+    }
+    moveStop(doc, pinId, day, step.before, step.after, undo.origin);
+    return step.index;
+  };
   const pinnedByPlace = useMemo(() => {
     const byPlace = new Map<string, string>();
     for (const pin of pins) {
@@ -543,6 +594,7 @@ export function TripMapScreen({
         <MapCanvas loadMap={loadMap} onReady={setMap}>
           {(view) => (
             <>
+              <LineLayer map={view} lines={lines} />
               <PinLayer
                 map={view}
                 pins={views}
@@ -580,6 +632,9 @@ export function TripMapScreen({
         )}
         <TripTabs
           days={days}
+          selected={tab}
+          onSelect={setTab}
+          dropTarget={routeDrag?.target ?? null}
           candidates={
             <CandidatesTab
               candidates={candidateRows}
@@ -591,31 +646,56 @@ export function TripMapScreen({
               onSelect={showPin}
               onRetry={retryRow}
               onVote={(row, on) => voteRow(row.id, on)}
+              {...(canEdit
+                ? {
+                    unscheduledGrip: (row: PinRow) => (
+                      <span
+                        className={
+                          routeDrag?.pinId === row.id
+                            ? "route-grip dragging"
+                            : "route-grip"
+                        }
+                        aria-hidden="true"
+                        {...grip(row.id, row.label)}
+                      >
+                        <GripIcon />
+                      </span>
+                    ),
+                  }
+                : {})}
             />
           }
           candidateCount={candidateRows.length}
           renderDay={(day) => {
-            const rows = dayRows(day.number);
-            return rows.length > 0 ? (
-              <PinList
-                rows={rows}
-                label={`Day ${day.number} 동선`}
+            const ids = route.days.get(day.number) ?? [];
+            return (
+              <DayRoute
+                day={day.number}
+                rows={dayRows(day.number)}
+                legs={dayLegs(ids, pins, places)}
+                color={dayColor(day.number)}
                 selectedId={selectedId}
-                participants={participants}
-                meId={meId}
-                dayColor={dayColor(day.number)}
+                canEdit={canEdit}
+                drag={routeDrag}
+                grip={grip}
+                onStep={(pinId, delta) => stepStop(day.number, pinId, delta)}
                 onSelect={showPin}
                 onRetry={retryRow}
               />
-            ) : (
-              <span className="faint">
-                아직 이 Day에 넣은 장소가 없어요. 후보를 확정할 때 Day를 고르면
-                여기에 들어와요.
-              </span>
             );
           }}
         />
       </aside>
+
+      {routeDrag && (
+        <div
+          className="route-drag-ghost"
+          style={{ left: routeDrag.x, top: routeDrag.y }}
+          aria-hidden="true"
+        >
+          {routeDrag.label}
+        </div>
+      )}
 
       <div className="trip-top-right">
         {awareness && <PresenceAvatars awareness={awareness} />}
@@ -765,20 +845,28 @@ function TripHeader({ trip }: { trip: Trip }) {
 
 const CANDIDATES_TAB = 0;
 
-/** Day 탭과 후보 탭. Day 탭에는 확정한 장소가 순서대로 나온다. 순서 바꾸기와 거리(F-07)는 M6에서 더한다 */
+/**
+ * Day 탭과 후보 탭. Day 탭에는 확정한 장소가 순서대로 나온다(F-07).
+ * 동선 줄을 끄는 동안 탭은 놓을 자리다. Day 탭에 놓으면 그 Day 맨 뒤로, 후보 탭에 놓으면 Day를 뺀다.
+ */
 function TripTabs({
   days,
+  selected,
+  onSelect: setSelected,
+  dropTarget,
   candidates,
   candidateCount,
   renderDay,
 }: {
   days: readonly TripDay[];
+  selected: number;
+  onSelect: (tab: number) => void;
+  dropTarget: RouteDropTarget | null;
   candidates: ReactNode;
   candidateCount: number;
   renderDay: (day: TripDay) => ReactNode;
 }) {
   const id = useId();
-  const [selected, setSelected] = useState(1);
   const day = days.find((d) => d.number === selected);
 
   return (
@@ -792,7 +880,12 @@ function TripTabs({
             id={`${id}-tab-${d.number}`}
             aria-selected={d.number === selected}
             aria-controls={`${id}-panel`}
-            className="tab"
+            className={
+              dropTarget?.kind === "day" && dropTarget.day === d.number
+                ? "tab drop-over"
+                : "tab"
+            }
+            {...{ [DROP_ATTRIBUTES.day]: d.number }}
             onClick={() => setSelected(d.number)}
           >
             Day {d.number}
@@ -804,7 +897,10 @@ function TripTabs({
           id={`${id}-tab-${CANDIDATES_TAB}`}
           aria-selected={selected === CANDIDATES_TAB}
           aria-controls={`${id}-panel`}
-          className="tab"
+          className={
+            dropTarget?.kind === "unscheduled" ? "tab drop-over" : "tab"
+          }
+          {...{ [DROP_ATTRIBUTES.unscheduled]: "" }}
           onClick={() => setSelected(CANDIDATES_TAB)}
         >
           후보 {candidateCount}

@@ -4,6 +4,7 @@ import {
   MARKER_ATTRIBUTE,
   type Corners,
   type LatLng,
+  type LineStyle,
   type MapFactory,
   type MapLoader,
   type MapView,
@@ -17,6 +18,7 @@ import {
 //   const map = createFakeMapView({ width: 800, height: 600 });
 //   map.moveTo({ lat: 37.5, lng: 127 });   // 끌기·확대 흉내. onViewChange와 onIdle을 부른다
 //   map.fireContextMenu({ lat, lng });      // 우클릭·길게 누르기 흉내
+//   map.lines();                            // addLine으로 그린 선의 점과 모양
 //
 // jsdom에는 레이아웃이 없어서 지도 상자의 clientWidth·clientHeight를 width·height로 박아 둔다.
 // getBoundingClientRect는 (0, 0)에서 시작하므로 clientX·clientY가 곧 지도 상자 안 좌표다.
@@ -30,6 +32,11 @@ export interface FakeMarker {
   wrapper: HTMLElement;
 }
 
+export interface FakeLine {
+  path: LatLng[];
+  style: LineStyle;
+}
+
 export interface FakeMapView extends MapView {
   readonly width: number;
   readonly height: number;
@@ -37,6 +44,8 @@ export interface FakeMapView extends MapView {
   moveTo(center: LatLng, level?: number, idle?: boolean): void;
   fireContextMenu(latlng: LatLng): void;
   markers(): FakeMarker[];
+  /** 그려 둔 선. 그린 순서다 */
+  lines(): FakeLine[];
   draggable(): boolean;
   panTo: Mock<(latlng: LatLng) => void>;
   fitBounds: Mock<(latlngs: readonly LatLng[], padding?: number) => void>;
@@ -69,6 +78,7 @@ export function createFakeMapView(
   const idleListeners = new Set<() => void>();
   const menuListeners = new Set<(latlng: LatLng) => void>();
   const markers = new Set<FakeMarker>();
+  const lines = new Set<FakeLine>();
 
   const scale = () => BASE_DEGREES_PER_PX * 2 ** (view.level - 1);
   const toPoint = (latlng: LatLng): Point => ({
@@ -156,6 +166,21 @@ export function createFakeMapView(
         },
       };
     },
+    addLine: (path, style) => {
+      const line: FakeLine = { path: [...path], style: { ...style } };
+      lines.add(line);
+      return {
+        setPath: (next) => {
+          line.path = [...next];
+        },
+        setStyle: (next) => {
+          line.style = { ...next };
+        },
+        remove: () => {
+          lines.delete(line);
+        },
+      };
+    },
     setDraggable: vi.fn((enabled: boolean) => {
       draggable = enabled;
     }),
@@ -171,6 +196,7 @@ export function createFakeMapView(
       }
     },
     markers: () => [...markers],
+    lines: () => [...lines],
     draggable: () => draggable,
   };
 }

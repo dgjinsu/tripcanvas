@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Participant } from "../api/endpoints";
 import { CATEGORIES, type Category } from "../collab/pins";
 import { CategoryIcon } from "../map/CategoryIcon";
@@ -10,6 +10,7 @@ import { findTie, type PinRow } from "./pinViews";
 /**
  * 후보 탭(시안 W20-Candidates). 득표순 후보, 카테고리 필터, "동점이에요" 카드.
  * 아래에 Day를 정하지 않은 확정 장소를 둔다. Day가 있는 확정 장소는 Day 탭에 나온다.
+ * `unscheduledGrip`을 주면 Day를 정하지 않은 확정 장소에 끌기 손잡이를 둔다. Day 탭으로 끌어 넣는다(F-07).
  */
 export function CandidatesTab({
   candidates,
@@ -21,6 +22,7 @@ export function CandidatesTab({
   onSelect,
   onRetry,
   onVote,
+  unscheduledGrip,
 }: {
   /** buildCandidateRows의 결과. 득표순이다 */
   candidates: readonly PinRow[];
@@ -33,6 +35,7 @@ export function CandidatesTab({
   onSelect: (id: string) => void;
   onRetry: (row: PinRow) => void;
   onVote: (row: PinRow, on: boolean) => void;
+  unscheduledGrip?: (row: PinRow) => ReactNode;
 }) {
   const [filter, setFilter] = useState<Category | null>(null);
   // 목록에 있는 카테고리만 필터로 보여 준다. 고른 카테고리가 사라져도 버튼은 남겨서 풀 수 있게 한다.
@@ -123,7 +126,13 @@ export function CandidatesTab({
             meId={meId}
             onSelect={onSelect}
             onRetry={onRetry}
+            {...(unscheduledGrip ? { grip: unscheduledGrip } : {})}
           />
+          {unscheduledGrip && (
+            <span className="faint">
+              Day 탭으로 끌어 넣거나 장소를 눌러 Day를 골라요.
+            </span>
+          )}
         </>
       )}
     </>

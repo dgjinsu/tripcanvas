@@ -258,6 +258,25 @@ describe("투표와 확정", () => {
     expect(byId.get("e")?.dayColor).toBeUndefined();
   });
 
+  it("Day를 고르면 다른 Day의 동선 핀만 흐리게 그린다", () => {
+    const input = {
+      pins,
+      places: new Map(),
+      ...noRemote,
+      previews: [],
+      canEdit: false,
+      votes,
+      route,
+    };
+    const dimmedOf = (focusDay: number | null) =>
+      buildPinViews({ ...input, focusDay })
+        .filter((v) => v.dimmed)
+        .map((v) => v.id);
+    expect(dimmedOf(null)).toEqual([]);
+    expect(dimmedOf(2)).toEqual([]);
+    expect(dimmedOf(1)).toEqual(["d"]);
+  });
+
   it("buildPinRows는 표와 상태를 함께 담는다", () => {
     const rows = buildPinRows(pins, new Map(), votes);
     expect(rows.find((r) => r.id === "c")).toMatchObject({

@@ -63,6 +63,23 @@ declare namespace kakao.maps {
     setMap(map: Map | null): void;
   }
 
+  interface PolylineOptions {
+    map?: Map | null;
+    path?: LatLng[];
+    strokeWeight?: number;
+    strokeColor?: string;
+    strokeOpacity?: number;
+    strokeStyle?: string;
+    zIndex?: number;
+  }
+
+  class Polyline {
+    constructor(options: PolylineOptions);
+    setPath(path: LatLng[]): void;
+    setOptions(options: PolylineOptions): void;
+    setMap(map: Map | null): void;
+  }
+
   /** click, rightclick 같은 지도 마우스 이벤트가 넘기는 값 */
   interface MouseEvent {
     latLng: LatLng;

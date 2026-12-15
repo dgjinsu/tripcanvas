@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Participant } from "../api/endpoints";
 import { CategoryIcon } from "../map/CategoryIcon";
 import type { PinRow } from "./pinViews";
@@ -13,6 +14,7 @@ const LOCATED_TEXT = {
  * 핀 목록. 지도에 그릴 수 없는 핀도 여기에는 나온다. 눌러서 고치거나 지울 수 있다(결정 0017).
  * `onVote`를 주면 줄마다 투표 버튼과 투표한 사람을 보여 준다.
  * `dayColor`를 주면 아이콘 대신 그 색 동그라미에 순서 번호를 넣는다(동선).
+ * `grip`을 주면 줄 앞에 끌기 손잡이를 둔다.
  */
 export function PinList({
   rows,
@@ -24,6 +26,7 @@ export function PinList({
   onSelect,
   onRetry,
   onVote,
+  grip,
 }: {
   rows: readonly PinRow[];
   /** 목록의 이름(접근성) */
@@ -36,6 +39,8 @@ export function PinList({
   onRetry: (row: PinRow) => void;
   /** 없으면 투표 버튼을 두지 않는다(보기 권한) */
   onVote?: (row: PinRow, on: boolean) => void;
+  /** 줄 앞의 끌기 손잡이 */
+  grip?: (row: PinRow) => ReactNode;
 }) {
   return (
     <ul className="pin-list" aria-label={label}>
@@ -43,6 +48,7 @@ export function PinList({
         const voted = row.voters.includes(meId);
         return (
           <li key={row.id} className="pin-row">
+            {grip?.(row)}
             <button
               type="button"
               className="pin-row-main"
