@@ -935,6 +935,7 @@ export function TripMapScreen({
           >
             <PinPage
               key={selectedPin.id}
+              tripId={trip.id}
               documentName={pageDocumentName(trip.id, selectedPin.id) ?? ""}
               token={token}
               pin={selectedPin}

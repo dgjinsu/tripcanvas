@@ -87,6 +87,25 @@ describe("errorMessage", () => {
   const e = (status: number, code: string | null) =>
     new ApiError(status, code, null);
 
+  it("사진 오류를 나눠 안내한다(결정 0034)", () => {
+    expect(errorMessage(e(413, "PHOTO_TOO_LARGE"), "photo")).toBe(
+      "사진이 너무 커요. 한 장에 5MB까지 올릴 수 있어요.",
+    );
+    expect(errorMessage(e(415, "UNSUPPORTED_PHOTO"), "photo")).toBe(
+      "JPEG, PNG, WebP 사진만 올릴 수 있어요.",
+    );
+    expect(errorMessage(e(409, "PHOTO_QUOTA_EXCEEDED"), "photo")).toBe(
+      "이 여행의 사진 용량을 다 썼어요. 더 올릴 수 없어요.",
+    );
+    expect(errorMessage(e(403, "FORBIDDEN"), "photo")).toBe(
+      "보기 권한으로는 사진을 올릴 수 없어요.",
+    );
+    // 502지만 API 서버는 살아 있다.
+    expect(errorMessage(e(502, "STORAGE_UNAVAILABLE"), "photo")).toBe(
+      "지금은 사진을 다룰 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+    );
+  });
+
   it("초대 오류를 나눠 안내한다", () => {
     expect(errorMessage(e(404, "NOT_FOUND"), "invite")).toBe(
       "없는 초대 링크예요. 링크를 다시 확인해 주세요.",

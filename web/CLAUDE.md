@@ -66,6 +66,7 @@ src/
   presence/       접속 상태(awareness) 보내기, 남의 커서와 아바타 그리기
   tripMap/        여행 지도 화면. 위 폴더들을 잇는다
   pinPage/        핀 페이지(F-06). BlockNote 편집기, 스키마, 페이지 머리, 남의 글 커서
+  photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
 ```
@@ -78,6 +79,7 @@ src/
 - API는 `src/api/endpoints.ts`의 함수로만 부른다. 경로와 응답 모양은 `docs/architecture.md`의 'API'를 따른다.
 - 세션으로 보내는 `POST`에는 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN`에 담는다. 쿠키가 없으면 먼저 `GET /api/me`를 불러 심는다.
 - 참여자 API에는 `Authorization: Bearer {토큰}`을 붙인다.
+- 사진은 바이트를 그대로 주고받는다. `client.ts`의 `apiSendBytes`(올리기)와 `apiGetBlob`(받기)을 쓴다.
 - 실패하면 `ApiError`를 던진다. `status`와 ProblemDetail의 `code`로 나누고, 화면 글은 `errorMessage(error, 상황)`로 만든다. 서버에 닿지 못하면 `status`가 0이다.
 - 참여자 토큰은 `tripcanvas.token.{여행 id}`, 초대로 들어올 때 쓴 코드는 `tripcanvas.invite.{여행 id}`에 둔다. 서명은 확인하지 않고 내용만 읽는다.
 - 토큰이 만료 1분 전이면 만료로 본다.
@@ -248,12 +250,20 @@ src/
 
 - 핀 카드의 `페이지 열기`로 오른쪽 패널에 연다. `카드로`는 핀 카드로 돌아간다. 페이지 코드는 `lazy`로 열 때 불러온다.
 - BlockNote 패키지(`@blocknote/*`, `@mantine/*`, `y-prosemirror`)는 정확한 버전으로 고정한다. 올리면 `pageCollab.test.ts`를 꼭 돌린다.
-- 스키마는 `pageSchema.ts`다. 기본 블록에서 사진·파일·영상·소리 블록을 뺐다. 사진 올리기(#21)를 만들 때 넣는다.
+- 스키마는 `pageSchema.ts`다. 기본 블록에서 파일·영상·소리 블록을 뺐다. 사진(`image`) 블록은 있다.
 - 편집기는 서버와 맞춘 뒤에 띄운다. 기기 저장본에 씨앗 말고 내용이 있으면(`pageHasContent`) 끊긴 채로도 띄운다. 한 번 띄우면 연결이 끊겨도 내리지 않는다.
 - 편집기 설정은 `pageEditorOptions.ts` 하나다. 화면과 테스트가 같이 쓴다. ProseMirror history를 끄고 y-prosemirror 되돌리기만 쓴다.
 - 페이지 패널 안의 되돌리기 단축키는 창으로 올려 보내지 않는다. 여행 문서를 되돌리지 않게 한다.
 - `participant`는 연결하자마자 보낸다. 참여자 목록이 늦게 오면 커서 이름표를 `updateUser`로 고친다.
 - 보기 권한이면 편집기를 읽기 전용(`editable={false}`)으로 띄운다.
+- 사진은 `photos/photoFiles.ts`의 `createPhotoFiles(여행 id, 토큰, 알림)`이 BlockNote `uploadFile`·`resolveFileUrl`을 맡는다([결정 0034](../docs/decisions/0034-photo-upload-through-api-rustfs.md)).
+  - 올리기는 `resizePhoto`로 긴 변 2000px JPEG를 다시 만들어 `uploadPhoto`로 보낸다. 다시 만들면 EXIF(찍은 위치)가 빠진다. 블록에는 서버가 돌려준 `url`만 쓴다.
+  - 보기는 이 여행의 사진 주소(`isTripPhotoUrl`)면 `fetchPhoto`로 토큰을 실어 받고 blob 주소로 바꾼다. 같은 주소는 한 번만 받는다. 페이지를 닫으면 blob 주소를 놓는다(`dispose`).
+  - 바깥 http(s) 사진은 그대로 그린다. 다른 여행의 사진 주소와 그 밖의 주소는 그리지 않는다.
+  - 사진을 고르기 전 블록은 빈 주소로 묻는다. 빈 주소는 그대로 돌려준다. 거절하면 콘솔에 오류가 남는다.
+  - 보기 권한이면 `uploadFile`을 넘기지 않는다. 사진 패널에 올리기 탭이 없다.
+  - 올리기가 실패하면 페이지 위에 `errorMessage(오류, "photo")` 글을 띄운다. BlockNote 패널의 짧은 오류와 같이 나온다.
+  - jsdom에는 canvas가 없다. 줄이는 크기 계산(`fitLongSide`)과 올리기·보기 흐름(`createPhotoFiles`의 `deps`)을 따로 시험한다.
 - 머리에 이름, 주소, 전화(`tel:`), 카카오맵 링크를 보여 준다(`pageFacts.ts`). 카카오 핀은 다시 찾은 값, 직접 핀은 위치로 찾은 주소를 쓴다. 페이지 문서에 쓰지 않는다(결정 0007).
 - 페이지 문서의 접속 상태로 `participant`를 보낸다. BlockNote가 `user`(이름표)와 `cursor`를 보낸다.
   - 머리에 페이지를 연 사람을 참여자 id로 묶어 보여 준다(`presence/pageEditors.ts`). `cursor`가 있으면 "편집 중", 없으면 "보는 중"이다.
@@ -270,7 +280,7 @@ src/
 - jsdom에는 카카오 SDK가 없다. 지도는 `src/test/fakeMapView.ts`의 `fakeMapLoader()`로 바꿔 끼운다.
   - 여행 화면 전체를 띄우는 테스트는 `vi.mock("../map/kakaoMapView")`로 `loadKakaoMap`을 바꾼다.
 - 접속 상태는 `src/test/awarenessPair.ts`의 `createAwarenessGroup(n)`으로 기기 여러 대를 흉내 낸다. 끝에 `destroyAwareness`를 부른다.
-- 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`).
+- 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`). 사진 블록의 주소 채우기와 지우기도 여기서 본다.
 
 ## 규칙
 
