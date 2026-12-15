@@ -65,3 +65,18 @@ export function seedPage(doc: Y.Doc): void {
 
 /** 씨앗을 넣을 때의 출처. 편집기의 되돌리기는 자기 출처만 담는다 */
 export const PAGE_SEED_ORIGIN = Symbol("page-seed");
+
+/**
+ * 씨앗 말고 누군가 쓴 내용이 있다. 기기 저장본을 읽은 뒤 이것이 거짓이면 이 기기에 저장본이 없는 것이다.
+ * 그때는 서버와 맞출 때까지 편집기를 띄우지 않는다. 씨앗만 보고 쓴 글은 서버 쪽에서 지운 씨앗 단락에
+ * 들어가 사라질 수 있기 때문이다(결정 0028).
+ * 지우기는 상태 벡터에 남지 않지만, 편집기는 블록을 지울 때도 빈 단락을 새로 넣어 항목을 남긴다.
+ */
+export function pageHasContent(doc: Y.Doc): boolean {
+  for (const client of Y.decodeStateVector(Y.encodeStateVector(doc)).keys()) {
+    if (client !== PAGE_SEED_CLIENT_ID) {
+      return true;
+    }
+  }
+  return false;
+}

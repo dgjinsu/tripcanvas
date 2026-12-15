@@ -1,5 +1,3 @@
-import { ko } from "@blocknote/core/locales";
-import { CollaborationExtension } from "@blocknote/core/yjs";
 import { BlockNoteView } from "@blocknote/mantine";
 import "@blocknote/mantine/style.css";
 import { useCreateBlockNote } from "@blocknote/react";
@@ -13,7 +11,7 @@ import {
 import type { Awareness } from "y-protocols/awareness";
 import type { Address, Participant, Place } from "../api/endpoints";
 import type { Pin } from "../collab/pins";
-import { pageFragment } from "../collab/pinPage";
+import { pageFragment, pageHasContent } from "../collab/pinPage";
 import type { LatLng } from "../geo/latLng";
 import { setPresenceField } from "../presence/awareness";
 import { createPagePeopleStore } from "../presence/pageEditors";
@@ -23,9 +21,12 @@ import type {
 } from "../realtime/tripConnection";
 import { usePageConnection } from "../realtime/usePageConnection";
 import type { PinLocated } from "../tripMap/pinViews";
-import { renderPageCursor } from "./pageCursor";
+import { undoKeyAction } from "../tripMap/undoKeys";
+import {
+  pageEditorOptions,
+  type PageCursorExtension,
+} from "./pageEditorOptions";
 import { kakaoMapLink, phoneHref } from "./pageFacts";
-import { pageSchema } from "./pageSchema";
 import "./pinPage.css";
 
 /** 참여자 목록에 내가 아직 없을 때 쓰는 이름표 */
@@ -65,26 +66,46 @@ export function PinPage({
   const id = useId();
   // 편집 권한일 때만 이 기기에 저장한다(결정 0015).
   const { state, connection } = usePageConnection(documentName, token, canEdit);
-  const ready = state.status === "synced" || state.localLoaded;
+  // 이 기기에 저장본이 있어야 서버보다 먼저 띄운다. 빈 저장본이면 씨앗만 보고 쓰게 되어 글이 사라질 수 있다(결정 0028).
+  const savedHere =
+    connection !== null && state.localLoaded && pageHasContent(connection.doc);
+  const ready = state.status === "synced" || savedHere;
   // 한 번 띄운 편집기는 연결이 끊겨도 내리지 않는다. 끊긴 동안 쓴 글은 다시 연결되면 합쳐진다.
   const [shown, setShown] = useState<TripConnection | null>(null);
   if (connection !== null && ready && shown !== connection) {
     setShown(connection);
   }
   const editorConnection = shown === connection ? shown : null;
+  const awareness = connection?.awareness as unknown as Awareness | null;
+
+  // 여행 문서와 같은 참여자 값을 연결하자마자 싣는다. 편집기가 뜨기 전에도 같이 보는 사람에 나온다(결정 0028).
+  useEffect(() => {
+    if (awareness && me) {
+      setPresenceField(awareness, "participant", {
+        id: me.id,
+        nickname: me.nickname,
+        color: me.color,
+      });
+    }
+  }, [awareness, me]);
 
   return (
-    <section className="card pin-page" aria-labelledby={`${id}-title`}>
+    <section
+      className="card pin-page"
+      aria-labelledby={`${id}-title`}
+      onKeyDown={(event) => {
+        // 페이지 안의 버튼에서 누른 되돌리기가 창으로 올라가 여행 문서를 되돌리지 않게 한다.
+        // 편집 칸 안의 되돌리기는 편집기가 먼저 받는다.
+        if (undoKeyAction(event.nativeEvent) !== null) {
+          event.stopPropagation();
+        }
+      }}
+    >
       <div className="pin-page-bar">
         <button type="button" className="btn small" onClick={onBack}>
           카드로
         </button>
-        {connection?.awareness && (
-          <PagePeople
-            awareness={connection.awareness as unknown as Awareness}
-            meId={me?.id ?? ""}
-          />
-        )}
+        {awareness && <PagePeople awareness={awareness} meId={me?.id ?? ""} />}
         <button type="button" className="btn small" onClick={onClose}>
           닫기
         </button>
@@ -99,7 +120,7 @@ export function PinPage({
         located={located}
         findAddress={findAddress}
       />
-      <PageStatus state={state} />
+      <PageStatus state={state} savedHere={savedHere} />
       {editorConnection ? (
         <PageEditor
           key={documentName}
@@ -122,7 +143,13 @@ const STATUS_TEXT: Partial<Record<ConnectionState["status"], string>> = {
   rejected: "이 페이지를 열 수 없어요. 여행 화면을 새로 고쳐 주세요.",
 };
 
-function PageStatus({ state }: { state: ConnectionState }) {
+function PageStatus({
+  state,
+  savedHere,
+}: {
+  state: ConnectionState;
+  savedHere: boolean;
+}) {
   const text = STATUS_TEXT[state.status];
   if (text === undefined) {
     return null;
@@ -130,7 +157,7 @@ function PageStatus({ state }: { state: ConnectionState }) {
   return (
     <p className="pin-page-status" role="status">
       {text}
-      {state.localLoaded && state.status !== "rejected" && (
+      {savedHere && state.status !== "rejected" && (
         <> 이 기기에 저장된 내용은 그대로 있어요.</>
       )}
     </p>
@@ -178,32 +205,21 @@ function PageEditor({
   const awareness = connection.awareness as unknown as Awareness | null;
   const who = me ?? UNKNOWN_ME;
 
-  // 여행 문서와 같은 참여자 값을 싣는다. 같이 보는 사람 목록이 이것을 읽는다(결정 0028).
-  useEffect(() => {
-    if (awareness && me) {
-      setPresenceField(awareness, "participant", {
-        id: me.id,
-        nickname: me.nickname,
-        color: me.color,
-      });
-    }
-  }, [awareness, me]);
-
   const editor = useCreateBlockNote(
-    {
-      schema: pageSchema,
-      dictionary: ko,
-      extensions: [
-        CollaborationExtension({
-          fragment: pageFragment(connection.doc),
-          user: { name: who.nickname, color: who.color },
-          ...(awareness ? { provider: { awareness } } : {}),
-          renderCursor: renderPageCursor,
-        }),
-      ],
-    },
+    pageEditorOptions(
+      pageFragment(connection.doc),
+      { name: who.nickname, color: who.color },
+      awareness,
+    ),
     [connection],
   );
+
+  // 편집기를 띄운 뒤에 참여자 목록이 오면 커서 이름표를 고친다.
+  useEffect(() => {
+    const cursor = editor.getExtension("yCursor") as unknown as
+      PageCursorExtension | undefined;
+    cursor?.updateUser({ name: who.nickname, color: who.color });
+  }, [editor, who.nickname, who.color]);
 
   return (
     <div className="pin-page-editor">

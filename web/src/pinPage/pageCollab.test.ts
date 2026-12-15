@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 import { BlockNoteEditor } from "@blocknote/core";
-import { CollaborationExtension } from "@blocknote/core/yjs";
 import { afterEach, describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { PAGE_SEED_BLOCK_ID, pageFragment, seedPage } from "../collab/pinPage";
+import {
+  PAGE_SEED_BLOCK_ID,
+  PAGE_SEED_CLIENT_ID,
+  pageFragment,
+  seedPage,
+} from "../collab/pinPage";
+import { pageEditorOptions } from "./pageEditorOptions";
 import { pageSchema } from "./pageSchema";
 
 // 두 사람이 같은 핀 페이지를 고치는 장면을 문서 두 개로 흉내 낸다(docs/realtime.md의 '테스트').
@@ -29,15 +34,14 @@ function newPage() {
 }
 
 function openPage(doc: Y.Doc) {
-  const editor = BlockNoteEditor.create({
-    schema: pageSchema,
-    extensions: [
-      CollaborationExtension({
-        fragment: pageFragment(doc),
-        user: { name: "테스트", color: "#2563EB" },
-      }),
-    ],
-  });
+  // 화면과 같은 설정으로 띄운다.
+  const editor = BlockNoteEditor.create(
+    pageEditorOptions(
+      pageFragment(doc),
+      { name: "테스트", color: "#2563EB" },
+      null,
+    ),
+  );
   const el = document.createElement("div");
   document.body.append(el);
   editor.mount(el);
@@ -86,17 +90,57 @@ describe("핀 페이지 동시 편집", () => {
     expect(pageFragment(a).length).toBe(1);
   });
 
-  it("씨앗만 있는 페이지를 열기만 하면 문서를 고치지 않는다", async () => {
+  it("첫 편집은 씨앗 단락에 쓰고 씨앗을 지우지 않는다", async () => {
     const doc = newPage();
-    const updates: Uint8Array[] = [];
-    doc.on("update", (update: Uint8Array) => updates.push(update));
     const editor = openPage(doc);
     await new Promise((resolve) => setTimeout(resolve, 0));
-    // 지우기는 상태 벡터를 바꾸지 않아서 변경이 있었는지로 본다. 씨앗을 지우면 여기서 걸린다.
-    expect(updates).toEqual([]);
-    expect(editor.document.map((block) => block.id)).toEqual([
-      PAGE_SEED_BLOCK_ID,
+    const first = editor.document[0];
+    if (!first) throw new Error("빈 페이지에도 블록 하나는 있다");
+    expect(first.id).toBe(PAGE_SEED_BLOCK_ID);
+    editor.updateBlock(first, { content: "첫 줄" });
+    const group = pageFragment(doc).get(0) as Y.XmlElement;
+    expect(pageFragment(doc).length).toBe(1);
+    expect(group._item?.id.client).toBe(PAGE_SEED_CLIENT_ID);
+    expect(group._item?.deleted).toBe(false);
+    expect(texts(editor)).toEqual([["paragraph", "첫 줄"]]);
+  });
+
+  it("되돌리기는 내 편집만 되돌리고 씨앗과 남의 블록은 남긴다", async () => {
+    const a = newPage();
+    const b = newPage();
+    const editorA = openPage(a);
+    const editorB = openPage(b);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const firstA = editorA.document[0];
+    const firstB = editorB.document[0];
+    if (!firstA || !firstB) throw new Error("빈 페이지에도 블록 하나는 있다");
+    editorA.updateBlock(firstA, { content: "진수 메모" });
+    editorB.insertBlocks(
+      [{ type: "paragraph", content: "민지 메모" }],
+      firstB,
+      "after",
+    );
+    sync(a, b);
+    expect(editorA.undo()).toBe(true);
+    sync(a, b);
+    expect(texts(editorA)).toEqual([
+      ["paragraph", ""],
+      ["paragraph", "민지 메모"],
     ]);
+    expect(texts(editorB)).toEqual(texts(editorA));
+    expect(pageFragment(a).length).toBe(1);
+    expect((pageFragment(a).get(0) as Y.XmlElement)._item?.id.client).toBe(
+      PAGE_SEED_CLIENT_ID,
+    );
+  });
+
+  it("되돌리기는 하나만 쓴다. ProseMirror history를 끈다", () => {
+    const editor = openPage(newPage());
+    const keys = editor.prosemirrorState.plugins.map(
+      (plugin) => (plugin as unknown as { key: string }).key,
+    );
+    expect(keys.some((key) => key.startsWith("history$"))).toBe(false);
+    expect(keys.some((key) => key.startsWith("y-undo$"))).toBe(true);
   });
 
   it("두 사람이 끊긴 채 각자 쓴 블록이 합친 뒤 모두 남고, 두 문서가 같아진다", () => {

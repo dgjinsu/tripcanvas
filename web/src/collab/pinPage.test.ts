@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { pageFragment, PAGE_SEED_CLIENT_ID, seedPage } from "./pinPage";
+import {
+  pageFragment,
+  pageHasContent,
+  PAGE_SEED_CLIENT_ID,
+  seedPage,
+} from "./pinPage";
 
 function sync(a: Y.Doc, b: Y.Doc) {
   Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
@@ -55,5 +60,22 @@ describe("seedPage", () => {
     expect([...Y.decodeStateVector(Y.encodeStateVector(doc)).keys()]).toEqual([
       PAGE_SEED_CLIENT_ID,
     ]);
+  });
+});
+
+describe("pageHasContent", () => {
+  it("빈 문서와 씨앗만 든 문서는 내용이 없다", () => {
+    const doc = new Y.Doc();
+    expect(pageHasContent(doc)).toBe(false);
+    seedPage(doc);
+    expect(pageHasContent(doc)).toBe(false);
+  });
+
+  it("씨앗 말고 누가 쓴 항목이 있으면 내용이 있다", () => {
+    const doc = new Y.Doc();
+    seedPage(doc);
+    const group = pageFragment(doc).get(0) as Y.XmlElement;
+    group.insert(1, [new Y.XmlElement("blockContainer")]);
+    expect(pageHasContent(doc)).toBe(true);
   });
 });
