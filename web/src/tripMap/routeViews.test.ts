@@ -5,7 +5,14 @@ import type { Route } from "../collab/route";
 import { distanceMeters } from "../geo/distance";
 import type { LatLng } from "../geo/latLng";
 import type { PlaceLookup } from "./pinViews";
-import { buildRouteLines, dayLegs } from "./routeViews";
+import type { Lodging } from "../collab/lodging";
+import {
+  buildRouteLines,
+  dayLegs,
+  dayPlan,
+  planLegs,
+  planSequence,
+} from "./routeViews";
 
 const A = { lat: 35.1, lng: 129.0 };
 const B = { lat: 35.11, lng: 129.02 };
@@ -125,5 +132,108 @@ describe("구간 거리", () => {
     expect(legs[2]).toBeNull();
     expect(legs[3]).toBeCloseTo(distanceMeters(B, C), 6);
     expect(total).toBeCloseTo(distanceMeters(A, B) + distanceMeters(B, C), 6);
+  });
+});
+
+describe("숙소를 넣은 동선", () => {
+  const H = { lat: 35.12, lng: 129.1 };
+  const hotel: DroppedPin = {
+    id: "h",
+    kind: "dropped",
+    position: H,
+    category: "lodging",
+    createdBy: "u1",
+    createdAt: 1,
+  };
+  const all = [...pins, hotel];
+  const stay = { pinId: "h", by: "u1", at: 1 };
+  /** 2박 모두 h */
+  const lodging: Lodging = {
+    nightCount: 2,
+    nights: new Map([
+      [1, stay],
+      [2, stay],
+    ]),
+  };
+  const threeDays: Route = {
+    days: new Map([
+      [1, ["a", "c"]],
+      [3, ["d"]],
+    ]),
+    unscheduled: [],
+    dayOf: new Map(),
+  };
+
+  it("Day N은 N-1박째 숙소에서 시작해 N박째 숙소에서 끝난다", () => {
+    expect(dayPlan(threeDays, lodging, 1)).toEqual({
+      start: null,
+      stops: ["a", "c"],
+      end: "h",
+    });
+    expect(dayPlan(threeDays, lodging, 3)).toEqual({
+      start: "h",
+      stops: ["d"],
+      end: null,
+    });
+    expect(dayPlan(threeDays, null, 1).end).toBeNull();
+  });
+
+  it("장소가 없는 Day에 같은 숙소가 시작과 끝이면 한 번만 센다", () => {
+    const plan = dayPlan(threeDays, lodging, 2);
+    expect(plan).toEqual({ start: "h", stops: [], end: "h" });
+    expect(planSequence(plan)).toEqual(["h"]);
+    expect(planLegs(plan, all, places)).toEqual({
+      legs: [],
+      end: null,
+      total: 0,
+    });
+  });
+
+  it("선은 숙소를 잇고, 장소 없이 숙소만 있는 Day는 선이 없다", () => {
+    const lines = buildRouteLines({
+      route: threeDays,
+      lodging,
+      pins: all,
+      places,
+      focusDay: null,
+    });
+    expect(lines.map((l) => [l.id, l.path])).toEqual([
+      ["day-1", [A, C, H]],
+      ["day-3", [H, A]],
+    ]);
+  });
+
+  it("장소가 없어도 다른 숙소로 옮기는 Day는 두 숙소를 잇는다", () => {
+    const other: DroppedPin = { ...hotel, id: "h2", position: B };
+    const moving: Lodging = {
+      nightCount: 2,
+      nights: new Map([
+        [1, stay],
+        [2, { ...stay, pinId: "h2" }],
+      ]),
+    };
+    const lines = buildRouteLines({
+      route: { days: new Map(), unscheduled: [], dayOf: new Map() },
+      lodging: moving,
+      pins: [...all, other],
+      places,
+      focusDay: 2,
+    });
+    expect(lines.map((l) => [l.id, l.path])).toEqual([["day-2", [H, B]]]);
+  });
+
+  it("구간 거리는 시작 숙소에서 첫 장소, 마지막 장소에서 끝 숙소까지 센다", () => {
+    const day1 = planLegs(dayPlan(threeDays, lodging, 1), all, places);
+    expect(day1.legs[0]).toBeNull();
+    expect(day1.legs[1]).toBeCloseTo(distanceMeters(A, C), 6);
+    expect(day1.end).toBeCloseTo(distanceMeters(C, H), 6);
+    expect(day1.total).toBeCloseTo(
+      distanceMeters(A, C) + distanceMeters(C, H),
+      6,
+    );
+
+    const day3 = planLegs(dayPlan(threeDays, lodging, 3), all, places);
+    expect(day3.legs[0]).toBeCloseTo(distanceMeters(H, A), 6);
+    expect(day3.end).toBeNull();
   });
 });

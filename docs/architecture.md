@@ -277,6 +277,19 @@ API 서버는 바깥과 통하는 일만 맡는다. 업로드 주소 발급은 M
 
 ## 배포
 
-- 항상 켜져 있는 서버 한 대에 Spring Boot, Hocuspocus, PostgreSQL, Nginx를 Docker Compose로 함께 올린다.
+- 항상 켜져 있는 서버 한 대에 Spring Boot, Hocuspocus, PostgreSQL, Nginx를 Docker Compose로 함께 올린다(`infra/compose.prod.yml`).
 - 서버리스(Vercel 등)는 WebSocket 연결을 계속 물고 있지 못해 쓰지 않는다.
-- GitHub Actions로 빌드·배포하고, Grafana로 로그와 지표를 본다.
+- 서버 준비, 첫 배포, 인증서, 백업과 복구, 모니터링 보는 법은 [infra/README.md](../infra/README.md)에 있다.
+
+| 부분 | 어떻게 | 결정 |
+| --- | --- | --- |
+| 맨 앞 | 화면 이미지의 Nginx 하나가 80·443을 받는다. 빌드 결과를 내주고 위 '주소' 표대로 넘긴다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
+| HTTPS | certbot이 Let's Encrypt에서 webroot로 받고 12시간마다 갱신을 시도한다. 로컬과 CI는 자체 서명이다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
+| 프록시 뒤 주소 | Nginx가 `Host`, `X-Forwarded-Host`, `X-Forwarded-Proto`를 넘기고 API 서버가 `forward-headers-strategy=framework`로 읽는다. 로그인 Redirect URI가 `https://{도메인}/...`이 된다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
+| 빌드·배포 | `main`에 들어오면 GitHub Actions가 이미지 셋을 GHCR에 올리고 SSH로 서버의 `deploy.sh`를 부른다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
+| 지표·로그 | Prometheus(Actuator, postgres-exporter), Loki(Alloy가 컨테이너 로그를 모음), Grafana. 서버 안에만 열고 SSH 터널로 본다 | [0030](decisions/0030-monitoring-inside-server-only.md) |
+| 백업 | 매일 `pg_dump`를 떠서 서버에 14일 둔다 | [0032](decisions/0032-daily-pg-dump-on-server.md) |
+
+- 바깥에 여는 포트는 80과 443뿐이다. API 서버의 Actuator는 관리 포트(8081)로 떼고 Nginx가 넘기지 않는다.
+- DB와 모니터링은 바깥으로 나가지 못하는 Docker 네트워크에 둔다.
+- 링크 미리보기의 내부망 차단은 Docker 안에서도 그대로 맞는다. 컨테이너 이름(`postgres`, `api` 등)은 사설망 주소로 풀려 막힌다. CI의 `infra/smoke-test.sh`가 이것을 확인한다.

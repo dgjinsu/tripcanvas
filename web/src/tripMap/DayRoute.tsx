@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { formatKm, type RouteLegs } from "../geo/distance";
+import { formatKm } from "../geo/distance";
+import { CategoryIcon } from "../map/CategoryIcon";
 import type { PinRow } from "./pinViews";
 import { DROP_ATTRIBUTES, type RouteDropTarget } from "./routeDrag";
 import type { GripHandlers, RouteDrag } from "./useRouteDrag";
@@ -23,14 +24,59 @@ export function GripIcon() {
   );
 }
 
+/** 구간 거리. `legs`는 줄마다 앞에서 온 거리, `end`는 마지막 장소에서 끝 숙소까지다 */
+export interface DayRouteLegs {
+  legs: (number | null)[];
+  end?: number | null;
+  total: number;
+}
+
+/** 시작이나 끝 숙소 한 줄(F-13). 끌 수 없고 놓을 자리도 아니다. 숙소는 `lodging`으로만 바뀐다 */
+function LodgingStop({
+  row,
+  note,
+  selectedId,
+  onSelect,
+}: {
+  row: PinRow;
+  note: string;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <li className="pin-row route-lodging">
+      <button
+        type="button"
+        className="pin-row-main"
+        aria-current={row.id === selectedId ? "true" : undefined}
+        onClick={() => onSelect(row.id)}
+      >
+        <span className="pin-row-icon pin-row-stay">
+          <CategoryIcon category="lodging" />
+        </span>
+        <span className="pin-row-text">
+          <strong>{row.label}</strong>
+          <span className="faint">
+            {note}
+            {row.located !== "ok" && ` · ${LOCATED_TEXT[row.located]}`}
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
 /**
  * 한 Day의 동선(F-07). 줄 사이에 구간 직선 거리, 맨 아래에 합을 적는다(design-rules.md의 '데스크톱 배치').
+ * 숙소가 정해진 밤이면 맨 앞에 전날 밤 숙소, 맨 뒤에 그날 밤 숙소를 둔다(F-13). 거리도 숙소까지 센다.
  * 편집 권한이면 손잡이를 끌거나 손잡이에서 위·아래 화살표를 눌러 순서를 바꾼다.
  * 끄는 동안은 화면 상태로만 두고, 손을 뗄 때 부르는 쪽이 문서에 한 번 쓴다.
  */
 export function DayRoute({
   day,
   rows,
+  start = null,
+  end = null,
   legs,
   color,
   selectedId,
@@ -43,7 +89,11 @@ export function DayRoute({
 }: {
   day: number;
   rows: readonly PinRow[];
-  legs: RouteLegs;
+  /** 전날 밤 숙소. Day 1이나 정하지 않았으면 null이다 */
+  start?: PinRow | null;
+  /** 그날 밤 숙소. 마지막 Day나 정하지 않았으면 null이다 */
+  end?: PinRow | null;
+  legs: DayRouteLegs;
   color: string;
   selectedId: string | null;
   canEdit: boolean;
@@ -80,6 +130,26 @@ export function DayRoute({
       <li className="route-drop-line" aria-hidden="true" />
     ) : null;
 
+  const startRow = start && (
+    <LodgingStop
+      row={start}
+      note={
+        end?.id === start.id && rows.length === 0 ? "숙소" : "숙소에서 출발"
+      }
+      selectedId={selectedId}
+      onSelect={onSelect}
+    />
+  );
+  const endRow = end && !(rows.length === 0 && end.id === start?.id) && (
+    <LodgingStop
+      row={end}
+      note="숙소에서 묵어요"
+      selectedId={selectedId}
+      onSelect={onSelect}
+    />
+  );
+  const endLeg = legs.end ?? null;
+
   if (rows.length === 0) {
     return (
       <ul
@@ -87,11 +157,16 @@ export function DayRoute({
         aria-label={`Day ${day} 동선`}
         {...{ [DROP_ATTRIBUTES.list]: day }}
       >
+        {startRow}
         {lineAt(0)}
         <li className="faint">
           아직 이 Day에 넣은 장소가 없어요. 후보를 확정할 때 Day를 고르거나
           Day를 정하지 않은 확정 장소를 이 탭으로 끌어 넣어요.
         </li>
+        {endLeg !== null && (
+          <li className="route-gap">직선 {formatKm(endLeg)}</li>
+        )}
+        {endRow}
       </ul>
     );
   }
@@ -104,6 +179,7 @@ export function DayRoute({
         aria-label={`Day ${day} 동선`}
         {...{ [DROP_ATTRIBUTES.list]: day }}
       >
+        {startRow}
         {rows.map((row, index) => {
           const leg = legs.legs[index] ?? null;
           const dragging = drag?.pinId === row.id;
@@ -184,10 +260,14 @@ export function DayRoute({
           );
         })}
         {lineAt(shown.length)}
+        {endLeg !== null && (
+          <li className="route-gap">직선 {formatKm(endLeg)}</li>
+        )}
+        {endRow}
       </ul>
       <p className="route-total sub">
         {[
-          legs.legs.some((leg) => leg !== null) &&
+          (endLeg !== null || legs.legs.some((leg) => leg !== null)) &&
             `직선 거리 합 ${formatKm(legs.total)}`,
           canEdit && rows.length > 1 && "끌어서 순서를 바꿔요",
         ]

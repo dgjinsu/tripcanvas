@@ -19,6 +19,7 @@
 
 - 서버를 띄우기 전에 DB를 띄우고 API 서버를 한 번 띄워야 한다. 테이블은 API 서버의 Flyway가 만든다.
 - 서버는 시작할 때 `yjs_document`와 `trip_summary` 테이블이 있는지 본다. 없으면 뜨지 않는다.
+- 운영 이미지는 `Dockerfile`이 만든다(`node` 사용자로 `node dist/index.js`). 값은 루트 `.env` 대신 컨테이너 환경 변수로 받는다. 띄우는 것은 `infra/compose.prod.yml`이다.
 
 ## 환경 변수
 

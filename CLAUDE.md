@@ -36,10 +36,11 @@ Node 24와 npm, JDK 21, Docker를 쓴다. 환경 변수는 루트 `.env` 하나�
 | 실시간 서버 띄우기 (ws://localhost:1234) | `npm ci` 뒤 `npm run dev` | `realtime/` |
 | 화면 띄우기 (http://localhost:5173) | `npm ci` 뒤 `npm run dev` | `web/` |
 | 화면·실시간 서버 검사 | `npm run lint`, `npm test`, `npm run build` | `web/`, `realtime/` |
+| 운영 구성을 로컬에서 돌려 보기 (https://localhost:8443) | `infra/README.md`의 '운영 구성을 로컬에서 돌려 보기' | 루트 |
 
 - Windows PowerShell에서는 `./gradlew` 대신 `.\gradlew.bat`을 쓴다.
 - API 테스트는 Testcontainers로 PostgreSQL을 띄운다. Docker가 켜져 있어야 한다.
-- DB 내리기와 초기화는 `infra/README.md`에 있다.
+- DB 내리기와 초기화, 운영 서버 준비와 배포는 `infra/README.md`에 있다.
 - CI는 PR이 건드린 폴더의 검사만 돌린다(`.github/workflows/`).
 
 ## 어기면 안 되는 규칙

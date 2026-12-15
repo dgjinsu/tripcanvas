@@ -1,0 +1,39 @@
+// Alloy: 컨테이너 로그를 Docker에서 읽어 Loki로 보낸다.
+// Compose에서 라벨 tripcanvas.logs=true를 단 컨테이너만 읽는다. 같은 서버의 다른 컨테이너 로그는 모으지 않는다.
+
+discovery.docker "tripcanvas" {
+  host = "unix:///var/run/docker.sock"
+
+  filter {
+    name   = "label"
+    values = ["tripcanvas.logs=true"]
+  }
+}
+
+// Grafana에서 {service="api"}처럼 Compose 서비스 이름으로 고른다.
+discovery.relabel "tripcanvas" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+}
+
+loki.source.docker "tripcanvas" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.tripcanvas.targets
+  relabel_rules = discovery.relabel.tripcanvas.rules
+  forward_to    = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

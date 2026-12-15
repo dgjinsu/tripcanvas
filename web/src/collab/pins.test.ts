@@ -12,6 +12,8 @@ import {
   renamePin,
   setPinCategory,
   setPinMemo,
+  setPinPrice,
+  PRICE_MAX,
   type PinWriteContext,
 } from "./pins";
 import { tripMaps } from "./tripDoc";
@@ -780,5 +782,54 @@ describe("원본 링크와 미리보기 사진(결정 0024)", () => {
     const pin = readPin(doc, id);
     expect(pin).not.toHaveProperty("sourceUrl");
     expect(pin).not.toHaveProperty("imageUrl");
+  });
+});
+
+describe("1박 가격", () => {
+  it("원 단위 정수를 쓰고 null이면 키를 지운다", () => {
+    const doc = new Y.Doc();
+    const id = createDroppedPin(
+      doc,
+      { position: BUSAN, category: "lodging" },
+      ctx({ newId: () => "h1" }),
+    );
+    const writes = vi.fn();
+    doc.on("afterTransaction", writes);
+
+    expect(setPinPrice(doc, id, 140_000, ORIGIN)).toBe(true);
+    expect(readPin(doc, id)?.pricePerNight).toBe(140_000);
+    expect(setPinPrice(doc, id, 140_000, ORIGIN)).toBe(true);
+    expect(writes).toHaveBeenCalledTimes(1);
+
+    expect(setPinPrice(doc, id, 0, ORIGIN)).toBe(true);
+    expect(readPin(doc, id)?.pricePerNight).toBe(0);
+    expect(setPinPrice(doc, id, null, ORIGIN)).toBe(true);
+    expect(readPin(doc, id)).not.toHaveProperty("pricePerNight");
+    expect(setPinPrice(doc, "nope", 1, ORIGIN)).toBe(false);
+  });
+
+  it("범위 밖이거나 정수가 아니면 던지고, 문서의 틀린 값은 없는 것으로 읽는다", () => {
+    const doc = new Y.Doc();
+    const id = createDroppedPin(doc, { position: BUSAN }, ctx());
+    for (const bad of [-1, 1.5, PRICE_MAX + 1, Number.NaN]) {
+      expect(() => setPinPrice(doc, id, bad, ORIGIN)).toThrow(RangeError);
+    }
+    const map = tripMaps(doc).pins.get(id) as Y.Map<unknown>;
+    map.set("pricePerNight", "14만 원");
+    expect(readPin(doc, id)).not.toHaveProperty("pricePerNight");
+  });
+
+  it("두 사람이 동시에 다른 가격을 적으면 한 값만 남고 두 문서가 같다", () => {
+    const [a, b] = twoDocs((doc) =>
+      createDroppedPin(doc, { position: BUSAN }, ctx({ newId: () => "h1" })),
+    );
+    setPinPrice(a, "h1", 140_000, ORIGIN);
+    setPinPrice(b, "h1", 90_000, ORIGIN);
+    renamePin(b, "h1", "광안리 숙소", ORIGIN);
+    sync(a, b);
+
+    expect(readPin(a, "h1")).toEqual(readPin(b, "h1"));
+    expect([140_000, 90_000]).toContain(readPin(a, "h1")?.pricePerNight);
+    expect(readPin(a, "h1")?.name).toBe("광안리 숙소");
   });
 });

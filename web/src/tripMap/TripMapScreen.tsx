@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  nearestStation,
   previewCandidates,
   type InviteCodes,
   type Participant,
@@ -20,6 +21,12 @@ import {
 } from "../api/endpoints";
 import { addCandidates } from "../collab/candidates";
 import {
+  confirmLodging,
+  lodgingStates,
+  unconfirmLodging,
+  type LodgingState,
+} from "../collab/lodging";
+import {
   createDroppedPin,
   createKakaoPin,
   deletePin,
@@ -27,6 +34,8 @@ import {
   renamePin,
   setPinCategory,
   setPinMemo,
+  setPinPrice,
+  type Category,
   type PinWriteContext,
 } from "../collab/pins";
 import { confirmPin, moveStop, setPinDay, unconfirmPin } from "../collab/route";
@@ -68,6 +77,8 @@ import { ConnectionBadge } from "./ConnectionBadge";
 import { PastePanel } from "./PastePanel";
 import { createPasteReview, isRowReady, rowToPin } from "./pasteReview";
 import { DayRoute, GripIcon } from "./DayRoute";
+import { LodgingPanel } from "./LodgingPanel";
+import { buildLodgingRows, routeCenter } from "./lodgingViews";
 import { PeoplePanel } from "./PeoplePanel";
 import { PinCard } from "./PinCard";
 import { SearchBox } from "./SearchBox";
@@ -75,6 +86,7 @@ import {
   buildCandidateRows,
   buildPinViews,
   buildRowsFor,
+  CENTER_PIN_ID,
   drawablePositions,
   foundPlace,
   isPreviewPinId,
@@ -84,6 +96,7 @@ import {
   type PinRow,
 } from "./pinViews";
 import {
+  createLodgingStore,
   createPinsStore,
   createPlaceLookupStore,
   createRemotePinStore,
@@ -97,7 +110,7 @@ import {
   stepNeighbors,
   type RouteDropTarget,
 } from "./routeDrag";
-import { buildRouteLines, dayLegs } from "./routeViews";
+import { buildRouteLines, dayPlan, planLegs } from "./routeViews";
 import "./tripMap.css";
 import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
 import { useRouteDrag } from "./useRouteDrag";
@@ -106,7 +119,9 @@ type Panel =
   | { type: "pin"; id: string }
   | { type: "page"; id: string }
   | { type: "people" }
-  | { type: "paste" }
+  /** 숙소 비교에서 열면 줄마다 처음 고를 카테고리가 숙소다 */
+  | { type: "paste"; category?: Category }
+  | { type: "lodging" }
   | null;
 
 // 핀 페이지(BlockNote)는 처음 열 때 불러온다. 여행 화면을 여는 데 편집기 코드를 기다리지 않는다.
@@ -195,6 +210,19 @@ export function TripMapScreen({
     routeStore.subscribe,
     routeStore.getSnapshot,
   );
+  // 숙소 확정(F-13). 기간이 바뀌면 기간 밖 밤이 달라지므로 새로 만든다(결정 0026).
+  const lodgingStore = useMemo(
+    () => createLodgingStore(doc, totalDays),
+    [doc, totalDays],
+  );
+  const lodging = useSyncExternalStore(
+    lodgingStore.subscribe,
+    lodgingStore.getSnapshot,
+  );
+  const stayStates = useMemo(
+    () => lodgingStates(pins, lodging),
+    [pins, lodging],
+  );
   const places = useSyncExternalStore(
     lookupStore.subscribe,
     lookupStore.getSnapshot,
@@ -229,6 +257,8 @@ export function TripMapScreen({
   const [panel, setPanel] = useState<Panel>(null);
   // 고른 탭. Day 번호거나 후보 탭(CANDIDATES_TAB)이다. 고른 Day의 동선을 지도에 진하게 그린다.
   const [tab, setTab] = useState(1);
+  // 숙소 비교를 여는 동안 지도에 숙소 핀만 그린다. 패널에서 끌 수 있다.
+  const [onlyLodging, setOnlyLodging] = useState(true);
   const focusDay = days.some((d) => d.number === tab) ? tab : null;
   const [searchText, setSearchText] = useState("");
   const dragPresence = useMapPresence(map, awareness);
@@ -254,6 +284,7 @@ export function TripMapScreen({
     const fresh = [
       ...pins.map((pin) => pin.createdBy),
       ...pins.map((pin) => pin.confirmed?.by ?? null),
+      ...[...lodging.nights.values()].map((stay) => stay.by),
       ...[...votes.values()].flatMap((voters) =>
         voters.map((v) => v.participantId),
       ),
@@ -268,7 +299,7 @@ export function TripMapScreen({
       }
       reportUnknown(fresh);
     }
-  }, [pins, votes, remote.participantIds, participants]);
+  }, [pins, votes, lodging, remote.participantIds, participants]);
   const selectedPin =
     panel?.type === "pin" || panel?.type === "page"
       ? (pins.find((p) => p.id === panel.id) ?? null)
@@ -427,6 +458,8 @@ export function TripMapScreen({
     return [...byPlace.values()];
   }, [pastePlacing, searchState.places, panel?.type, pasteState.rows]);
 
+  const lodgingOpen = panel?.type === "lodging";
+  const center = useMemo(() => routeCenter(pins, places), [pins, places]);
   const views = useMemo(
     () =>
       buildPinViews({
@@ -439,17 +472,51 @@ export function TripMapScreen({
         votes,
         route,
         focusDay,
+        lodging,
+        lodgingStates: stayStates,
+        onlyLodging: lodgingOpen && onlyLodging,
+        center: lodgingOpen ? center : null,
       }),
-    [pins, places, remote, previews, canEdit, votes, route, focusDay],
+    [
+      pins,
+      places,
+      remote,
+      previews,
+      canEdit,
+      votes,
+      route,
+      focusDay,
+      lodging,
+      stayStates,
+      lodgingOpen,
+      onlyLodging,
+      center,
+    ],
   );
   const lines = useMemo(
     () =>
-      buildRouteLines({ route, pins, places, drags: remote.drags, focusDay }),
-    [route, pins, places, remote.drags, focusDay],
+      buildRouteLines({
+        route,
+        lodging,
+        pins,
+        places,
+        drags: remote.drags,
+        focusDay,
+      }),
+    [route, lodging, pins, places, remote.drags, focusDay],
   );
   const candidateRows = useMemo(
-    () => buildCandidateRows(pins, places, votes),
-    [pins, places, votes],
+    () => buildCandidateRows(pins, places, votes, stayStates),
+    [pins, places, votes, stayStates],
+  );
+  const lodgingRows = useMemo(
+    () => buildLodgingRows({ pins, places, votes, states: stayStates, center }),
+    [pins, places, votes, stayStates, center],
+  );
+  // 렌더마다 같은 함수여야 한다. 숙소 비교가 이 함수가 바뀔 때 가까운 역을 다시 찾는다.
+  const findStation = useCallback(
+    (latlng: LatLng) => nearestStation(token, latlng),
+    [token],
   );
   const unscheduledRows = useMemo(
     () => buildRowsFor(route.unscheduled, pins, places, votes),
@@ -457,6 +524,10 @@ export function TripMapScreen({
   );
   const dayRows = (day: number) =>
     buildRowsFor(route.days.get(day) ?? [], pins, places, votes);
+  const lodgingRow = (pinId: string | null) =>
+    pinId === null
+      ? null
+      : (buildRowsFor([pinId], pins, places, votes, stayStates)[0] ?? null);
   const pinIds = useMemo(() => new Set(pins.map((pin) => pin.id)), [pins]);
 
   // 동선 끌기(F-07). 끄는 동안은 화면 상태로만 두고, 손을 뗄 때 한 번만 문서에 쓴다.
@@ -595,6 +666,13 @@ export function TripMapScreen({
     }
   };
 
+  const toggleLodging = () => {
+    setOnlyLodging(true);
+    setPanel((current) =>
+      current?.type === "lodging" ? null : { type: "lodging" },
+    );
+  };
+
   const showPin = (pinId: string) => {
     setPanel({ type: "pin", id: pinId });
     const pin = pins.find((p) => p.id === pinId);
@@ -615,7 +693,7 @@ export function TripMapScreen({
                 map={view}
                 pins={views}
                 onSelect={(id) => {
-                  if (!isPreviewPinId(id)) {
+                  if (!isPreviewPinId(id) && id !== CENTER_PIN_ID) {
                     setPanel({ type: "pin", id });
                   }
                 }}
@@ -683,12 +761,14 @@ export function TripMapScreen({
           }
           candidateCount={candidateRows.length}
           renderDay={(day) => {
-            const ids = route.days.get(day.number) ?? [];
+            const plan = dayPlan(route, lodging, day.number);
             return (
               <DayRoute
                 day={day.number}
                 rows={dayRows(day.number)}
-                legs={dayLegs(ids, pins, places)}
+                start={lodgingRow(plan.start)}
+                end={lodgingRow(plan.end)}
+                legs={planLegs(plan, pins, places)}
                 color={dayColor(day.number)}
                 selectedId={selectedId}
                 canEdit={canEdit}
@@ -715,6 +795,16 @@ export function TripMapScreen({
 
       <div className="trip-top-right">
         {awareness && <PresenceAvatars awareness={awareness} />}
+        {!canEdit && (
+          <button
+            type="button"
+            className="btn"
+            aria-expanded={panel?.type === "lodging"}
+            onClick={() => toggleLodging()}
+          >
+            숙소
+          </button>
+        )}
         <button
           type="button"
           className="btn"
@@ -755,6 +845,51 @@ export function TripMapScreen({
             }}
             onFocusPlace={focusPlace}
             onShowPin={showPin}
+            onClose={() => setPanel(null)}
+            {...(panel.category ? { category: panel.category } : {})}
+          />
+        </div>
+      )}
+      {panel?.type === "lodging" && (
+        <div className="trip-panel lodging-wide">
+          <LodgingPanel
+            rows={lodgingRows}
+            lodging={lodging}
+            days={days}
+            startDate={trip.startDate}
+            endDate={trip.endDate}
+            participants={participants}
+            meId={meId}
+            canEdit={canEdit}
+            hasCenter={center !== null}
+            onlyLodging={onlyLodging}
+            findStation={findStation}
+            onOnlyLodging={setOnlyLodging}
+            onPaste={() => {
+              setPasteSummary(null);
+              setPanel({ type: "paste", category: "lodging" });
+            }}
+            onSelect={showPin}
+            onRetry={(row) => {
+              const pin = pins.find((p) => p.id === row.id);
+              if (pin?.kind === "kakao") {
+                lookupStore.retry(pin.kakao);
+              }
+            }}
+            onVote={voteRow}
+            onPrice={(pinId, price) =>
+              setPinPrice(doc, pinId, price, undo.origin)
+            }
+            onMemo={(pinId, memo) => setPinMemo(doc, pinId, memo, undo.origin)}
+            onConfirm={(pinId, nights) =>
+              confirmLodging(doc, pinId, nights, {
+                participantId: meId,
+                origin: undo.origin,
+              })
+            }
+            onUnconfirm={(pinId, nights) =>
+              unconfirmLodging(doc, pinId, nights, undo.origin)
+            }
             onClose={() => setPanel(null)}
           />
         </div>
@@ -825,6 +960,12 @@ export function TripMapScreen({
               setPanel(null);
             }}
             onClose={() => setPanel(null)}
+            lodging={
+              <LodgingNote
+                state={stayStates.get(selectedPin.id) ?? null}
+                onOpen={() => setPanel({ type: "lodging" })}
+              />
+            }
             {...(pageDocumentName(trip.id, selectedPin.id) !== null
               ? {
                   onOpenPage: () =>
@@ -866,6 +1007,14 @@ export function TripMapScreen({
           >
             붙여넣기
           </button>
+          <button
+            type="button"
+            className="btn"
+            aria-expanded={panel?.type === "lodging"}
+            onClick={() => toggleLodging()}
+          >
+            숙소
+          </button>
           <span className="faint" role="status">
             {undoNote ??
               (pastePlacing
@@ -874,6 +1023,38 @@ export function TripMapScreen({
           </span>
         </div>
       )}
+    </div>
+  );
+}
+
+/** 숙소 핀 카드의 확정 자리(F-13). 확정은 숙소 비교에서 밤을 골라 한다 */
+function LodgingNote({
+  state,
+  onOpen,
+}: {
+  state: LodgingState | null;
+  onOpen: () => void;
+}) {
+  return (
+    <div
+      className={
+        state?.status === "confirmed"
+          ? "pin-section confirmed-box"
+          : "pin-section"
+      }
+    >
+      {state?.status === "confirmed" ? (
+        <strong>{state.nights.join("·")}박째 숙소로 정했어요</strong>
+      ) : state?.status === "rejected" ? (
+        <span className="faint">
+          모든 밤의 숙소가 정해져서 탈락했어요. 표와 메모는 남아 있어요.
+        </span>
+      ) : (
+        <span className="faint">숙소는 숙소 비교에서 밤을 골라 확정해요.</span>
+      )}
+      <button type="button" className="btn small" onClick={onOpen}>
+        숙소 비교 열기
+      </button>
     </div>
   );
 }

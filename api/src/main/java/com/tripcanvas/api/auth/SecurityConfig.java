@@ -76,6 +76,8 @@ class SecurityConfig {
         http.authorizeHttpRequests(requests -> requests
                         .requestMatchers("/api/invites/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        // 운영에서는 관리 포트(8081)로 떼고 Nginx가 넘기지 않는다. Prometheus가 내부망에서만 긁는다(결정 0030).
+                        .requestMatchers("/actuator/prometheus").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
                 // 화면이 /oauth2/authorization/kakao로 이동해 로그인을 시작한다.

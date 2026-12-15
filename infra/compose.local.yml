@@ -1,0 +1,16 @@
+# 운영 구성을 내 PC나 CI에서 돌려 볼 때 compose.prod.yml에 덧붙인다.
+# 이미지를 레지스트리에서 받지 않고 이 저장소에서 빌드한다. 값은 local.env(가짜 값)에서 읽는다.
+# 명령은 infra/README.md의 '운영 구성을 로컬에서 돌려 보기'에 있다.
+services:
+  nginx:
+    image: tripcanvas-local/web
+    build:
+      context: ../web
+      args:
+        VITE_KAKAO_JS_KEY: ${VITE_KAKAO_JS_KEY:-}
+  api:
+    image: tripcanvas-local/api
+    build: ../api
+  realtime:
+    image: tripcanvas-local/realtime
+    build: ../realtime

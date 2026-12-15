@@ -1,0 +1,285 @@
+/* 숙소 비교(F-13). 오른쪽 패널을 780 안팎으로 연다(design-rules.md의 '데스크톱 배치'). */
+
+.trip-panel.lodging-wide {
+  width: 780px;
+  /* 왼쪽 여행 카드(300)와 겹치지 않게 줄인다 */
+  max-width: calc(100% - 348px);
+  /* 아래 가운데 툴바를 가리지 않는다 */
+  max-height: calc(100% - 152px);
+}
+
+.lodging-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lodging-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.lodging-tools {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lodging-sorts {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--field);
+}
+
+.lodging-sort {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-sub);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lodging-sort[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
+}
+
+.lodging-tools .btn[aria-pressed="true"] {
+  border-color: #1a1d23;
+  background: #1a1d23;
+  color: #fff;
+}
+
+.lodging-nights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.lodging-nights li {
+  display: flex;
+  gap: 6px;
+}
+
+.lodging-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--accent-soft, #eef4ff);
+}
+
+.lodging-pick > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lodging-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.lodging-night-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lodging-night-picks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lodging-night-picks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lodging-warn {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--warn-bg, #fff4ec);
+  color: var(--warn-text, #9a3412);
+  font-size: 12px;
+}
+
+/* 비교표. 선은 칸에 한쪽만 그린다(design-rules.md의 '시안 파일 형식') */
+.lodging-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.lodging-table th,
+.lodging-table td {
+  padding: 10px 8px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+}
+
+.lodging-table thead th {
+  background: var(--bg);
+  color: var(--text-faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.lodging-table tbody tr:last-child th,
+.lodging-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* 탈락한 숙소는 흐리게(표와 메모는 남는다) */
+.lodging-rejected > * {
+  opacity: 0.55;
+}
+
+.lodging-rejected .lodging-label {
+  text-decoration: line-through;
+}
+
+.lodging-name {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.lodging-photo {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #dde3ea;
+}
+
+.lodging-photo.empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.lodging-name-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lodging-label {
+  color: var(--text);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.lodging-label:hover {
+  color: var(--accent);
+}
+
+.lodging-chip {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.lodging-chip.out {
+  background: var(--field);
+  color: var(--text-sub);
+}
+
+.btn.dark {
+  border-color: #1a1d23;
+  background: #1a1d23;
+  color: #fff;
+}
+
+.btn.dark:hover {
+  background: #3b424d;
+  color: #fff;
+}
+
+.lodging-votes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.lodging-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.input.lodging-input {
+  height: 30px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
+.input.lodging-input:not(:focus):not(:disabled) {
+  border-color: transparent;
+  background: var(--field);
+}
+
+.input.lodging-input:disabled {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text);
+}
+
+.lodging-error {
+  color: var(--danger-text);
+  font-size: 11px;
+}
+
+/* 동선 속 숙소 줄(F-13). 검은 동그라미에 집 */
+.pin-row-icon.pin-row-stay {
+  border-color: #fff;
+  background: #1a1d23;
+  color: #fff;
+}

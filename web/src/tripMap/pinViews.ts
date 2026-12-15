@@ -1,6 +1,7 @@
 // 여행 지도에 그릴 핀과 목록 줄을 만든다. React와 지도 없이 계산만 한다.
 // 카카오 핀의 이름·위치는 화면 메모리에서 찾은 값(PlaceLookup)으로만 채운다(결정 0007).
 import type { Place } from "../api/endpoints";
+import { dayLodging, type Lodging, type LodgingState } from "../collab/lodging";
 import type { Category, Pin } from "../collab/pins";
 import type { Route } from "../collab/route";
 import type { Voter } from "../collab/votes";
@@ -8,6 +9,7 @@ import type { LatLng } from "../geo/latLng";
 import type { PinView } from "../map/pinView";
 import type { RemoteDrag } from "../presence/awareness";
 import { dayColor } from "../trip/dayColors";
+import { formatWon } from "../trip/price";
 
 /** 카카오 핀을 다시 찾은 결과. 화면 메모리에만 둔다 */
 export type PlaceLookup =
@@ -84,25 +86,70 @@ export function pinLabel(
   return "이름 없는 장소";
 }
 
-/** 핀의 상태. 숙소 핀은 확정 필드를 읽지 않으므로 늘 후보다(결정 0021) */
+/**
+ * 핀의 상태. 숙소 핀은 확정 필드를 읽지 않고 `lodging`으로 판단한다(결정 0021).
+ * `lodgingStates`를 주지 않으면 숙소 핀은 후보다.
+ */
 export type PinStatus = "candidate" | "confirmed";
 
-export function pinStatus(pin: Pin): PinStatus {
+export function pinStatus(
+  pin: Pin,
+  lodgingStates?: ReadonlyMap<string, LodgingState>,
+): PinStatus {
+  if (pin.category === "lodging") {
+    return lodgingStates?.get(pin.id)?.status === "confirmed"
+      ? "confirmed"
+      : "candidate";
+  }
   return pin.confirmed ? "confirmed" : "candidate";
 }
 
-/** 지도 이름표. 후보는 표 수를 붙인다(design-rules.md의 '핀') */
-function mapLabel(pin: Pin, label: string, votes: number): string {
-  return pinStatus(pin) === "candidate" && votes > 0
-    ? `${label} · ${votes}표`
-    : label;
+/** 지도 이름표. 후보는 표 수를 붙이고, 숙소 후보는 1박 가격도 붙인다(design-rules.md의 '핀') */
+function mapLabel(
+  pin: Pin,
+  label: string,
+  votes: number,
+  status: PinStatus,
+): string {
+  if (status !== "candidate") {
+    return label;
+  }
+  const parts = [label];
+  if (pin.category === "lodging" && pin.pricePerNight !== undefined) {
+    parts.push(formatWon(pin.pricePerNight));
+  }
+  if (votes > 0) {
+    parts.push(`${votes}표`);
+  }
+  return parts.join(" · ");
 }
 
-type PinLook = Pick<PinView, "kind" | "dayColor" | "number" | "dimmed">;
+type PinLook = Pick<
+  PinView,
+  "kind" | "dayColor" | "number" | "dimmed" | "rejected"
+>;
 
-function pinLook(pin: Pin, route: Route, focusDay: number | null): PinLook {
+function pinLook(
+  pin: Pin,
+  route: Route,
+  focusDay: number | null,
+  lodging: Lodging | null,
+  lodgingStates: ReadonlyMap<string, LodgingState>,
+): PinLook {
   if (pin.category === "lodging") {
-    return { kind: "lodging" };
+    const state = lodgingStates.get(pin.id);
+    if (state?.status === "confirmed") {
+      // 고른 Day의 시작이나 끝 숙소가 아니면 흐리게 그린다.
+      const ends =
+        focusDay !== null && lodging ? dayLodging(lodging, focusDay) : null;
+      const away =
+        ends !== null && ends.start !== pin.id && ends.end !== pin.id;
+      return { kind: "stay", ...(away ? { dimmed: true } : {}) };
+    }
+    return {
+      kind: "lodging",
+      ...(state?.status === "rejected" ? { rejected: true } : {}),
+    };
   }
   if (!pin.confirmed) {
     return { kind: "candidate" };
@@ -144,7 +191,18 @@ export interface PinViewInput {
   route?: Route;
   /** 고른 Day. 다른 Day의 동선 핀은 흐리게 그린다. 후보 탭이면 null이다 */
   focusDay?: number | null;
+  /** 밤마다 정한 숙소 */
+  lodging?: Lodging | null;
+  /** 숙소 핀의 확정·후보·탈락 */
+  lodgingStates?: ReadonlyMap<string, LodgingState>;
+  /** 지도에 숙소 핀만 그린다(F-13의 '숙소만 보기') */
+  onlyLodging?: boolean;
+  /** 동선 중심 점. 있으면 누를 수 없는 점으로 그린다 */
+  center?: LatLng | null;
 }
+
+/** 동선 중심 점의 뷰 id. 문서의 핀 id(UUID)와 겹치지 않는다 */
+export const CENTER_PIN_ID = "center:route";
 
 /**
  * 지도에 그릴 핀. 위치를 모르는 핀은 뺀다(목록에 '위치를 찾지 못함'으로 남는다).
@@ -161,12 +219,19 @@ export function buildPinViews({
   votes = new Map(),
   route = EMPTY_ROUTE,
   focusDay = null,
+  lodging = null,
+  lodgingStates = new Map(),
+  onlyLodging = false,
+  center = null,
 }: PinViewInput): PinView[] {
   const views: PinView[] = [];
   const pinnedPlaces = new Set<string>();
   for (const pin of pins) {
     if (pin.kind === "kakao") {
       pinnedPlaces.add(pin.kakao.placeId);
+    }
+    if (onlyLodging && pin.category !== "lodging") {
+      continue;
     }
     const drag = pin.kind === "dropped" ? drags.get(pin.id) : undefined;
     const position = drag?.position ?? pinPosition(pin, places);
@@ -182,8 +247,9 @@ export function buildPinViews({
         pin,
         pinLabel(pin, places),
         votes.get(pin.id)?.length ?? 0,
+        pinStatus(pin, lodgingStates),
       ),
-      ...pinLook(pin, route, focusDay),
+      ...pinLook(pin, route, focusDay, lodging, lodgingStates),
       ...(drag ? { ghost: true } : {}),
       ...(selectedColor ? { selectedColor } : {}),
       ...(canEdit && pin.kind === "dropped" ? { draggable: true } : {}),
@@ -199,6 +265,15 @@ export function buildPinViews({
       category: "other",
       label: place.name ?? "",
       kind: "preview",
+    });
+  }
+  if (center) {
+    views.push({
+      id: CENTER_PIN_ID,
+      position: center,
+      category: "other",
+      label: "동선 중심",
+      kind: "center",
     });
   }
   return views;
@@ -220,6 +295,7 @@ function toRow(
   pin: Pin,
   places: ReadonlyMap<string, PlaceLookup>,
   votes: ReadonlyMap<string, readonly Voter[]>,
+  lodgingStates?: ReadonlyMap<string, LodgingState>,
 ): PinRow {
   return {
     id: pin.id,
@@ -227,7 +303,7 @@ function toRow(
     category: pin.category,
     located: pinLocated(pin, places),
     placeId: pin.kind === "kakao" ? pin.kakao.placeId : null,
-    status: pinStatus(pin),
+    status: pinStatus(pin, lodgingStates),
     voters: (votes.get(pin.id) ?? []).map((v) => v.participantId),
   };
 }
@@ -243,16 +319,17 @@ export function buildPinRows(
 
 /**
  * 후보 목록 줄. 확정 핀은 빼고 득표순으로 둔다. 표가 같으면 문서 순서(만든 시각 순)다.
- * 숙소 핀은 늘 후보다. 숙소 확정은 F-13에서 `lodging`으로 따로 보여 준다.
+ * 숙소 핀은 `lodging`으로 확정한 것만 뺀다. 탈락한 숙소도 후보로 남는다(docs/product.md의 '숙소 규칙').
  */
 export function buildCandidateRows(
   pins: readonly Pin[],
   places: ReadonlyMap<string, PlaceLookup>,
   votes: ReadonlyMap<string, readonly Voter[]>,
+  lodgingStates?: ReadonlyMap<string, LodgingState>,
 ): PinRow[] {
   const rows = pins
-    .filter((pin) => pinStatus(pin) === "candidate")
-    .map((pin) => toRow(pin, places, votes));
+    .filter((pin) => pinStatus(pin, lodgingStates) === "candidate")
+    .map((pin) => toRow(pin, places, votes, lodgingStates));
   // Array.prototype.sort는 안정 정렬이라 표가 같으면 문서 순서가 남는다.
   return rows.sort((a, b) => b.voters.length - a.voters.length);
 }
@@ -263,11 +340,12 @@ export function buildRowsFor(
   pins: readonly Pin[],
   places: ReadonlyMap<string, PlaceLookup>,
   votes: ReadonlyMap<string, readonly Voter[]>,
+  lodgingStates?: ReadonlyMap<string, LodgingState>,
 ): PinRow[] {
   const byId = new Map(pins.map((pin) => [pin.id, pin]));
   return ids.flatMap((id) => {
     const pin = byId.get(id);
-    return pin ? [toRow(pin, places, votes)] : [];
+    return pin ? [toRow(pin, places, votes, lodgingStates)] : [];
   });
 }
 

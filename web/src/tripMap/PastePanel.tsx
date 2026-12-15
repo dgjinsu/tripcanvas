@@ -1,7 +1,13 @@
 import { useId, useState } from "react";
 import { errorMessage } from "../api/errorMessages";
 import type { Place } from "../api/endpoints";
-import { CATEGORIES, isCategory, isWebUrl, PIN_TEXT_MAX } from "../collab/pins";
+import {
+  CATEGORIES,
+  isCategory,
+  isWebUrl,
+  PIN_TEXT_MAX,
+  type Category,
+} from "../collab/pins";
 import { Notice } from "../components/ui";
 import { CATEGORY_LABELS } from "../map/pinIcons";
 import { PLACE_SEARCH_ATTRIBUTION } from "../places/placeSearch";
@@ -39,9 +45,12 @@ export function PastePanel({
   onFocusPlace,
   onShowPin,
   onClose,
+  category = "other",
 }: {
   state: PasteState;
   review: PasteReview;
+  /** 줄마다 처음 고를 카테고리. 숙소 비교에서 열면 숙소다(F-13) */
+  category?: Category;
   /** 이미 핀이 된 장소. 장소 id → 핀 id */
   pinnedByPlace: ReadonlyMap<string, string>;
   /** 지금 문서에 있는 핀 id. 넣은 핀이 되돌려지거나 지워졌는지 본다 */
@@ -61,7 +70,7 @@ export function PastePanel({
     <section className="card paste-panel" aria-labelledby={`${id}-title`}>
       <div className="row spread">
         <h2 id={`${id}-title`} className="paste-title">
-          후보 모으기
+          {category === "lodging" ? "숙소 링크 붙여넣기" : "후보 모으기"}
         </h2>
         <button type="button" className="btn small" onClick={onClose}>
           닫기
@@ -80,7 +89,7 @@ export function PastePanel({
           onShowPin={onShowPin}
         />
       ) : (
-        <InputStep state={state} review={review} />
+        <InputStep state={state} review={review} category={category} />
       )}
     </section>
   );
@@ -89,9 +98,11 @@ export function PastePanel({
 function InputStep({
   state,
   review,
+  category,
 }: {
   state: PasteState;
   review: PasteReview;
+  category: Category;
 }) {
   const id = useId();
   const [text, setText] = useState("");
@@ -110,7 +121,7 @@ function InputStep({
       className="paste-form"
       onSubmit={(event) => {
         event.preventDefault();
-        review.submit(text);
+        review.submit(text, category);
       }}
     >
       <label htmlFor={`${id}-text`} className="field-label">
