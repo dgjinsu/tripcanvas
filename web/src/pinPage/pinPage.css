@@ -1,0 +1,59 @@
+/* 핀 페이지(시안 W42-PinPage). 오른쪽 패널 460px 안에 둔다(design-rules.md의 데스크톱 배치). */
+
+.pin-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pin-page-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pin-page-people {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.pin-page-people li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pin-page-people i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.pin-page-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.pin-page-status {
+  margin: 0;
+  color: #9a3412;
+  font-size: 12px;
+}
+
+.pin-page-editor {
+  margin: 0 -16px;
+  min-height: 240px;
+}
+
+/* 본문 글꼴만 화면과 맞춘다. 블록 모양은 BlockNote 기본 그대로 둔다. */
+.pin-page-editor .bn-editor {
+  font-family: inherit;
+}

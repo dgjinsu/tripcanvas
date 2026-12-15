@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import { BlockNoteEditor } from "@blocknote/core";
+import { CollaborationExtension } from "@blocknote/core/yjs";
+import { afterEach, describe, expect, it } from "vitest";
+import * as Y from "yjs";
+import { pageFragment } from "../collab/pinPage";
+import { pageSchema } from "./pageSchema";
+
+// 두 사람이 같은 핀 페이지를 고치는 장면을 문서 두 개로 흉내 낸다(docs/realtime.md의 '테스트').
+// 화면과 같은 스키마와 조각으로 BlockNote 편집기를 띄워 블록을 쓴다.
+
+const editors: {
+  editor: BlockNoteEditor<typeof pageSchema.blockSchema>;
+  el: HTMLElement;
+}[] = [];
+
+afterEach(() => {
+  for (const { editor, el } of editors.splice(0)) {
+    editor.unmount();
+    el.remove();
+  }
+});
+
+function openPage(doc: Y.Doc) {
+  const editor = BlockNoteEditor.create({
+    schema: pageSchema,
+    extensions: [
+      CollaborationExtension({
+        fragment: pageFragment(doc),
+        user: { name: "테스트", color: "#2563EB" },
+      }),
+    ],
+  });
+  const el = document.createElement("div");
+  document.body.append(el);
+  editor.mount(el);
+  editors.push({ editor, el });
+  return editor;
+}
+
+function texts(editor: BlockNoteEditor<typeof pageSchema.blockSchema>) {
+  return editor.document.map((block) => [
+    block.type,
+    (Array.isArray(block.content) ? block.content : [])
+      .map((c) => ("text" in c ? c.text : ""))
+      .join(""),
+  ]);
+}
+
+function sync(a: Y.Doc, b: Y.Doc) {
+  Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
+  Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+}
+
+describe("핀 페이지 동시 편집", () => {
+  it("두 사람이 끊긴 채 각자 쓴 블록이 합친 뒤 모두 남고, 두 문서가 같아진다", () => {
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    const editorA = openPage(a);
+    const first = editorA.document[0];
+    if (!first) throw new Error("빈 페이지에도 블록 하나는 있다");
+    editorA.updateBlock(first, { content: "광안리 메모" });
+    sync(a, b);
+    const editorB = openPage(b);
+    expect(texts(editorB)).toEqual([["paragraph", "광안리 메모"]]);
+
+    // 연결이 끊긴 채 각자 고친다.
+    const last = (e: typeof editorA) => {
+      const block = e.document.at(-1);
+      if (!block) throw new Error("블록이 없다");
+      return block;
+    };
+    editorA.insertBlocks(
+      [{ type: "checkListItem", content: "노을 시간 확인하기" }],
+      last(editorA),
+      "after",
+    );
+    editorB.insertBlocks(
+      [{ type: "heading", content: "챙길 것" }],
+      last(editorB),
+      "after",
+    );
+    sync(a, b);
+
+    const merged = texts(editorA);
+    expect(merged).toEqual(texts(editorB));
+    expect(merged).toEqual(
+      expect.arrayContaining([
+        ["paragraph", "광안리 메모"],
+        ["checkListItem", "노을 시간 확인하기"],
+        ["heading", "챙길 것"],
+      ]),
+    );
+    expect(pageFragment(a).toJSON()).toBe(pageFragment(b).toJSON());
+  });
+
+  it("같은 블록의 글을 동시에 고쳐도 두 사람의 글자가 모두 남는다", () => {
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    const editorA = openPage(a);
+    const block = editorA.document[0];
+    if (!block) throw new Error("블록이 없다");
+    editorA.updateBlock(block, { content: "돗자리" });
+    sync(a, b);
+    const editorB = openPage(b);
+
+    editorA.insertInlineContent(" 챙기기");
+    editorB.setTextCursorPosition(editorB.document[0] ?? block, "start");
+    editorB.insertInlineContent("꼭 ");
+    sync(a, b);
+
+    const [text] = texts(editorA).map(([, t]) => t);
+    expect(text).toContain("꼭 ");
+    expect(text).toContain(" 챙기기");
+    expect(texts(editorA)).toEqual(texts(editorB));
+  });
+
+  it("사진·파일 블록은 페이지에 넣을 수 없다", () => {
+    expect(Object.keys(pageSchema.blockSpecs)).not.toEqual(
+      expect.arrayContaining(["image"]),
+    );
+    for (const type of ["image", "video", "audio", "file"]) {
+      expect(type in pageSchema.blockSpecs, type).toBe(false);
+    }
+  });
+});

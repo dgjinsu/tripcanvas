@@ -646,3 +646,8 @@
   outline: 2px dashed var(--accent);
   outline-offset: 1px;
 }
+
+/* 핀 페이지(F-06). 패널 너비는 design-rules.md의 460이다. */
+.trip-panel.page {
+  width: 460px;
+}
