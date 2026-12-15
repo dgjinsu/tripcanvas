@@ -90,6 +90,9 @@ import { buildLodgingRows, routeCenter } from "./lodgingViews";
 import { PeoplePanel } from "./PeoplePanel";
 import { PinCard } from "./PinCard";
 import { SearchBox } from "./SearchBox";
+import { StartGuide } from "./StartGuide";
+import { shouldShowStartGuide } from "./emptyTrip";
+import { TripStatus } from "./TripStatus";
 import {
   buildCandidateRows,
   buildPinViews,
@@ -277,6 +280,7 @@ export function TripMapScreen({
   const [onlyLodging, setOnlyLodging] = useState(true);
   const focusDay = days.some((d) => d.number === tab) ? tab : null;
   const [searchText, setSearchText] = useState("");
+  const [guideClosed, setGuideClosed] = useState(false);
   const dragPresence = useMapPresence(map, awareness);
 
   const ctx: PinWriteContext = useMemo(
@@ -738,9 +742,6 @@ export function TripMapScreen({
             : {})}
         />
         <ConnectionBadge state={state} />
-        {readOnly && (
-          <Notice>보기 전용으로 들어왔어요. 내용을 볼 수만 있어요.</Notice>
-        )}
         {canEdit && (
           <SearchBox
             text={searchText}
@@ -813,6 +814,37 @@ export function TripMapScreen({
         />
       </aside>
 
+      <TripStatus
+        state={state}
+        canEdit={canEdit}
+        onReconnect={() => connection.reconnect()}
+      />
+      {shouldShowStartGuide({
+        pinCount: pins.length,
+        connection: state,
+        canEdit,
+        panelOpen: panel !== null,
+        dismissed: guideClosed,
+      }) && (
+        <StartGuide
+          onSearch={() =>
+            document
+              .querySelector<HTMLInputElement>(
+                '.trip-card input[type="search"]',
+              )
+              ?.focus()
+          }
+          onPaste={() => {
+            setPasteSummary(null);
+            setPanel({ type: "paste" });
+          }}
+          {...(invites !== null
+            ? { onInvite: () => setPanel({ type: "people" }) }
+            : {})}
+          onClose={() => setGuideClosed(true)}
+        />
+      )}
+
       {routeDrag && (
         <div
           className="route-drag-ghost"
@@ -825,16 +857,6 @@ export function TripMapScreen({
 
       <div className="trip-top-right">
         {awareness && <PresenceAvatars awareness={awareness} />}
-        {!canEdit && (
-          <button
-            type="button"
-            className="btn"
-            aria-expanded={panel?.type === "lodging"}
-            onClick={() => toggleLodging()}
-          >
-            숙소
-          </button>
-        )}
         <button
           type="button"
           className="btn"
@@ -1006,6 +1028,26 @@ export function TripMapScreen({
         </div>
       )}
 
+      {!canEdit && (
+        <div className="trip-toolbar" role="toolbar" aria-label="보기">
+          <button
+            type="button"
+            className="btn"
+            aria-pressed={tab === CANDIDATES_TAB}
+            onClick={() => setTab(CANDIDATES_TAB)}
+          >
+            후보 보기
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-expanded={panel?.type === "lodging"}
+            onClick={() => toggleLodging()}
+          >
+            숙소
+          </button>
+        </div>
+      )}
       {canEdit && (
         <div className="trip-toolbar" role="toolbar" aria-label="편집">
           <button

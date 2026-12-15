@@ -53,6 +53,11 @@ export interface TripConnection {
   readonly awareness: AwarenessLike | null;
   getState(): ConnectionState;
   subscribe(listener: (state: ConnectionState) => void): () => void;
+  /**
+   * 기다리지 않고 지금 다시 연결한다(화면의 `지금 연결`). 예약한 재시도가 있으면 당겨서 한다.
+   * 토큰이 거절됐거나 닫은 뒤에는 아무것도 안 한다. 다음 재시도 간격은 처음부터 세지 않는다.
+   */
+  reconnect(): void;
   destroy(): void;
 }
 
@@ -72,6 +77,8 @@ export interface ProviderLike {
   readonly awareness?: AwarenessLike | null;
   /** 열린 소켓에 토큰을 다시 보내고 문서를 다시 맞춘다. 이미 인증됐거나 소켓이 닫혔으면 아무것도 안 한다. */
   authenticate(): Promise<void>;
+  /** 끊긴 소켓을 기다리지 않고 바로 다시 연다. 이미 연결됐으면 아무것도 안 한다. */
+  connect(): Promise<unknown>;
   destroy(): void;
 }
 
@@ -258,6 +265,19 @@ export function connectDocument({
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    reconnect() {
+      if (destroyed || state.status === "rejected") {
+        return;
+      }
+      // 소켓은 열려 있고 문서만 닫혔다. 예약한 재시도를 지금 한다.
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+        void provider.authenticate();
+      }
+      // 소켓이 끊겼으면 공급자의 기다림을 끊고 바로 연다. 열려 있으면 아무것도 안 한다.
+      void provider.connect();
     },
     destroy() {
       destroyed = true;

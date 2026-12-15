@@ -12,6 +12,7 @@ import { CATEGORY_LABELS } from "../map/pinIcons";
 import { withSubject } from "../text/korean";
 import { formatDate, formatMoment, type TripDay } from "../trip/days";
 import type { PinLocated } from "./pinViews";
+import { LockIcon } from "./StateIcons";
 import { VoterAvatars } from "./VoterAvatars";
 import { urlHost } from "./pasteReview";
 
@@ -201,6 +202,12 @@ export function PinCard({
           onSetDay={onSetDay}
           onUnconfirm={onUnconfirm}
         />
+      )}
+      {!canEdit && pin.confirmed === undefined && (
+        <p className="view-only-note">
+          <LockIcon />
+          보기 전용이라 투표와 확정은 할 수 없어요.
+        </p>
       )}
 
       {canEdit && pin.kind === "dropped" && position && (
