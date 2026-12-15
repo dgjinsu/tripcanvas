@@ -68,4 +68,11 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # prometheus는 운영 모니터링이 긁어 간다(결정 0030).
+        # 운영에서는 MANAGEMENT_SERVER_PORT=8081로 따로 떼고 Nginx가 넘기지 않아 바깥에서 닿지 않는다.
+        include: health,prometheus
+  metrics:
+    distribution:
+      # 응답 시간 p95를 Grafana에서 계산하려고 구간별 개수를 낸다.
+      percentiles-histogram:
+        http.server.requests: true
