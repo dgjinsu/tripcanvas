@@ -301,7 +301,7 @@ class TripApiTest {
                     .exchange();
 
             assertThat(result).hasStatusOk().bodyJson().isStrictlyEqualTo("""
-                    [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true}]
+                    [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true, "removed": false}]
                     """.formatted(verifiedClaims(token).getSubject()));
         }
 
@@ -348,15 +348,23 @@ class TripApiTest {
         }
 
         @Test
-        @DisplayName("토큰은 맞지만 여행이 없으면 404")
-        void missingTrip() {
+        @DisplayName("서명은 맞지만 DB에 없는 참여자나 여행이면 401(결정 0036)")
+        void unknownParticipant() {
+            MvcTestResult created = createTrip(newKakaoId(), "있는 여행", "2027-05-01", "2027-05-03", "제주");
+            UUID tripId = readUuid(created, "$.trip.id");
+            String ownerId = verifiedClaims(read(created, "$.participantToken")).getSubject();
             UUID missing = UUID.randomUUID();
             Instant now = Instant.now();
-            String token = sign(ApiIntegrationTest.JWT_SECRET, "tripcanvas", UUID.randomUUID().toString(), missing,
-                    now, now.plus(Duration.ofDays(30)));
 
-            assertThat(get(missing, token)).hasStatus(HttpStatus.NOT_FOUND)
-                    .bodyJson().extractingPath("$.code").isEqualTo("NOT_FOUND");
+            assertUnauthorized(get(missing, sign(ApiIntegrationTest.JWT_SECRET, "tripcanvas",
+                    UUID.randomUUID().toString(), missing, now, now.plus(Duration.ofDays(30)))));
+            assertUnauthorized(get(tripId, sign(ApiIntegrationTest.JWT_SECRET, "tripcanvas",
+                    UUID.randomUUID().toString(), tripId, now, now.plus(Duration.ofDays(30)))));
+            // 참여자는 있지만 토큰의 여행이 그 사람의 여행이 아니다.
+            UUID otherTrip = readUuid(createTrip(newKakaoId(), "다른 여행", "2027-05-01", "2027-05-03", "제주"),
+                    "$.trip.id");
+            assertUnauthorized(get(otherTrip, sign(ApiIntegrationTest.JWT_SECRET, "tripcanvas", ownerId, otherTrip,
+                    now, now.plus(Duration.ofDays(30)))));
         }
 
         @Test

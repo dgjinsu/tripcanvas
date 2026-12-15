@@ -145,7 +145,7 @@ Yjs 문서를 읽고 쓰는 코드는 모두 이 문서를 따른다. 실시간 
 | 보는 영역 | 지도 영역의 네 꼭짓점. 따라가기(2단계)를 만들 때 보낸다 |
 | 선택 | 선택한 핀 id |
 | 드래그 | 끌고 있는 직접 핀의 id와 지금 위치. 동선 목록의 줄을 끄는 것은 보내지 않는다 |
-| 여행 고침 | `tripRevision`. 여행 정보를 고친 시각(밀리초). 다른 기기는 값이 바뀌면 여행을 다시 받는다 |
+| 여행 고침 | `tripRevision`. 여행 정보를 고치거나 참여자를 내보낸 시각(밀리초). 다른 기기는 값이 바뀌면 여행과 참여자 목록을 다시 받는다 |
 
 필드 이름과 모양은 [결정 0016](decisions/0016-pin-fields-presence-and-places-api.md)에 있다. 보내는 방법과 받는 쪽 규칙은 [결정 0018](decisions/0018-presence-pointer-fields-sent-together.md)에 있다. 보는 영역을 아직 보내지 않는 이유는 [결정 0019](decisions/0019-viewport-not-sent-until-follow.md)에 있다.
 
@@ -228,6 +228,10 @@ Yjs 배열에는 "옮기기"가 없어서 지우고 다시 넣어야 한다. 두
 - 핀 페이지는 핀 id가 소문자 UUID인지만 본다. 그 핀이 여행 문서에 있는지는 보지 않는다. 서버는 문서를 읽지 않고, 지운 핀도 되돌리면 돌아오기 때문이다([결정 0028](decisions/0028-pin-page-document-name-and-seed.md)).
 - 거절 이유는 두 가지다. `permission-denied`는 토큰이 틀렸다는 뜻이고, 화면은 토큰을 지우고 새로 받는다. `document-unavailable`은 서버가 DB에서 문서를 읽지 못했다는 뜻이고, 화면은 토큰을 지키며 다시 연결한다([결정 0015](decisions/0015-connection-reject-reasons-and-local-save.md)).
 - `permission-denied`는 토큰 문제에만 쓴다. 화면은 모르는 이유를 일시 장애로 본다.
+- 내보낸 참여자와 지운 여행의 토큰도 `permission-denied`로 거절한다. 실시간 서버가 연결할 때 `participant` 행을 본다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)).
+- 이미 열린 연결은 서버가 먼저 닫는다. API 서버가 `pg_notify`로 알리면 실시간 서버가 그 여행의 연결을 다시 보고 빠진 사람을 닫는다. 화면은 다시 인증하다 거절되어 토큰을 버린다.
+- 다시 보다 DB가 실패하면 `document-unavailable` 이유로 닫는다. 화면은 토큰을 지키고 다시 들어오고, 그때 다시 본다.
+- 지운 여행의 저장본은 DB가 외래 키로 함께 지운다. 늦게 온 저장은 버린다.
 - 편집 권한이면 브라우저도 Yjs 문서를 IndexedDB에 저장한다. 연결이 끊겨도 계속 고칠 수 있고, 다시 연결되면 자동으로 합쳐진다.
 - 끊기면 화면이 지도 위에 알림 띠를 띄운다. `지금 연결`은 기다리지 않고 바로 다시 연결한다. 다시 잇는 시도 중에도 상태는 끊김이다([결정 0037](decisions/0037-state-screens-reconnect-and-link-errors.md)).
 - 보기 권한이면 IndexedDB에 저장하지 않는다. 로그아웃은 토큰만 지우고 IndexedDB는 남긴다.

@@ -78,18 +78,18 @@ describe("여행 화면", () => {
     );
 
     await userEvent.click(screen.getByRole("button", { name: "참여자" }));
-    const people = screen.getByRole("heading", {
-      name: "참여자 2명",
-    }).parentElement!;
+    const people = screen.getByRole("dialog", { name: "참여자" });
+    expect(within(people).getByText("참여자 2명")).toBeTruthy();
+    const row = (name: string) =>
+      within(people).getByText(name).closest("li")?.textContent;
+    expect(row("민지")).toContain("(나)");
+    expect(row("진수")).toContain("만든 사람");
+    expect(row("민지")).not.toContain("만든 사람");
+    // 손님에게는 초대 링크도 내보내기도 없다.
     expect(
-      within(people).getByText("민지").parentElement?.textContent,
-    ).toContain("나");
-    expect(
-      within(people).getByText("진수").parentElement?.textContent,
-    ).toContain("만든 사람");
-    expect(
-      within(people).getByText("민지").parentElement?.textContent,
-    ).not.toContain("만든 사람");
+      within(people).queryByRole("button", { name: /내보내기/ }),
+    ).toBeNull();
+    await userEvent.click(within(people).getByRole("button", { name: "닫기" }));
 
     expect(fakeConnection.connectTrip).toHaveBeenCalledWith({
       tripId: "t-1",
@@ -211,8 +211,8 @@ describe("여행 화면", () => {
     );
     expect(writeText).toHaveBeenCalledWith("http://localhost:3000/join/v-code");
     expect(
-      await screen.findByRole("button", { name: "복사했어요" }),
-    ).toBeTruthy();
+      (await screen.findByText("복사했어요")).closest("button")?.ariaLabel,
+    ).toBe("보기용 링크 복사");
   });
 
   it("토큰이 없고 만든 사람이면 세션으로 받아 저장한다", async () => {
@@ -449,4 +449,45 @@ describe("여행 정보 다시 받기 (결정 0033)", () => {
     fakeConnection.emit({ status: "synced" });
     await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(4));
   }, 10_000);
+
+  it("다른 기기가 알리면 참여자 목록도 다시 받아 내보낸 사람을 뺀다 (결정 0036)", async () => {
+    const group = createAwarenessGroup(2);
+    groups.push(group);
+    const [mine, theirs] = group as [Awareness, Awareness];
+    fakeConnection.setAwareness(mine);
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
+    );
+    let members: ((typeof participants)[number] & { removed?: boolean })[] = [
+      ...participants,
+      { id: "p-junho", nickname: "준호", color: "#16A34A", owner: false },
+    ];
+    setup(
+      tripRoutes({
+        "GET /api/trips/t-1/participants": () => ({
+          status: 200,
+          body: members,
+        }),
+      }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "참여자" });
+    expect(within(dialog).getByText("준호")).toBeTruthy();
+
+    members = [
+      ...participants,
+      {
+        id: "p-junho",
+        nickname: "준호",
+        color: "#16A34A",
+        owner: false,
+        removed: true,
+      },
+    ];
+    act(() => announceTripRevision(theirs, 1));
+    await waitFor(() => expect(within(dialog).queryByText("준호")).toBeNull());
+  });
 });

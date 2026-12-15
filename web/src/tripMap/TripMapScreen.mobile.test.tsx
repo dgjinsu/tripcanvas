@@ -117,7 +117,7 @@ function setup({
         readOnly={role === "VIEW"}
         connection={connection}
         state={synced}
-        invites={null}
+        owner={null}
         loadMap={loader}
       />
     </MemoryRouter>,

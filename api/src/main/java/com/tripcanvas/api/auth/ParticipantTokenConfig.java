@@ -1,6 +1,7 @@
 package com.tripcanvas.api.auth;
 
 import com.tripcanvas.api.invite.InviteRole;
+import com.tripcanvas.api.participant.ParticipantRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Arrays;
@@ -50,17 +51,37 @@ class ParticipantTokenConfig {
         return NimbusJwtEncoder.withSecretKey(participantTokenKey).algorithm(MacAlgorithm.HS256).build();
     }
 
-    /** 서명(HS256), {@code iss}, {@code exp}를 확인하고, {@code sub}·{@code trip}·{@code role}의 모양도 본다. */
+    /**
+     * 서명(HS256), {@code iss}, {@code exp}를 확인하고, {@code sub}·{@code trip}·{@code role}의 모양도 본다.
+     * 모두 맞으면 마지막으로 DB에서 그 참여자가 아직 여행에 있는지 본다(결정 0036).
+     * 내보낸 참여자이거나 지운 여행의 토큰이면 401이다.
+     */
     @Bean
-    JwtDecoder participantTokenDecoder(SecretKey participantTokenKey) {
+    JwtDecoder participantTokenDecoder(SecretKey participantTokenKey, ParticipantRepository participants) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(participantTokenKey)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+        OAuth2TokenValidator<Jwt> token = new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(ParticipantTokens.ISSUER),
                 new JwtClaimValidator<Instant>(JwtClaimNames.EXP, Objects::nonNull),
-                ParticipantTokenConfig::validateClaims));
+                ParticipantTokenConfig::validateClaims);
+        // DelegatingOAuth2TokenValidator는 앞이 실패해도 모든 검사를 돌린다.
+        // 서명 말고는 틀린 토큰으로 DB를 묻지 않게, 앞 검사가 모두 맞을 때만 DB를 본다.
+        decoder.setJwtValidator(jwt -> {
+            OAuth2TokenValidatorResult result = token.validate(jwt);
+            return result.hasErrors() ? result : validateMembership(jwt, participants);
+        });
         return decoder;
+    }
+
+    private static OAuth2TokenValidatorResult validateMembership(Jwt jwt, ParticipantRepository participants) {
+        UUID participantId = UUID.fromString(jwt.getSubject());
+        UUID tripId = UUID.fromString(jwt.getClaimAsString(ParticipantTokens.TRIP_CLAIM));
+        if (participants.existsByIdAndTrip_IdAndRemovedAtIsNull(participantId, tripId)) {
+            return OAuth2TokenValidatorResult.success();
+        }
+        return OAuth2TokenValidatorResult.failure(
+                new OAuth2Error("invalid_token", "여행에 없는 참여자의 토큰이다.", null));
     }
 
     private static OAuth2TokenValidatorResult validateClaims(Jwt jwt) {

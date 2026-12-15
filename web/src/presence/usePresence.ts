@@ -11,7 +11,7 @@ import {
   type AwarenessLike,
   type PresentPerson,
 } from "./awareness";
-import { createPeopleStore } from "./peopleStore";
+import { createPeopleStore, type PeopleStore } from "./peopleStore";
 import {
   startLocalPointer,
   type DragPresence,
@@ -22,6 +22,24 @@ import {
 export function usePresentPeople(awareness: AwarenessLike): PresentPerson[] {
   const store = useMemo(() => createPeopleStore(awareness), [awareness]);
   return useSyncExternalStore(store.subscribe, store.getSnapshot);
+}
+
+const NO_PEOPLE: PresentPerson[] = [];
+const NO_PEOPLE_STORE: PeopleStore = {
+  subscribe: () => () => undefined,
+  getSnapshot: () => NO_PEOPLE,
+};
+
+/** 지금 접속 중인 참여자 id. 접속 상태가 없으면 비어 있다 */
+export function useOnlineIds(
+  awareness: AwarenessLike | null,
+): ReadonlySet<string> {
+  const store = useMemo(
+    () => (awareness ? createPeopleStore(awareness) : NO_PEOPLE_STORE),
+    [awareness],
+  );
+  const people = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  return useMemo(() => new Set(people.map((p) => p.id)), [people]);
 }
 
 /**

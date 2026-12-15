@@ -59,7 +59,7 @@ class ApiApplicationTests {
     @DisplayName("Flyway가 마이그레이션을 모두 적용해 여섯 테이블을 만든다")
     void flywayCreatesTables() {
         assertThat(flyway.info().pending()).isEmpty();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("3");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("4");
 
         List<String> tables = jdbc.queryForList(
                 "select table_name from information_schema.tables where table_schema = 'public'",

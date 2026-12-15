@@ -9,7 +9,8 @@ import com.tripcanvas.api.FakeSitesConfiguration.FakeDns;
 import com.tripcanvas.api.FakeSitesConfiguration.InternalSite;
 import com.tripcanvas.api.FakeSitesConfiguration.PublicSite;
 import com.tripcanvas.api.TestSupport;
-import com.tripcanvas.api.auth.ParticipantTokens;
+import com.tripcanvas.api.TestTrips;
+import com.tripcanvas.api.TestTrips.Member;
 import com.tripcanvas.api.invite.InviteRole;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -52,7 +53,7 @@ class CandidatePreviewApiTest {
     MockMvcTester mvc;
 
     @Autowired
-    ParticipantTokens tokens;
+    TestTrips trips;
 
     @Autowired
     PublicSite publicSite;
@@ -83,8 +84,9 @@ class CandidatePreviewApiTest {
         dns.put("internal.site.test", "127.0.0.1");
         dns.put("mixed.site.test", "127.0.0.2", "10.0.0.1");
         dns.put("metadata.site.test", "169.254.169.254");
-        tripId = UUID.randomUUID();
-        token = tokens.issue(UUID.randomUUID(), tripId, InviteRole.EDIT);
+        Member member = trips.newMember(InviteRole.EDIT);
+        tripId = member.tripId();
+        token = member.token();
         prefix = "/" + UUID.randomUUID();
     }
 
@@ -141,9 +143,8 @@ class CandidatePreviewApiTest {
         String sameLink = "HTTP://HOTEL.SITE.TEST:" + site.port() + prefix + "/cached#again";
         assertThat(title(preview(token, sameLink))).isEqualTo("캐시할 페이지");
         // 다른 여행의 사람이 붙여 넣어도 같은 캐시를 쓴다.
-        UUID otherTrip = UUID.randomUUID();
-        String otherToken = tokens.issue(UUID.randomUUID(), otherTrip, InviteRole.EDIT);
-        assertThat(title(post(otherToken, otherTrip).content(json(siteUrl("/cached"))).exchange()))
+        Member other = trips.newMember(InviteRole.EDIT);
+        assertThat(title(post(other.token(), other.tripId()).content(json(siteUrl("/cached"))).exchange()))
                 .isEqualTo("캐시할 페이지");
         assertThat(site.requests()).hasSize(1);
 
@@ -429,9 +430,9 @@ class CandidatePreviewApiTest {
                 .with(TestSupport.xsrf()).contentType(MediaType.APPLICATION_JSON).content(json(text)).exchange())
                 .hasStatus(HttpStatus.UNAUTHORIZED);
 
-        String otherTrip = tokens.issue(UUID.randomUUID(), UUID.randomUUID(), InviteRole.EDIT);
+        String otherTrip = trips.token(InviteRole.EDIT);
         assertForbidden(preview(otherTrip, text));
-        String viewer = tokens.issue(UUID.randomUUID(), tripId, InviteRole.VIEW);
+        String viewer = trips.join(tripId, InviteRole.VIEW).token();
         assertForbidden(preview(viewer, text));
 
         assertThat(mvc.post().uri("/api/trips/not-a-uuid/candidates/preview")
