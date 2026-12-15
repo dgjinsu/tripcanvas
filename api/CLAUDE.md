@@ -12,6 +12,8 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | 테스트만 | `./gradlew test` |
 | 서버 띄우기 (http://localhost:8080) | `./gradlew bootRun` |
 | 헬스 체크 | `curl localhost:8080/actuator/health` |
+| 지표 | `curl localhost:8080/actuator/prometheus` |
+| 이미지 빌드 | 저장소 루트에서 `docker build -t tripcanvas-api api` |
 
 - 테스트는 Testcontainers로 PostgreSQL 컨테이너를 띄운다. Docker가 켜져 있어야 한다.
 - `bootRun` 전에 DB를 띄운다. 방법은 `infra/README.md`에 있다.
@@ -31,7 +33,20 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | `KAKAO_CLIENT_SECRET` | 카카오 로그인의 client secret. `client_secret_post`로 보낸다 |
 | `JWT_SECRET` | 참여자 토큰(HS256) 서명 키. 문자열의 UTF-8 바이트를 그대로 쓰고 32바이트 이상이다. 실시간 서버와 같은 값이다 |
 
-- 카카오 개발자 콘솔의 Redirect URI에 `http://localhost:5173/login/oauth2/code/kakao`를 넣는다. 배포 주소는 M6에서 더한다.
+- 카카오 개발자 콘솔의 Redirect URI에 `http://localhost:5173/login/oauth2/code/kakao`를 넣는다. 운영 주소 `https://{도메인}/login/oauth2/code/kakao`도 함께 넣는다.
+
+## 운영 (Docker)
+
+`api/Dockerfile`로 이미지를 만들고 `infra/compose.prod.yml`이 띄운다. 운영에서만 아래 값을 환경 변수로 준다. 코드와 `application.yml`은 개발과 같다.
+
+| 변수 | 값 | 뜻 |
+| --- | --- | --- |
+| `SERVER_FORWARD_HEADERS_STRATEGY` | `framework` | Nginx가 넘긴 `X-Forwarded-*`로 https와 브라우저 주소를 알아본다. 로그인 Redirect URI가 공개 주소가 된다 |
+| `SERVER_SERVLET_SESSION_COOKIE_SECURE` | `true` | `JSESSIONID`에 `Secure`를 붙인다 |
+| `MANAGEMENT_SERVER_PORT` | `8081` | Actuator를 따로 뗀다. Nginx는 8080만 넘겨 바깥에서 닿지 않는다 |
+
+- `/actuator/prometheus`는 로그인 없이 부른다(`SecurityConfig`). Prometheus가 내부망에서 긁는다([결정 0030](../docs/decisions/0030-monitoring-inside-server-only.md)).
+- 테스트는 지표 내보내기를 꺼 두는데, `@ApiIntegrationTest`가 `@AutoConfigureMetrics`로 켠다.
 
 ## 규칙
 
