@@ -2,7 +2,7 @@ package com.tripcanvas.api.error;
 
 import org.springframework.http.HttpStatus;
 
-/** 오류 응답의 {@code code}. docs/architecture.md 'API'의 M2, M3 오류 표와 같다. */
+/** 오류 응답의 {@code code}. docs/architecture.md 'API'의 M2 ~ M4 오류 표와 같다. */
 public enum ErrorCode {
     VALIDATION(HttpStatus.BAD_REQUEST),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED),

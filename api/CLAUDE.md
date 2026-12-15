@@ -57,13 +57,14 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 | 체인 | 경로 | 인증 | CSRF |
 | --- | --- | --- | --- |
-| 참여자 토큰 | `GET /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address` | `Authorization: Bearer` JWT. 세션을 보지 않는다 | 없음 |
+| 참여자 토큰 | `GET /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `POST /api/trips/{id}/candidates/preview` | `Authorization: Bearer` JWT. 세션을 보지 않는다 | 없음 |
 | 세션 | 나머지 모두 | 카카오 로그인 세션(`JSESSIONID`) | `XSRF-TOKEN` 쿠키 + `X-XSRF-TOKEN` 헤더. `/api/invites/**`는 뺀다 |
 
 - 참여자 토큰으로 부르는 API를 더하면 `SecurityConfig.PARTICIPANT_REQUESTS`에도 더한다. 빠뜨리면 세션 체인으로 가서 401이 난다.
 - 참여자 토큰 체인은 세션을 건드리지 않는다. 브라우저는 토큰 요청에도 세션 쿠키를 싣는다. 그래서 이 체인의 세션 고정 보호(`sessionFixation().none()`)를 끈 채로 둔다. 켜면 토큰 요청마다 세션 ID가 바뀌어 만든 사람의 로그인이 풀린다.
 - 컨트롤러는 세션이면 `@AuthenticationPrincipal OAuth2User`를 `KakaoAccount.from(...)`으로, 토큰이면 `@AuthenticationPrincipal Jwt`를 `ParticipantToken.from(...)`으로 읽는다.
 - 장소 API는 편집과 보기 권한 모두 부른다. 토큰의 여행은 보지 않는다(결정 0016).
+- 후보 미리보기는 토큰의 여행이 경로의 여행과 같고 편집 권한이어야 한다. 아니면 403이다.
 - "내 여행"은 `trip.created_by` 참여자의 `kakao_account_id`가 내 카카오 회원번호인 여행이다.
 - 모든 요청이 `XSRF-TOKEN` 쿠키를 심는다(`CsrfCookieFilter`). 로그인하지 않은 `GET /api/me`의 401에도 실린다.
 
@@ -74,6 +75,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - **카카오 응답을 캐시하거나 저장하지 않는다.** 요청마다 카카오를 부른다. 서버에 잠깐 들고 있는 것도 약관 위반이다.
 - **카카오 응답 본문과 REST 키를 로그와 오류 메시지에 담지 않는다.** `RestClientResponseException`의 메시지에는 응답 본문이 들어 있다. 로그에는 상태 코드나 예외 종류만 남긴다.
 - 검색은 `GET /v2/local/search/keyword.json`을 `size=15`, `sort=accuracy`로 부른다. 주소 찾기는 `GET /v2/local/geo/coord2address.json?x={경도}&y={위도}`다.
+- 가까운 역은 `GET /v2/local/search/category.json`을 `category_group_code=SW8`, `radius=5000`, `sort=distance`, `size=1`로 부른다. 걷는 시간은 `WalkingTime`의 식이다([결정 0023](../docs/decisions/0023-nearest-station-radius-and-walk-time.md)).
 - 검색어는 URI 변수로 넘겨 값을 모두 인코딩한다. 검색어의 `&`, `+`, `=`가 다른 파라미터로 새지 않는다. 좌표는 지수 표기 없이 보낸다.
 - 빈 문자열은 `null`로 바꾼다. 좌표가 숫자가 아니거나 장소 id가 없으면 약속과 다른 응답으로 보고 502다.
 
@@ -85,16 +87,36 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | `timeout` | `3s` | 연결과 응답을 기다리는 시간. 넘으면 502 `KAKAO_UNAVAILABLE`이다 |
 | `rest-api-key` | `${KAKAO_REST_API_KEY}` | `Authorization: KakaoAK {키}`. 카카오 로그인의 client id와 같은 키다 |
 
+## 링크 미리보기 (`preview`)
+
+[결정 0022](../docs/decisions/0022-link-preview-db-cache-and-separate-place-search.md)와 `docs/architecture.md`의 '링크 미리보기'를 옮긴다.
+
+- **남의 페이지는 `LinkFetcher`로만 읽는다.** 다른 HTTP 클라이언트(`RestClient`, JDK `HttpClient`)로 바깥 주소를 읽지 않는다. 내부망 차단이 `LinkFetcher`의 DNS 해석기에 있다.
+- **내부망 판단은 `GuardedDnsResolver`가 연결할 때 한다.** 미리 DNS를 물어 확인하고 따로 연결하지 않는다. 두 번째 DNS 답이 다를 수 있다.
+- 막는 주소 목록은 `InternalAddresses`에 있다. 바꾸면 `InternalAddressesTest`의 막는 주소와 바로 옆 공용 주소를 함께 고친다.
+- 리다이렉트는 HttpClient에 맡기지 않고 `LinkFetcher`가 한 번씩 따라간다. 옮길 때마다 스킴, 카카오맵 여부를 다시 본다.
+- 응답을 닫기 전에 요청을 끊는다(`request.cancel()`). 그냥 닫으면 HttpClient가 남은 본문을 끝까지 읽는다.
+- 카카오맵 링크는 DNS도 묻지 않는다(결정 0007).
+- 캐시(`link_preview`)는 엔티티 없이 `LinkPreviewCache`가 SQL로 다룬다. 성공만 넣는다.
+- 붙여 넣은 링크와 페이지 내용은 로그에 남기지 않는다. 실패 이유만 debug로 남긴다.
+
+설정은 `application.yml`의 `tripcanvas.link-preview`다. 새 환경 변수는 없다.
+
+| 설정 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `timeout` | `3s` | 요청을 받은 때부터 링크를 읽는 전체 시간. 넘으면 그 링크는 `FAILED`다 |
+| `cache-ttl` | `1d` | 읽은 미리보기를 다시 쓰는 기간 |
+
 ## 오류
 
 - 오류는 `ApiException(ErrorCode, 설명)`으로 던진다. `error/ApiExceptionHandler`가 ProblemDetail(`application/problem+json`)에 `code`를 붙여 돌려준다.
 - 보안 필터의 401·403도 `auth/ProblemSupport`가 같은 처리기로 넘긴다.
-- `code`는 `docs/architecture.md` 'API'의 M2, M3 오류 표에 있는 것만 쓴다. 새 코드가 필요하면 문서부터 고친다.
+- `code`는 `docs/architecture.md` 'API'의 M2 ~ M4 오류 표에 있는 것만 쓴다. 새 코드가 필요하면 문서부터 고친다.
 - `KAKAO_UNAVAILABLE`(502)은 카카오 로컬 API가 실패했을 때다. 카카오의 4xx·5xx, 3초 시간 초과, 연결 실패, 한도 초과, 약속과 다른 응답을 모두 이것으로 바꾼다. 우리 입력 오류는 카카오를 부르기 전에 400 `VALIDATION`으로 막는다.
 
 ## 코드 구조
 
-- 기능별 패키지로 나눈다: `auth`, `error`, `trip`, `participant`, `invite`, `place`. 나중에 `preview`가 붙는다.
+- 기능별 패키지로 나눈다: `auth`, `error`, `trip`, `participant`, `invite`, `place`, `preview`.
 - `place`는 카카오 로컬 API를 대신 부른다. `PlaceController`가 입력을 확인하고, `KakaoLocalClient`가 카카오를 불러 응답 모양(`PlaceDtos`)으로 옮긴다. 카카오 응답의 모양은 `KakaoLocalClient` 밖으로 내보내지 않는다.
 - 요청·응답 모양은 패키지마다 `…Dtos`의 record로 둔다. 이름과 모양은 `docs/architecture.md`의 'API'를 그대로 따른다.
 - 엔티티는 기본 생성자를 `protected`로 두고, 바꿀 수 있는 필드에만 setter를 둔다.
@@ -109,3 +131,8 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 토큰 내용은 `TestSupport.verifiedClaims(...)`로 서버와 따로 서명을 확인하고 읽는다.
 - 카카오 로컬 API는 `FakeKakaoLocalServer`(JDK HTTP 서버)가 흉내 낸다. `FakeKakaoConfiguration`이 띄우고 `tripcanvas.kakao.local.base-url`을 그 주소로 바꾼다. 경로마다 `reply(...)`로 응답을 정하고, `requests()`로 받은 요청(헤더, 디코딩한 파라미터)을 본다. 모든 클래스가 나눠 쓰므로 쓰는 테스트는 앞뒤로 `reset()`을 부른다.
 - 참여자 토큰이 필요하지만 여행은 상관없는 테스트는 `ParticipantTokens.issue(...)`로 바로 만든다.
+- 링크 미리보기가 읽는 사이트는 `FakeSitesConfiguration`이 흉내 낸다. 실제 DNS와 인터넷을 쓰지 않는다.
+  - 공용 사이트는 127.0.0.2의 `FakeSiteServer`이고 `*.site.test` 이름으로 부른다. 테스트의 `AddressGuard`는 운영 규칙에서 이 주소 하나만 통과시킨다.
+  - 내부망 서버는 127.0.0.1의 `FakeSiteServer`다. 차단 테스트는 여기에 요청이 하나도 오지 않았는지 본다.
+  - 가짜 DNS(`FakeDns`)는 `put(이름, 주소...)`로 정한다. IP 문자열과 `localhost`는 JDK가 그대로 읽는다. 물어본 이름은 `lookups()`로 본다.
+  - 캐시를 나눠 쓰므로 테스트마다 경로를 새로 짓는다.

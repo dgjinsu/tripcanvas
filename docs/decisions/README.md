@@ -25,6 +25,8 @@
 | [0019](0019-viewport-not-sent-until-follow.md) | 보는 영역은 따라가기를 만들 때까지 보내지 않는다 | 2026-12-14 |
 | [0020](0020-same-kakao-place-tries-every-query.md) | 같은 장소의 카카오 핀은 검색어를 모두 써 본 뒤에 "위치를 찾지 못함"으로 본다 | 2026-12-14 |
 | [0021](0021-confirm-picks-day-stops-keyed-by-pin.md) | 확정할 때 Day를 고르고, 동선 항목은 핀 id를 키로 쓴다 | 2026-12-15 |
+| [0022](0022-link-preview-db-cache-and-separate-place-search.md) | 링크 미리보기는 DB에 하루 두고, 위치 찾기는 화면이 장소 검색 API로 따로 부른다 | 2026-12-15 |
+| [0023](0023-nearest-station-radius-and-walk-time.md) | 가까운 역은 반경 5km에서 찾고, 걷는 시간은 직선 거리로 어림한다 | 2026-12-15 |
 
 ## 쓰는 방법
 
