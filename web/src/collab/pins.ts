@@ -30,6 +30,9 @@ export const PIN_TEXT_MAX = 100;
 /** 원본 링크와 미리보기 사진 주소는 이 길이까지 받는다. 더 긴 주소는 화면이 쓰지 않고 넘긴다(결정 0024). */
 export const PIN_URL_MAX = 2000;
 
+/** 1박 가격(원)은 0부터 이 값까지의 정수다. 숙소 하룻밤으로 이보다 비싼 값은 잘못 친 것으로 본다(결정 0026). */
+export const PRICE_MAX = 100_000_000;
+
 /**
  * 확정. 값이 있으면 확정 핀이다. 확정한 사람과 시각은 모양이 틀리면 null이다.
  * 숙소 핀은 읽지 않는다. 숙소 확정은 `lodging`으로만 판단한다(결정 0005, 0021).
@@ -62,6 +65,8 @@ interface PinBase {
   sourceUrl?: string;
   /** 링크 미리보기 사진의 원본 주소. http·https 주소만 읽는다 */
   imageUrl?: string;
+  /** 1박 가격(원). 사람이 적는다. 0~PRICE_MAX의 정수만 읽는다(결정 0026) */
+  pricePerNight?: number;
 }
 
 /** 장소 검색으로 넣은 핀. 위치는 문서에 없고 화면이 검색어로 다시 찾는다. */
@@ -136,6 +141,16 @@ export function isWebUrl(value: unknown): value is string {
   } catch {
     return false;
   }
+}
+
+/** 1박 가격으로 쓸 수 있는 값. 0~PRICE_MAX의 정수(원)다 */
+export function isPrice(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= PRICE_MAX
+  );
 }
 
 function checkUrl(value: string, field: string): string {
@@ -221,6 +236,10 @@ function toPin(id: string, value: unknown): Pin | null {
   const imageUrl = map.get("imageUrl");
   if (isWebUrl(imageUrl)) {
     base.imageUrl = imageUrl;
+  }
+  const price = map.get("pricePerNight");
+  if (isPrice(price)) {
+    base.pricePerNight = price;
   }
   if (base.category !== "lodging") {
     const confirmed = readConfirmation(map.get("confirmed"));
@@ -474,6 +493,42 @@ export function setPinMemo(
   origin: WriteOrigin,
 ): boolean {
   return setPinText(doc, pinId, "memo", memo, origin);
+}
+
+/**
+ * 1박 가격(원)을 바꾼다. null이면 키를 지운다. 핀이 없으면 false다. 값이 같으면 쓰지 않는다.
+ * 숙소가 아닌 핀에도 쓸 수 있다. 카테고리를 잠깐 바꿨다 돌려도 가격이 남게 하려고다.
+ */
+export function setPinPrice(
+  doc: Y.Doc,
+  pinId: string,
+  price: number | null,
+  origin: WriteOrigin,
+): boolean {
+  if (price !== null && !isPrice(price)) {
+    throw new RangeError(
+      `pricePerNight: 0~${PRICE_MAX}의 정수이거나 null이어야 한다`,
+    );
+  }
+  const pin = pinMapOf(doc, pinId);
+  if (pin === null) {
+    return false;
+  }
+  if (
+    price === null
+      ? !pin.has("pricePerNight")
+      : pin.get("pricePerNight") === price
+  ) {
+    return true;
+  }
+  doc.transact(() => {
+    if (price === null) {
+      pin.delete("pricePerNight");
+    } else {
+      pin.set("pricePerNight", price);
+    }
+  }, origin);
+  return true;
 }
 
 /** 카테고리를 바꾼다. 핀이 없으면 false다. */
