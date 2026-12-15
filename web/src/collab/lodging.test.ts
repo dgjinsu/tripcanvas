@@ -75,7 +75,7 @@ describe("숙소 확정", () => {
     expect(readPins(doc)[0]).not.toHaveProperty("confirmed");
   });
 
-  it("다른 숙소가 있던 밤은 바뀌고, 이미 이 숙소인 밤은 다시 쓰지 않는다", () => {
+  it("다른 숙소가 있던 밤은 바뀌고, 이미 이 숙소인 밤도 고른 밤이면 새로 쓴다", () => {
     const doc = new Y.Doc();
     addPin(doc, "h1");
     addPin(doc, "h2");
@@ -86,10 +86,10 @@ describe("숙소 확정", () => {
 
     expect(confirmLodging(doc, "h2", [2], ctx("u3", 30))).toBe(true);
 
-    expect(writes).not.toHaveBeenCalled();
+    expect(writes).toHaveBeenCalledTimes(1);
     expect(lodgingOf(doc)).toEqual({
       "1": { pinId: "h1", by: "u1", at: 10 },
-      "2": { pinId: "h2", by: "u2", at: 20 },
+      "2": { pinId: "h2", by: "u3", at: 30 },
     });
   });
 
@@ -278,6 +278,49 @@ describe("동시 편집", () => {
 
     expect(lodgingOf(a)).toEqual(lodgingOf(b));
     expect(nightsOf(a)).toEqual({ 2: "h2" });
+  });
+
+  it("이미 확정한 밤을 넣어 다시 확정하는 동안 남이 다른 숙소로 확정해도 고른 밤들이 한 사람의 결과로 모인다", () => {
+    for (const [first, second] of [
+      [1, 2],
+      [2, 1],
+    ] as const) {
+      const a = new Y.Doc();
+      const b = new Y.Doc();
+      a.clientID = first;
+      b.clientID = second;
+      addPin(a, "h1");
+      addPin(a, "h2");
+      confirmLodging(a, "h1", [1], ctx());
+      sync(a, b);
+
+      confirmLodging(a, "h1", [1, 2], ctx("u1"));
+      confirmLodging(b, "h2", [1, 2], ctx("u2"));
+      sync(a, b);
+
+      expect(lodgingOf(a)).toEqual(lodgingOf(b));
+      const nights = nightsOf(a);
+      expect(nights[1]).toBe(nights[2]);
+    }
+  });
+
+  it("확정하는 동안 남이 그 숙소의 카테고리를 바꾸면 빈 밤으로 읽고, 숙소로 되돌리면 돌아온다", () => {
+    const [a, b] = twoDocs("h1", "h2");
+
+    confirmLodging(a, "h1", [1, 2], ctx());
+    setPinCategory(b, "h1", "food", ORIGIN);
+    sync(a, b);
+
+    expect(lodgingOf(a)).toEqual(lodgingOf(b));
+    expect(nightsOf(a)).toEqual({});
+    expect(nightsOf(b)).toEqual({});
+    expect(
+      Object.fromEntries(lodgingStates(readPins(a), readLodging(a, DAYS))),
+    ).toEqual({ h2: { status: "candidate" } });
+
+    setPinCategory(b, "h1", "lodging", ORIGIN);
+    sync(a, b);
+    expect(nightsOf(a)).toEqual({ 1: "h1", 2: "h1" });
   });
 
   it("되돌리는 동안 남이 그 밤을 다른 숙소로 바꾸면 남이 바꾼 값이 남는다", () => {

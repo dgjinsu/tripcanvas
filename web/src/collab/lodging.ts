@@ -122,7 +122,8 @@ export function readLodging(doc: Y.Doc, dayCount: number): Lodging {
 
 /**
  * 숙소 핀을 고른 밤들의 숙소로 확정한다. 고른 밤들을 한 트랜잭션에서 쓴다.
- * 그 밤에 다른 숙소가 있으면 바뀐다. 이미 이 숙소인 밤은 다시 쓰지 않는다.
+ * 그 밤에 다른 숙소가 있으면 바뀐다. 이미 이 숙소인 밤도 확정한 사람과 시각을 새로 쓴다.
+ * 일부 밤만 쓰면 남의 동시 확정과 밤마다 다른 사람의 결과가 섞이기 때문이다(결정 0026).
  * 핀이 없거나 숙소 핀이 아니면 false고 아무것도 쓰지 않는다.
  * 밤이 비었거나 1 이상의 정수가 아니면 RangeError다. 기간 안인지는 화면이 고를 밤으로 막는다.
  */
@@ -140,15 +141,10 @@ export function confirmLodging(
     return false;
   }
   const { lodging } = tripMaps(doc);
-  const fresh = picked.filter(
-    (night) => readStay(lodging.get(String(night)))?.pinId !== pinId,
-  );
-  if (fresh.length === 0) {
-    return true;
-  }
   const at = ctx.now ? ctx.now() : Date.now();
+  // 이미 이 숙소인 밤도 다시 쓴다. 남이 같은 밤들을 동시에 확정하면 고른 밤들이 한 사람의 결과로 모인다.
   doc.transact(() => {
-    for (const night of fresh) {
+    for (const night of picked) {
       lodging.set(String(night), { pinId, by: ctx.participantId, at });
     }
   }, ctx.origin);

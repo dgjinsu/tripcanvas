@@ -567,6 +567,7 @@ function StationCell({
 
 /**
  * 1박 가격 칸. Enter를 누르거나 칸을 벗어나면 한 번만 문서에 쓴다.
+ * 글을 고치기 시작해야 초안이 생긴다. 들어갔다 나오기만 하면 쓰지 않는다. 그사이 남이 적은 가격을 덮지 않으려고다.
  * 고치는 동안에는 내 초안을 보여 준다. 남이 같은 칸을 바꿔도 초안이 남는다.
  */
 function PriceField({
@@ -605,7 +606,6 @@ function PriceField({
         placeholder={disabled ? "" : "적기"}
         maxLength={20}
         disabled={disabled}
-        onFocus={() => setDraft(price !== null ? String(price) : "")}
         onChange={(e) => {
           setInvalid(false);
           setDraft(e.target.value);
