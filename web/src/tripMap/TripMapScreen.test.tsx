@@ -1150,8 +1150,9 @@ describe("날짜별 동선 (F-07)", () => {
     document.elementFromPoint = vi.fn(() => rows[0]!);
     const grip = screen.getByRole("button", { name: "범일 순서 바꾸기" });
 
-    // Esc로 취소하면 쓰지 않는다.
+    // Esc로 취소하면 쓰지 않는다. 누르면 손잡이에 포커스가 간다.
     pointer(grip, "pointerdown", 10, 190);
+    expect(document.activeElement).toBe(grip);
     pointer(grip, "pointermove", 10, 130);
     expect(dayList(1).querySelector(".route-drop-line")).not.toBeNull();
     act(() => {

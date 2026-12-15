@@ -70,6 +70,8 @@ export function useRouteDrag(
         }
         event.preventDefault();
         const element = event.currentTarget;
+        // preventDefault가 누르기의 포커스도 막는다. 누른 뒤 화살표로 옮길 수 있게 직접 준다.
+        element.focus({ preventScroll: true });
         const doc = element.ownerDocument;
         const win = doc.defaultView ?? window;
         const pointerId = event.pointerId;
