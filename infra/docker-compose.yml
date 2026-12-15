@@ -30,8 +30,8 @@ services:
     # api 테스트(Testcontainers)와 운영 구성도 같은 이미지를 쓴다. 바꾸면 셋 다 바꾼다.
     image: rustfs/rustfs:1.0.7
     environment:
-      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:?루트 .env에 S3_ACCESS_KEY_ID를 채운다}
-      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:?루트 .env에 S3_SECRET_ACCESS_KEY를 채운다}
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:-tripcanvas-dev}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:-tripcanvas-dev-secret}
       RUSTFS_CONSOLE_ENABLE: "false"
     ports:
       # 내 PC에서만 붙는다. S3_ENDPOINT=http://localhost:9000

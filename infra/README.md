@@ -13,7 +13,7 @@ Docker Compose 파일이 둘 있다.
 
 ### 처음 한 번
 
-루트 `.env.example`을 루트 `.env`로 복사하고 `POSTGRES_PASSWORD`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`를 채운다. 값은 아무거나 된다. 비밀 키는 8자 이상으로 한다.
+루트 `.env.example`을 루트 `.env`로 복사하고 `POSTGRES_PASSWORD`를 채운다. 값은 아무거나 된다. 사진 저장소 키(`S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`)는 개발용 기본값이 들어 있다.
 
 ```bash
 cp .env.example .env
@@ -36,7 +36,8 @@ cp .env.example .env
 - 데이터는 Docker 볼륨 `tripcanvas_postgres-data`, 사진은 `tripcanvas_rustfs-data`에 남는다. 초기화하면 볼륨까지 지운다.
 - 포트는 `127.0.0.1:${POSTGRES_PORT}`와 `127.0.0.1:9000`(사진 저장소, `S3_PORT`로 바꾼다)에만 연다. 다른 기기에서는 붙지 못한다.
 - 사진 저장소는 RustFS(S3 호환)다([결정 0034](../docs/decisions/0034-photo-upload-through-api-rustfs.md)). API 서버만 붙고 브라우저는 닿지 않는다. 버킷은 API 서버가 처음 올릴 때 만든다.
-- 이미 띄운 개발 구성에 `.env`의 `S3_*` 값을 처음 채웠으면 같은 명령을 다시 돌린다. 사진 저장소만 더 뜬다.
+- 사진 저장소 키가 `.env`에 없으면 `docker-compose.yml`의 개발용 기본값(`tripcanvas-dev`)으로 뜬다. API 서버는 `.env`의 키로 붙으므로, 예전 `.env`를 쓰면 `.env.example`의 `S3_*` 줄을 옮겨 적는다. 그 전에는 사진 API만 502다.
+- 이미 띄운 개발 구성에 사진 저장소를 더하려면 같은 명령을 다시 돌린다.
 - `.env`의 `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`는 볼륨을 처음 만들 때만 쓰인다. 바꾸면 초기화해야 적용된다. 사진 저장소 키도 같다.
 
 ### 테이블
