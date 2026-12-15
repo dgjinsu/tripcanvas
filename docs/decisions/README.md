@@ -37,6 +37,7 @@
 | [0031](0031-nginx-certbot-ghcr-ssh-deploy.md) | 화면 이미지의 Nginx가 맨 앞에 서고, 인증서는 certbot webroot로, 배포는 GHCR과 SSH로 한다 | 2026-12-15 |
 | [0032](0032-daily-pg-dump-on-server.md) | PostgreSQL은 매일 한 번 pg_dump로 떠서 서버에 14일 둔다 | 2026-12-15 |
 | [0033](0033-trip-period-edit-keeps-day-numbers.md) | 여행 기간은 편집 권한이면 고치고, Day 번호는 그대로 둔다 | 2026-12-15 |
+| [0036](0036-invite-settings-remove-and-delete.md) | 초대 링크는 새로 만들고 닫을 수 있고, 내보낸 참여자와 지운 여행은 두 서버가 DB로 막는다 | 2026-12-15 |
 
 ## 쓰는 방법
 

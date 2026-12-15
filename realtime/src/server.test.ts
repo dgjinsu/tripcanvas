@@ -24,12 +24,19 @@ import {
   vi,
 } from "vitest";
 import * as Y from "yjs";
+import {
+  ACCESS_CHANNEL,
+  AccessWatcher,
+  type ParticipantAccess,
+  PostgresAccess,
+} from "./access.js";
 import type { PostgresConfig } from "./config.js";
 import {
   createRealtimeServer,
   DEFAULT_TIMING,
   REALTIME_PATH,
   type RealtimeContext,
+  recheckConnections,
   REJECT_REASON,
   type StoreTiming,
 } from "./server.js";
@@ -187,18 +194,32 @@ class MemoryStorage implements DocumentStorage {
   }
 }
 
+/** 누구든 여행에 있다고 답하는 가짜. 참여자 확인과 관계없는 테스트가 쓴다. */
+const ALLOW_ALL: ParticipantAccess = {
+  isActive: () => Promise.resolve(true),
+};
+
 interface StartOptions {
   /** 주지 않으면 테스트 컨테이너의 PostgreSQL에 쓴다. */
   storage?: DocumentStorage;
+  /** 주지 않으면 모두 들인다. */
+  access?: ParticipantAccess;
   timing?: Partial<StoreTiming>;
+  beforeClose?: () => Promise<void>;
 }
 
 /** 서버를 빈 포트에 띄운다. 끝낼 때 storage도 닫힌다. */
-async function startServer({ storage, timing }: StartOptions = {}) {
+async function startServer({
+  storage,
+  access = ALLOW_ALL,
+  timing,
+  beforeClose,
+}: StartOptions = {}) {
   const server = createRealtimeServer(
     { port: 0, jwtSecret: SECRET },
-    storage ?? new PostgresStorage(createPool(postgres)),
-    { quiet: true, stopOnSignals: false, timing },
+    storage ?? new PostgresStorage(createPool(postgres), () => undefined),
+    access,
+    { quiet: true, stopOnSignals: false, timing, beforeClose },
   );
   servers.push(server);
   await server.listen();
@@ -265,9 +286,22 @@ function connect(
       resolve(reason);
     });
   });
+  /** 서버가 이 문서 연결을 닫았을 때 받은 이유 */
+  const closed = new Promise<string>((resolve) => {
+    provider.on("close", ({ event }: { event: { reason: string } }) => {
+      resolve(event.reason);
+    });
+  });
   // 나눠 쓰는 소켓에는 직접 붙인다. 리스너를 단 뒤에 붙여야 인증 결과를 놓치지 않는다.
   if (socket !== undefined) provider.attach();
-  return { document, provider, synced, authenticated, authenticationFailed };
+  return {
+    document,
+    provider,
+    synced,
+    authenticated,
+    authenticationFailed,
+    closed,
+  };
 }
 
 /** 느린 CI에서도 기다릴 수 있게 제한을 넉넉히 둔 vi.waitFor. */
@@ -586,6 +620,7 @@ describe("보기 권한", () => {
     const { url } = await startServer();
     const tripId = randomUUID();
     const name = tripDocumentName(tripId);
+    await insertTrip(tripId);
     const editor = connect(url, name, await token({ tripId, role: "EDIT" }));
     const viewer = connect(url, name, await token({ tripId, role: "VIEW" }));
     await Promise.all([editor.synced, viewer.synced]);
@@ -684,6 +719,7 @@ describe("저장", () => {
     const { url } = await startServer();
     const tripId = randomUUID();
     const name = tripDocumentName(tripId);
+    await insertTrip(tripId);
     const client = connect(url, name, await token({ tripId }));
     await client.synced;
 
@@ -701,6 +737,7 @@ describe("저장", () => {
   it("저장한 뒤 서버를 다시 띄워도 문서가 돌아온다", async () => {
     const tripId = randomUUID();
     const name = tripDocumentName(tripId);
+    await insertTrip(tripId);
     const first = await startServer();
     const writer = connect(first.url, name, await token({ tripId }));
     await writer.synced;
@@ -761,20 +798,30 @@ describe("저장", () => {
     expect(stored?.getMap("pins").size).toBe(2);
   });
 
-  it("여행 행이 없으면 요약 없이 저장본만 쓴다", async () => {
-    const { url } = await startServer();
+  it("여행 행이 없으면(지운 여행) 저장하지 않고 다시 하지도 않는다", async () => {
+    const { server, url } = await startServer({ timing: FAST });
     const tripId = randomUUID();
-    const name = tripDocumentName(tripId);
+    const tripName = tripDocumentName(tripId);
+    const pageName = pageDocumentName(tripId, randomUUID());
 
-    const client = connect(url, name, await token({ tripId }));
-    await client.synced;
-    addPin(client.document, "서면");
-    await untilServerApplied(client.provider);
-    client.provider.destroy();
+    const trip = connect(url, tripName, await token({ tripId }));
+    const page = connect(url, pageName, await token({ tripId }));
+    await Promise.all([trip.synced, page.synced]);
+    addPin(trip.document, "서면");
+    writePageText(page.document, "지운 여행의 페이지");
+    await Promise.all([
+      untilServerApplied(trip.provider),
+      untilServerApplied(page.provider),
+    ]);
+    trip.provider.destroy();
+    page.provider.destroy();
 
-    await eventually(async () => {
-      expect((await storedDocument(name))?.getMap("pins").size).toBe(1);
+    // 저장이 끝없이 다시 하면 문서가 메모리에서 내려가지 않는다.
+    await eventually(() => {
+      expect(server.hocuspocus.getDocumentsCount()).toBe(0);
     });
+    expect(await storedDocument(tripName)).toBeNull();
+    expect(await storedDocument(pageName)).toBeNull();
     expect(await tripSummary(tripId)).toBeNull();
   });
 });
@@ -1021,4 +1068,239 @@ describe("토큰과 관계없는 실패의 거절 이유", () => {
       expect(await outcome(client)).toBe(REJECT_REASON.documentUnavailable);
     },
   );
+});
+
+async function insertParticipant(
+  tripId: string,
+  { color, removed = false }: { color: string; removed?: boolean },
+): Promise<string> {
+  const participantId = randomUUID();
+  await db.query(
+    `insert into participant (id, trip_id, nickname, color, removed_at)
+     values ($1, $2, '참여자', $3, case when $4::boolean then now() end)`,
+    [participantId, tripId, color, removed],
+  );
+  return participantId;
+}
+
+async function removeParticipant(participantId: string): Promise<void> {
+  await db.query("update participant set removed_at = now() where id = $1", [
+    participantId,
+  ]);
+}
+
+async function notifyAccess(payload: string): Promise<void> {
+  await db.query("select pg_notify($1, $2)", [ACCESS_CHANNEL, payload]);
+}
+
+/** 실제 participant 행으로 확인하고, 접근 알림을 듣는 서버. index.ts와 같게 잇는다. */
+async function startWatchedServer(
+  watcherOptions: ConstructorParameters<typeof AccessWatcher>[2] = {},
+) {
+  const access = new PostgresAccess(db);
+  let recheck: (tripId: string | null) => void = () => undefined;
+  const watcher = new AccessWatcher(
+    postgres,
+    (tripId) => {
+      recheck(tripId);
+    },
+    { quiet: true, ...watcherOptions },
+  );
+  const started = await startServer({
+    access,
+    timing: FAST,
+    beforeClose: () => watcher.close(),
+  });
+  recheck = (tripId) => {
+    void recheckConnections(
+      started.server.hocuspocus,
+      access,
+      tripId,
+      () => undefined,
+    );
+  };
+  await watcher.start();
+  return { ...started, access, watcher };
+}
+
+describe("내보내기와 여행 지우기 (결정 0036)", () => {
+  it("내보낸 참여자와 행이 없는 참여자는 서명이 맞아도 거절한다", async () => {
+    const { server, url } = await startServer({
+      access: new PostgresAccess(db),
+    });
+    const tripId = randomUUID();
+    await insertTrip(tripId);
+    const removed = await insertParticipant(tripId, {
+      color: "#DB2777",
+      removed: true,
+    });
+    const active = await insertParticipant(tripId, { color: "#047857" });
+    const otherTrip = randomUUID();
+    await insertTrip(otherTrip);
+
+    for (const participantId of [removed, randomUUID()]) {
+      const client = connect(
+        url,
+        tripDocumentName(tripId),
+        await token({ tripId, participantId }),
+      );
+      expect(await client.authenticationFailed).toBe(
+        REJECT_REASON.permissionDenied,
+      );
+    }
+    // 다른 여행의 참여자 행으로 이 여행 토큰을 만들어도 들이지 않는다.
+    const wrongTrip = connect(
+      url,
+      tripDocumentName(otherTrip),
+      await token({ tripId: otherTrip, participantId: active }),
+    );
+    expect(await wrongTrip.authenticationFailed).toBe(
+      REJECT_REASON.permissionDenied,
+    );
+    expect(server.hocuspocus.getDocumentsCount()).toBe(0);
+
+    const ok = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId, participantId: active }),
+    );
+    expect(await ok.authenticated).toBe("read-write");
+    await ok.synced;
+  });
+
+  it("참여자를 확인하다 DB가 실패하면 document-unavailable로 거절한다", async () => {
+    const { server, url } = await startServer({
+      storage: new MemoryStorage(),
+      access: { isActive: () => Promise.reject(new Error("DB 끊김 흉내")) },
+    });
+    const tripId = randomUUID();
+
+    const client = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId }),
+    );
+
+    expect(await client.authenticationFailed).toBe(
+      REJECT_REASON.documentUnavailable,
+    );
+    expect(server.hocuspocus.getDocumentsCount()).toBe(0);
+  });
+
+  it("내보내고 알리면 그 사람의 여행·핀 페이지 연결만 닫고, 다시 들어오면 거절한다", async () => {
+    const { server, url } = await startWatchedServer();
+    const tripId = randomUUID();
+    await insertTrip(tripId);
+    const kicked = await insertParticipant(tripId, { color: "#DB2777" });
+    const staying = await insertParticipant(tripId, { color: "#047857" });
+    const tripName = tripDocumentName(tripId);
+    const pageName = pageDocumentName(tripId, randomUUID());
+    const kickedToken = await token({ tripId, participantId: kicked });
+
+    const kickedTrip = connect(url, tripName, kickedToken);
+    const kickedPage = connect(url, pageName, kickedToken);
+    const stayingTrip = connect(
+      url,
+      tripName,
+      await token({ tripId, participantId: staying }),
+    );
+    await Promise.all([
+      kickedTrip.synced,
+      kickedPage.synced,
+      stayingTrip.synced,
+    ]);
+
+    await removeParticipant(kicked);
+    await notifyAccess(`${tripId}:${kicked}`);
+
+    expect(await kickedTrip.closed).toBe(REJECT_REASON.permissionDenied);
+    expect(await kickedPage.closed).toBe(REJECT_REASON.permissionDenied);
+    await eventually(() => {
+      expect(
+        server.hocuspocus.documents.get(tripName)?.getConnectionsCount(),
+      ).toBe(1);
+    });
+    // 남은 사람은 계속 고친다.
+    const pinId = addPin(stayingTrip.document, "광안리");
+    await untilServerApplied(stayingTrip.provider);
+    expect(
+      server.hocuspocus.documents.get(tripName)?.getMap("pins").has(pinId),
+    ).toBe(true);
+
+    // 화면은 닫히면 다시 인증한다. 그때 거절된다.
+    const again = connect(url, tripName, kickedToken);
+    expect(await again.authenticationFailed).toBe(
+      REJECT_REASON.permissionDenied,
+    );
+  });
+
+  it("여행을 지우고 알리면 모든 연결을 닫고 저장본을 남기지 않는다", async () => {
+    const { server, url } = await startWatchedServer();
+    const tripId = randomUUID();
+    await insertTrip(tripId);
+    const a = await insertParticipant(tripId, { color: "#DB2777" });
+    const b = await insertParticipant(tripId, { color: "#047857" });
+    const tripName = tripDocumentName(tripId);
+    const pageName = pageDocumentName(tripId, randomUUID());
+    const first = connect(
+      url,
+      tripName,
+      await token({ tripId, participantId: a }),
+    );
+    const second = connect(
+      url,
+      pageName,
+      await token({ tripId, participantId: b }),
+    );
+    await Promise.all([first.synced, second.synced]);
+    addPin(first.document, "해운대");
+    writePageText(second.document, "지울 여행");
+    await Promise.all([
+      untilServerApplied(first.provider),
+      untilServerApplied(second.provider),
+    ]);
+    await eventually(async () => {
+      expect(await storedDocument(tripName)).not.toBeNull();
+    });
+
+    await db.query("delete from trip where id = $1", [tripId]);
+    await notifyAccess(tripId);
+
+    expect(await first.closed).toBe(REJECT_REASON.permissionDenied);
+    expect(await second.closed).toBe(REJECT_REASON.permissionDenied);
+    // 늦은 저장이 외래 키에 막혀도 다시 하지 않고 문서를 내린다.
+    await eventually(() => {
+      expect(server.hocuspocus.getDocumentsCount()).toBe(0);
+    });
+    expect(await storedDocument(tripName)).toBeNull();
+    expect(await storedDocument(pageName)).toBeNull();
+  });
+
+  it("알림 연결이 끊겼다 다시 붙으면 놓친 내보내기를 찾아 닫는다", async () => {
+    const { url, watcher } = await startWatchedServer({
+      retryInitialMs: 50,
+      retryMaxMs: 100,
+    });
+    const tripId = randomUUID();
+    await insertTrip(tripId);
+    const kicked = await insertParticipant(tripId, { color: "#DB2777" });
+    const client = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId, participantId: kicked }),
+    );
+    await client.synced;
+
+    // 알림 없이 내보내고(끊긴 사이 놓친 알림) LISTEN 연결을 끊는다.
+    await removeParticipant(kicked);
+    const pid = watcher.backendPid;
+    expect(pid).not.toBeNull();
+    await db.query("select pg_terminate_backend($1)", [pid]);
+
+    expect(await client.closed).toBe(REJECT_REASON.permissionDenied);
+    await eventually(() => {
+      expect(watcher.backendPid).not.toBeNull();
+      expect(watcher.backendPid).not.toBe(pid);
+    });
+  });
 });

@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { isApiError } from "../api/client";
 import { errorMessage } from "../api/errorMessages";
 import {
+  closeInvite,
+  deleteTrip,
   getInviteCodes,
+  removeParticipant,
+  renewInvite,
   getParticipants,
   getTrip,
   updateTrip,
@@ -10,7 +15,8 @@ import {
   type Participant,
   type Trip,
 } from "../api/endpoints";
-import type { ParticipantClaims } from "../auth/participantToken";
+import type { ParticipantClaims, Role } from "../auth/participantToken";
+import { inviteKey, removeToken } from "../auth/tokenStorage";
 import { Loading, Notice, TopBar } from "../components/ui";
 import type { MapLoader } from "../map/mapView";
 import {
@@ -22,6 +28,7 @@ import { useTripConnection } from "../realtime/useTripConnection";
 import type { TripFormValues } from "../trip/tripForm";
 import { createTripRefresher, type TripRefresher } from "../trip/tripRefresh";
 import { TripMapScreen } from "../tripMap/TripMapScreen";
+import type { OwnerTools } from "../tripMap/tripManage";
 
 type Loaded<T> =
   | { status: "loading" }
@@ -190,6 +197,35 @@ export function TripView({
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [refreshTrip]);
 
+  // 만든 사람의 여행 관리(결정 0036). 초대 코드를 받았으면 만든 사람이다.
+  const navigate = useNavigate();
+  const owner = useMemo<OwnerTools | null>(() => {
+    if (invites === null) {
+      return null;
+    }
+    return {
+      invites,
+      renewInvite: async (role: Role) => {
+        setInvites(await renewInvite(tripId, role));
+      },
+      closeInvite: async (role: Role) => {
+        setInvites(await closeInvite(tripId, role));
+      },
+      removeParticipant: async (participantId: string) => {
+        await removeParticipant(tripId, participantId);
+        // 목록을 받지 못해도 내보내기는 끝났다. 다음에 다시 받는다.
+        await refreshParticipants().catch(() => undefined);
+      },
+      deleteTrip: async () => {
+        await deleteTrip(tripId);
+        // 이 기기에 남은 입장 정보도 지운다. 여행이 없어서 다시 쓸 수 없다.
+        removeToken(localStorage, tripId);
+        localStorage.removeItem(inviteKey(tripId));
+        void navigate("/", { replace: true });
+      },
+    };
+  }, [invites, tripId, refreshParticipants, navigate]);
+
   const saveTrip = useCallback(
     async (values: TripFormValues) => {
       const trip = await updateTrip(tripId, token, values);
@@ -214,7 +250,7 @@ export function TripView({
         readOnly={readOnly}
         connection={connection}
         state={state}
-        invites={invites}
+        owner={owner}
         onUnknownParticipant={refreshParticipants}
         onSaveTrip={saveTrip}
         {...(loadMap ? { loadMap } : {})}

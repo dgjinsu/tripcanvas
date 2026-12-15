@@ -16,7 +16,10 @@ export interface DocumentStorage {
   check(): Promise<void>;
   /** 저장본을 읽는다. 없으면 null이다. */
   load(name: string): Promise<Uint8Array | null>;
-  /** 저장본을 덮어쓴다. 요약이 있으면 같은 트랜잭션에서 함께 덮어쓴다. */
+  /**
+   * 저장본을 덮어쓴다. 요약이 있으면 같은 트랜잭션에서 함께 덮어쓴다.
+   * 여행이 지워졌으면 아무것도 쓰지 않고 정상으로 끝난다(결정 0036). 다시 할 일이 아니다.
+   */
   store(
     name: string,
     state: Uint8Array,
@@ -46,9 +49,30 @@ export function createPool(config: PostgresConfig): Pool {
   return pool;
 }
 
+/**
+ * `yjs_document.trip_id`가 `trip`을 가리키는 외래 키(api V4 마이그레이션).
+ * 여행을 지우면 DB가 저장본도 지우고, 지운 여행의 문서를 늦게 저장하려 하면 이 키가 막는다.
+ */
+export const DOCUMENT_TRIP_FK = "yjs_document_trip_id_fk";
+
+/** 지운 여행의 문서를 저장하려다 외래 키에 막혔는가. */
+export function isDeletedTripError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  const { code, constraint } = error as {
+    code?: unknown;
+    constraint?: unknown;
+  };
+  return code === "23503" && constraint === DOCUMENT_TRIP_FK;
+}
+
 /** PostgreSQL의 `yjs_document`, `trip_summary`에 읽고 쓴다. */
 export class PostgresStorage implements DocumentStorage {
-  constructor(private readonly pool: Pool) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly warn: (message: string) => void = console.warn,
+  ) {}
 
   async check(): Promise<void> {
     for (const table of ["yjs_document", "trip_summary"]) {
@@ -105,6 +129,11 @@ export class PostgresStorage implements DocumentStorage {
       await client.query("rollback").catch(() => {
         broken = true;
       });
+      if (isDeletedTripError(error)) {
+        // 여행을 지웠다. 저장본은 DB가 이미 지웠고, 다시 써도 막히니 다시 하지 않는다.
+        this.warn(`지운 여행의 문서라 저장하지 않았다 (${name})`);
+        return;
+      }
       throw error;
     } finally {
       client.release(broken);

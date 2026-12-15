@@ -61,7 +61,14 @@ public final class TripDtos {
     public record TokenResponse(String participantToken) {
     }
 
-    /** {@code GET /api/trips/{id}/invites} 응답. */
+    /**
+     * {@code GET /api/trips/{id}/invites}와 링크를 새로 만들거나 닫은 응답.
+     * 권한마다 만료되지 않은 가장 최근 코드다. 닫았으면 {@code null}이다.
+     */
     public record InviteCodesResponse(String edit, String view) {
+    }
+
+    /** {@code POST /api/trips/{id}/invites} 요청. {@code role}은 {@code EDIT}이나 {@code VIEW}다. */
+    public record RenewInviteRequest(String role) {
     }
 }

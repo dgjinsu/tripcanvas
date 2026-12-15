@@ -39,6 +39,13 @@ public class Participant {
     @Column(name = "kakao_account_id")
     private Long kakaoAccountId;
 
+    /**
+     * 만든 사람이 내보낸 시각. 비어 있으면 여행에 있다(결정 0036).
+     * 행은 지우지 않는다. 표와 핀에 남은 참여자 id의 이름을 찾아야 한다(결정 0008).
+     */
+    @Column(name = "removed_at")
+    private Instant removedAt;
+
     protected Participant() {
     }
 
@@ -75,5 +82,18 @@ public class Participant {
 
     public Long getKakaoAccountId() {
         return kakaoAccountId;
+    }
+
+    public Instant getRemovedAt() {
+        return removedAt;
+    }
+
+    public boolean isRemoved() {
+        return removedAt != null;
+    }
+
+    /** 여행에서 내보낸다. 색은 그대로 차지한다. 남은 표의 색이 다른 사람과 겹치지 않게 한다. */
+    public void remove(Instant now) {
+        this.removedAt = now;
     }
 }

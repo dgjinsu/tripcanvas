@@ -78,18 +78,18 @@ describe("여행 화면", () => {
     );
 
     await userEvent.click(screen.getByRole("button", { name: "참여자" }));
-    const people = screen.getByRole("heading", {
-      name: "참여자 2명",
-    }).parentElement!;
+    const people = screen.getByRole("dialog", { name: "참여자" });
+    expect(within(people).getByText("참여자 2명")).toBeTruthy();
+    const row = (name: string) =>
+      within(people).getByText(name).closest("li")?.textContent;
+    expect(row("민지")).toContain("(나)");
+    expect(row("진수")).toContain("만든 사람");
+    expect(row("민지")).not.toContain("만든 사람");
+    // 손님에게는 초대 링크도 내보내기도 없다.
     expect(
-      within(people).getByText("민지").parentElement?.textContent,
-    ).toContain("나");
-    expect(
-      within(people).getByText("진수").parentElement?.textContent,
-    ).toContain("만든 사람");
-    expect(
-      within(people).getByText("민지").parentElement?.textContent,
-    ).not.toContain("만든 사람");
+      within(people).queryByRole("button", { name: /내보내기/ }),
+    ).toBeNull();
+    await userEvent.click(within(people).getByRole("button", { name: "닫기" }));
 
     expect(fakeConnection.connectTrip).toHaveBeenCalledWith({
       tripId: "t-1",
@@ -172,8 +172,8 @@ describe("여행 화면", () => {
     );
     expect(writeText).toHaveBeenCalledWith("http://localhost:3000/join/v-code");
     expect(
-      await screen.findByRole("button", { name: "복사했어요" }),
-    ).toBeTruthy();
+      (await screen.findByText("복사했어요")).closest("button")?.ariaLabel,
+    ).toBe("보기용 링크 복사");
   });
 
   it("토큰이 없고 만든 사람이면 세션으로 받아 저장한다", async () => {

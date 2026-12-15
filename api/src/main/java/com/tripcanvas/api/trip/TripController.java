@@ -4,11 +4,13 @@ import com.tripcanvas.api.auth.KakaoAccount;
 import com.tripcanvas.api.auth.ParticipantToken;
 import com.tripcanvas.api.error.ApiException;
 import com.tripcanvas.api.error.ErrorCode;
+import com.tripcanvas.api.invite.InviteRole;
 import com.tripcanvas.api.participant.ParticipantResponse;
 import com.tripcanvas.api.trip.TripDtos.TripRequest;
 import com.tripcanvas.api.trip.TripDtos.CreateTripResponse;
 import com.tripcanvas.api.trip.TripDtos.InviteCodesResponse;
 import com.tripcanvas.api.trip.TripDtos.MyTrip;
+import com.tripcanvas.api.trip.TripDtos.RenewInviteRequest;
 import com.tripcanvas.api.trip.TripDtos.TokenResponse;
 import jakarta.validation.Valid;
 import java.net.URI;
@@ -18,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -64,6 +67,31 @@ class TripController {
         return service.inviteCodes(KakaoAccount.from(user), id);
     }
 
+    @PostMapping("/{id}/invites")
+    InviteCodesResponse renewInvite(@AuthenticationPrincipal OAuth2User user, @PathVariable UUID id,
+            @RequestBody RenewInviteRequest request) {
+        return service.renewInvite(KakaoAccount.from(user), id, role(request.role()));
+    }
+
+    @DeleteMapping("/{id}/invites/{role}")
+    InviteCodesResponse closeInvite(@AuthenticationPrincipal OAuth2User user, @PathVariable UUID id,
+            @PathVariable String role) {
+        return service.closeInvite(KakaoAccount.from(user), id, role(role));
+    }
+
+    @DeleteMapping("/{id}/participants/{participantId}")
+    ResponseEntity<Void> removeParticipant(@AuthenticationPrincipal OAuth2User user, @PathVariable UUID id,
+            @PathVariable UUID participantId) {
+        service.removeParticipant(KakaoAccount.from(user), id, participantId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{id}")
+    ResponseEntity<Void> delete(@AuthenticationPrincipal OAuth2User user, @PathVariable UUID id) {
+        service.delete(KakaoAccount.from(user), id);
+        return ResponseEntity.noContent().build();
+    }
+
     // --- 참여자 토큰 ---
 
     @GetMapping("/{id}")
@@ -80,6 +108,11 @@ class TripController {
     @GetMapping("/{id}/participants")
     List<ParticipantResponse> participants(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return service.participants(participant(jwt), id);
+    }
+
+    private static InviteRole role(String value) {
+        return InviteRole.parse(value)
+                .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION, "role: EDIT이나 VIEW다."));
     }
 
     private static ParticipantToken participant(Jwt jwt) {

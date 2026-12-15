@@ -23,6 +23,11 @@ export interface Participant {
   color: string;
   /** 만든 사람만 true다. 만든 사람은 색이 아니라 이 값으로 알아본다. */
   owner: boolean;
+  /**
+   * 만든 사람이 내보낸 사람이면 true다(결정 0036). 여행의 참여자 목록에만 들어 있다.
+   * 표와 핀의 이름을 찾는 데만 쓰고, 참여자 목록과 아바타에서는 뺀다. 없으면 false로 본다.
+   */
+  removed?: boolean;
 }
 
 export interface Me {
@@ -41,9 +46,10 @@ export interface CreatedTrip {
   participantToken: string;
 }
 
+/** 권한마다 지금 열린 초대 코드. 닫은 링크는 null이다(결정 0036) */
 export interface InviteCodes {
-  edit: string;
-  view: string;
+  edit: string | null;
+  view: string | null;
 }
 
 export interface InviteInfo {
@@ -113,6 +119,40 @@ export function getInviteCodes(tripId: string): Promise<InviteCodes> {
   return apiRequest<InviteCodes>("GET", path("trips", tripId, "invites"), {
     auth: session,
   });
+}
+
+/** 그 권한의 초대 링크를 새로 만든다. 이전 링크는 막힌다(결정 0036) */
+export function renewInvite(tripId: string, role: Role): Promise<InviteCodes> {
+  return apiRequest<InviteCodes>("POST", path("trips", tripId, "invites"), {
+    auth: session,
+    body: { role },
+  });
+}
+
+/** 그 권한의 초대 링크를 닫는다. 새로 만들 때까지 아무도 그 링크로 들어오지 못한다 */
+export function closeInvite(tripId: string, role: Role): Promise<InviteCodes> {
+  return apiRequest<InviteCodes>(
+    "DELETE",
+    path("trips", tripId, "invites", role),
+    { auth: session },
+  );
+}
+
+/** 참여자를 내보낸다. 그 사람의 토큰과 실시간 연결이 끊긴다(결정 0036) */
+export function removeParticipant(
+  tripId: string,
+  participantId: string,
+): Promise<void> {
+  return apiRequest<void>(
+    "DELETE",
+    path("trips", tripId, "participants", participantId),
+    { auth: session },
+  );
+}
+
+/** 여행을 지운다. 참여자, 초대, 여행 문서가 함께 지워진다(결정 0036) */
+export function deleteTrip(tripId: string): Promise<void> {
+  return apiRequest<void>("DELETE", path("trips", tripId), { auth: session });
 }
 
 export function getTrip(tripId: string, token: string): Promise<Trip> {

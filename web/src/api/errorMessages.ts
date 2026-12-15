@@ -4,7 +4,14 @@ import { ApiError, NETWORK_ERROR_STATUS } from "./client";
 
 /** 오류가 어디서 났는가. 같은 404라도 초대와 여행의 안내가 다르다. */
 export type ErrorContext =
-  "general" | "invite" | "trip" | "createTrip" | "updateTrip" | "join";
+  | "general"
+  | "invite"
+  | "trip"
+  | "createTrip"
+  | "updateTrip"
+  | "join"
+  /** 만든 사람의 여행 관리: 초대 링크, 참여자 내보내기, 여행 지우기(결정 0036) */
+  | "manage";
 
 const SERVER_DOWN = "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
 const UNKNOWN = "문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.";
@@ -41,6 +48,9 @@ export function errorMessage(
       if (context === "join") {
         return "만든 사람은 카카오로 로그인해서 들어와요.";
       }
+      if (context === "manage") {
+        return "여행을 만든 사람만 할 수 있어요.";
+      }
       return context === "updateTrip"
         ? "보기 권한으로는 여행 정보를 고칠 수 없어요."
         : "이 여행에 들어갈 수 없어요.";
@@ -50,6 +60,9 @@ export function errorMessage(
       }
       if (context === "join") {
         return "고른 이름을 찾지 못했어요. 다시 골라 주세요.";
+      }
+      if (context === "manage") {
+        return "이미 내보낸 사람이거나 없는 여행이에요.";
       }
       return "없는 여행이에요.";
     case "INVITE_EXPIRED":
