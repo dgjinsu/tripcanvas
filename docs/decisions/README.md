@@ -37,6 +37,7 @@
 | [0031](0031-nginx-certbot-ghcr-ssh-deploy.md) | 화면 이미지의 Nginx가 맨 앞에 서고, 인증서는 certbot webroot로, 배포는 GHCR과 SSH로 한다 | 2026-12-15 |
 | [0032](0032-daily-pg-dump-on-server.md) | PostgreSQL은 매일 한 번 pg_dump로 떠서 서버에 14일 둔다 | 2026-12-15 |
 | [0033](0033-trip-period-edit-keeps-day-numbers.md) | 여행 기간은 편집 권한이면 고치고, Day 번호는 그대로 둔다 | 2026-12-15 |
+| [0034](0034-photo-upload-through-api-rustfs.md) | 사진은 API 서버를 거쳐 S3 호환 저장소(RustFS)에 올리고, 토큰으로 받아 본다 | 2026-12-15 |
 
 ## 쓰는 방법
 

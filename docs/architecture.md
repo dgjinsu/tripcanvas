@@ -5,10 +5,10 @@
 ```
 브라우저 (React 한 페이지 앱)
   ├─ HTTPS ────────▶ API 서버 (Spring Boot) ──▶ PostgreSQL
+  │                    ├─▶ 파일 저장소 (S3 호환, 사진)
   │                    ├─▶ 카카오 API (장소 검색, 로그인)
   │                    └─▶ 외부 페이지 (링크 미리보기)
   ├─ WebSocket ────▶ 실시간 서버 (Hocuspocus) ─▶ PostgreSQL (Yjs 저장본)
-  ├─ 업로드 주소 ──▶ 파일 저장소 (S3 호환)
   └─ 카카오맵 JS SDK
 ```
 
@@ -22,7 +22,7 @@ Nginx가 맨 앞에서 화면 빌드 결과를 내주고, API와 WebSocket 요�
 | 커서, 보는 영역, 드래그 중 위치 | 접속 상태(awareness)로만 주고받는다. 저장하지 않는다 |
 | 로그인, 여행·참여자·초대 관리 | API 서버 |
 | 카카오 장소 검색, 링크 미리보기 | API 서버가 대신 부른다. 키를 브라우저에 두지 않는다 |
-| 사진 | API 서버가 업로드 주소를 발급하고, 브라우저가 파일 저장소에 직접 올린다 |
+| 사진 | 브라우저가 줄여서 API 서버에 올리고, API 서버가 파일 저장소에 넣는다. 볼 때도 API 서버를 거친다([결정 0034](decisions/0034-photo-upload-through-api-rustfs.md)) |
 
 **핀·투표·확정을 API로 보내지 않는다.** Yjs 문서에 바로 써야 모두의 화면에 1초 안에 뜨고, 연결이 끊겨도 계속 쓸 수 있다. API 서버는 Yjs 문서를 읽거나 고치지 않는다.
 
@@ -39,7 +39,7 @@ Nginx가 맨 앞에서 화면 빌드 결과를 내주고, API와 WebSocket 요�
 | 실시간 서버 | Hocuspocus (Node) | Yjs 전용 서버다. Java에는 쓸 만한 Yjs 서버가 없어 이것만 Node로 둔다 |
 | 로그인 | 카카오 로그인 (Spring Security OAuth2) + 초대 링크 | 여행을 만드는 사람만 로그인한다 |
 | DB | PostgreSQL | 여행·초대 정보와 Yjs 저장본(바이너리)을 한곳에 둔다 |
-| 파일 | S3 호환 저장소 (Cloudflare R2 등) | 브라우저가 서버를 거치지 않고 올린다 |
+| 파일 | S3 호환 저장소 (RustFS. R2·MinIO로 바꿀 수 있다) | 주소와 키만 바꾸면 다른 저장소로 옮긴다. 저장소는 바깥에 열지 않는다([결정 0034](decisions/0034-photo-upload-through-api-rustfs.md)) |
 | 배포 | 서버 한 대 + Docker Compose, GitHub Actions, Grafana | 로그와 지표를 직접 보며 운영해 본다 |
 
 고른 이유와 버린 선택지는 [decisions/](decisions/README.md)에 있다.
@@ -73,7 +73,7 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 | 투표 | 핀 id, 참여자 id, 투표 시각 | 여행 문서의 `votes` | 예 |
 | 숙소 확정 | 밤 번호, 핀 id, 확정한 사람·시각 | 여행 문서의 `lodging` | 예 |
 | 핀 페이지 | BlockNote 블록 | 핀마다 Yjs 문서 `page:{여행 id}:{핀 id}` | 예 |
-| 사진 | 파일 키, 크기, 촬영 위치, 올린 사람 | 파일 저장소 + PostgreSQL | 페이지엔 링크만 |
+| 사진 | 여행, 파일 이름, 형식, 크기, 올린 사람, 올린 시각 | 파일 저장소 + PostgreSQL `photo` | 페이지엔 사진 주소만 |
 | Yjs 저장본 | 문서 이름, 바이너리, 저장 시각 | PostgreSQL | — |
 | 여행 요약 | 여행 id, 핀 수, 갱신 시각 | PostgreSQL. 실시간 서버가 저장할 때 쓰고 API 서버는 읽기만 한다 | 아니오 |
 | 링크 미리보기 | 주소, 제목, 설명, 사진 주소, 읽은 시각 | PostgreSQL `link_preview` (하루 보관, [결정 0022](decisions/0022-link-preview-db-cache-and-separate-place-search.md)) | 아니오 |
@@ -93,7 +93,7 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 
 ## API
 
-API 서버는 바깥과 통하는 일만 맡는다. 업로드 주소 발급은 M5에서 정한다.
+API 서버는 바깥과 통하는 일만 맡는다.
 
 - 경로는 모두 `/api`로 시작하고 JSON을 주고받는다.
 - 날짜는 `2027-01-10`, 시각은 ISO 8601, id는 UUID 문자열이다.
@@ -226,6 +226,37 @@ API 서버는 바깥과 통하는 일만 맡는다. 업로드 주소 발급은 M
 
 링크 하나를 못 읽은 것은 오류가 아니다. 응답은 200이고 그 후보의 `status`가 `FAILED`나 `BLOCKED`다.
 
+### M5: 사진
+
+정한 내용은 [결정 0034](decisions/0034-photo-upload-through-api-rustfs.md)에 있다. 아래 '사진'도 본다.
+
+| 요청 | 인증 | 하는 일 |
+| --- | --- | --- |
+| `POST /api/trips/{id}/photos` | 참여자 토큰(편집) | 사진을 올린다. 본문은 사진 바이트 그대로다(multipart가 아니다). 201 |
+| `GET /api/trips/{id}/photos/{photoId}` | 참여자 토큰 | 사진 파일. 편집과 보기 권한 모두 된다 |
+
+| 이름 | 모양 |
+| --- | --- |
+| 사진 올리기 응답 | `{ "id", "url", "size", "tripUsage", "tripQuota" }`. `Location`도 `url`이다 |
+| `url` | `/api/trips/{여행 id}/photos/{사진 id}`. 핀 페이지의 사진 블록에 이 값을 쓴다 |
+| `size`, `tripUsage`, `tripQuota` | 바이트. 이 사진의 크기, 넣은 뒤 여행에 올린 사진의 합, 여행의 상한 |
+| 사진 받기 응답 | 사진 바이트. `Content-Type`은 올릴 때 정한 형식이다. `Cache-Control: private, max-age=31536000, immutable` |
+
+- **형식:** 요청의 `Content-Type`을 믿지 않고 파일 앞 바이트로 정한다. JPEG, PNG, WebP만 받는다. 화면은 늘 JPEG로 보낸다.
+- **크기:** 한 장 5MB, 여행 하나 500MB까지다(`tripcanvas.photos.max-size`, `trip-quota`). 사진 블록을 지워도 합은 줄지 않는다.
+- **권한:** 토큰의 여행이 `{id}`여야 한다. 올리기는 편집 권한이어야 한다. 사진은 올린 여행에만 있다. 다른 여행 경로로 물으면 404다.
+
+| 상태 | `code` | 언제 |
+| --- | --- | --- |
+| 400 | `VALIDATION` | 본문이 비었을 때 |
+| 401 | `UNAUTHORIZED` | 토큰이 없거나 틀릴 때 |
+| 403 | `FORBIDDEN` | 토큰의 여행이 다를 때, 보기 권한으로 올릴 때 |
+| 404 | `NOT_FOUND` | 여행이나 사진이 없을 때, 경로의 id가 UUID가 아닐 때 |
+| 409 | `PHOTO_QUOTA_EXCEEDED` | 올리면 여행의 사진 용량 상한을 넘을 때 |
+| 413 | `PHOTO_TOO_LARGE` | 한 장이 5MB를 넘을 때 |
+| 415 | `UNSUPPORTED_PHOTO` | JPEG, PNG, WebP가 아닐 때 |
+| 502 | `STORAGE_UNAVAILABLE` | 파일 저장소가 실패하거나 답하지 않을 때, 저장소 값(`S3_*`)이 비었을 때 |
+
 ## 로그인과 권한
 
 1. 여행을 만드는 사람은 카카오로 로그인한다. 로그인 상태는 서버 세션 쿠키로 둔다. 여행을 만들면 만든 사람도 참여자가 되고 편집 권한 토큰을 받는다.
@@ -272,14 +303,17 @@ API 서버는 바깥과 통하는 일만 맡는다. 업로드 주소 발급은 M
 
 ## 사진
 
-- API 서버가 업로드 주소를 발급하면 브라우저가 파일 저장소에 직접 올린다.
-- 올릴 때 긴 변 2000px로 줄이고, 여행마다 용량 상한을 둔다.
-- 핀 페이지에는 사진 링크만 들어간다.
-- 사진 블록은 사진 올리기(#21)를 만들 때 핀 페이지에 넣는다. 지금은 페이지에 사진·파일 블록이 없다.
+정한 이유는 [결정 0034](decisions/0034-photo-upload-through-api-rustfs.md)에 있다.
+
+- 브라우저가 긴 변 2000px JPEG로 다시 만들어 API 서버에 올린다. 다시 만들면 EXIF(찍은 위치)가 빠진다.
+- API 서버가 권한, 형식, 크기, 여행의 용량을 확인하고 파일 저장소(S3 호환)에 넣는다. 저장소는 바깥에 열지 않는다.
+- 핀 페이지의 사진 블록에는 사진 주소(`/api/trips/{여행 id}/photos/{사진 id}`)만 들어간다.
+- 볼 때는 화면이 참여자 토큰을 실어 받고 blob 주소로 그린다. 보기 권한도 본다. 여행 밖 사람은 주소를 알아도 볼 수 없다.
+- 파일은 저장소의 `trips/{여행 id}/` 아래에 있고, 크기와 올린 사람은 PostgreSQL `photo` 테이블에 있다.
 
 ## 배포
 
-- 항상 켜져 있는 서버 한 대에 Spring Boot, Hocuspocus, PostgreSQL, Nginx를 Docker Compose로 함께 올린다(`infra/compose.prod.yml`).
+- 항상 켜져 있는 서버 한 대에 Spring Boot, Hocuspocus, PostgreSQL, 사진 저장소(RustFS), Nginx를 Docker Compose로 함께 올린다(`infra/compose.prod.yml`).
 - 서버리스(Vercel 등)는 WebSocket 연결을 계속 물고 있지 못해 쓰지 않는다.
 - 서버 준비, 첫 배포, 인증서, 백업과 복구, 모니터링 보는 법은 [infra/README.md](../infra/README.md)에 있다.
 
@@ -290,8 +324,8 @@ API 서버는 바깥과 통하는 일만 맡는다. 업로드 주소 발급은 M
 | 프록시 뒤 주소 | Nginx가 `Host`, `X-Forwarded-Host`, `X-Forwarded-Proto`를 넘기고 API 서버가 `forward-headers-strategy=framework`로 읽는다. 로그인 Redirect URI가 `https://{도메인}/...`이 된다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
 | 빌드·배포 | `main`에 들어오면 GitHub Actions가 이미지 셋을 GHCR에 올리고 SSH로 서버의 `deploy.sh`를 부른다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
 | 지표·로그 | Prometheus(Actuator, postgres-exporter), Loki(Alloy가 컨테이너 로그를 모음), Grafana. 서버 안에만 열고 SSH 터널로 본다 | [0030](decisions/0030-monitoring-inside-server-only.md) |
-| 백업 | 매일 `pg_dump`를 떠서 서버에 14일 둔다 | [0032](decisions/0032-daily-pg-dump-on-server.md) |
+| 백업 | 매일 `pg_dump`를 떠서 서버에 14일 둔다. 사진 파일은 들어가지 않고 손으로 받아 둔다 | [0032](decisions/0032-daily-pg-dump-on-server.md), [0034](decisions/0034-photo-upload-through-api-rustfs.md) |
 
 - 바깥에 여는 포트는 80과 443뿐이다. API 서버의 Actuator는 관리 포트(8081)로 떼고 Nginx가 넘기지 않는다.
-- DB와 모니터링은 바깥으로 나가지 못하는 Docker 네트워크에 둔다.
+- DB, 사진 저장소, 모니터링은 바깥으로 나가지 못하는 Docker 네트워크에 둔다.
 - 링크 미리보기의 내부망 차단은 Docker 안에서도 그대로 맞는다. 컨테이너 이름(`postgres`, `api` 등)은 사설망 주소로 풀려 막힌다. CI의 `infra/smoke-test.sh`가 이것을 확인한다.
