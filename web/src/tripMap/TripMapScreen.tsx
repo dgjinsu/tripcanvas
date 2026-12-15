@@ -423,6 +423,7 @@ export function TripMapScreen({
   );
   const dayRows = (day: number) =>
     buildRowsFor(route.days.get(day) ?? [], pins, places, votes);
+  const pinIds = useMemo(() => new Set(pins.map((pin) => pin.id)), [pins]);
   const pinnedByPlace = useMemo(() => {
     const byPlace = new Map<string, string>();
     for (const pin of pins) {
@@ -647,6 +648,7 @@ export function TripMapScreen({
             state={pasteState}
             review={pasteReview}
             pinnedByPlace={pinnedByPlace}
+            pinIds={pinIds}
             summary={pasteSummary}
             onAdd={addPasted}
             onStartPlacing={(key) => {

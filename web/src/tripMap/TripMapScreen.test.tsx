@@ -893,6 +893,9 @@ describe("붙여넣기로 후보 모으기(F-11)", () => {
     fireEvent.keyDown(window, { key: "z", ctrlKey: true });
     expect(readPins(doc)).toEqual([]);
     expect(undo.canUndo()).toBe(false);
+    expect(
+      within(panel).getAllByText("되돌렸거나 지워져서 지금은 없어요."),
+    ).toHaveLength(2);
   });
 
   it("이미 있는 장소는 체크할 수 없고 그 핀을 보여 준다", async () => {

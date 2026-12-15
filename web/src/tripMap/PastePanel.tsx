@@ -32,6 +32,7 @@ export function PastePanel({
   state,
   review,
   pinnedByPlace,
+  pinIds,
   summary,
   onAdd,
   onStartPlacing,
@@ -43,6 +44,8 @@ export function PastePanel({
   review: PasteReview;
   /** 이미 핀이 된 장소. 장소 id → 핀 id */
   pinnedByPlace: ReadonlyMap<string, string>;
+  /** 지금 문서에 있는 핀 id. 넣은 핀이 되돌려지거나 지워졌는지 본다 */
+  pinIds: ReadonlySet<string>;
   /** 마지막으로 넣은 결과 안내 */
   summary: string | null;
   /** 체크한 줄을 핀으로 넣는다 */
@@ -69,6 +72,7 @@ export function PastePanel({
           state={state}
           review={review}
           pinnedByPlace={pinnedByPlace}
+          pinIds={pinIds}
           summary={summary}
           onAdd={onAdd}
           onStartPlacing={onStartPlacing}
@@ -152,6 +156,7 @@ function ReviewStep({
   state,
   review,
   pinnedByPlace,
+  pinIds,
   summary,
   onAdd,
   onStartPlacing,
@@ -161,6 +166,7 @@ function ReviewStep({
   state: PasteState;
   review: PasteReview;
   pinnedByPlace: ReadonlyMap<string, string>;
+  pinIds: ReadonlySet<string>;
   summary: string | null;
   onAdd: () => void;
   onStartPlacing: (key: string | null) => void;
@@ -187,6 +193,7 @@ function ReviewStep({
             row={row}
             review={review}
             placing={state.placingKey === row.key}
+            resultGone={row.result !== null && !pinIds.has(row.result.pinId)}
             pinnedId={
               row.chosen
                 ? (pinnedByPlace.get(row.chosen.placeId) ?? null)
@@ -220,6 +227,7 @@ function PasteRowCard({
   row,
   review,
   placing,
+  resultGone,
   pinnedId,
   onStartPlacing,
   onFocusPlace,
@@ -228,6 +236,8 @@ function PasteRowCard({
   row: PasteRow;
   review: PasteReview;
   placing: boolean;
+  /** 넣은 핀이 되돌려지거나 지워져 지금은 없다 */
+  resultGone: boolean;
   /** 고른 장소가 이미 핀이면 그 핀 id */
   pinnedId: string | null;
   onStartPlacing: (key: string | null) => void;
@@ -267,7 +277,7 @@ function PasteRowCard({
           {candidate.description && (
             <span className="faint paste-desc">{candidate.description}</span>
           )}
-          {link && (
+          {link && urlHost(link) !== title && (
             <a
               href={link}
               target="_blank"
@@ -282,10 +292,18 @@ function PasteRowCard({
 
       {done || pinnedId !== null ? (
         <div className="paste-status">
-          <span className={row.result?.status === "created" ? "ok" : "faint"}>
-            {row.result?.status === "created" ? "넣었어요." : "이미 있어요."}
+          <span
+            className={
+              row.result?.status === "created" && !resultGone ? "ok" : "faint"
+            }
+          >
+            {resultGone
+              ? "되돌렸거나 지워져서 지금은 없어요."
+              : row.result?.status === "created"
+                ? "넣었어요."
+                : "이미 있어요."}
           </span>
-          {shownPin && (
+          {shownPin && !resultGone && (
             <button
               type="button"
               className="btn small"

@@ -5,6 +5,7 @@ import {
   createPasteReview,
   isRowReady,
   rowToPin,
+  titleQuery,
   type PasteReviewDeps,
 } from "./pasteReview";
 
@@ -298,5 +299,20 @@ describe("붙여넣기 확인", () => {
     review.reset();
     await settle();
     expect(review.getState()).toMatchObject({ phase: "input", rows: [] });
+  });
+});
+
+describe("링크 제목에서 찾을 말", () => {
+  it("구분자 뒤의 사이트 이름을 뗀다", () => {
+    expect(titleQuery("감천문화마을 - 위키백과, 우리 모두의 백과사전")).toBe(
+      "감천문화마을",
+    );
+    expect(titleQuery("해운대 할매국밥 : 네이버 블로그")).toBe(
+      "해운대 할매국밥",
+    );
+    expect(titleQuery("광안리 숙소 | 여행 블로그")).toBe("광안리 숙소");
+    expect(titleQuery("흰여울문화마을")).toBe("흰여울문화마을");
+    expect(titleQuery("서면-전포 카페거리")).toBe("서면-전포 카페거리");
+    expect(titleQuery("| 사이트")).toBe("| 사이트");
   });
 });

@@ -105,9 +105,18 @@ function initialQuery(candidate: PastedCandidate): string {
     return candidate.name ?? "";
   }
   if (candidate.kind === "LINK" && candidate.status === "OK") {
-    return candidate.title ?? "";
+    return titleQuery(candidate.title ?? "");
   }
   return "";
+}
+
+/**
+ * 링크 제목에서 찾을 말을 뗀다. " - 위키백과", " : 네이버 블로그", " | 사이트"처럼
+ * 구분자 뒤에 붙은 사이트 이름을 버리고 앞부분만 쓴다. 남는 말이 없으면 제목 그대로다.
+ */
+export function titleQuery(title: string): string {
+  const first = title.split(/\s+[-–—:·|]\s+|\s*[|｜]\s*/)[0]?.trim() ?? "";
+  return first !== "" ? first : title.trim();
 }
 
 /**

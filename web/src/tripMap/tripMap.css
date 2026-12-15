@@ -369,6 +369,8 @@
 /* 붙여넣기로 후보 모으기(F-11). 오른쪽 패널을 후보 목록 너비(380)로 연다 */
 .trip-panel.wide {
   width: 380px;
+  /* 아래 가운데 툴바를 가리지 않는다 */
+  max-height: calc(100% - 152px);
 }
 
 .paste-panel {
