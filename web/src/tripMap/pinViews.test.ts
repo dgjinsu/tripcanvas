@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Place } from "../api/endpoints";
 import type { DroppedPin, KakaoPin } from "../collab/pins";
+import type { Lodging, LodgingState } from "../collab/lodging";
 import type { Route } from "../collab/route";
 import type { Voter } from "../collab/votes";
 import {
@@ -8,6 +9,7 @@ import {
   buildPinRows,
   buildPinViews,
   buildRowsFor,
+  CENTER_PIN_ID,
   drawablePositions,
   findTie,
   pinLabel,
@@ -283,5 +285,110 @@ describe("투표와 확정", () => {
       status: "candidate",
       voters: ["u1", "u2"],
     });
+  });
+});
+
+describe("숙소 핀(F-13)", () => {
+  const hotel = (id: string, extra: Partial<DroppedPin> = {}): DroppedPin => ({
+    id,
+    kind: "dropped",
+    position: { lat: 35.15, lng: 129.11 },
+    category: "lodging",
+    createdBy: "p1",
+    createdAt: 3,
+    name: id,
+    ...extra,
+  });
+  const stay = (pinId: string) => ({ pinId, by: "p1", at: 1 });
+  const lodging: Lodging = {
+    nightCount: 2,
+    nights: new Map([
+      [1, stay("h1")],
+      [2, stay("h2")],
+    ]),
+  };
+  const states = new Map<string, LodgingState>([
+    ["h1", { status: "confirmed", nights: [1] }],
+    ["h2", { status: "confirmed", nights: [2] }],
+    ["h3", { status: "rejected" }],
+    ["h4", { status: "candidate" }],
+  ]);
+  const pins = [
+    hotel("h1"),
+    hotel("h2"),
+    hotel("h3", { pricePerNight: 90_000 }),
+    hotel("h4", { pricePerNight: 140_000 }),
+    droppedPin("d1", { lat: 35.1, lng: 129.0 }, "자갈치시장"),
+  ];
+  const votes = new Map<string, Voter[]>([
+    ["h4", [{ participantId: "p1", at: 1 }]],
+    ["h1", [{ participantId: "p2", at: 1 }]],
+  ]);
+  const looks = (input: Partial<Parameters<typeof buildPinViews>[0]> = {}) =>
+    buildPinViews({
+      pins,
+      places: new Map(),
+      ...noRemote,
+      previews: [],
+      canEdit: true,
+      votes,
+      lodging,
+      lodgingStates: states,
+      ...input,
+    }).map((v) => [
+      v.id,
+      v.kind,
+      v.label,
+      v.rejected ?? false,
+      v.dimmed ?? false,
+    ]);
+
+  it("확정은 검은 알약, 탈락은 줄 그은 흰 알약, 후보 이름표에는 가격과 표를 붙인다", () => {
+    expect(looks()).toEqual([
+      ["h1", "stay", "h1", false, false],
+      ["h2", "stay", "h2", false, false],
+      ["h3", "lodging", "h3 · 9만 원", true, false],
+      ["h4", "lodging", "h4 · 14만 원 · 1표", false, false],
+      ["d1", "candidate", "자갈치시장", false, false],
+    ]);
+  });
+
+  it("고른 Day의 시작이나 끝이 아닌 확정 숙소는 흐리게 그린다", () => {
+    const day1 = looks({ focusDay: 1 });
+    expect(day1[0]).toEqual(["h1", "stay", "h1", false, false]);
+    expect(day1[1]).toEqual(["h2", "stay", "h2", false, true]);
+    const day2 = looks({ focusDay: 2 });
+    expect(day2[0]?.[4]).toBe(false);
+    expect(day2[1]?.[4]).toBe(false);
+  });
+
+  it("숙소만 보기면 숙소 핀만 그리고, 동선 중심은 누를 수 없는 점으로 더한다", () => {
+    const center = { lat: 35.12, lng: 129.05 };
+    const views = buildPinViews({
+      pins,
+      places: new Map(),
+      ...noRemote,
+      previews: [],
+      canEdit: true,
+      lodgingStates: states,
+      onlyLodging: true,
+      center,
+    });
+    expect(views.map((v) => v.id)).toEqual([
+      "h1",
+      "h2",
+      "h3",
+      "h4",
+      CENTER_PIN_ID,
+    ]);
+    expect(views.at(-1)).toMatchObject({ kind: "center", position: center });
+  });
+
+  it("후보 목록은 확정한 숙소를 빼고 탈락한 숙소는 남긴다", () => {
+    const rows = buildCandidateRows(pins, new Map(), votes, states);
+    expect(rows.map((r) => r.id)).toEqual(["h4", "h3", "d1"]);
+    expect(
+      buildRowsFor(["h1"], pins, new Map(), votes, states)[0]?.status,
+    ).toBe("confirmed");
   });
 });

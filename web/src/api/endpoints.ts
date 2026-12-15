@@ -242,3 +242,31 @@ export async function previewCandidates(
   );
   return result.candidates;
 }
+
+// --- M4: 숙소 비교의 가까운 역(F-13, 결정 0023) ---
+
+/** 가장 가까운 지하철역. 반경 5km 안에 역이 없으면 셋 다 null이다 */
+export interface NearestStation {
+  /** 카카오가 주는 역 이름. 예: "해운대역 2호선" */
+  name: string | null;
+  /** 좌표에서 역까지 직선 거리(m) */
+  distance: number | null;
+  /** 걸어서 걸리는 시간(분). 서버가 직선 거리로 어림한다 */
+  walkMinutes: number | null;
+}
+
+/** 좌표에서 가장 가까운 지하철역. 카카오 응답이라 화면도 저장하거나 캐시하지 않는다 */
+export function nearestStation(
+  token: string,
+  latlng: LatLng,
+): Promise<NearestStation> {
+  const params = new URLSearchParams({
+    lat: String(latlng.lat),
+    lng: String(latlng.lng),
+  });
+  return apiRequest<NearestStation>(
+    "GET",
+    `/api/places/nearest-station?${params}`,
+    { auth: participant(token) },
+  );
+}

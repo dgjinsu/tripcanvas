@@ -29,6 +29,8 @@
 | [0023](0023-nearest-station-radius-and-walk-time.md) | 가까운 역은 반경 5km에서 찾고, 걷는 시간은 직선 거리로 어림한다 | 2026-12-15 |
 | [0024](0024-paste-candidates-query-links-and-duplicates.md) | 붙여넣기 후보의 카카오 핀은 장소를 찾은 검색어를 남기고, 같은 장소는 넣을 때만 거른다 | 2026-12-15 |
 | [0025](0025-move-stop-neighbors-and-local-list-drag.md) | 동선 순서는 두 이웃 사이에 짓고, 목록 끌기는 접속 상태로 보내지 않는다 | 2026-12-15 |
+| [0026](0026-lodging-nights-value-and-read-rules.md) | 숙소 확정은 고른 밤을 모두 다시 쓰고, 읽을 때 틀린 값은 걸러 내기만 한다 | 2026-12-15 |
+| [0027](0027-lodging-compare-center-station-and-map.md) | 숙소 비교표의 동선 중심은 확정 장소의 평균이고, 가까운 역은 패널을 열 때 찾는다 | 2026-12-15 |
 
 ## 쓰는 방법
 
