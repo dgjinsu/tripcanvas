@@ -244,6 +244,7 @@ MVP 화면 38개다. 지금 그린 것은 `W10-Map` 하나다. 나머지는 이 
 아래는 [plan.md](../plan.md)의 "아직 정하지 않은 것"에 시안이 내는 답이다. 결정이 아니다. 해당 기능을 만들 때 정하고 [decisions/](../decisions/README.md)에 남긴다.
 
 - 확정의 Day, Day가 없는 확정 핀, 숙소 확정의 밤, 반경 원, 기간을 줄였을 때는 [결정 0021](../decisions/0021-confirm-picks-day-stops-keyed-by-pin.md)이 이 제안대로 정했다.
+- 휴대폰에서 동선 순서를 바꾸지 않는 것은 [결정 0035](../decisions/0035-mobile-sheet-layout-and-view-only-route.md)가 이 제안대로 정했다.
 
 | 질문 | 시안의 제안 | 화면 |
 | --- | --- | --- |

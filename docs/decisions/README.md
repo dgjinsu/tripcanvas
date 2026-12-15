@@ -38,6 +38,7 @@
 | [0032](0032-daily-pg-dump-on-server.md) | PostgreSQL은 매일 한 번 pg_dump로 떠서 서버에 14일 둔다 | 2026-12-15 |
 | [0033](0033-trip-period-edit-keeps-day-numbers.md) | 여행 기간은 편집 권한이면 고치고, Day 번호는 그대로 둔다 | 2026-12-15 |
 | [0034](0034-photo-upload-through-api-rustfs.md) | 사진은 API 서버를 거쳐 S3 호환 저장소(RustFS)에 올리고, 토큰으로 받아 본다 | 2026-12-15 |
+| [0035](0035-mobile-sheet-layout-and-view-only-route.md) | 휴대폰은 768px 미만에서 아래 시트로 바꾸고, 동선은 보기만 한다 | 2026-12-15 |
 
 ## 쓰는 방법
 

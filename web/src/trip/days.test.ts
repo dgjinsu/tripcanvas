@@ -6,6 +6,7 @@ import {
   parseDate,
   tripDays,
   formatMoment,
+  formatShortRange,
 } from "./days";
 
 describe("tripDays", () => {
@@ -90,5 +91,20 @@ describe("formatMoment", () => {
     expect(formatMoment(new Date(2026, 2, 1, 0, 30).getTime())).toBe(
       "3월 1일 오전 12:30",
     );
+  });
+});
+
+describe("formatShortRange", () => {
+  it("휴대폰 머리줄에 달/일로 짧게 쓴다", () => {
+    expect(formatShortRange("2026-03-14", "2026-03-16")).toBe("3/14 – 3/16");
+    expect(formatShortRange("2026-03-30", "2026-04-02")).toBe("3/30 – 4/2");
+    expect(formatShortRange("2026-05-02", "2026-05-02")).toBe("5/2");
+  });
+
+  it("해가 바뀌면 둘 다 해를 쓰고, 날짜가 아니면 받은 글을 그대로 쓴다", () => {
+    expect(formatShortRange("2026-12-31", "2027-01-02")).toBe(
+      "2026/12/31 – 2027/1/2",
+    );
+    expect(formatShortRange("x", "2026-01-02")).toBe("x – 2026-01-02");
   });
 });
