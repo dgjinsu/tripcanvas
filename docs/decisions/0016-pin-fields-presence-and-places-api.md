@@ -35,7 +35,7 @@ M3에서 장소 검색 API, 핀 데이터, 지도와 커서를 따로 만든다.
   | `confirmed` | `{ by: string, at: number }` | 확정한 사람과 시각. 없으면 후보다 | M4 |
   | `sourceUrl` | `string` | 붙여 넣은 원본 링크 | M4 |
   | `imageUrl` | `string` | 링크 미리보기 사진 주소 | M4 |
-  | `pricePerNight` | `number` | 1박 가격(원) | M4 |
+  | `pricePerNight` | `number` | 1박 가격(원). 0부터 1억까지의 정수다([결정 0026](0026-lodging-nights-value-and-read-rules.md)) | M4 |
 
 - `kakao`, `position`, `confirmed`는 객체 하나로 통째로 쓴다. 안의 값을 따로 고치지 않는다.
 - 카카오 핀과 직접 핀은 필드로 가른다. `kakao`가 있으면 카카오 핀이다. 없고 `position`이 있으면 직접 핀이다. 둘 다 없으면 읽는 쪽이 건너뛴다.
@@ -47,7 +47,7 @@ M3에서 장소 검색 API, 핀 데이터, 지도와 커서를 따로 만든다.
 
 ### 다른 맵의 핀 id
 
-- `stops`와 `lodging`의 값에는 핀 id를 `pinId`로 둔다. 나머지 필드 이름은 M4와 M6에서 정한다.
+- `stops`와 `lodging`의 값에는 핀 id를 `pinId`로 둔다. 나머지 필드 이름은 M4와 M6에서 정한다. `lodging`의 값은 `{ pinId, by, at }`다([결정 0026](0026-lodging-nights-value-and-read-rules.md)).
 - `votes`의 키는 `{핀 id}:{참여자 id}`다. 값은 투표 시각(밀리초)이다.
 - `lodging`의 키는 밤 번호를 문자열로 쓴 것이다(`"1"`, `"2"`).
 - 핀을 지우는 함수는 한 트랜잭션에서 `pins`의 그 핀, `pinId`가 같은 `stops`와 `lodging` 항목, 키가 `{핀 id}:`로 시작하는 `votes`를 지운다.
