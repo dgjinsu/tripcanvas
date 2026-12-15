@@ -157,8 +157,8 @@ services:
     mem_limit: 512m
     restart: unless-stopped
 
-  # 사진 저장소(S3 호환, 결정 0034). API 서버만 붙는다. 바깥과 브라우저는 닿지 않는다.
-  # 파일은 rustfs-data 볼륨에 있다. 매일 백업(pg_dump)에는 들어가지 않는다. 받아 두는 법은 README의 '백업과 복구'에 있다.
+  # 사진 저장소(S3 호환, 결정 0034). API 서버와 사진 백업만 붙는다. 바깥과 브라우저는 닿지 않는다.
+  # 파일은 rustfs-data 볼륨에 있다. 매일 백업은 photo-backup이 받는다.
   rustfs:
     image: rustfs/rustfs:1.0.7
     environment:
@@ -180,7 +180,7 @@ services:
     mem_limit: 384m
     restart: unless-stopped
 
-  # 매일 BACKUP_TIME에 pg_dump를 뜨고 BACKUP_KEEP_DAYS일 둔다(backup/backup.sh).
+  # 매일 BACKUP_TIME에 pg_dump를 뜨고 BACKUP_KEEP_DAYS일 둔다(backup/backup.sh). 덤프의 사진 목록도 적는다.
   backup:
     image: postgres:18-alpine
     entrypoint: ["/bin/sh", "/opt/tripcanvas/backup.sh"]
@@ -202,6 +202,44 @@ services:
     labels: *collect-logs
     logging: *logging
     mem_limit: 256m
+    restart: unless-stopped
+
+  # backup이 덤프를 뜨고 적은 목록대로 사진을 받는다(backup/photos.sh, 결정 0042).
+  # DB에는 닿지 않고 덤프도 보지 못한다. 저장소와 backups/photos/만 본다.
+  photo-backup:
+    image: rclone/rclone:1.76.1
+    entrypoint: ["/bin/sh", "/opt/tripcanvas/photos.sh"]
+    environment:
+      # 설정 파일을 쓰지 않는다. 아래 값이 rclone의 'storage' 저장소가 된다.
+      RCLONE_CONFIG: ""
+      RCLONE_CONFIG_STORAGE_TYPE: s3
+      RCLONE_CONFIG_STORAGE_PROVIDER: Other
+      RCLONE_CONFIG_STORAGE_ENDPOINT: http://rustfs:9000
+      RCLONE_CONFIG_STORAGE_REGION: ${S3_REGION:-us-east-1}
+      RCLONE_CONFIG_STORAGE_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      RCLONE_CONFIG_STORAGE_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_BUCKET: ${S3_BUCKET:-tripcanvas-photos}
+      TZ: ${TZ:-Asia/Seoul}
+    # backup 컨테이너의 postgres 사용자와 같은 번호다. backup이 폴더 주인을 이 번호로 바꿔 둔다.
+    user: "70:70"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./backup/photos.sh:/opt/tripcanvas/photos.sh:ro
+      - ${BACKUP_DIR:-./backups}/photos:/backups/photos
+    depends_on:
+      backup:
+        condition: service_started
+      rustfs:
+        condition: service_healthy
+    networks: [storage]
+    labels: *collect-logs
+    logging: *logging
+    mem_limit: 128m
     restart: unless-stopped
 
   # --- 모니터링: 모두 내부망에만 있다. Grafana만 서버 안(127.0.0.1)에 연다. ---
@@ -307,7 +345,7 @@ networks:
   # DB에 붙는 컨테이너만 둔다. 바깥으로 나가지 못한다.
   db:
     internal: true
-  # 사진 저장소. API 서버와 rustfs만 있다. 바깥으로 나가지 못한다.
+  # 사진 저장소. API 서버, 사진 백업, rustfs만 있다. 바깥으로 나가지 못한다.
   storage:
     internal: true
   # 지표와 로그. 바깥으로 나가지 못한다.
