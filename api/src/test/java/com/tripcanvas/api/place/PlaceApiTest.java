@@ -79,6 +79,38 @@ class PlaceApiTest {
     }
 
     @Test
+    @DisplayName("검색: 중심 좌표가 있으면 x=경도, y=위도를 더 보낸다. 정확도 순이고 radius는 보내지 않는다")
+    void searchNearSendsCenter() {
+        kakao.reply(KEYWORD, 200, keywordBody(true));
+
+        assertThat(search(editToken()).param("query", "스타벅스").param("page", "3")
+                .param("lat", "35.1586").param("lng", "1.29e2").exchange()).hasStatusOk();
+
+        assertThat(kakao.requests()).singleElement()
+                .satisfies(request -> assertThat(request.query()).isEqualTo(Map.of(
+                        "query", "스타벅스",
+                        "page", "3",
+                        "size", "15",
+                        "sort", "accuracy",
+                        "x", "129",
+                        "y", "35.1586")));
+    }
+
+    @Test
+    @DisplayName("검색: 중심 좌표가 하나만 오거나 범위 밖이거나 숫자가 아니면 400이고 카카오를 부르지 않는다")
+    void searchNearValidation() {
+        String token = editToken();
+        assertValidationError(search(token).param("query", "해운대").param("lat", "35").exchange());
+        assertValidationError(search(token).param("query", "해운대").param("lng", "129").exchange());
+        assertValidationError(search(token).param("query", "해운대").param("lat", "").param("lng", "129").exchange());
+        assertValidationError(search(token).param("query", "해운대").param("lat", "90.1").param("lng", "129").exchange());
+        assertValidationError(search(token).param("query", "해운대").param("lat", "35").param("lng", "-181").exchange());
+        assertValidationError(search(token).param("query", "해운대").param("lat", "NaN").param("lng", "129").exchange());
+        assertValidationError(search(token).param("query", "해운대").param("lat", "abc").param("lng", "129").exchange());
+        assertThat(kakao.requests()).isEmpty();
+    }
+
+    @Test
     @DisplayName("검색: page가 없으면 1쪽이다")
     void searchDefaultsToFirstPage() {
         kakao.reply(KEYWORD, 200, keywordBody(true));

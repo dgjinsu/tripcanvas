@@ -302,6 +302,78 @@ describe("붙여넣기 확인", () => {
   });
 });
 
+describe("여행 지역에서 가까운 장소 먼저(결정 0040)", () => {
+  const area = { region: "부산", center: { lat: 35.16, lng: 129.16 } };
+  const branch = place("10", "자갈치시장 회센터");
+  const market = place("11", "자갈치시장");
+
+  function nearbyWith(places: Place[]) {
+    return {
+      searchPlaces: vi.fn((query: string) =>
+        Promise.resolve({
+          places,
+          isEnd: true,
+          area,
+          pinQuery: `부산 ${query}`,
+        }),
+      ),
+    };
+  }
+
+  it("이름이 같은 곳이 하나면 바로 고르고 맨 앞에 둔다. 사람이 바꿀 수 있다", async () => {
+    const { review, deps } = setup([NAME_ONE], {
+      nearby: nearbyWith([branch, market]),
+    });
+    review.submit("자갈치시장");
+    await settle();
+
+    const key = row(review, 0).key;
+    expect(deps.search.searchPlaces).not.toHaveBeenCalled();
+    expect(row(review, 0)).toMatchObject({
+      find: { type: "found", places: [market, branch] },
+      chosen: market,
+      byName: true,
+      include: true,
+    });
+    expect(rowToPin(row(review, 0))).toMatchObject({
+      kakao: { placeId: "11", query: "부산 자갈치시장" },
+    });
+
+    review.choose(key, "10");
+    expect(row(review, 0)).toMatchObject({ chosen: branch, byName: false });
+  });
+
+  it("이름이 같은 곳이 없으면 가까운 순서로 보여 주고 사람이 고른다", async () => {
+    const places = [branch, place("12", "신동아시장")];
+    const { review } = setup([NAME_ONE], { nearby: nearbyWith(places) });
+    review.submit("자갈치시장");
+    await settle();
+    expect(row(review, 0)).toMatchObject({
+      find: { type: "found", places },
+      chosen: null,
+      byName: false,
+      include: false,
+    });
+  });
+
+  it("카카오맵 링크는 좌표 없이 먼저 찾고, 없으면 지역에서 가까운 순서로 찾는다", async () => {
+    const linked = place("999", "동네 가게");
+    const nearby = nearbyWith([linked]);
+    const { review, deps } = setup([KAKAO], { nearby });
+    review.submit(KAKAO.line);
+    await settle();
+    review.setQuery(row(review, 0).key, "동네 가게");
+    review.search(row(review, 0).key);
+    await settle();
+
+    expect(deps.search.searchPlaces).toHaveBeenCalledWith("동네 가게", 1);
+    expect(nearby.searchPlaces).toHaveBeenCalledTimes(1);
+    expect(rowToPin(row(review, 0))).toMatchObject({
+      kakao: { placeId: "999", query: "부산 동네 가게" },
+    });
+  });
+});
+
 describe("링크 제목에서 찾을 말", () => {
   it("구분자 뒤의 사이트 이름을 뗀다", () => {
     expect(titleQuery("감천문화마을 - 위키백과, 우리 모두의 백과사전")).toBe(
