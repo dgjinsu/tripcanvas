@@ -10,7 +10,7 @@
 | [plan.md](plan.md) | 개발 순서 M1 ~ M6과 완료 기준, 위험 요소, 아직 정하지 않은 것 |
 | [workflow.md](workflow.md) | 개발 방식. 작업 단위, 브랜치와 커밋, 작업 순서, 완료 기준, 테스트 원칙 |
 | [decisions/](decisions/README.md) | 결정 기록 |
-| [mockups/](mockups/README.md) | 화면 시안. 규칙은 [design-rules.md](mockups/design-rules.md)에 있다 |
+| [mockups/](mockups/README.md) | 화면 시안 규칙과 화면 목록. 시안 자체는 아티팩트에 있다 |
 
 ## 어느 것이 기준인가
 
@@ -18,7 +18,7 @@
 
 - **기술 내용은 이 저장소가 기준이다.** 데이터 모델, 실시간 규칙, API, 개발 순서가 그렇다.
 - **조사 내용은 아티팩트에만 있다.** 레퍼런스 비교, 트리플·NOL과의 비교, 참고 자료 링크는 옮기지 않았다.
-- **화면 시안의 원본은 아티팩트다.** `mockups/`의 처음 시안 9개는 2026-12-11 사본이다. 시안 규칙과 기준 화면 `W10-Map`은 이 저장소에서 썼고 아티팩트에는 아직 없다.
+- **화면 시안은 아티팩트에만 있다.** 저장소에는 규칙과 화면 목록([design-rules.md](mockups/design-rules.md))만 둔다.
 
 ## 아티팩트와 달라진 점
 

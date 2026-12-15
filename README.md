@@ -29,7 +29,7 @@ web/        화면 (React)
 api/        API 서버 (Spring Boot)
 realtime/   실시간 서버 (Hocuspocus)
 infra/      Docker Compose. 지금은 로컬 PostgreSQL만 띄운다
-docs/       설계 문서, 결정 기록, 화면 시안
+docs/       설계 문서, 결정 기록, 화면 시안 규칙
 ```
 
 ## 문서
@@ -40,7 +40,7 @@ docs/       설계 문서, 결정 기록, 화면 시안
 - [docs/plan.md](docs/plan.md) — 개발 순서와 완료 기준
 - [docs/workflow.md](docs/workflow.md) — 개발 방식
 - [docs/decisions/](docs/decisions/) — 결정 기록
-- [docs/mockups/](docs/mockups/) — 화면 시안과 시안 규칙
+- [docs/mockups/](docs/mockups/) — 화면 시안 규칙과 화면 목록 (시안은 아티팩트에 있다)
 
 ## 실행 방법
 
