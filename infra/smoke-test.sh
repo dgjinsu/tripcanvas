@@ -72,8 +72,15 @@ b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 trip=0194b3a0-0000-7000-8000-000000000001
 now=$(date +%s)
 header=$(printf '{"alg":"HS256","typ":"JWT"}' | b64url)
-payload=$(printf '{"iss":"tripcanvas","sub":"0194b3a0-0000-7000-8000-000000000002","trip":"%s","role":"EDIT","iat":%s,"exp":%s}' "$trip" "$now" $((now + 600)) | b64url)
+participant=0194b3a0-0000-7000-8000-000000000002
+payload=$(printf '{"iss":"tripcanvas","sub":"%s","trip":"%s","role":"EDIT","iat":%s,"exp":%s}' "$participant" "$trip" "$now" $((now + 600)) | b64url)
 sig=$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -hmac "$JWT_SECRET" -binary | b64url)
+# 토큰의 참여자가 DB에 있어야 API가 받는다(결정 0036). 여행과 참여자 행을 바로 넣는다.
+pg_user=$(val POSTGRES_USER)
+pg_db=$(val POSTGRES_DB)
+$COMPOSE exec -T postgres psql -q -v ON_ERROR_STOP=1 -U "${pg_user:-tripcanvas}" -d "${pg_db:-tripcanvas}" -c \
+  "insert into trip (id, title, start_date, end_date, region) values ('$trip', '스모크', '2027-01-01', '2027-01-02', '부산') on conflict do nothing;
+   insert into participant (id, trip_id, nickname, color) values ('$participant', '$trip', '스모크', '#2563EB') on conflict do nothing;" > /dev/null
 links='http://postgres:5432/\nhttp://api:8081/actuator/prometheus\nhttp://prometheus:9090/\nhttp://realtime:1234/\nhttp://nginx:8080/\nhttp://172.17.0.1/\nhttp://169.254.169.254/latest/meta-data/'
 c -o "$tmp/preview.json" -X POST "$ORIGIN/api/trips/$trip/candidates/preview" \
   -H "Authorization: Bearer $header.$payload.$sig" -H "Content-Type: application/json" \
@@ -83,13 +90,6 @@ blocked=$(grep -o '"status":"BLOCKED"' "$tmp/preview.json" | wc -l | tr -d ' ')
 check "컨테이너 이름과 내부 주소 7개를 모두 막는다 ($blocked/$total)" '[ "$total" = 7 ] && [ "$blocked" = 7 ]'
 
 echo "== 사진 올리기 (Nginx → API → RustFS)"
-# 여행과 참여자 행이 있어야 올린다. 위 토큰의 여행과 참여자를 DB에 바로 넣는다.
-pg_user=$(val POSTGRES_USER)
-pg_db=$(val POSTGRES_DB)
-participant=0194b3a0-0000-7000-8000-000000000002
-$COMPOSE exec -T postgres psql -q -v ON_ERROR_STOP=1 -U "${pg_user:-tripcanvas}" -d "${pg_db:-tripcanvas}" -c \
-  "insert into trip (id, title, start_date, end_date, region) values ('$trip', '스모크', '2027-01-01', '2027-01-02', '부산') on conflict do nothing;
-   insert into participant (id, trip_id, nickname, color) values ('$participant', '$trip', '스모크', '#2563EB') on conflict do nothing;" > /dev/null
 # 기본 body 상한(1MB)보다 큰 2MB JPEG. 서버는 앞 바이트로 형식을 본다.
 { printf '\377\330\377\340'; head -c 2097148 /dev/urandom; } > "$tmp/photo.jpg"
 code=$(c -o "$tmp/photo.json" -w '%{http_code}' -X POST "$ORIGIN/api/trips/$trip/photos" \
