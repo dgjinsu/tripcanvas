@@ -283,3 +283,90 @@
   background: #1a1d23;
   color: #fff;
 }
+
+/* 휴대폰(F-10): 표 대신 숙소마다 카드 한 장(docs/mockups/M08-Lodging.dc.html). 767px은 MOBILE_QUERY와 같다 */
+@media (max-width: 767px) {
+  .lodging-table,
+  .lodging-table tbody,
+  .lodging-table tr,
+  .lodging-table th,
+  .lodging-table td {
+    display: block;
+    width: auto;
+  }
+
+  .lodging-table {
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .lodging-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .lodging-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .lodging-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+
+  .lodging-table th,
+  .lodging-table td,
+  .lodging-table tbody tr:last-child th,
+  .lodging-table tbody tr:last-child td {
+    padding: 0;
+    border: 0;
+  }
+
+  /* 1박 가격과 동선 중심까지는 두 칸에 나누고, 나머지는 줄을 가득 쓴다 */
+  .lodging-table th[scope="row"],
+  .lodging-table td:nth-child(4),
+  .lodging-table td:nth-child(5),
+  .lodging-table td:nth-child(6) {
+    grid-column: 1 / -1;
+  }
+
+  .lodging-table td:nth-child(2)::before,
+  .lodging-table td:nth-child(3)::before,
+  .lodging-table td:nth-child(4)::before {
+    display: block;
+    color: var(--text-faint);
+    font-size: 12px;
+  }
+
+  .lodging-table td:nth-child(2)::before {
+    content: "1박 가격";
+  }
+
+  .lodging-table td:nth-child(3)::before {
+    content: "동선 중심까지";
+  }
+
+  .lodging-table td:nth-child(4)::before {
+    content: "가까운 역";
+  }
+
+  .lodging-photo {
+    width: 64px;
+    height: 64px;
+  }
+
+  .input.lodging-input {
+    height: 44px;
+    font-size: 16px;
+  }
+}

@@ -1,6 +1,6 @@
 # web/
 
-화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06)를 쓴다. 핀 페이지는 BlockNote로 같이 고친다.
+화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06)를 쓴다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
 
 ## 명령
 
@@ -260,6 +260,21 @@ src/
   - 남의 글 커서는 `renderPageCursor`로 그린다. 이름은 글로만 넣고, 색은 `#RRGGBB`만 쓴다.
 - 열어 둔 페이지는 핀이 사라지면 닫는다. 핀을 지워도 페이지 문서는 남고, 되돌리면 다시 열 수 있다(결정 0029).
 - 페이지 패널 클래스는 `pin-page-panel`이다. 전역 `.page`와 겹치지 않게 한다.
+
+## 휴대폰 화면 (F-10)
+
+자세한 이유는 결정 0035에 있다. 시안은 `docs/mockups/M01` ~ `M12`다.
+
+- 767px 이하가 휴대폰이다. CSS는 `@media (max-width: 767px)`, 코드는 `tripMap/mobileSheet.ts`의 `MOBILE_QUERY`다. 둘을 같이 고친다.
+- 배치는 CSS가 한다(`tripMap.css`, `lodging.css`, `index.css`의 휴대폰 구역). 화면 코드는 넓은 화면과 같다. `useIsMobile`로 휴대폰에서만 다른 동작만 고른다.
+- 상태와 계산은 `mobileSheet.ts`의 순수 함수다. 시트 높이와 끌기(`sheetHeights`, `dragSheetHeight`, `snapSheet`), 떠 있는 것(`mobileLayer`), 그날 요약(`daySummary`), 툴바 안내(`toolbarHint`).
+- 휴대폰에서만 그리는 조각은 `MobileChrome.tsx`에 있다. 머리줄, 시트 손잡이, `+`, 화면 머리줄이다. 시트 끌기는 `useSheetDrag`다.
+- 넓은 화면의 왼쪽 카드(`.trip-card`)가 아래 시트다. `data-sheet`가 `collapsed`나 `expanded`다. 시트 높이는 `--sheet-h`이고 끄는 동안은 `.trip-screen`의 인라인 스타일로 넣는다.
+- `.trip-screen`의 `data-layer`가 지금 떠 있는 것이다(`sheet`, `card`, `screen`, `placing`). 가려진 것은 CSS로 숨기기만 한다. 언마운트하지 않아 초안과 상태가 남는다.
+- 오른쪽 패널(`.trip-panel`)은 아래 카드, 넓은 패널(`.wide`, `.lodging-wide`, `.pin-page-panel`, `.screen`)은 화면 가득이다. 새 패널을 만들면 이 둘 중 하나에 넣는다.
+- 휴대폰에서는 동선 끌기 손잡이를 그리지 않는다. 동선은 보기만 한다.
+- 휴대폰 화면 테스트는 `TripMapScreen.mobile.test.tsx`다. `matchMedia`를 바꿔 끼운다. jsdom은 CSS를 모르니 숨긴 요소도 DOM에 있다.
+- 실제 배치는 브라우저 도구의 `resize_window`(mobile 프리셋)로 본다.
 
 ## 테스트
 

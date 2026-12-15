@@ -112,3 +112,22 @@ export function formatMoment(ms: number): string {
   const minute = String(d.getMinutes()).padStart(2, "0");
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${half} ${h12}:${minute}`;
 }
+
+/**
+ * 휴대폰 머리줄의 짧은 기간 `3/14 – 3/16`. 하루짜리는 `3/14`다.
+ * 해가 바뀌면 둘 다 해를 앞에 쓴다(`2026/12/31 – 2027/1/2`).
+ */
+export function formatShortRange(startDate: string, endDate: string): string {
+  const s = parts(startDate);
+  const e = parts(endDate);
+  if (s === null || e === null) {
+    return `${startDate} – ${endDate}`;
+  }
+  const short = (p: DateParts, withYear: boolean) =>
+    `${withYear ? `${p.year}/` : ""}${p.month}/${p.day}`;
+  if (startDate === endDate) {
+    return short(s, false);
+  }
+  const withYear = s.year !== e.year;
+  return `${short(s, withYear)} – ${short(e, withYear)}`;
+}

@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import {
+  daySummary,
+  dragSheetHeight,
+  mobileLayer,
+  sheetHeights,
+  snapSheet,
+  toolbarHint,
+} from "./mobileSheet";
+
+const heights = { collapsed: 200, expanded: 560 };
+
+describe("시트 높이", () => {
+  it("펼친 높이는 560이고, 낮은 화면에서는 머리줄 아래까지만 편다", () => {
+    expect(sheetHeights(844)).toEqual({ collapsed: 200, expanded: 560 });
+    expect(sheetHeights(500)).toEqual({ collapsed: 200, expanded: 428 });
+    // 아주 낮아도 접은 높이보다 작아지지 않는다
+    expect(sheetHeights(240)).toEqual({ collapsed: 200, expanded: 200 });
+  });
+
+  it("끄는 동안 높이는 끈 만큼 바뀌고 접은·펼친 높이 사이에 머문다", () => {
+    expect(dragSheetHeight(200, -100, heights)).toBe(300);
+    expect(dragSheetHeight(200, 50, heights)).toBe(200);
+    expect(dragSheetHeight(560, -50, heights)).toBe(560);
+    expect(dragSheetHeight(560, 200, heights)).toBe(360);
+  });
+});
+
+describe("손을 뗀 뒤의 시트", () => {
+  it("거의 움직이지 않았으면 누르기로 보고 바꾼다", () => {
+    expect(snapSheet("collapsed", 3, 0, heights)).toBe("expanded");
+    expect(snapSheet("expanded", -5, 0, heights)).toBe("collapsed");
+  });
+
+  it("빠르게 튕기면 그 방향으로 간다", () => {
+    expect(snapSheet("collapsed", -40, -0.9, heights)).toBe("expanded");
+    expect(snapSheet("expanded", 40, 0.9, heights)).toBe("collapsed");
+  });
+
+  it("천천히 놓으면 놓은 높이가 가까운 쪽으로 간다", () => {
+    expect(snapSheet("collapsed", -200, -0.1, heights)).toBe("expanded");
+    expect(snapSheet("collapsed", -150, -0.1, heights)).toBe("collapsed");
+    expect(snapSheet("expanded", 120, 0.1, heights)).toBe("expanded");
+    expect(snapSheet("expanded", 250, 0.1, heights)).toBe("collapsed");
+  });
+});
+
+describe("휴대폰에서 지도 위에 뜨는 것", () => {
+  it("아무것도 열지 않았으면 시트다", () => {
+    expect(
+      mobileLayer({ panel: null, searchOpen: false, pastePlacing: false }),
+    ).toBe("sheet");
+  });
+
+  it("핀 카드와 참여자는 아래 카드, 나머지는 화면 가득이다", () => {
+    expect(
+      mobileLayer({ panel: "pin", searchOpen: false, pastePlacing: false }),
+    ).toBe("card");
+    expect(
+      mobileLayer({ panel: "people", searchOpen: false, pastePlacing: false }),
+    ).toBe("card");
+    for (const panel of ["page", "paste", "lodging"] as const) {
+      expect(
+        mobileLayer({ panel, searchOpen: false, pastePlacing: false }),
+      ).toBe("screen");
+    }
+    expect(
+      mobileLayer({ panel: null, searchOpen: true, pastePlacing: false }),
+    ).toBe("screen");
+  });
+
+  it("붙여 넣은 장소의 자리를 찍는 동안은 지도만 보인다", () => {
+    expect(
+      mobileLayer({ panel: "paste", searchOpen: false, pastePlacing: true }),
+    ).toBe("placing");
+  });
+
+  it("검색을 연 채 핀을 고르면 카드가 위다", () => {
+    expect(
+      mobileLayer({ panel: "pin", searchOpen: true, pastePlacing: false }),
+    ).toBe("card");
+  });
+});
+
+describe("그날 요약", () => {
+  it("장소 수와 직선 거리 합을 쓴다", () => {
+    expect(daySummary({ day: 2, places: 3, meters: 16_300 })).toBe(
+      "Day 2 · 3곳 · 직선 16.3km",
+    );
+  });
+
+  it("잴 구간이 없으면 거리를 빼고, 장소가 없으면 알린다", () => {
+    expect(daySummary({ day: 1, places: 1, meters: null })).toBe("Day 1 · 1곳");
+    expect(daySummary({ day: 3, places: 0, meters: null })).toBe(
+      "Day 3 · 아직 장소가 없어요",
+    );
+  });
+});
+
+describe("툴바 안내", () => {
+  it("되돌리기 안내가 먼저다", () => {
+    expect(
+      toolbarHint({
+        undoNote: "그대로 뒀어요.",
+        pastePlacing: true,
+        mobile: true,
+      }),
+    ).toBe("그대로 뒀어요.");
+  });
+
+  it("휴대폰은 길게 누르기만 말하고, 평소 안내는 쓰지 않는다", () => {
+    expect(
+      toolbarHint({ undoNote: null, pastePlacing: true, mobile: true }),
+    ).toBe("붙여 넣은 장소의 자리를 지도에서 길게 눌러 찍어 주세요.");
+    expect(
+      toolbarHint({ undoNote: null, pastePlacing: false, mobile: true }),
+    ).toBeNull();
+    expect(
+      toolbarHint({ undoNote: null, pastePlacing: false, mobile: false }),
+    ).toBe("지도를 우클릭하거나 길게 누르면 그 자리에 장소를 넣어요.");
+  });
+});

@@ -651,3 +651,379 @@
 .trip-panel.pin-page-panel {
   width: 460px;
 }
+
+/*
+ * 휴대폰 배치(F-10, 결정 0035). 지도가 화면을 채우고 아래에서 시트가 올라온다(design-rules.md의 '휴대폰 배치').
+ * 767px은 mobileSheet.ts의 MOBILE_QUERY와 같다. 시트 높이는 --sheet-h다. 끄는 동안은 화면이 px로 넣는다.
+ * 무엇이 떠 있는지는 .trip-screen의 data-layer가 알린다(mobileSheet.ts의 mobileLayer).
+ */
+@media (max-width: 767px) {
+  .trip-screen {
+    --sheet-h: 200px;
+    --float-shadow: 0 2px 8px rgba(16, 24, 40, 0.18);
+  }
+
+  .trip-screen:has(.trip-card[data-sheet="expanded"]) {
+    --sheet-h: min(560px, calc(100dvh - 72px));
+  }
+
+  /* 지도 위 머리줄: 뒤로 가기, 여행 제목, 접속 중인 사람 */
+  .trip-top-right {
+    display: none;
+  }
+
+  .mobile-topbar {
+    position: absolute;
+    top: calc(12px + env(safe-area-inset-top));
+    left: 12px;
+    right: 12px;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mobile-fab,
+  .mobile-title,
+  .mobile-people {
+    height: 44px;
+    background: var(--card);
+    box-shadow: var(--float-shadow);
+  }
+
+  .mobile-fab {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    border-radius: 50%;
+    color: var(--text);
+  }
+
+  .mobile-title {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    padding: 0 14px;
+    border-radius: 999px;
+  }
+
+  .mobile-title strong {
+    overflow: hidden;
+    font-size: 14px;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-title .faint {
+    line-height: 16px;
+  }
+
+  .mobile-people {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px 0 6px;
+    border: 0;
+    border-radius: 999px;
+    color: var(--text);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .mobile-people .av {
+    width: 32px;
+    height: 32px;
+  }
+
+  .mobile-people .av.more {
+    background: var(--text-sub);
+    font-size: 11px;
+  }
+
+  /* 아래 시트. index.css의 .card보다 앞서게 .trip-screen 아래로 쓴다 */
+  .trip-screen .trip-card {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    height: var(--sheet-h);
+    max-height: none;
+    gap: 12px;
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -4px 20px rgba(16, 24, 40, 0.12);
+    overscroll-behavior: contain;
+    transition: height 0.2s ease;
+  }
+
+  /* 끄는 동안은 손가락을 바로 따라간다 */
+  .trip-screen[style*="--sheet-h"] .trip-card,
+  .trip-screen[style*="--sheet-h"] .mobile-add,
+  .trip-screen[style*="--sheet-h"] .trip-toolbar {
+    transition: none;
+  }
+
+  .sheet-handle {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    margin: 0 -16px -12px;
+    padding: 0;
+    border: 0;
+    background: var(--card);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .sheet-handle span {
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line-input);
+  }
+
+  .trip-card .back-link {
+    display: none;
+  }
+
+  /* 접은 시트는 Day 탭과 그날 동선만 보인다. 여행 정보와 "연결됐어요"는 펼치면 보인다 */
+  .trip-card[data-sheet="collapsed"] > .sheet-handle + *,
+  .trip-card[data-sheet="collapsed"] .connection:has(.chip.ok) {
+    display: none;
+  }
+
+  /* Day 탭은 시트 위에 붙어 스크롤해도 남는다 */
+  .trip-card .tabs {
+    position: sticky;
+    top: 32px;
+    z-index: 1;
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--field);
+    box-shadow: 0 -12px 0 var(--card);
+    scrollbar-width: none;
+  }
+
+  .trip-card .tab {
+    flex: 1 0 auto;
+    height: 44px;
+    background: transparent;
+  }
+
+  .trip-card .tab[aria-selected="true"] {
+    background: var(--card);
+    color: var(--text);
+    font-weight: 700;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
+  }
+
+  /* 그날 요약을 맨 위에, Day와 날짜는 그 아래 작은 글로 둔다(M02-Map) */
+  .sheet-summary {
+    order: -2;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .trip-card .trip-tab-panel > strong {
+    order: -1;
+    margin-top: -6px;
+    color: var(--text-faint);
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  .trip-card .pin-row-main {
+    min-height: 48px;
+  }
+
+  /* 시트 위 오른쪽의 + (장소 검색) */
+  .mobile-add {
+    position: absolute;
+    right: 16px;
+    bottom: calc(var(--sheet-h) + 16px);
+    z-index: 41;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4);
+    cursor: pointer;
+    transition: bottom 0.2s ease;
+  }
+
+  /* 툴바는 시트 위 왼쪽에 알약 단추로 줄 세운다. 넘치면 옆으로 민다 */
+  .trip-toolbar {
+    right: 84px;
+    bottom: calc(var(--sheet-h) + 22px);
+    left: 12px;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+    scrollbar-width: none;
+    transition: bottom 0.2s ease;
+  }
+
+  .trip-toolbar .btn {
+    flex: none;
+    border: 0;
+    border-radius: 999px;
+    box-shadow: var(--float-shadow);
+  }
+
+  /* 안내는 머리줄 아래에 띠로 띄운다 */
+  .trip-toolbar [role="status"]:empty {
+    display: none;
+  }
+
+  .trip-toolbar [role="status"]:not(:empty) {
+    position: fixed;
+    top: calc(68px + env(safe-area-inset-top));
+    right: 12px;
+    left: 12px;
+    z-index: 41;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--card);
+    box-shadow: var(--float-shadow);
+    color: var(--text-sub);
+    font-size: 13px;
+    white-space: normal;
+  }
+
+  /* 핀 카드와 참여자는 아래에서 올라오는 카드다. 위쪽 지도는 보인다 */
+  .trip-panel {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 42;
+    width: auto;
+    max-width: none;
+    max-height: 60dvh;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -4px 20px rgba(16, 24, 40, 0.16);
+  }
+
+  .trip-screen .trip-panel > .card {
+    border: 0;
+    border-radius: 16px 16px 0 0;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  /* 검색, 붙여넣기, 숙소 비교, 핀 페이지는 화면 가득 연다 */
+  .trip-panel.screen,
+  .trip-panel.wide,
+  .trip-panel.lodging-wide,
+  .trip-panel.pin-page-panel {
+    top: 0;
+    z-index: 46;
+    width: auto;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    background: var(--card);
+  }
+
+  .trip-panel.wide > .card,
+  .trip-panel.lodging-wide > .card,
+  .trip-panel.pin-page-panel > .card {
+    flex: 1 0 auto;
+    border-radius: 0;
+    padding-top: calc(16px + env(safe-area-inset-top));
+  }
+
+  .trip-panel.screen {
+    gap: 12px;
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .mobile-screen-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    height: calc(56px + env(safe-area-inset-top));
+    margin: 0 -16px;
+    padding: env(safe-area-inset-top) 8px 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--card);
+  }
+
+  .mobile-screen-head h2 {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .mobile-back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .mobile-search .input {
+    height: 44px;
+    font-size: 16px;
+  }
+
+  .mobile-search .result-main {
+    min-height: 48px;
+  }
+
+  /* 떠 있는 것에 따라 숨긴다. 숨겨도 화면 상태는 남는다 */
+  .trip-screen[data-layer="card"] :is(.trip-card, .mobile-add, .trip-toolbar),
+  .trip-screen[data-layer="screen"]
+    :is(.trip-card, .mobile-add, .trip-toolbar, .mobile-topbar),
+  .trip-screen[data-layer="placing"] :is(.trip-card, .mobile-add, .trip-panel) {
+    display: none;
+  }
+
+  /* 붙여 넣은 장소의 자리를 찍는 동안: 안내 띠와 취소만 보인다 */
+  .trip-screen[data-layer="placing"] .trip-toolbar {
+    right: 12px;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    justify-content: flex-end;
+  }
+
+  .trip-screen[data-layer="placing"] .trip-toolbar > .btn:not(:last-child) {
+    display: none;
+  }
+}
