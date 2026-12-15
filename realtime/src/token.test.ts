@@ -1,7 +1,14 @@
 import { SignJWT } from "jose";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { TOKEN_ISSUER, verifyParticipantToken } from "./token.js";
+import {
+  canOpenDocument,
+  pageDocumentName,
+  type Participant,
+  TOKEN_ISSUER,
+  tripDocumentName,
+  verifyParticipantToken,
+} from "./token.js";
 
 const SECRET = new TextEncoder().encode("test-secret-0123456789abcdef-0123");
 const OTHER_SECRET = new TextEncoder().encode(
@@ -116,5 +123,55 @@ describe("verifyParticipantToken", () => {
   it("토큰이 비었거나 JWT가 아니면 거절한다", async () => {
     await expect(verifyParticipantToken("", SECRET)).rejects.toThrow();
     await expect(verifyParticipantToken("abc", SECRET)).rejects.toThrow();
+  });
+});
+
+describe("canOpenDocument", () => {
+  const participant: Participant = {
+    participantId: randomUUID(),
+    tripId: randomUUID(),
+    role: "EDIT",
+  };
+  const pinId = randomUUID();
+
+  it("토큰의 여행 문서와 그 여행의 핀 페이지를 열 수 있다", () => {
+    expect(
+      canOpenDocument(tripDocumentName(participant.tripId), participant),
+    ).toBe(true);
+    expect(
+      canOpenDocument(pageDocumentName(participant.tripId, pinId), participant),
+    ).toBe(true);
+  });
+
+  it("다른 여행의 문서와 페이지는 열 수 없다", () => {
+    const otherTrip = randomUUID();
+    expect(canOpenDocument(tripDocumentName(otherTrip), participant)).toBe(
+      false,
+    );
+    expect(
+      canOpenDocument(pageDocumentName(otherTrip, pinId), participant),
+    ).toBe(false);
+  });
+
+  it("핀 id가 소문자 UUID가 아닌 페이지는 열 수 없다", () => {
+    const { tripId } = participant;
+    for (const name of [
+      `page:${pinId}`,
+      pageDocumentName(tripId, ""),
+      pageDocumentName(tripId, "not-a-uuid"),
+      pageDocumentName(tripId, pinId.toUpperCase()),
+      pageDocumentName(tripId, `${pinId}:x`),
+      `${pageDocumentName(tripId, pinId)} `,
+      `page:${tripId.toUpperCase()}:${pinId}`,
+    ]) {
+      expect(canOpenDocument(name, participant), name).toBe(false);
+    }
+  });
+
+  it("알 수 없는 이름은 열 수 없다", () => {
+    const { tripId } = participant;
+    for (const name of [tripId, `trip:${tripId}:x`, "", `note:${tripId}`]) {
+      expect(canOpenDocument(name, participant), name).toBe(false);
+    }
   });
 });

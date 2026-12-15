@@ -43,7 +43,36 @@ export async function verifyParticipantToken(
   return { participantId: sub, tripId: trip, role };
 }
 
-/** 이 토큰으로 열 수 있는 문서 이름. 여행 문서 `trip:{여행 id}` 하나뿐이다. */
+/** 여행 문서 이름 `trip:{여행 id}`. */
 export function tripDocumentName(tripId: string): string {
   return `trip:${tripId}`;
+}
+
+/** 핀 페이지 문서 이름 `page:{여행 id}:{핀 id}`(결정 0028). */
+export function pageDocumentName(tripId: string, pinId: string): string {
+  return `page:${tripId}:${pinId}`;
+}
+
+// 핀 id는 브라우저가 crypto.randomUUID()로 짓는다. 소문자만 받는다.
+// 대소문자를 섞어 받으면 한 핀의 페이지가 문서 둘로 갈라진다.
+const PIN_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * 이 참여자가 이 이름의 문서를 열 수 있는지 본다(결정 0028).
+ * 토큰의 여행 문서와, 그 여행 아래의 핀 페이지만 열 수 있다.
+ * 핀이 여행 문서에 지금 있는지는 보지 않는다. 서버는 문서를 읽지 않고, 지운 핀도 되돌리면 돌아오기 때문이다.
+ */
+export function canOpenDocument(
+  documentName: string,
+  participant: Participant,
+): boolean {
+  if (documentName === tripDocumentName(participant.tripId)) {
+    return true;
+  }
+  const prefix = pageDocumentName(participant.tripId, "");
+  return (
+    documentName.startsWith(prefix) &&
+    PIN_ID_PATTERN.test(documentName.slice(prefix.length))
+  );
 }

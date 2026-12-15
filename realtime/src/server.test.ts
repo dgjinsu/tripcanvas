@@ -38,7 +38,12 @@ import {
   type DocumentStorage,
   PostgresStorage,
 } from "./storage.js";
-import { type Role, TOKEN_ISSUER, tripDocumentName } from "./token.js";
+import {
+  pageDocumentName,
+  type Role,
+  TOKEN_ISSUER,
+  tripDocumentName,
+} from "./token.js";
 
 // 실제 서버와 DB를 쓰므로 느린 CI에서도 넉넉히 기다린다. eventually()의 제한(10초)보다 길게 둔다.
 vi.setConfig({ testTimeout: 20_000 });
@@ -428,12 +433,17 @@ describe("토큰 확인", () => {
     expect(server.hocuspocus.getDocumentsCount()).toBe(0);
   });
 
-  it("여행 문서가 아닌 이름은 거절한다", async () => {
+  it("여행 문서도 그 여행의 핀 페이지도 아닌 이름은 거절한다", async () => {
     const { url } = await startServer();
     const tripId = randomUUID();
     const validToken = await token({ tripId });
 
-    for (const name of [`page:${randomUUID()}`, tripId, `trip:${tripId}:x`]) {
+    for (const name of [
+      `page:${randomUUID()}`,
+      tripId,
+      `trip:${tripId}:x`,
+      pageDocumentName(tripId, "not-a-uuid"),
+    ]) {
       const client = connect(url, name, validToken);
       expect(await client.authenticationFailed).toBe("permission-denied");
     }
@@ -475,6 +485,99 @@ describe("토큰 확인", () => {
     );
     expect(await bView.authenticated).toBe("readonly");
     await Promise.all([a.synced, bView.synced]);
+  });
+});
+
+/** 핀 페이지에 글 한 줄을 넣는다. BlockNote는 `document-store` 조각에 블록을 쓴다. */
+function writePageText(document: Y.Doc, text: string) {
+  document.transact(() => {
+    const paragraph = new Y.XmlElement("paragraph");
+    paragraph.insert(0, [new Y.XmlText(text)]);
+    const fragment = document.getXmlFragment("document-store");
+    fragment.insert(fragment.length, [paragraph]);
+  });
+}
+
+function pageText(document: Y.Doc): string {
+  return document.getXmlFragment("document-store").toJSON();
+}
+
+describe("핀 페이지", () => {
+  it("같은 여행의 두 사람이 한 핀 페이지를 함께 고치고, 페이지 이름으로 저장한다", async () => {
+    const { url } = await startServer();
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+    await insertTrip(tripId);
+    const a = connect(url, name, await token({ tripId }));
+    const b = connect(url, name, await token({ tripId }));
+    expect(await a.authenticated).toBe("read-write");
+    await Promise.all([a.synced, b.synced]);
+
+    writePageText(a.document, "노을 시간 확인하기");
+    writePageText(b.document, "돗자리 챙기기");
+    await eventually(() => {
+      expect(pageText(a.document)).toContain("돗자리 챙기기");
+      expect(pageText(b.document)).toContain("노을 시간 확인하기");
+    });
+    expect(pageText(a.document)).toBe(pageText(b.document));
+
+    await Promise.all([
+      untilServerApplied(a.provider),
+      untilServerApplied(b.provider),
+    ]);
+    a.provider.destroy();
+    b.provider.destroy();
+    await eventually(async () => {
+      const stored = await storedDocument(name);
+      expect(stored && pageText(stored)).toBe(pageText(a.document));
+    });
+    // 핀 페이지는 여행 요약을 쓰지 않는다.
+    expect(await tripSummary(tripId)).toBeNull();
+  });
+
+  it("다른 여행의 토큰으로는 핀 페이지를 열 수 없다", async () => {
+    const { server, url } = await startServer({ storage: new MemoryStorage() });
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+
+    const client = connect(url, name, await token({ tripId: randomUUID() }));
+
+    expect(await client.authenticationFailed).toBe(
+      REJECT_REASON.permissionDenied,
+    );
+    expect(server.hocuspocus.getDocumentsCount()).toBe(0);
+  });
+
+  it("보기 권한이면 핀 페이지도 읽기 전용이다", async () => {
+    const storage = new MemoryStorage();
+    const { url } = await startServer({ storage, timing: FAST });
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+    const editor = connect(url, name, await token({ tripId }));
+    const viewer = connect(url, name, await token({ tripId, role: "VIEW" }));
+    expect(await viewer.authenticated).toBe("readonly");
+    await Promise.all([editor.synced, viewer.synced]);
+
+    writePageText(viewer.document, "보는 사람이 쓴 글");
+    const viewerSentAfterEdit = awarenessMarker(editor.provider, "after-edit");
+    viewer.provider.setAwarenessField("marker", "after-edit");
+    await viewerSentAfterEdit;
+    expect(pageText(editor.document)).toBe("");
+
+    writePageText(editor.document, "편집자가 쓴 글");
+    await eventually(() => {
+      expect(pageText(viewer.document)).toContain("편집자가 쓴 글");
+    });
+    await untilServerApplied(editor.provider);
+    editor.provider.destroy();
+    viewer.provider.destroy();
+    await eventually(() => {
+      const stored = storage.document(name);
+      expect(stored && pageText(stored)).toContain("편집자가 쓴 글");
+    });
+    expect(pageText(storage.document(name) ?? new Y.Doc())).not.toContain(
+      "보는 사람",
+    );
   });
 });
 

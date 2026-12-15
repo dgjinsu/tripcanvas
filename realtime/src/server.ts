@@ -6,6 +6,7 @@ import * as Y from "yjs";
 import type { RealtimeConfig } from "./config.js";
 import type { DocumentStorage, TripSummary } from "./storage.js";
 import {
+  canOpenDocument,
   type Participant,
   tripDocumentName,
   verifyParticipantToken,
@@ -142,9 +143,9 @@ export function createRealtimeServer(
         warn(`토큰을 거절했다 (${documentName}): ${errorMessage(error)}`);
         throw new ConnectionRejected(REJECT_REASON.permissionDenied);
       }
-      if (documentName !== tripDocumentName(participant.tripId)) {
+      if (!canOpenDocument(documentName, participant)) {
         warn(
-          `토큰의 여행과 문서가 다르다 (${documentName}, 참여자 ${participant.participantId})`,
+          `토큰으로 열 수 없는 문서다 (${documentName}, 참여자 ${participant.participantId})`,
         );
         throw new ConnectionRejected(REJECT_REASON.permissionDenied);
       }
