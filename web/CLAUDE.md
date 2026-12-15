@@ -1,6 +1,6 @@
 # web/
 
-화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선(F-07), 숙소 후보 비교(F-13)를 쓴다. BlockNote는 그 기능을 만들 때 의존성과 함께 넣는다.
+화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06)를 쓴다. 핀 페이지는 BlockNote로 같이 고친다.
 
 ## 명령
 
@@ -65,6 +65,7 @@ src/
   map/            지도 어댑터(MapView)와 카카오 구현, 핀 그리기
   presence/       접속 상태(awareness) 보내기, 남의 커서와 아바타 그리기
   tripMap/        여행 지도 화면. 위 폴더들을 잇는다
+  pinPage/        핀 페이지(F-06). BlockNote 편집기, 스키마, 페이지 머리, 남의 글 커서
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
 ```
@@ -99,6 +100,9 @@ src/
 - 토큰이 바뀌면 `key`로 컴포넌트를 새로 만들어 연결을 다시 연다.
 - 화면 테스트는 `src/test/fakeConnection.ts`로 연결을 바꿔 끼운다. jsdom에는 WebSocket 서버와 IndexedDB가 없다.
 - `connectTrip`은 공급자와 기기 저장을 바꿔 끼울 수 있다(`createProvider`, `createLocalStore`). `tripConnection.test.ts`가 이것으로 상태와 다시 시도를 시험한다.
+- 핀 페이지는 `usePageConnection(문서 이름, 토큰, 기기 저장 여부)`로 따로 연결한다. 페이지를 열 때 연결하고 닫으면 버린다. 상태와 다시 시도는 여행 문서와 같다(`connectPage`).
+  - 문서 이름은 `trip/links.ts`의 `pageDocumentName(여행 id, 핀 id)`로 짓는다. 핀 id가 소문자 UUID가 아니면 `null`이고, 그 핀은 페이지 열기를 보여 주지 않는다.
+  - `connectDocument`의 `prepare`는 문서를 만들자마자, 기기 저장본과 서버보다 먼저 부른다. 핀 페이지는 여기서 씨앗을 넣는다(`collab/pinPage.ts`의 `seedPage`).
 
 ## Yjs 로직 (`src/collab/`)
 
@@ -127,6 +131,9 @@ src/
   - `readLodging(doc, Day 수)`는 기간 밖 밤, 숙소가 아닌 핀, 모양이 틀린 키를 걸러 낸다. 지우지 않는다.
   - 탈락과 Day의 시작·끝 숙소는 `lodgingStates`, `dayLodging`으로 계산한다. 문서에 쓰지 않는다.
 - 1박 가격은 `setPinPrice`로 쓴다. 0부터 `PRICE_MAX`(1억)까지의 정수다. 화면 글은 `trip/price.ts`의 `formatWon`·`parseWon`으로 바꾼다.
+- 핀 페이지 문서는 `collab/pinPage.ts`만 안다(결정 0028).
+  - 내용은 BlockNote가 조각 `document-store`(`pageFragment(doc)`)에 쓴다. 다른 코드는 페이지 문서에 쓰지 않는다.
+  - 편집기를 붙이기 전에 `seedPage(doc)`로 씨앗을 넣는다. 빈 페이지를 둘이 따로 처음 고쳐도 글이 사라지지 않는다. 씨앗의 모양과 clientID는 바꾸지 않는다.
 - 되돌리기는 `createTripUndo`로만 한다. 한 번에 한 단계만 꺼낸다. 효과가 없어진 단계면 `undo()`가 `false`이고 아무것도 바뀌지 않는다(결정 0017).
 
 ## 장소 검색 (`src/places/`)
@@ -228,6 +235,23 @@ src/
   - Day 탭은 `routeViews.ts`의 `dayPlan`·`planLegs`로 시작·끝 숙소와 구간 거리를 넣는다. 지도 선(`buildRouteLines`)도 같다. 시작과 끝이 같은 숙소이고 장소가 없는 Day는 끝을 넣지 않는다.
   - 지도에서 확정된 숙소는 검은 이름표(`stay`), 탈락한 숙소는 흐리게 줄을 그어 그린다.
 
+## 핀 페이지 (`src/pinPage/`)
+
+- 핀 카드의 `페이지 열기`로 오른쪽 패널에 연다. `카드로`는 핀 카드로 돌아간다. 페이지 코드는 `lazy`로 열 때 불러온다.
+- BlockNote 패키지(`@blocknote/*`, `@mantine/*`, `y-prosemirror`)는 정확한 버전으로 고정한다. 올리면 `pageCollab.test.ts`를 꼭 돌린다.
+- 스키마는 `pageSchema.ts`다. 기본 블록에서 사진·파일·영상·소리 블록을 뺐다. 사진 올리기(#21)를 만들 때 넣는다.
+- 편집기는 서버와 맞춘 뒤에 띄운다. 기기 저장본에 씨앗 말고 내용이 있으면(`pageHasContent`) 끊긴 채로도 띄운다. 한 번 띄우면 연결이 끊겨도 내리지 않는다.
+- 편집기 설정은 `pageEditorOptions.ts` 하나다. 화면과 테스트가 같이 쓴다. ProseMirror history를 끄고 y-prosemirror 되돌리기만 쓴다.
+- 페이지 패널 안의 되돌리기 단축키는 창으로 올려 보내지 않는다. 여행 문서를 되돌리지 않게 한다.
+- `participant`는 연결하자마자 보낸다. 참여자 목록이 늦게 오면 커서 이름표를 `updateUser`로 고친다.
+- 보기 권한이면 편집기를 읽기 전용(`editable={false}`)으로 띄운다.
+- 머리에 이름, 주소, 전화(`tel:`), 카카오맵 링크를 보여 준다(`pageFacts.ts`). 카카오 핀은 다시 찾은 값, 직접 핀은 위치로 찾은 주소를 쓴다. 페이지 문서에 쓰지 않는다(결정 0007).
+- 페이지 문서의 접속 상태로 `participant`를 보낸다. BlockNote가 `user`(이름표)와 `cursor`를 보낸다.
+  - 머리에 페이지를 연 사람을 참여자 id로 묶어 보여 준다(`presence/pageEditors.ts`). `cursor`가 있으면 "편집 중", 없으면 "보는 중"이다.
+  - 남의 글 커서는 `renderPageCursor`로 그린다. 이름은 글로만 넣고, 색은 `#RRGGBB`만 쓴다.
+- 열어 둔 페이지는 핀이 사라지면 닫는다. 핀을 지워도 페이지 문서는 남고, 되돌리면 다시 열 수 있다(결정 0029).
+- 페이지 패널 클래스는 `pin-page-panel`이다. 전역 `.page`와 겹치지 않게 한다.
+
 ## 테스트
 
 - 순수 함수 테스트는 Node 환경에서 돈다(`vite.config.ts`의 `test.environment`).
@@ -237,6 +261,7 @@ src/
 - jsdom에는 카카오 SDK가 없다. 지도는 `src/test/fakeMapView.ts`의 `fakeMapLoader()`로 바꿔 끼운다.
   - 여행 화면 전체를 띄우는 테스트는 `vi.mock("../map/kakaoMapView")`로 `loadKakaoMap`을 바꾼다.
 - 접속 상태는 `src/test/awarenessPair.ts`의 `createAwarenessGroup(n)`으로 기기 여러 대를 흉내 낸다. 끝에 `destroyAwareness`를 부른다.
+- 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`).
 
 ## 규칙
 

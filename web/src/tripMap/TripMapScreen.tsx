@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -62,6 +64,7 @@ import type {
   TripConnection,
 } from "../realtime/tripConnection";
 import { dayColor } from "../trip/dayColors";
+import { pageDocumentName } from "../trip/links";
 import {
   dayCount,
   formatDate,
@@ -114,11 +117,17 @@ import { useRouteDrag } from "./useRouteDrag";
 
 type Panel =
   | { type: "pin"; id: string }
+  | { type: "page"; id: string }
   | { type: "people" }
   /** 숙소 비교에서 열면 줄마다 처음 고를 카테고리가 숙소다 */
   | { type: "paste"; category?: Category }
   | { type: "lodging" }
   | null;
+
+// 핀 페이지(BlockNote)는 처음 열 때 불러온다. 여행 화면을 여는 데 편집기 코드를 기다리지 않는다.
+const PinPage = lazy(() =>
+  import("../pinPage/PinPage").then((module) => ({ default: module.PinPage })),
+);
 
 /** 지도를 처음 맞출 때 핀 둘레에 둘 여백(px) */
 const FIT_PADDING = 80;
@@ -292,12 +301,16 @@ export function TripMapScreen({
     }
   }, [pins, votes, lodging, remote.participantIds, participants]);
   const selectedPin =
-    panel?.type === "pin"
+    panel?.type === "pin" || panel?.type === "page"
       ? (pins.find((p) => p.id === panel.id) ?? null)
       : null;
-  // 열어 둔 핀이 사라지면(남이 지움) 카드를 닫는다. 남이 되돌려 핀이 돌아와도 다시 열지 않는다.
+  // 열어 둔 핀이 사라지면(남이 지움) 카드나 페이지를 닫는다. 남이 되돌려 핀이 돌아와도 다시 열지 않는다.
+  // 페이지 문서는 지우지 않는다. 되돌려 핀이 돌아오면 페이지도 그대로 열린다(결정 0029).
   // 선택은 사람이 고를 때만 보낸다(결정 0016).
-  if (panel?.type === "pin" && selectedPin === null) {
+  if (
+    (panel?.type === "pin" || panel?.type === "page") &&
+    selectedPin === null
+  ) {
     setPanel(null);
   }
 
@@ -881,7 +894,33 @@ export function TripMapScreen({
           />
         </div>
       )}
-      {selectedPin && (
+      {selectedPin && panel?.type === "page" && (
+        <div className="trip-panel pin-page-panel">
+          <Suspense
+            fallback={
+              <section className="card">
+                <p className="faint">페이지를 불러오는 중이에요.</p>
+              </section>
+            }
+          >
+            <PinPage
+              key={selectedPin.id}
+              documentName={pageDocumentName(trip.id, selectedPin.id) ?? ""}
+              token={token}
+              pin={selectedPin}
+              label={pinLabel(selectedPin, places)}
+              place={foundPlace(selectedPin, places)}
+              located={pinLocated(selectedPin, places)}
+              canEdit={canEdit}
+              me={me}
+              findAddress={findAddress}
+              onBack={() => setPanel({ type: "pin", id: selectedPin.id })}
+              onClose={() => setPanel(null)}
+            />
+          </Suspense>
+        </div>
+      )}
+      {selectedPin && panel?.type === "pin" && (
         <div className="trip-panel">
           <PinCard
             key={selectedPin.id}
@@ -927,6 +966,12 @@ export function TripMapScreen({
                 onOpen={() => setPanel({ type: "lodging" })}
               />
             }
+            {...(pageDocumentName(trip.id, selectedPin.id) !== null
+              ? {
+                  onOpenPage: () =>
+                    setPanel({ type: "page", id: selectedPin.id }),
+                }
+              : {})}
           />
         </div>
       )}

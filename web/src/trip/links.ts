@@ -18,3 +18,15 @@ export function realtimeUrl(location: {
 export function tripDocumentName(tripId: string): string {
   return `trip:${tripId}`;
 }
+
+// 핀 id는 브라우저가 crypto.randomUUID()로 짓는다. 실시간 서버도 소문자 UUID만 받는다(결정 0028).
+const PIN_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * 핀 페이지 문서 이름 `page:{여행 id}:{핀 id}`(결정 0028). 실시간 서버는 토큰의 여행과 이 이름의 여행이 같은지 본다.
+ * 핀 id가 소문자 UUID가 아니면 서버가 받지 않으므로 null이다. 그런 핀은 페이지를 열 수 없다.
+ */
+export function pageDocumentName(tripId: string, pinId: string): string | null {
+  return PIN_ID_PATTERN.test(pinId) ? `page:${tripId}:${pinId}` : null;
+}

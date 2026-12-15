@@ -31,6 +31,8 @@
 | [0025](0025-move-stop-neighbors-and-local-list-drag.md) | 동선 순서는 두 이웃 사이에 짓고, 목록 끌기는 접속 상태로 보내지 않는다 | 2026-12-15 |
 | [0026](0026-lodging-nights-value-and-read-rules.md) | 숙소 확정은 고른 밤을 모두 다시 쓰고, 읽을 때 틀린 값은 걸러 내기만 한다 | 2026-12-15 |
 | [0027](0027-lodging-compare-center-station-and-map.md) | 숙소 비교표의 동선 중심은 확정 장소의 평균이고, 가까운 역은 패널을 열 때 찾는다 | 2026-12-15 |
+| [0028](0028-pin-page-document-name-and-seed.md) | 핀 페이지 문서는 `page:{여행 id}:{핀 id}`이고, 모든 기기가 같은 씨앗을 넣는다 | 2026-12-15 |
+| [0029](0029-pin-delete-keeps-page-document.md) | 핀을 지워도 핀 페이지 문서는 남긴다 | 2026-12-15 |
 | [0030](0030-monitoring-inside-server-only.md) | 모니터링은 같은 서버의 Prometheus·Loki·Grafana로 하고, 바깥에 열지 않는다 | 2026-12-15 |
 | [0031](0031-nginx-certbot-ghcr-ssh-deploy.md) | 화면 이미지의 Nginx가 맨 앞에 서고, 인증서는 certbot webroot로, 배포는 GHCR과 SSH로 한다 | 2026-12-15 |
 | [0032](0032-daily-pg-dump-on-server.md) | PostgreSQL은 매일 한 번 pg_dump로 떠서 서버에 14일 둔다 | 2026-12-15 |

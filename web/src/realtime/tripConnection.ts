@@ -4,7 +4,8 @@ import * as Y from "yjs";
 import type { AwarenessLike } from "../presence/awareness";
 import { tripDocumentName } from "../trip/links";
 
-// 여행 문서 `trip:{여행 id}`를 실시간 서버와 이 기기의 IndexedDB에 함께 잇는다(결정 0014, docs/realtime.md).
+// 여행 문서 `trip:{여행 id}`와 핀 페이지 `page:{여행 id}:{핀 id}`를 실시간 서버와 이 기기의 IndexedDB에 함께 잇는다
+// (결정 0014, 0028, docs/realtime.md).
 // 문서 내용은 읽거나 쓰지 않는다. 그 일은 src/collab/의 순수 함수가 한다.
 
 export type ConnectionStatus =
@@ -86,8 +87,9 @@ export interface LocalStoreLike {
   destroy(): Promise<void>;
 }
 
-export interface ConnectOptions {
-  tripId: string;
+export interface DocumentConnectOptions {
+  /** 문서 이름. `trip:{여행 id}`나 `page:{여행 id}:{핀 id}`다 */
+  name: string;
   token: string;
   url: string;
   /**
@@ -97,11 +99,22 @@ export interface ConnectOptions {
   persistLocally: boolean;
   createProvider?: (options: ProviderOptions) => ProviderLike;
   createLocalStore?: (name: string, doc: Y.Doc) => LocalStoreLike | null;
+  /** 문서를 만들자마자, 기기 저장본과 서버보다 먼저 부른다. 핀 페이지는 여기서 씨앗을 넣는다(결정 0028) */
+  prepare?: (doc: Y.Doc) => void;
+}
+
+export interface ConnectOptions extends Omit<DocumentConnectOptions, "name"> {
+  tripId: string;
 }
 
 /** IndexedDB 이름. 같은 기기의 다른 사이트 자료와 섞이지 않게 앞에 서비스 이름을 붙인다. */
 export function localDatabaseName(tripId: string): string {
-  return `tripcanvas.${tripDocumentName(tripId)}`;
+  return documentDatabaseName(tripDocumentName(tripId));
+}
+
+/** 문서 이름으로 짓는 IndexedDB 이름. 핀 페이지는 `tripcanvas.page:{여행 id}:{핀 id}`다. */
+export function documentDatabaseName(name: string): string {
+  return `tripcanvas.${name}`;
 }
 
 function createHocuspocusProvider(options: ProviderOptions): ProviderLike {
@@ -114,15 +127,34 @@ function createIndexeddb(name: string, doc: Y.Doc): LocalStoreLike | null {
     : new IndexeddbPersistence(name, doc);
 }
 
+/** 여행 문서에 잇는다. 여행 화면이 열려 있는 동안 연결한다. */
 export function connectTrip({
   tripId,
+  ...options
+}: ConnectOptions): TripConnection {
+  return connectDocument({ ...options, name: tripDocumentName(tripId) });
+}
+
+/**
+ * 핀 페이지 문서에 잇는다(결정 0028). 페이지를 열 때 연결하고 닫으면 destroy()로 끊는다.
+ * 여행 문서와 같은 토큰을 쓴다. 이름은 `pageDocumentName`으로 짓는다.
+ */
+export function connectPage(options: DocumentConnectOptions): TripConnection {
+  return connectDocument(options);
+}
+
+/** 문서 하나를 실시간 서버와 이 기기의 IndexedDB에 잇는다. */
+export function connectDocument({
+  name,
   token,
   url,
   persistLocally,
   createProvider = createHocuspocusProvider,
   createLocalStore = createIndexeddb,
-}: ConnectOptions): TripConnection {
+  prepare,
+}: DocumentConnectOptions): TripConnection {
   const doc = new Y.Doc();
+  prepare?.(doc);
   const listeners = new Set<(state: ConnectionState) => void>();
   let state = INITIAL_CONNECTION_STATE;
   let destroyed = false;
@@ -143,7 +175,7 @@ export function connectTrip({
 
   // 서버보다 먼저 이 기기의 저장본을 문서에 넣는다. 끊긴 동안 고친 것도 다시 연결되면 합쳐진다.
   const local = persistLocally
-    ? createLocalStore(localDatabaseName(tripId), doc)
+    ? createLocalStore(documentDatabaseName(name), doc)
     : null;
   void local?.whenSynced.then(() => update({ localLoaded: true }));
 
@@ -163,7 +195,7 @@ export function connectTrip({
 
   const provider = createProvider({
     url,
-    name: tripDocumentName(tripId),
+    name,
     document: doc,
     token,
     onStatus: ({ status }) => {

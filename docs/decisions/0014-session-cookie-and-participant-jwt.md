@@ -59,6 +59,7 @@ API 경로와 응답 모양은 [architecture.md](../architecture.md)의 'API'에
 
 - 화면은 `/realtime`에 WebSocket으로 연결하고, 토큰을 Hocuspocus 공급자의 `token`으로 보낸다.
 - 실시간 서버는 서명, `iss`, `exp`를 확인한다. 문서 이름이 `trip:{토큰의 trip}`이 아니면 연결을 거절한다.
+  - 핀 페이지 `page:{토큰의 trip}:{핀 id}`도 받는다. [결정 0028](0028-pin-page-document-name-and-seed.md)이 정했다.
 - `role`이 `VIEW`면 읽기 전용 연결로 받는다.
 - 문서는 `yjs_document`에 `name`으로 덮어써 저장한다. 변경이 멈추고 2초 뒤에 저장하고, 계속 고쳐도 10초마다는 저장한다.
 - 여행 문서를 저장할 때 같은 트랜잭션에서 `trip_summary`에 핀 수를 덮어쓴다([결정 0010](0010-trip-summary-written-on-save.md)).
@@ -86,4 +87,5 @@ API 경로와 응답 모양은 [architecture.md](../architecture.md)의 'API'에
 - 참여자 색이 6개라서 한 여행에 6명까지 들어온다([design-rules.md](../mockups/design-rules.md)의 참여자 색). 7번째 사람은 이름 고르기만 할 수 있다.
 - 기간은 최대 30일이다. Day 탭이 너무 많아지지 않게 한다.
 - 핀 페이지 문서 `page:{핀 id}`에는 여행 id가 없어 위 확인을 그대로 쓸 수 없다. M5에서 문서 이름을 정할 때 함께 정한다.
+  - [결정 0028](0028-pin-page-document-name-and-seed.md)이 이름을 `page:{여행 id}:{핀 id}`로 정했다.
 - 개발할 때는 화면을 반드시 `http://localhost:5173`으로 연다. API 서버 주소로 직접 열면 로그인 리다이렉트가 맞지 않는다.

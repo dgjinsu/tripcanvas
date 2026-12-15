@@ -41,7 +41,7 @@
 src/
   index.ts    시작점. 설정을 읽고, 테이블을 확인하고, 서버를 띄운다
   config.ts   환경 변수 읽기
-  token.ts    참여자 토큰(JWT) 확인
+  token.ts    참여자 토큰(JWT) 확인, 토큰으로 열 수 있는 문서 이름
   storage.ts  PostgreSQL 읽기·쓰기 (yjs_document, trip_summary)
   server.ts   Hocuspocus 서버 만들기. 경로, 토큰, 저장을 잇는다
   *.test.ts   테스트. 소스 옆에 둔다
@@ -51,7 +51,9 @@ src/
 
 - **WebSocket은 `/realtime` 경로로만 받는다.** 다른 경로의 업그레이드는 404로 끊는다. Vite와 Nginx가 경로를 바꾸지 않고 넘긴다(결정 0014).
 - **토큰:** HS256 서명, `iss = tripcanvas`, `exp`를 확인한다. `sub`와 `trip`은 UUID, `role`은 `EDIT`나 `VIEW`여야 한다.
-- **문서 이름:** 토큰의 `trip`으로 만든 `trip:{여행 id}`만 열 수 있다. `page:*`도 아직 거절한다(M5에서 정한다).
+- **문서 이름:** 토큰의 `trip`으로 만든 여행 문서 `trip:{여행 id}`와 그 여행의 핀 페이지 `page:{여행 id}:{핀 id}`만 열 수 있다(`canOpenDocument`, 결정 0028).
+  - 핀 id는 소문자 UUID여야 한다. 그 핀이 여행 문서에 있는지는 보지 않는다. 서버는 문서를 읽지 않고, 지운 핀도 되돌리면 돌아온다.
+  - 핀 페이지도 보기 권한이면 읽기 전용이다. 저장은 여행 문서와 같고, 여행 요약은 쓰지 않는다.
 - **거절:** 하나라도 틀리면 그 문서 연결을 거절한다. 공급자는 `authenticationFailed`를 받는다. 이유(`reason`)는 둘이다.
   - `permission-denied`: 토큰이 틀렸거나, 만료됐거나, 다른 여행의 문서다. 서명·만료·iss·문서 이름을 구분하지 않는다. 자세한 이유는 서버 로그에만 남긴다.
   - `document-unavailable`: 토큰은 맞지만 문서를 열지 못했다. DB에서 읽지 못했거나 저장본이 깨졌다. DB 장애면 잠시 뒤 다시 연결하면 된다. 저장본이 깨졌으면 다시 연결해도 낫지 않는다. 서버 로그에 남는다.
@@ -71,6 +73,7 @@ src/
 - `server.test.ts`는 실제 서버를 띄우고 `@hocuspocus/provider`로 붙는다.
 - DB 실패와 저장 간격은 메모리 가짜 저장소(`MemoryStorage`)와 짧은 간격(`timing` 옵션)으로 확인한다.
 - 토큰과 관계없는 실패가 `permission-denied`로 새지 않는지는 '토큰과 관계없는 실패의 거절 이유' 묶음이 본다.
+- 핀 페이지의 이름 확인, 저장, 보기 권한은 '핀 페이지' 묶음이 본다.
 - DB는 Testcontainers로 `postgres:18-alpine`을 띄운다. 스키마는 `../api/src/main/resources/db/migration/*.sql`을 버전 순서대로 실행해 만든다.
 - api의 V2 마이그레이션이 들어오기 전까지 `trip_summary`는 테스트가 직접 만든다. `server.test.ts`의 `TODO(api V2)` 주석을 보고, V2가 들어오면 지운다.
 - CI(`.github/workflows/realtime.yml`)는 `realtime/`이나 api 마이그레이션이 바뀌면 돈다.

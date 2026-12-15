@@ -41,6 +41,7 @@ export function PinCard({
   onDelete,
   onClose,
   lodging,
+  onOpenPage,
 }: {
   pin: Pin;
   /** 지도와 목록에 보이는 이름 */
@@ -70,6 +71,8 @@ export function PinCard({
   onClose: () => void;
   /** 숙소 핀일 때 확정 자리에 둘 내용(F-13). 숙소 확정은 숙소 비교에서 한다 */
   lodging?: ReactNode;
+  /** 핀 페이지를 연다(F-06). 페이지를 열 수 없는 핀이면 주지 않는다 */
+  onOpenPage?: () => void;
 }) {
   const id = useId();
   const creator = participants.find((p) => p.id === pin.createdBy);
@@ -92,6 +95,12 @@ export function PinCard({
           닫기
         </button>
       </div>
+
+      {onOpenPage && (
+        <button type="button" className="btn primary" onClick={onOpenPage}>
+          페이지 열기
+        </button>
+      )}
 
       <TextField
         key={`name:${pin.id}`}
