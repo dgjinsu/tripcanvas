@@ -29,6 +29,8 @@
 | [0023](0023-nearest-station-radius-and-walk-time.md) | 가까운 역은 반경 5km에서 찾고, 걷는 시간은 직선 거리로 어림한다 | 2026-12-15 |
 | [0024](0024-paste-candidates-query-links-and-duplicates.md) | 붙여넣기 후보의 카카오 핀은 장소를 찾은 검색어를 남기고, 같은 장소는 넣을 때만 거른다 | 2026-12-15 |
 | [0025](0025-move-stop-neighbors-and-local-list-drag.md) | 동선 순서는 두 이웃 사이에 짓고, 목록 끌기는 접속 상태로 보내지 않는다 | 2026-12-15 |
+| [0028](0028-pin-page-document-name-and-seed.md) | 핀 페이지 문서는 `page:{여행 id}:{핀 id}`이고, 모든 기기가 같은 씨앗을 넣는다 | 2026-12-15 |
+| [0029](0029-pin-delete-keeps-page-document.md) | 핀을 지워도 핀 페이지 문서는 남긴다 | 2026-12-15 |
 
 ## 쓰는 방법
 
