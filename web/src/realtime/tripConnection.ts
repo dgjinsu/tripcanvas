@@ -15,7 +15,7 @@ export type ConnectionStatus =
   | "connected"
   /** 연결했고 서버와 문서를 맞췄다. 내 변경이 저장됐다는 뜻은 아니다. */
   | "synced"
-  /** 연결이 끊겼다. 공급자가 알아서 다시 연결한다. */
+  /** 연결이 끊겼다. 공급자가 알아서 다시 연결한다. 다시 잇는 시도 중에도 이 상태다. */
   | "disconnected"
   /** 서버가 문서를 열지 못했다(예: DB 재시작). 토큰은 그대로 두고 다시 시도한다. */
   | "unavailable"
@@ -214,7 +214,8 @@ export function connectDocument({
         update({ status: provider.isSynced ? "synced" : "connected" });
       } else if (status === WebSocketStatus.Disconnected) {
         update({ status: "disconnected" });
-      } else {
+      } else if (state.status !== "disconnected") {
+        // 끊긴 뒤 다시 잇는 시도는 끊김으로 둔다. 시도마다 화면의 끊김 알림이 깜빡이지 않게 한다.
         update({ status: "connecting" });
       }
     },

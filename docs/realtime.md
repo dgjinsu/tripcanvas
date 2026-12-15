@@ -229,6 +229,7 @@ Yjs 배열에는 "옮기기"가 없어서 지우고 다시 넣어야 한다. 두
 - 거절 이유는 두 가지다. `permission-denied`는 토큰이 틀렸다는 뜻이고, 화면은 토큰을 지우고 새로 받는다. `document-unavailable`은 서버가 DB에서 문서를 읽지 못했다는 뜻이고, 화면은 토큰을 지키며 다시 연결한다([결정 0015](decisions/0015-connection-reject-reasons-and-local-save.md)).
 - `permission-denied`는 토큰 문제에만 쓴다. 화면은 모르는 이유를 일시 장애로 본다.
 - 편집 권한이면 브라우저도 Yjs 문서를 IndexedDB에 저장한다. 연결이 끊겨도 계속 고칠 수 있고, 다시 연결되면 자동으로 합쳐진다.
+- 끊기면 화면이 지도 위에 알림 띠를 띄운다. `지금 연결`은 기다리지 않고 바로 다시 연결한다. 다시 잇는 시도 중에도 상태는 끊김이다([결정 0037](decisions/0037-state-screens-reconnect-and-link-errors.md)).
 - 보기 권한이면 IndexedDB에 저장하지 않는다. 로그아웃은 토큰만 지우고 IndexedDB는 남긴다.
 - 서버는 변경이 멈추고 2초 뒤에 묶어서 PostgreSQL에 저장한다. 계속 고쳐도 10초마다는 저장한다.
 - 화면의 "연결됐어요"는 서버의 문서와 같아졌다는 뜻이다. DB에 저장됐다는 뜻은 아니다.

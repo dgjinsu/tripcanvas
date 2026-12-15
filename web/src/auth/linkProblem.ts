@@ -87,7 +87,7 @@ export function linkProblemView(problem: LinkProblem): LinkProblemView {
     case "inviteExpired":
       return {
         title: "이 초대 링크로는 들어갈 수 없어요",
-        lead: "링크가 만료되었어요.",
+        lead: "이 링크는 더 쓸 수 없어요.",
         reasons: [
           {
             icon: "expired",

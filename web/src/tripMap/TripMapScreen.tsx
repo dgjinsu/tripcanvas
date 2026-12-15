@@ -281,6 +281,11 @@ export function TripMapScreen({
   const focusDay = days.some((d) => d.number === tab) ? tab : null;
   const [searchText, setSearchText] = useState("");
   const [guideClosed, setGuideClosed] = useState(false);
+  // 서버와 한 번이라도 맞췄는지. 빈 여행 안내는 그 뒤에만 믿는다. 렌더 중에 한 번만 켠다.
+  const [everSynced, setEverSynced] = useState(state.status === "synced");
+  if (state.status === "synced" && !everSynced) {
+    setEverSynced(true);
+  }
   const dragPresence = useMapPresence(map, awareness);
 
   const ctx: PinWriteContext = useMemo(
@@ -821,7 +826,7 @@ export function TripMapScreen({
       />
       {shouldShowStartGuide({
         pinCount: pins.length,
-        connection: state,
+        everSynced,
         canEdit,
         panelOpen: panel !== null,
         dismissed: guideClosed,

@@ -3,7 +3,7 @@ import { shouldShowStartGuide, type StartGuideInput } from "./emptyTrip";
 
 const empty: StartGuideInput = {
   pinCount: 0,
-  connection: { status: "synced", readOnly: false, localLoaded: false },
+  everSynced: true,
   canEdit: true,
   panelOpen: false,
   dismissed: false,
@@ -18,30 +18,8 @@ describe("shouldShowStartGuide", () => {
     expect(shouldShowStartGuide({ ...empty, pinCount: 1 })).toBe(false);
   });
 
-  it("문서를 받기 전에는 숨긴다", () => {
-    expect(
-      shouldShowStartGuide({
-        ...empty,
-        connection: {
-          status: "connecting",
-          readOnly: false,
-          localLoaded: false,
-        },
-      }),
-    ).toBe(false);
-  });
-
-  it("끊겼어도 이 기기 저장본을 읽었으면 보인다", () => {
-    expect(
-      shouldShowStartGuide({
-        ...empty,
-        connection: {
-          status: "disconnected",
-          readOnly: false,
-          localLoaded: true,
-        },
-      }),
-    ).toBe(true);
+  it("서버와 맞추기 전에는 이 기기 저장본이 비어 있어도 숨긴다", () => {
+    expect(shouldShowStartGuide({ ...empty, everSynced: false })).toBe(false);
   });
 
   it("보기 권한, 닫음, 패널이 열린 동안에는 숨긴다", () => {

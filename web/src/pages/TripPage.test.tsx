@@ -121,6 +121,23 @@ describe("여행 화면", () => {
     expect(screen.queryByText("초대 링크")).toBeNull();
   });
 
+  it("빈 여행 안내는 서버와 맞춘 뒤에만 띄운다 (W11)", async () => {
+    localStorage.setItem("tripcanvas.token.t-1", makeToken({ trip: "t-1" }));
+    setup(tripRoutes());
+    await screen.findByRole("heading", { name: "부산 2박 3일" });
+    // 이 기기 저장본은 비어 있어도 다 읽었다고 알린다. 남의 핀이 아직 안 왔을 수 있다.
+    fakeConnection.emit({ status: "connecting", localLoaded: true });
+    expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull();
+    fakeConnection.emit({ status: "disconnected" });
+    expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull();
+
+    fakeConnection.emit({ status: "synced" });
+    expect(screen.getByRole("region", { name: "시작 안내" })).toBeTruthy();
+    // 한 번 맞춘 뒤에는 끊겨도 그대로 둔다.
+    fakeConnection.emit({ status: "disconnected" });
+    expect(screen.getByRole("region", { name: "시작 안내" })).toBeTruthy();
+  });
+
   it("보기 권한이면 보기 전용이라고 보여 준다 (W51)", async () => {
     localStorage.setItem(
       "tripcanvas.token.t-1",

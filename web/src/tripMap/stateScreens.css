@@ -215,3 +215,24 @@
 .start-guide-invite .sub {
   flex: 1;
 }
+
+/* 가운데에 두면 왼쪽 위 여행 카드(너비 300)에 가리는 너비에서는 카드 오른쪽에 둔다. */
+@media (max-width: 1240px) {
+  .start-guide {
+    left: 332px;
+    width: min(520px, calc(100% - 348px));
+    transform: translateY(-50%);
+  }
+}
+
+/* 카드 오른쪽에 자리가 없으면 아래 툴바 위에 붙인다. */
+@media (max-width: 700px) {
+  .start-guide {
+    top: auto;
+    bottom: 88px;
+    left: 16px;
+    width: calc(100% - 32px);
+    padding: 16px;
+    transform: none;
+  }
+}

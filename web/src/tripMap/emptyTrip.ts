@@ -1,10 +1,12 @@
-import type { ConnectionState } from "../realtime/tripConnection";
-
 // 빈 여행의 시작 안내(W11). 핀이 하나도 없을 때 지도 가운데에 띄운다.
 
 export interface StartGuideInput {
   pinCount: number;
-  connection: ConnectionState;
+  /**
+   * 이 화면을 연 뒤 서버와 문서를 한 번이라도 맞췄다.
+   * 이 기기 저장본만으로는 믿지 않는다. 저장본이 비어 있어도 다 읽었다고 알리기 때문이다.
+   */
+  everSynced: boolean;
   canEdit: boolean;
   /** 오른쪽 패널(핀 카드, 붙여넣기, 숙소, 참여자)이 열려 있다. */
   panelOpen: boolean;
@@ -14,18 +16,16 @@ export interface StartGuideInput {
 
 /**
  * 시작 안내를 보일지.
- * 문서를 아직 받지 않았을 때는 핀이 없어 보여도 띄우지 않는다. 서버와 맞췄거나 이 기기 저장본을 읽었을 때만 믿는다.
+ * 서버와 맞추기 전에는 핀이 없어 보여도 띄우지 않는다. 남이 넣은 핀이 아직 오지 않았을 수 있다.
+ * 한 번 맞춘 뒤에는 끊겨도 문서의 핀 수를 믿는다.
  * 보기 권한이면 넣을 수 없으니 띄우지 않는다.
  */
 export function shouldShowStartGuide({
   pinCount,
-  connection,
+  everSynced,
   canEdit,
   panelOpen,
   dismissed,
 }: StartGuideInput): boolean {
-  if (!canEdit || dismissed || panelOpen || pinCount > 0) {
-    return false;
-  }
-  return connection.status === "synced" || connection.localLoaded;
+  return everSynced && canEdit && !dismissed && !panelOpen && pinCount === 0;
 }

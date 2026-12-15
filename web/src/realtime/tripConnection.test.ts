@@ -172,6 +172,18 @@ describe("connectTrip", () => {
     expect(t.provider.authenticate).toHaveBeenCalledTimes(3);
   });
 
+  it("끊긴 뒤 다시 잇는 시도 중에는 끊김으로 둔다", () => {
+    const t = setup();
+    t.events.onStatus({ status: WebSocketStatus.Connecting });
+    expect(t.status()).toBe("connecting");
+    t.events.onStatus({ status: WebSocketStatus.Connected });
+    t.events.onStatus({ status: WebSocketStatus.Disconnected });
+    t.events.onStatus({ status: WebSocketStatus.Connecting });
+    expect(t.status()).toBe("disconnected");
+    t.events.onStatus({ status: WebSocketStatus.Connected });
+    expect(t.status()).toBe("connected");
+  });
+
   it("지금 연결은 예약한 재시도를 당기고 끊긴 소켓을 바로 연다", () => {
     const t = setup();
     t.events.onStatus({ status: WebSocketStatus.Connected });
@@ -182,6 +194,17 @@ describe("connectTrip", () => {
     // 당긴 재시도는 다시 돌지 않는다.
     vi.advanceTimersByTime(60_000);
     expect(t.provider.authenticate).toHaveBeenCalledTimes(1);
+  });
+
+  it("문서를 못 연 상태에서 지금 연결을 누르고 또 실패하면 재시도를 한 번만 예약한다", () => {
+    const t = setup();
+    t.events.onStatus({ status: WebSocketStatus.Connected });
+    t.events.onAuthenticationFailed({ reason: "document-unavailable" });
+    t.connection.reconnect();
+    expect(t.provider.authenticate).toHaveBeenCalledTimes(1);
+    t.events.onAuthenticationFailed({ reason: "document-unavailable" });
+    vi.advanceTimersByTime(60_000);
+    expect(t.provider.authenticate).toHaveBeenCalledTimes(2);
   });
 
   it("예약한 재시도가 없으면 소켓만 다시 연다", () => {
