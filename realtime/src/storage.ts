@@ -67,6 +67,15 @@ export function isDeletedTripError(error: unknown): boolean {
   return code === "23503" && constraint === DOCUMENT_TRIP_FK;
 }
 
+// 문서 이름 `trip:{여행 id}`, `page:{여행 id}:{핀 id}`에서 여행 id를 꺼낸다. V4의 생성 열 trip_id와 같은 값이다.
+const DOCUMENT_TRIP_ID =
+  /^(?:trip|page):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?::|$)/i;
+
+/** 문서 이름의 여행 id. 모양이 다르면 null이다. */
+export function documentTripId(name: string): string | null {
+  return DOCUMENT_TRIP_ID.exec(name)?.[1] ?? null;
+}
+
 /** PostgreSQL의 `yjs_document`, `trip_summary`에 읽고 쓴다. */
 export class PostgresStorage implements DocumentStorage {
   constructor(
@@ -106,6 +115,20 @@ export class PostgresStorage implements DocumentStorage {
     let broken = false;
     try {
       await client.query("begin");
+      const tripId = documentTripId(name);
+      if (tripId !== null) {
+        // 여행 지우기와 같은 순서로 잠근다. 지우기는 trip을 잠근 뒤 trip_summary, yjs_document를 지운다.
+        // 저장이 yjs_document를 먼저 잠그면 서로 기다리다 교착이 난다(결정 0036).
+        const trip = await client.query(
+          "select 1 from trip where id = $1::uuid for key share",
+          [tripId],
+        );
+        if (trip.rowCount === 0) {
+          await client.query("rollback");
+          this.warn(`지운 여행의 문서라 저장하지 않았다 (${name})`);
+          return;
+        }
+      }
       await client.query(
         `insert into yjs_document (name, state, saved_at)
          values ($1, $2, now())

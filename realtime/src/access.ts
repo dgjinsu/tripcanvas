@@ -74,6 +74,8 @@ export interface AccessWatcherOptions {
   retryInitialMs?: number;
   /** 다시 연결하기 전에 기다리는 가장 긴 시간(ms). */
   retryMaxMs?: number;
+  /** 알림 연결이 살아 있는지 쿼리로 보는 간격(ms). 반쯤 끊긴 연결은 오류가 오지 않는다. */
+  pingMs?: number;
   /** 로그를 끈다. 테스트에서 쓴다. */
   quiet?: boolean;
 }
@@ -93,6 +95,7 @@ export class AccessWatcher {
   private signalClosed: () => void = () => undefined;
   private readonly retryInitialMs: number;
   private readonly retryMaxMs: number;
+  private readonly pingMs: number;
   private readonly warn: (message: string) => void;
 
   constructor(
@@ -101,11 +104,13 @@ export class AccessWatcher {
     {
       retryInitialMs = 1_000,
       retryMaxMs = 30_000,
+      pingMs = 30_000,
       quiet = false,
     }: AccessWatcherOptions = {},
   ) {
     this.retryInitialMs = retryInitialMs;
     this.retryMaxMs = retryMaxMs;
+    this.pingMs = pingMs;
     this.warn = quiet
       ? () => undefined
       : (message) => {
@@ -177,16 +182,25 @@ export class AccessWatcher {
       user: this.config.user,
       password: this.config.password,
       connectionTimeoutMillis: 5_000,
+      // 알림은 드물어서 연결이 오래 논다. 반쯤 끊긴 연결을 알아채게 한다.
+      keepAlive: true,
+      query_timeout: 10_000,
     });
     this.client = client;
+    // 연결한 뒤에 만든다. 끝나면 end()가 멈춘다.
+    const ping: { timer?: ReturnType<typeof setInterval> } = {};
+    const end = () => {
+      clearInterval(ping.timer);
+      onEnd();
+    };
     // 연결이 끊겨도 프로세스가 죽지 않게 한다. 끊기면 다시 연결한다.
     client.on("error", (error) => {
       if (!this.closed) {
         this.warn(`접근 알림 연결이 끊겼다: ${error.message}`);
       }
-      onEnd();
+      end();
     });
-    client.on("end", onEnd);
+    client.on("end", end);
     client.on("notification", (message) => {
       if (message.channel !== ACCESS_CHANNEL) {
         return;
@@ -204,5 +218,17 @@ export class AccessWatcher {
       "select pg_backend_pid() as pid",
     );
     this.pid = result.rows[0]?.pid ?? null;
+    // 오류도 끝도 오지 않는 연결이 있다. 쿼리가 실패하면 끊긴 것으로 보고 다시 연결한다.
+    ping.timer = setInterval(() => {
+      client.query("select 1").catch((error: unknown) => {
+        if (!this.closed) {
+          this.warn(
+            `접근 알림 연결을 확인하지 못했다: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+        end();
+      });
+    }, this.pingMs);
+    ping.timer.unref();
   }
 }

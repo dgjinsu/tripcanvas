@@ -1187,6 +1187,64 @@ describe("내보내기와 여행 지우기 (결정 0036)", () => {
     expect(server.hocuspocus.getDocumentsCount()).toBe(0);
   });
 
+  it("붙은 뒤 다시 볼 때 빠졌으면 permission-denied, 확인하지 못하면 document-unavailable로 닫는다", async () => {
+    for (const [second, reason] of [
+      [() => Promise.resolve(false), REJECT_REASON.permissionDenied],
+      [
+        () => Promise.reject(new Error("DB 끊김 흉내")),
+        REJECT_REASON.documentUnavailable,
+      ],
+    ] as const) {
+      let calls = 0;
+      const { url } = await startServer({
+        storage: new MemoryStorage(),
+        access: {
+          isActive: () => {
+            calls += 1;
+            return calls === 1 ? Promise.resolve(true) : second();
+          },
+        },
+      });
+      const tripId = randomUUID();
+      const client = connect(
+        url,
+        tripDocumentName(tripId),
+        await token({ tripId }),
+      );
+      expect(await client.closed).toBe(reason);
+    }
+  });
+
+  it("여행을 지우는 중에 저장하면 trip 잠금을 기다렸다가 저장하지 않는다", async () => {
+    const storage = new PostgresStorage(createPool(postgres), () => undefined);
+    const tripId = randomUUID();
+    await insertTrip(tripId);
+    const name = tripDocumentName(tripId);
+    const summary = { tripId, pinCount: 1 };
+    await storage.store(name, Y.encodeStateAsUpdate(new Y.Doc()), summary);
+
+    // 지우기가 trip을 잠근 채 커밋하지 않은 사이에 저장한다.
+    const deleting = await db.connect();
+    try {
+      await deleting.query("begin");
+      await deleting.query("delete from trip where id = $1::uuid", [tripId]);
+      const doc = new Y.Doc();
+      doc.getMap("pins").set("p", 1);
+      const storing = storage.store(name, Y.encodeStateAsUpdate(doc), summary);
+      await sleep(200);
+      await deleting.query("commit");
+      await storing;
+    } finally {
+      deleting.release();
+      await storage.close();
+    }
+    const left = await db.query(
+      "select count(*)::int as n from yjs_document where name = $1",
+      [name],
+    );
+    expect(left.rows[0]).toEqual({ n: 0 });
+  });
+
   it("내보내고 알리면 그 사람의 여행·핀 페이지 연결만 닫고, 다시 들어오면 거절한다", async () => {
     const { server, url } = await startWatchedServer();
     const tripId = randomUUID();

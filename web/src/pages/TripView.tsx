@@ -180,12 +180,14 @@ export function TripView({
       );
       if (hasNewTripRevision(seen, current)) {
         refreshTrip();
+        // 만든 사람이 참여자를 내보냈을 때도 알린다(결정 0036). 목록도 다시 받는다.
+        refreshParticipants().catch(() => undefined);
       }
       seen = current;
     };
     awareness.on("change", onChange);
     return () => awareness.off("change", onChange);
-  }, [awareness, refreshTrip]);
+  }, [awareness, refreshTrip, refreshParticipants]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -213,6 +215,10 @@ export function TripView({
       },
       removeParticipant: async (participantId: string) => {
         await removeParticipant(tripId, participantId);
+        // 다른 기기도 참여자 목록을 다시 받게 알린다.
+        if (awareness !== null) {
+          announceTripRevision(awareness, Date.now());
+        }
         // 목록을 받지 못해도 내보내기는 끝났다. 다음에 다시 받는다.
         await refreshParticipants().catch(() => undefined);
       },
@@ -224,7 +230,7 @@ export function TripView({
         void navigate("/", { replace: true });
       },
     };
-  }, [invites, tripId, refreshParticipants, navigate]);
+  }, [invites, tripId, refreshParticipants, navigate, awareness]);
 
   const saveTrip = useCallback(
     async (values: TripFormValues) => {

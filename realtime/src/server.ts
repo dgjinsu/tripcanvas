@@ -196,10 +196,12 @@ export function createRealtimeServer(
           connection.close(REVOKED_CLOSE);
         }
       } catch (error) {
-        // 방금 확인했으니 연결은 둔다. 다음 알림이나 알림 연결을 다시 열 때 본다.
+        // 그사이 내보낸 알림은 이 연결을 보지 못했을 수 있다. 다음 알림이 언제 올지 모르니 닫는다.
+        // 이유가 document-unavailable이라 화면은 토큰을 지키고 다시 들어온다. 그때 다시 본다.
         warn(
-          `연결한 뒤 참여자를 다시 확인하지 못했다 (${documentName}): ${errorMessage(error)}`,
+          `연결한 뒤 참여자를 다시 확인하지 못해 닫았다 (${documentName}): ${errorMessage(error)}`,
         );
+        connection.close(RECHECK_FAILED_CLOSE);
       }
     },
 
@@ -282,6 +284,12 @@ export function createRealtimeServer(
 }
 
 /** 내보낸 참여자의 연결을 닫을 때 보내는 이유. 화면은 문서 연결이 닫히면 다시 인증하고, 그때 거절된다. */
+/** 참여자를 다시 확인하지 못해 닫을 때 쓴다. 화면은 토큰을 지키고 다시 들어온다. */
+export const RECHECK_FAILED_CLOSE = {
+  code: 4503,
+  reason: REJECT_REASON.documentUnavailable,
+};
+
 export const REVOKED_CLOSE = {
   code: 4403,
   reason: REJECT_REASON.permissionDenied,
@@ -329,9 +337,13 @@ export async function recheckConnections(
     try {
       active = await access.isActive(participantId, trip);
     } catch (error) {
+      // 내보낸 사람일 수 있다. 다음 알림을 기다리지 않고 닫는다. 다시 들어올 때 onAuthenticate가 본다.
       log(
-        `참여자를 다시 확인하지 못했다 (여행 ${trip}, 참여자 ${participantId}): ${errorMessage(error)}`,
+        `참여자를 다시 확인하지 못해 닫았다 (여행 ${trip}, 참여자 ${participantId}): ${errorMessage(error)}`,
       );
+      for (const connection of connections) {
+        connection.close(RECHECK_FAILED_CLOSE);
+      }
       continue;
     }
     if (active) {

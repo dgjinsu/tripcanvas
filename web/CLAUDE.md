@@ -188,6 +188,7 @@ src/
   - 참여자 줄은 `trip/members.ts`의 `buildMemberRows`로 만든다. 내보낸 사람(`removed`)은 빼고 나를 맨 앞에 둔다. 접속 여부는 접속 상태의 참여자 id(`useOnlineIds`)로 본다.
   - 내보내기와 여행 삭제는 한 번 더 묻는다. 여행을 지우면 이 기기의 토큰과 초대 코드를 지우고 첫 화면으로 간다.
   - 내보낸 사람의 화면은 실시간 서버가 문서 연결을 닫는다. 다시 인증할 때 `permission-denied`를 받아 토큰을 버린다.
+  - 내보내면 만든 사람이 접속 상태에 `tripRevision`을 보낸다. 다른 기기는 여행과 함께 참여자 목록도 다시 받는다.
   - 참여자의 `removed`는 이름을 찾는 데만 쓴다. 참여자 목록과 아바타에서는 뺀다.
 - `TripMapScreen`이 문서, 접속 상태, 검색, 지도를 잇는다. 계산은 `pinViews.ts`, 구독은 `stores.ts`에 두고 테스트한다.
 - 저장소는 `useSyncExternalStore`로 구독한다.

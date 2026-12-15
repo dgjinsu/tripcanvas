@@ -355,4 +355,45 @@ describe("여행 정보 다시 받기 (결정 0033)", () => {
     fakeConnection.emit({ status: "synced" });
     await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(4));
   }, 10_000);
+
+  it("다른 기기가 알리면 참여자 목록도 다시 받아 내보낸 사람을 뺀다 (결정 0036)", async () => {
+    const group = createAwarenessGroup(2);
+    groups.push(group);
+    const [mine, theirs] = group as [Awareness, Awareness];
+    fakeConnection.setAwareness(mine);
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
+    );
+    let members: ((typeof participants)[number] & { removed?: boolean })[] = [
+      ...participants,
+      { id: "p-junho", nickname: "준호", color: "#16A34A", owner: false },
+    ];
+    setup(
+      tripRoutes({
+        "GET /api/trips/t-1/participants": () => ({
+          status: 200,
+          body: members,
+        }),
+      }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "참여자" });
+    expect(within(dialog).getByText("준호")).toBeTruthy();
+
+    members = [
+      ...participants,
+      {
+        id: "p-junho",
+        nickname: "준호",
+        color: "#16A34A",
+        owner: false,
+        removed: true,
+      },
+    ];
+    act(() => announceTripRevision(theirs, 1));
+    await waitFor(() => expect(within(dialog).queryByText("준호")).toBeNull());
+  });
 });
