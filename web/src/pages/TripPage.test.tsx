@@ -78,18 +78,18 @@ describe("여행 화면", () => {
     );
 
     await userEvent.click(screen.getByRole("button", { name: "참여자" }));
-    const people = screen.getByRole("heading", {
-      name: "참여자 2명",
-    }).parentElement!;
+    const people = screen.getByRole("dialog", { name: "참여자" });
+    expect(within(people).getByText("참여자 2명")).toBeTruthy();
+    const row = (name: string) =>
+      within(people).getByText(name).closest("li")?.textContent;
+    expect(row("민지")).toContain("(나)");
+    expect(row("진수")).toContain("만든 사람");
+    expect(row("민지")).not.toContain("만든 사람");
+    // 손님에게는 초대 링크도 내보내기도 없다.
     expect(
-      within(people).getByText("민지").parentElement?.textContent,
-    ).toContain("나");
-    expect(
-      within(people).getByText("진수").parentElement?.textContent,
-    ).toContain("만든 사람");
-    expect(
-      within(people).getByText("민지").parentElement?.textContent,
-    ).not.toContain("만든 사람");
+      within(people).queryByRole("button", { name: /내보내기/ }),
+    ).toBeNull();
+    await userEvent.click(within(people).getByRole("button", { name: "닫기" }));
 
     expect(fakeConnection.connectTrip).toHaveBeenCalledWith({
       tripId: "t-1",
@@ -101,32 +101,69 @@ describe("여행 화면", () => {
     fakeConnection.emit({ status: "synced" });
     expect(screen.getByText("실시간으로 연결됐어요")).toBeTruthy();
     fakeConnection.emit({ status: "disconnected", localLoaded: true });
+    // 끊기면 카드의 딱지 대신 지도 위 알림 띠로 알린다(W50).
+    expect(screen.queryByText("실시간으로 연결됐어요")).toBeNull();
     expect(
-      screen.getByText("연결이 끊겼어요. 다시 연결하는 중이에요"),
+      screen.getByText("연결이 끊겼어요 · 다시 연결하는 중이에요"),
     ).toBeTruthy();
     expect(
-      screen.getByText("이 기기에 저장된 내용은 그대로 있어요."),
+      screen.getByText(
+        "쓰던 내용은 이 기기에 남아 있어요. 다시 연결되면 합쳐져요.",
+      ),
     ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "지금 연결" }));
+    expect(fakeConnection.reconnect).toHaveBeenCalledTimes(1);
+    fakeConnection.emit({ status: "synced" });
+    expect(screen.queryByRole("button", { name: "지금 연결" })).toBeNull();
 
     const tripCall = api.calls.find((c) => c.url === "/api/trips/t-1");
     expect(tripCall?.headers.Authorization).toBe(`Bearer ${token}`);
     expect(screen.queryByText("초대 링크")).toBeNull();
   });
 
-  it("보기 권한이면 보기 전용이라고 보여 준다", async () => {
+  it("빈 여행 안내는 서버와 맞춘 뒤에만 띄운다 (W11)", async () => {
+    localStorage.setItem("tripcanvas.token.t-1", makeToken({ trip: "t-1" }));
+    setup(tripRoutes());
+    await screen.findByRole("heading", { name: "부산 2박 3일" });
+    // 이 기기 저장본은 비어 있어도 다 읽었다고 알린다. 남의 핀이 아직 안 왔을 수 있다.
+    fakeConnection.emit({ status: "connecting", localLoaded: true });
+    expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull();
+    fakeConnection.emit({ status: "disconnected" });
+    expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull();
+
+    fakeConnection.emit({ status: "synced" });
+    expect(screen.getByRole("region", { name: "시작 안내" })).toBeTruthy();
+    // 한 번 맞춘 뒤에는 끊겨도 그대로 둔다.
+    fakeConnection.emit({ status: "disconnected" });
+    expect(screen.getByRole("region", { name: "시작 안내" })).toBeTruthy();
+  });
+
+  it("보기 권한이면 보기 전용이라고 보여 준다 (W51)", async () => {
     localStorage.setItem(
       "tripcanvas.token.t-1",
       makeToken({ trip: "t-1", role: "VIEW" }),
     );
     setup(tripRoutes());
-    expect(
-      await screen.findByText(
-        "보기 전용으로 들어왔어요. 내용을 볼 수만 있어요.",
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText("보기 전용으로 보고 있어요")).toBeTruthy();
     expect(fakeConnection.connectTrip).toHaveBeenCalledWith(
       expect.objectContaining({ persistLocally: false }),
     );
+    const toolbar = screen.getByRole("toolbar", { name: "보기" });
+    expect(within(toolbar).getByRole("button", { name: "숙소" })).toBeTruthy();
+    await userEvent.click(
+      within(toolbar).getByRole("button", { name: "후보 보기" }),
+    );
+    expect(
+      screen.getByRole("tab", { name: "후보 0" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(screen.queryByRole("toolbar", { name: "편집" })).toBeNull();
+    // 보기 권한은 기기에 저장하지 않는다. 끊겨도 남아 있다고 말하지 않는다.
+    fakeConnection.emit({ status: "disconnected" });
+    expect(
+      screen.getByText(
+        "보기 전용이라 이 기기에 저장하지 않아요. 다시 연결되면 최신 내용을 보여 줘요.",
+      ),
+    ).toBeTruthy();
   });
 
   it("서버가 문서를 잠깐 못 열면 토큰을 지우지 않고 다시 시도한다고 알린다", async () => {
@@ -137,11 +174,13 @@ describe("여행 화면", () => {
     fakeConnection.emit({ status: "unavailable", localLoaded: true });
     expect(
       screen.getByText(
-        "서버가 여행 문서를 열지 못했어요. 다시 시도하는 중이에요",
+        "서버가 여행 문서를 열지 못했어요 · 다시 시도하는 중이에요",
       ),
     ).toBeTruthy();
     expect(
-      screen.getByText("이 기기에 저장된 내용은 그대로 있어요."),
+      screen.getByText(
+        "쓰던 내용은 이 기기에 남아 있어요. 다시 연결되면 합쳐져요.",
+      ),
     ).toBeTruthy();
     expect(localStorage.getItem("tripcanvas.token.t-1")).toBe(token);
     expect(api.calls.some((c) => c.url === "/api/me")).toBe(false);
@@ -172,8 +211,8 @@ describe("여행 화면", () => {
     );
     expect(writeText).toHaveBeenCalledWith("http://localhost:3000/join/v-code");
     expect(
-      await screen.findByRole("button", { name: "복사했어요" }),
-    ).toBeTruthy();
+      (await screen.findByText("복사했어요")).closest("button")?.ariaLabel,
+    ).toBe("보기용 링크 복사");
   });
 
   it("토큰이 없고 만든 사람이면 세션으로 받아 저장한다", async () => {
@@ -288,24 +327,79 @@ describe("여행 화면", () => {
 
   it("새로 받은 토큰까지 거절하면 되풀이하지 않고 안내한다", async () => {
     localStorage.setItem("tripcanvas.token.t-1", makeToken({ trip: "t-1" }));
+    // 서버는 받을 때마다 다른 토큰을 준다.
+    let issued = 0;
     const api = setup(
       tripRoutes({
         "GET /api/me": { status: 200, body: { nickname: "진수" } },
         "POST /api/trips/t-1/token": () => ({
           status: 200,
-          body: { participantToken: makeToken({ trip: "t-1", sub: "new" }) },
+          body: {
+            participantToken: makeToken({
+              trip: "t-1",
+              sub: `new-${++issued}`,
+            }),
+          },
         }),
         "GET /api/trips/t-1": problem(401, "UNAUTHORIZED"),
       }),
     );
     expect(
-      await screen.findByText(
-        "이 기기의 입장 정보가 맞지 않아요. 다시 들어와 주세요.",
-      ),
+      await screen.findByRole("heading", {
+        name: "이 기기의 입장 정보가 맞지 않아요",
+      }),
     ).toBeTruthy();
+    expect(screen.getByText("참여자에서 빠졌을 수 있어요")).toBeTruthy();
     expect(
       api.calls.filter((c) => c.url === "/api/trips/t-1/token"),
     ).toHaveLength(1);
+
+    // 직접 다시 시도하면 처음부터 다시 센다.
+    await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(
+      await screen.findByRole("heading", {
+        name: "이 기기의 입장 정보가 맞지 않아요",
+      }),
+    ).toBeTruthy();
+    expect(
+      api.calls.filter((c) => c.url === "/api/trips/t-1/token").length,
+    ).toBeGreaterThan(1);
+  });
+
+  it("내 여행이 아니고 초대 코드도 없으면 들어갈 수 없다고 안내한다", async () => {
+    setup({
+      "GET /api/me": { status: 200, body: { nickname: "진수" } },
+      "POST /api/trips/t-1/token": problem(403, "FORBIDDEN"),
+    });
+    expect(
+      await screen.findByRole("heading", {
+        name: "이 여행에 들어갈 수 없어요",
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText("내가 만든 여행이 아니에요.")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "내 여행으로 가기" })
+        .getAttribute("href"),
+    ).toBe("/");
+  });
+
+  it("없는 여행이면 없는 페이지를 보여 준다 (W53)", async () => {
+    setup({
+      "GET /api/me": { status: 200, body: { nickname: "진수" } },
+      "POST /api/trips/t-1/token": problem(404, "NOT_FOUND"),
+    });
+    expect(
+      await screen.findByRole("heading", { name: "길을 잃은 것 같아요" }),
+    ).toBeTruthy();
+  });
+
+  it("토큰은 맞지만 여행이 지워졌으면 없는 페이지를 보여 준다", async () => {
+    localStorage.setItem("tripcanvas.token.t-1", makeToken({ trip: "t-1" }));
+    setup(tripRoutes({ "GET /api/trips/t-1": problem(404, "NOT_FOUND") }));
+    expect(
+      await screen.findByRole("heading", { name: "길을 잃은 것 같아요" }),
+    ).toBeTruthy();
   });
 });
 
@@ -355,4 +449,45 @@ describe("여행 정보 다시 받기 (결정 0033)", () => {
     fakeConnection.emit({ status: "synced" });
     await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(4));
   }, 10_000);
+
+  it("다른 기기가 알리면 참여자 목록도 다시 받아 내보낸 사람을 뺀다 (결정 0036)", async () => {
+    const group = createAwarenessGroup(2);
+    groups.push(group);
+    const [mine, theirs] = group as [Awareness, Awareness];
+    fakeConnection.setAwareness(mine);
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
+    );
+    let members: ((typeof participants)[number] & { removed?: boolean })[] = [
+      ...participants,
+      { id: "p-junho", nickname: "준호", color: "#16A34A", owner: false },
+    ];
+    setup(
+      tripRoutes({
+        "GET /api/trips/t-1/participants": () => ({
+          status: 200,
+          body: members,
+        }),
+      }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "참여자" });
+    expect(within(dialog).getByText("준호")).toBeTruthy();
+
+    members = [
+      ...participants,
+      {
+        id: "p-junho",
+        nickname: "준호",
+        color: "#16A34A",
+        owner: false,
+        removed: true,
+      },
+    ];
+    act(() => announceTripRevision(theirs, 1));
+    await waitFor(() => expect(within(dialog).queryByText("준호")).toBeNull());
+  });
 });

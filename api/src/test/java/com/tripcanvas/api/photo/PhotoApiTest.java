@@ -9,6 +9,7 @@ import static com.tripcanvas.api.TestSupport.xsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tripcanvas.api.ApiIntegrationTest;
+import com.tripcanvas.api.TestTrips;
 import com.tripcanvas.api.auth.ParticipantTokens;
 import com.tripcanvas.api.invite.InviteRole;
 import java.nio.charset.StandardCharsets;
@@ -45,6 +46,9 @@ class PhotoApiTest {
 
     @Autowired
     ParticipantTokens tokens;
+
+    @Autowired
+    TestTrips trips;
 
     @Autowired
     JdbcClient jdbc;
@@ -193,7 +197,7 @@ class PhotoApiTest {
     @DisplayName("다른 여행의 토큰으로는 올리지도 보지도 못한다")
     void otherTripToken() {
         String url = read(upload(editToken, tripId, jpeg(KB), "image/jpeg"), "$.url");
-        String otherToken = tokens.issue(UUID.randomUUID(), UUID.randomUUID(), InviteRole.EDIT);
+        String otherToken = trips.token(InviteRole.EDIT);
 
         assertProblem(upload(otherToken, tripId, jpeg(KB), "image/jpeg"), HttpStatus.FORBIDDEN, "FORBIDDEN");
         assertProblem(mvc.get().uri(url).header("Authorization", "Bearer " + otherToken).exchange(),
@@ -204,8 +208,9 @@ class PhotoApiTest {
     @DisplayName("다른 여행 경로로 내 사진 id를 물으면 404다. 사진은 그 여행에만 있다")
     void photoBelongsToItsTrip() {
         UUID photoId = readUuid(upload(editToken, tripId, jpeg(KB), "image/jpeg"), "$.id");
-        UUID otherTrip = UUID.randomUUID();
-        String otherToken = tokens.issue(UUID.randomUUID(), otherTrip, InviteRole.VIEW);
+        TestTrips.Member other = trips.newMember(InviteRole.VIEW);
+        UUID otherTrip = other.tripId();
+        String otherToken = other.token();
 
         assertProblem(mvc.get().uri("/api/trips/" + otherTrip + "/photos/" + photoId)
                 .header("Authorization", "Bearer " + otherToken).exchange(), HttpStatus.NOT_FOUND, "NOT_FOUND");

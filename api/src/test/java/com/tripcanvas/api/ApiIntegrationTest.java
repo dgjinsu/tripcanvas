@@ -14,6 +14,8 @@ import org.springframework.context.annotation.Import;
  *
  * <p>카카오 키와 {@code JWT_SECRET}은 테스트 값이다. 루트 {@code .env}가 있어도 이 값이 이긴다.
  *
+ * <p>참여자 토큰이 필요한 테스트는 {@link TestTrips}로 여행과 참여자 행을 넣고 토큰을 받는다.
+ *
  * <p>사진 저장소는 {@link TestcontainersConfiguration}의 RustFS 컨테이너다.
  *
  * <p>카카오 서버는 {@link FakeKakaoConfiguration}이, 링크 미리보기가 읽는 사이트와 DNS는 {@link FakeSitesConfiguration}이 흉내 낸다.
@@ -33,7 +35,8 @@ import org.springframework.context.annotation.Import;
 @AutoConfigureMockMvc
 // 테스트는 지표 내보내기를 꺼 두는데, /actuator/prometheus를 확인하려고 켠다.
 @AutoConfigureMetrics
-@Import({TestcontainersConfiguration.class, FakeKakaoConfiguration.class, FakeSitesConfiguration.class})
+@Import({TestcontainersConfiguration.class, FakeKakaoConfiguration.class, FakeSitesConfiguration.class,
+        TestTrips.class})
 public @interface ApiIntegrationTest {
 
     String KAKAO_CLIENT_ID = "test-kakao-client-id";

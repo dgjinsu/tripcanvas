@@ -67,14 +67,14 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 | --- | --- | --- | --- |
 | 여행 | id, 제목, 시작·끝 날짜, 지역, 만든 사람 | PostgreSQL | 아니오 |
 | 초대 | 토큰, 권한(편집·보기), 만료일 | PostgreSQL | 아니오 |
-| 참여자 | id, 닉네임, 색, 마지막 접속, 카카오 계정 id(로그인한 사람만) | PostgreSQL | 접속 상태만 |
+| 참여자 | id, 닉네임, 색, 마지막 접속, 카카오 계정 id(로그인한 사람만), 내보낸 시각 | PostgreSQL | 접속 상태만 |
 | 핀 | id, 이름, 카카오 연결(장소 id·검색어) 또는 위도·경도, 카테고리, 만든 사람, 원본 링크, 미리보기 사진 주소, 1박 가격, 한 줄 메모, 확정(한 사람·시각) | 여행 문서의 `pins` | 예 |
 | 동선 항목 | id, 핀 id, Day 번호, 순서 키, 머무는 시간 | 여행 문서의 `stops` | 예 |
 | 투표 | 핀 id, 참여자 id, 투표 시각 | 여행 문서의 `votes` | 예 |
 | 숙소 확정 | 밤 번호, 핀 id, 확정한 사람·시각 | 여행 문서의 `lodging` | 예 |
 | 핀 페이지 | BlockNote 블록 | 핀마다 Yjs 문서 `page:{여행 id}:{핀 id}` | 예 |
 | 사진 | 여행, 파일 이름, 형식, 크기, 올린 사람, 올린 시각 | 파일 저장소 + PostgreSQL `photo` | 페이지엔 사진 주소만 |
-| Yjs 저장본 | 문서 이름, 바이너리, 저장 시각 | PostgreSQL | — |
+| Yjs 저장본 | 문서 이름, 바이너리, 저장 시각, 여행 id(이름에서 꺼낸 생성 열) | PostgreSQL | — |
 | 여행 요약 | 여행 id, 핀 수, 갱신 시각 | PostgreSQL. 실시간 서버가 저장할 때 쓰고 API 서버는 읽기만 한다 | 아니오 |
 | 링크 미리보기 | 주소, 제목, 설명, 사진 주소, 읽은 시각 | PostgreSQL `link_preview` (하루 보관, [결정 0022](decisions/0022-link-preview-db-cache-and-separate-place-search.md)) | 아니오 |
 | 커서·보는 영역 | 위도·경도, 지도 영역, 선택한 핀 | 서버 메모리만 | 예 |
@@ -85,6 +85,8 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 - **Yjs 저장본의 `name`은 문서 이름이다.** `trip:{여행 id}`와 `page:{여행 id}:{핀 id}`가 들어간다. V1 마이그레이션의 주석은 `page:{핀 id}`라고 적혀 있지만 이미 적용된 파일이라 고치지 않는다. 이 문서가 맞다.
 - **카카오 장소 정보는 장소 id만 저장한다.** 이름·위치·주소·전화는 화면이 볼 때마다 검색해 메모리에만 둔다. API 서버도 카카오 응답을 캐시하지 않는다([결정 0007](decisions/0007-kakao-place-store-id-only.md)).
 - **참여자 목록은 API 서버가 준다.** 화면은 접속하지 않은 사람의 이름과 색을 이 목록에서 찾는다. 참여자는 지우지 않는다([결정 0008](decisions/0008-participant-list-from-api.md)).
+- **내보낸 참여자는 `removed_at`만 채운다.** 행과 색은 남는다. 두 서버가 이 열을 보고 그 사람의 토큰을 막는다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)).
+- **여행을 지우면 DB가 나머지를 지운다.** 참여자, 초대, 여행 요약, Yjs 저장본이 `trip`에 `on delete cascade`로 걸려 있다. Yjs 저장본은 이름에서 꺼낸 `trip_id` 생성 열로 건다(결정 0036).
 - **PostgreSQL 테이블은 API 서버의 Flyway가 모두 만든다.** 실시간 서버가 쓰는 Yjs 저장본(`yjs_document`)과 여행 요약도 그렇다. 실시간 서버는 테이블을 만들지 않는다([결정 0013](decisions/0013-flyway-owns-schema-uuid-v7.md)).
 - **Yjs 저장본 테이블은 실시간 서버만 읽고 쓴다.** API 서버에는 이 테이블의 엔티티가 없다.
 - **id는 UUID v7이다.** 여행 id는 주소와 Yjs 문서 이름에, 참여자 id는 투표 키에 들어가기 때문이다.
@@ -108,10 +110,14 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `POST /api/trips` | 세션 | 여행을 만든다. 만든 사람의 참여자 행과 편집용·보기용 초대를 함께 만든다. 201 |
 | `GET /api/trips` | 세션 | 내가 만든 여행 목록. 최근에 만든 것부터 |
 | `POST /api/trips/{id}/token` | 세션 | 만든 사람의 참여자 토큰을 다시 발급한다. 내 여행이 아니면 403 |
-| `GET /api/trips/{id}/invites` | 세션 | 편집용·보기용 초대 코드. 내 여행이 아니면 403 |
+| `GET /api/trips/{id}/invites` | 세션 | 편집용·보기용 초대 코드. 권한마다 열린 것 하나다. 내 여행이 아니면 403 |
+| `POST /api/trips/{id}/invites` | 세션 | 그 권한의 링크를 새로 만든다. 이전 링크는 만료한다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)) |
+| `DELETE /api/trips/{id}/invites/{role}` | 세션 | 그 권한(`EDIT`, `VIEW`)의 링크를 닫는다. 다시 열 때는 새로 만든다 |
+| `DELETE /api/trips/{id}/participants/{participantId}` | 세션 | 참여자를 내보낸다. 그 사람의 토큰과 실시간 연결이 끊긴다. 204 |
+| `DELETE /api/trips/{id}` | 세션 | 여행을 지운다. 참여자, 초대, 여행 문서가 함께 지워진다. 204 |
 | `GET /api/trips/{id}` | 참여자 토큰 | 여행 정보. 토큰의 여행이 아니면 403 |
 | `PUT /api/trips/{id}` | 참여자 토큰 | 제목, 기간, 지역을 고친다. 편집 권한이어야 한다. 토큰의 여행이 아니거나 보기 권한이면 403([결정 0033](decisions/0033-trip-period-edit-keeps-day-numbers.md)) |
-| `GET /api/trips/{id}/participants` | 참여자 토큰 | 참여자 목록([결정 0008](decisions/0008-participant-list-from-api.md)). 토큰의 여행이 아니면 403 |
+| `GET /api/trips/{id}/participants` | 참여자 토큰 | 참여자 목록([결정 0008](decisions/0008-participant-list-from-api.md)). 내보낸 사람도 들어 있다. 토큰의 여행이 아니면 403 |
 | `GET /api/invites/{code}` | 없음 | 초대 화면 정보 |
 | `POST /api/invites/{code}/join` | 없음 | 새 참여자로 들어오거나, 고른 기존 참여자로 다시 들어온다. 권한은 이번 링크를 따른다([결정 0009](decisions/0009-guest-rejoin-by-picking-name.md)) |
 
@@ -120,14 +126,15 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 이름 | 모양 |
 | --- | --- |
 | 여행 | `{ "id", "title", "startDate", "endDate", "region" }` |
-| 참여자 | `{ "id", "nickname", "color", "owner" }`. `owner`는 만든 사람만 `true`다 |
+| 참여자 | `{ "id", "nickname", "color", "owner", "removed" }`. `owner`는 만든 사람만 `true`다. `removed`는 내보낸 사람만 `true`다 |
 | `GET /api/me` | `{ "nickname" }` |
 | `POST /api/trips`, `PUT /api/trips/{id}` 요청 | `{ "title", "startDate", "endDate", "region" }` |
 | `PUT /api/trips/{id}` 응답 | 여행 |
 | `POST /api/trips` 응답 | `{ "trip": 여행, "participantToken" }` |
 | `GET /api/trips` | `[ { 여행의 필드, "pinCount", "participants": [ 참여자 ] } ]`. 참여자는 들어온 순서다 |
 | `POST /api/trips/{id}/token` | `{ "participantToken" }` |
-| `GET /api/trips/{id}/invites` | `{ "edit": 코드, "view": 코드 }` |
+| `GET /api/trips/{id}/invites`, `POST /api/trips/{id}/invites`, `DELETE /api/trips/{id}/invites/{role}` 응답 | `{ "edit": 코드 또는 null, "view": 코드 또는 null }`. 닫은 링크는 null이다 |
+| `POST /api/trips/{id}/invites` 요청 | `{ "role": "EDIT" 또는 "VIEW" }` |
 | `GET /api/trips/{id}/participants` | `[ 참여자 ]` |
 | `GET /api/invites/{code}` | `{ "trip": 여행, "role": "EDIT" 또는 "VIEW", "participants": [ 참여자 ], "pinCount" }` |
 | `POST /api/invites/{code}/join` 요청 | 새로 들어오면 `{ "nickname", "color" }`, 다시 들어오면 `{ "participantId" }` |
@@ -136,6 +143,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 - **입력 규칙:** 제목 1~100자, 지역 1~50자, 닉네임 1~30자다. 앞뒤 공백은 지운다. 기간은 `endDate >= startDate`이고 최대 30일이다.
 - **색:** 참여자 색 6개 중 하나다(`#2563EB`, `#DB2777`, `#047857`, `#B45309`, `#7048E8`, `#0E7490`). 만든 사람은 `#2563EB`이고 닉네임은 카카오 닉네임이다.
 - **만든 사람 알아보기:** 화면은 `owner`로 만든 사람을 알아본다. 색으로 알아보지 않는다.
+- **내보낸 사람:** 내 여행 목록과 초대 화면의 참여자에서는 뺀다. 그래서 이름을 골라 다시 들어오지 못한다. 여행의 참여자 목록에는 남아 표와 핀의 이름을 찾는다.
 - **다시 들어오기:** 초대 화면의 참여자 목록에는 만든 사람도 있다. 화면은 "전에 들어왔어요" 목록에서 만든 사람을 뺀다. 만든 사람의 id로 들어오려 하면 403이다([결정 0009](decisions/0009-guest-rejoin-by-picking-name.md)).
 - **초대 코드:** 무작위 43자다. 화면은 `{주소}/join/{코드}`로 링크를 만든다.
 - **장소 수(`pinCount`):** `trip_summary`에서 읽는다. 행이 없으면 0이다.
@@ -144,12 +152,12 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 상태 | `code` | 언제 |
 | --- | --- | --- |
 | 400 | `VALIDATION` | 입력 규칙에 어긋날 때 |
-| 401 | `UNAUTHORIZED` | 세션이나 토큰이 없거나 틀릴 때 |
-| 403 | `FORBIDDEN` | 내 여행이 아니거나 토큰의 여행이 다를 때, 만든 사람의 id로 초대 링크에 들어오려 할 때, 보기 권한으로 여행을 고치려 할 때 |
-| 404 | `NOT_FOUND` | 여행, 초대, 참여자가 없을 때 |
+| 401 | `UNAUTHORIZED` | 세션이나 토큰이 없거나 틀릴 때. 내보낸 참여자와 지운 여행의 토큰일 때 |
+| 403 | `FORBIDDEN` | 내 여행이 아니거나 토큰의 여행이 다를 때, 만든 사람의 id로 초대 링크에 들어오려 할 때, 보기 권한으로 여행을 고치려 할 때, 만든 사람을 내보내려 할 때 |
+| 404 | `NOT_FOUND` | 여행, 초대, 참여자가 없을 때. 내보낸 참여자로 다시 들어오거나 다시 내보낼 때 |
 | 409 | `COLOR_TAKEN` | 그 여행에서 이미 쓰는 색일 때 |
 | 409 | `NO_COLOR_LEFT` | 색 6개를 모두 써서 새 참여자를 받을 수 없을 때 |
-| 410 | `INVITE_EXPIRED` | 초대의 만료일이 지났을 때 |
+| 410 | `INVITE_EXPIRED` | 초대의 만료일이 지났을 때. 새로 만들었거나 닫은 링크일 때 |
 
 ### M3: 장소
 
@@ -262,8 +270,13 @@ API 서버는 바깥과 통하는 일만 맡는다.
 1. 여행을 만드는 사람은 카카오로 로그인한다. 로그인 상태는 서버 세션 쿠키로 둔다. 여행을 만들면 만든 사람도 참여자가 되고 편집 권한 토큰을 받는다.
 2. 초대받은 사람은 초대 링크를 열고 닉네임과 색을 고른다. API 서버가 여행 id, 참여자 id, 권한(편집·보기)을 담은 토큰을 발급한다.
    - 전에 들어온 사람은 참여자 목록에서 자기 이름을 고른다. 새 참여자를 만들지 않고 그 참여자의 토큰을 발급한다. 권한은 이번에 연 링크를 따른다([결정 0009](decisions/0009-guest-rejoin-by-picking-name.md)).
-3. 브라우저는 이 토큰으로 실시간 서버에 연결한다. 실시간 서버는 토큰의 서명만 확인하고, 보기 권한이면 읽기 전용 연결로 받는다.
+3. 브라우저는 이 토큰으로 실시간 서버에 연결한다. 실시간 서버는 토큰의 서명과 DB의 참여자 행을 확인하고, 보기 권한이면 읽기 전용 연결로 받는다. API 서버에는 묻지 않는다.
    - 열 수 있는 문서는 토큰의 여행 문서 `trip:{여행 id}`와 그 여행의 핀 페이지 `page:{여행 id}:{핀 id}`다. 핀 페이지도 보기 권한이면 읽기 전용이다([결정 0028](decisions/0028-pin-page-document-name-and-seed.md)).
+
+4. 만든 사람이 참여자를 내보내거나 여행을 지우면 두 서버가 DB로 그 토큰을 막는다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)).
+   - API 서버는 참여자 토큰 요청마다 내보내지 않은 참여자 행이 있는지 본다. 없으면 401이다.
+   - API 서버는 같은 트랜잭션에서 PostgreSQL `NOTIFY tripcanvas_access`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기)나 `{여행 id}`(지우기)다.
+   - 실시간 서버는 `LISTEN`으로 받아 그 여행의 열린 연결을 다시 보고, 빠진 사람의 문서 연결을 `permission-denied`로 닫는다.
 
 토큰의 내용, 세션 쿠키, 주소 나누기는 [결정 0014](decisions/0014-session-cookie-and-participant-jwt.md)에 있다.
 
@@ -277,7 +290,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `/api`, `/oauth2`, `/login/oauth2` | API 서버(8080) | Vite 프록시 | Nginx |
 | `/realtime` | 실시간 서버(1234), WebSocket | Vite 프록시 | Nginx |
 
-화면의 경로는 `/`(첫 화면과 내 여행 목록), `/trips/{여행 id}`(여행), `/join/{초대 코드}`(입장)다.
+화면의 경로는 `/`(첫 화면과 내 여행 목록), `/trips/{여행 id}`(여행), `/join/{초대 코드}`(입장)다. 다른 경로와 없는 여행은 없는 페이지를 보여 준다.
 
 ## 링크 미리보기
 

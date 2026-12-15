@@ -51,6 +51,20 @@ afterEach(() => {
   fakeConnection.reset();
 });
 
+describe("없는 페이지 (W53)", () => {
+  it("모르는 주소면 없는 페이지와 내 여행으로 가는 링크를 보여 준다", async () => {
+    vi.stubGlobal("fetch", fakeFetch({}).fetch);
+    renderApp("/no/such/page");
+    expect(
+      screen.getByRole("heading", { name: "길을 잃은 것 같아요" }),
+    ).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("link", { name: "내 여행으로 가기" }),
+    );
+    expect(screen.getByTestId("location").textContent).toBe("/");
+  });
+});
+
 describe("첫 화면: 로그인 전", () => {
   it("로그인하지 않아도 이 기기에서 들어간 여행을 보여 준다", async () => {
     localStorage.setItem(

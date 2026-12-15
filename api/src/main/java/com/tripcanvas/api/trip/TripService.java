@@ -13,10 +13,12 @@ import com.tripcanvas.api.participant.Participant;
 import com.tripcanvas.api.participant.ParticipantColor;
 import com.tripcanvas.api.participant.ParticipantRepository;
 import com.tripcanvas.api.participant.ParticipantResponse;
+import com.tripcanvas.api.participant.RealtimeAccessNotifier;
 import com.tripcanvas.api.trip.TripDtos.TripRequest;
 import com.tripcanvas.api.trip.TripDtos.CreateTripResponse;
 import com.tripcanvas.api.trip.TripDtos.InviteCodesResponse;
 import com.tripcanvas.api.trip.TripDtos.MyTrip;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,14 +35,16 @@ public class TripService {
     private final ParticipantRepository participants;
     private final InviteRepository invites;
     private final ParticipantTokens tokens;
+    private final RealtimeAccessNotifier realtime;
 
     TripService(TripRepository trips, TripSummaryRepository summaries, ParticipantRepository participants,
-            InviteRepository invites, ParticipantTokens tokens) {
+            InviteRepository invites, ParticipantTokens tokens, RealtimeAccessNotifier realtime) {
         this.trips = trips;
         this.summaries = summaries;
         this.participants = participants;
         this.invites = invites;
         this.tokens = tokens;
+        this.realtime = realtime;
     }
 
     /** 여행, 만든 사람의 참여자 행, 편집용·보기용 초대를 함께 만들고 편집 권한 토큰을 준다. */
@@ -56,7 +60,7 @@ public class TripService {
         return new CreateTripResponse(TripResponse.of(trip), token);
     }
 
-    /** 내가 만든 여행. 최근에 만든 것부터. 장소 수는 {@code trip_summary}에서 읽는다. */
+    /** 내가 만든 여행. 최근에 만든 것부터. 장소 수는 {@code trip_summary}에서 읽는다. 내보낸 참여자는 뺀다. */
     @Transactional(readOnly = true)
     public List<MyTrip> listMine(KakaoAccount me) {
         List<Trip> mine = trips.findAllCreatedBy(me.id());
@@ -66,7 +70,7 @@ public class TripService {
         List<UUID> ids = mine.stream().map(Trip::getId).toList();
         Map<UUID, Integer> pinCounts = summaries.findByTripIdIn(ids).stream()
                 .collect(Collectors.toMap(TripSummary::getTripId, TripSummary::getPinCount));
-        Map<UUID, List<Participant>> people = participants.findByTrip_IdInOrderByIdAsc(ids).stream()
+        Map<UUID, List<Participant>> people = participants.findByTrip_IdInAndRemovedAtIsNullOrderByIdAsc(ids).stream()
                 .collect(Collectors.groupingBy(participant -> participant.getTrip().getId()));
         return mine.stream()
                 .map(trip -> MyTrip.of(trip, pinCounts.getOrDefault(trip.getId(), 0),
@@ -82,12 +86,60 @@ public class TripService {
         return tokens.issue(trip.getCreatedBy().getId(), trip.getId(), InviteRole.EDIT);
     }
 
-    /** 편집용·보기용 초대 코드. 권한마다 가장 최근 것을 준다. */
+    /** 편집용·보기용 초대 코드. 권한마다 만료되지 않은 가장 최근 것을 준다. 없으면 null이다. */
     @Transactional(readOnly = true)
     public InviteCodesResponse inviteCodes(KakaoAccount me, UUID tripId) {
         ownedTrip(me, tripId);
-        List<Invite> all = invites.findByTrip_IdOrderByIdDesc(tripId);
-        return new InviteCodesResponse(latestCode(all, InviteRole.EDIT), latestCode(all, InviteRole.VIEW));
+        return currentCodes(tripId, Instant.now());
+    }
+
+    /**
+     * 이 권한의 링크를 새로 만든다. 이전 링크는 지금 만료된다(결정 0036).
+     * 이미 들어온 사람의 토큰은 그대로 쓴다.
+     */
+    @Transactional
+    public InviteCodesResponse renewInvite(KakaoAccount me, UUID tripId, InviteRole role) {
+        Trip trip = ownedTrip(me, tripId);
+        Instant now = Instant.now();
+        expireOpenInvites(tripId, role, now);
+        invites.save(new Invite(trip, InviteCodes.generate(), role, null));
+        return currentCodes(tripId, now);
+    }
+
+    /** 이 권한의 링크를 닫는다. 새로 만들 때까지 그 권한으로는 들어올 수 없다(결정 0036). */
+    @Transactional
+    public InviteCodesResponse closeInvite(KakaoAccount me, UUID tripId, InviteRole role) {
+        ownedTrip(me, tripId);
+        Instant now = Instant.now();
+        expireOpenInvites(tripId, role, now);
+        return currentCodes(tripId, now);
+    }
+
+    /**
+     * 참여자를 내보낸다(결정 0036). 행은 지우지 않고 내보낸 시각만 적는다.
+     * 그 사람의 토큰은 API 서버가 바로 거절하고, 실시간 서버는 알림을 받아 연결을 닫는다.
+     */
+    @Transactional
+    public void removeParticipant(KakaoAccount me, UUID tripId, UUID participantId) {
+        Trip trip = ownedTrip(me, tripId);
+        Participant participant = participants.findByIdAndTrip_IdAndRemovedAtIsNull(participantId, tripId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "이 여행의 참여자가 아니다."));
+        if (participant.getId().equals(trip.getCreatedBy().getId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "만든 사람은 내보낼 수 없다.");
+        }
+        participant.remove(Instant.now());
+        realtime.participantRemoved(tripId, participantId);
+    }
+
+    /**
+     * 여행을 지운다(결정 0036). 참여자, 초대, 여행 요약, Yjs 저장본이 DB cascade로 함께 지워진다.
+     * 실시간 서버는 알림을 받아 이 여행의 연결을 모두 닫는다.
+     */
+    @Transactional
+    public void delete(KakaoAccount me, UUID tripId) {
+        ownedTrip(me, tripId);
+        realtime.tripDeleted(tripId);
+        trips.deleteTrip(tripId);
     }
 
     @Transactional(readOnly = true)
@@ -133,9 +185,21 @@ public class TripService {
         }
     }
 
-    private static String latestCode(List<Invite> newestFirst, InviteRole role) {
+    private InviteCodesResponse currentCodes(UUID tripId, Instant now) {
+        List<Invite> newestFirst = invites.findByTrip_IdOrderByIdDesc(tripId);
+        return new InviteCodesResponse(latestOpenCode(newestFirst, InviteRole.EDIT, now),
+                latestOpenCode(newestFirst, InviteRole.VIEW, now));
+    }
+
+    private void expireOpenInvites(UUID tripId, InviteRole role, Instant now) {
+        invites.findByTrip_IdOrderByIdDesc(tripId).stream()
+                .filter(invite -> invite.getRole() == role && !invite.isExpiredAt(now))
+                .forEach(invite -> invite.setExpiresAt(now));
+    }
+
+    private static String latestOpenCode(List<Invite> newestFirst, InviteRole role, Instant now) {
         return newestFirst.stream()
-                .filter(invite -> invite.getRole() == role)
+                .filter(invite -> invite.getRole() == role && !invite.isExpiredAt(now))
                 .map(Invite::getToken)
                 .findFirst()
                 .orElse(null);

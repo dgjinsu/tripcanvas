@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tripcanvas.api.ApiIntegrationTest;
 import com.tripcanvas.api.FakeKakaoLocalServer;
 import com.tripcanvas.api.TestSupport;
-import com.tripcanvas.api.auth.ParticipantTokens;
+import com.tripcanvas.api.TestTrips;
 import com.tripcanvas.api.invite.InviteRole;
 import java.time.Duration;
 import java.util.Map;
@@ -47,7 +47,7 @@ class PlaceApiTest {
     FakeKakaoLocalServer kakao;
 
     @Autowired
-    ParticipantTokens tokens;
+    TestTrips trips;
 
     @BeforeEach
     @AfterEach
@@ -327,7 +327,7 @@ class PlaceApiTest {
     void viewTokenAllowed() {
         kakao.reply(KEYWORD, 200, keywordBody(true));
         kakao.reply(COORD, 200, "{\"meta\": {\"total_count\": 0}, \"documents\": []}");
-        String token = tokens.issue(UUID.randomUUID(), UUID.randomUUID(), InviteRole.VIEW);
+        String token = trips.token(InviteRole.VIEW);
 
         assertThat(search(token).param("query", "해운대").exchange()).hasStatusOk();
         assertThat(address(token).param("lat", "37").param("lng", "127").exchange()).hasStatusOk();
@@ -390,7 +390,7 @@ class PlaceApiTest {
     // --- 도우미 ---
 
     private String editToken() {
-        return tokens.issue(UUID.randomUUID(), UUID.randomUUID(), InviteRole.EDIT);
+        return trips.token(InviteRole.EDIT);
     }
 
     private MockMvcRequestBuilder search(String token) {

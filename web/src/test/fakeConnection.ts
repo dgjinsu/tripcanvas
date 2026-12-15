@@ -22,6 +22,8 @@ let state: ConnectionState = {
   localLoaded: false,
 };
 
+const fakeReconnect = vi.fn();
+
 export const fakeConnection = {
   connectTrip: vi.fn((): TripConnection => ({
     doc: new Y.Doc(),
@@ -31,8 +33,12 @@ export const fakeConnection = {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    reconnect: fakeReconnect,
     destroy: () => undefined,
   })),
+
+  /** 화면의 `지금 연결`이 부른다. */
+  reconnect: fakeReconnect,
 
   /** 연결 상태를 바꿔 화면에 알린다. */
   emit(patch: Partial<ConnectionState>) {
@@ -54,5 +60,6 @@ export const fakeConnection = {
     awareness = null;
     state = { status: "connecting", readOnly: false, localLoaded: false };
     fakeConnection.connectTrip.mockClear();
+    fakeReconnect.mockClear();
   },
 };

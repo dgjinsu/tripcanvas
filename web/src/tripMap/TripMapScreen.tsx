@@ -15,7 +15,6 @@ import {
 import {
   nearestStation,
   previewCandidates,
-  type InviteCodes,
   type Participant,
   type Place,
   type Trip,
@@ -42,15 +41,9 @@ import {
 import { confirmPin, moveStop, setPinDay, unconfirmPin } from "../collab/route";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
-import { TripForm } from "../components/TripForm";
-import { Notice } from "../components/ui";
-import {
-  mergeTripEdit,
-  sameTripValues,
-  type TripFormValues,
-} from "../trip/tripForm";
+import type { TripFormValues } from "../trip/tripForm";
 import { Link } from "react-router";
-import { describeImpact, periodImpact, type PeriodImpact } from "./periodEdit";
+import { periodImpact } from "./periodEdit";
 import { isLatLng, type LatLng } from "../geo/latLng";
 import { LineLayer } from "../map/LineLayer";
 import { MapCanvas } from "../map/MapCanvas";
@@ -61,7 +54,7 @@ import { CursorLayer } from "../presence/CursorLayer";
 import { PresenceAvatars } from "../presence/PresenceAvatars";
 import { setPresenceField } from "../presence/awareness";
 import { pinDragHandlers } from "../presence/senders";
-import { useMapPresence } from "../presence/usePresence";
+import { useMapPresence, useOnlineIds } from "../presence/usePresence";
 import { createPlaceResolver } from "../places/placeResolver";
 import { createApiPlaceSearch } from "../places/placeSearch";
 import {
@@ -100,9 +93,14 @@ import {
   type SheetSize,
 } from "./mobileSheet";
 import { buildLodgingRows, routeCenter } from "./lodgingViews";
-import { PeoplePanel } from "./PeoplePanel";
+import { InviteDialog } from "./InviteDialog";
+import { TripSettingsDialog } from "./TripSettingsDialog";
+import type { OwnerTools } from "./tripManage";
 import { PinCard } from "./PinCard";
 import { SearchBox } from "./SearchBox";
+import { StartGuide } from "./StartGuide";
+import { shouldShowStartGuide } from "./emptyTrip";
+import { TripStatus } from "./TripStatus";
 import {
   buildCandidateRows,
   buildPinViews,
@@ -141,7 +139,10 @@ import { useSheetDrag } from "./useSheetDrag";
 type Panel =
   | { type: "pin"; id: string }
   | { type: "page"; id: string }
+  /** 초대와 참여자 다이얼로그(W05) */
   | { type: "people" }
+  /** 여행 설정 다이얼로그(W43) */
+  | { type: "settings" }
   /** 숙소 비교에서 열면 줄마다 처음 고를 카테고리가 숙소다 */
   | { type: "paste"; category?: Category }
   | { type: "lodging" }
@@ -173,7 +174,7 @@ export function TripMapScreen({
   readOnly,
   connection,
   state,
-  invites,
+  owner,
   onUnknownParticipant,
   onSaveTrip,
   loadMap = loadKakaoMap,
@@ -185,7 +186,8 @@ export function TripMapScreen({
   readOnly: boolean;
   connection: TripConnection;
   state: ConnectionState;
-  invites: InviteCodes | null;
+  /** 만든 사람이면 초대 링크와 여행 관리가 있다(결정 0036). 아니면 null이다 */
+  owner: OwnerTools | null;
   /**
    * 문서나 접속 상태에서 목록에 없는 참여자를 만났다. 부르는 쪽이 목록을 다시 받는다(결정 0008).
    * 받기가 실패하면 거절되는 약속을 돌려준다
@@ -281,6 +283,8 @@ export function TripMapScreen({
 
   const [map, setMap] = useState<MapView | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  // 초대·설정 다이얼로그의 "접속 중"
+  const onlineIds = useOnlineIds(awareness);
   // 고른 탭. Day 번호거나 후보 탭(CANDIDATES_TAB)이다. 고른 Day의 동선을 지도에 진하게 그린다.
   const [pickedTab, setTab] = useState(1);
   // 기간을 줄여 고른 Day가 없어지면 마지막 Day를 보여 준다.
@@ -292,6 +296,12 @@ export function TripMapScreen({
   const [onlyLodging, setOnlyLodging] = useState(true);
   const focusDay = days.some((d) => d.number === tab) ? tab : null;
   const [searchText, setSearchText] = useState("");
+  const [guideClosed, setGuideClosed] = useState(false);
+  // 서버와 한 번이라도 맞췄는지. 빈 여행 안내는 그 뒤에만 믿는다. 렌더 중에 한 번만 켠다.
+  const [everSynced, setEverSynced] = useState(state.status === "synced");
+  if (state.status === "synced" && !everSynced) {
+    setEverSynced(true);
+  }
   // 휴대폰 화면(F-10). 시트 크기와 검색 화면은 화면 상태다(결정 0035).
   const mobile = useIsMobile();
   const [sheet, setSheet] = useState<SheetSize>("collapsed");
@@ -786,23 +796,11 @@ export function TripMapScreen({
         )}
         <TripHeader
           trip={trip}
-          {...(canEdit && onSaveTrip
-            ? {
-                onSave: onSaveTrip,
-                impactOf: (values: TripFormValues) =>
-                  periodImpact(
-                    route,
-                    lodging,
-                    values.startDate,
-                    values.endDate,
-                  ),
-              }
+          {...((canEdit && onSaveTrip) || owner
+            ? { onOpenSettings: () => setPanel({ type: "settings" }) }
             : {})}
         />
         <ConnectionBadge state={state} />
-        {readOnly && (
-          <Notice>보기 전용으로 들어왔어요. 내용을 볼 수만 있어요.</Notice>
-        )}
         {!mobile && searchView}
         <TripTabs
           days={days}
@@ -887,6 +885,37 @@ export function TripMapScreen({
         />
       </aside>
 
+      <TripStatus
+        state={state}
+        canEdit={canEdit}
+        onReconnect={() => connection.reconnect()}
+      />
+      {shouldShowStartGuide({
+        pinCount: pins.length,
+        everSynced,
+        canEdit,
+        panelOpen: panel !== null,
+        dismissed: guideClosed,
+      }) && (
+        <StartGuide
+          onSearch={() =>
+            document
+              .querySelector<HTMLInputElement>(
+                '.trip-card input[type="search"]',
+              )
+              ?.focus()
+          }
+          onPaste={() => {
+            setPasteSummary(null);
+            setPanel({ type: "paste" });
+          }}
+          {...(owner !== null
+            ? { onInvite: () => setPanel({ type: "people" }) }
+            : {})}
+          onClose={() => setGuideClosed(true)}
+        />
+      )}
+
       {routeDrag && (
         <div
           className="route-drag-ghost"
@@ -899,16 +928,6 @@ export function TripMapScreen({
 
       <div className="trip-top-right">
         {awareness && <PresenceAvatars awareness={awareness} />}
-        {!canEdit && (
-          <button
-            type="button"
-            className="btn"
-            aria-expanded={panel?.type === "lodging"}
-            onClick={() => toggleLodging()}
-          >
-            숙소
-          </button>
-        )}
         <button
           type="button"
           className="btn"
@@ -919,7 +938,7 @@ export function TripMapScreen({
             )
           }
         >
-          {invites !== null ? "초대" : "참여자"}
+          {owner !== null ? "초대" : "참여자"}
         </button>
       </div>
 
@@ -927,7 +946,7 @@ export function TripMapScreen({
         <MobileTopBar
           trip={trip}
           awareness={awareness}
-          peopleLabel={invites !== null ? "초대" : "참여자"}
+          peopleLabel={owner !== null ? "초대" : "참여자"}
           peopleOpen={panel?.type === "people"}
           onPeople={() =>
             setPanel((current) =>
@@ -953,13 +972,36 @@ export function TripMapScreen({
       )}
 
       {panel?.type === "people" && (
-        <div className="trip-panel">
-          <PeoplePanel
-            participants={participants}
-            meId={meId}
-            invites={invites}
-          />
-        </div>
+        <InviteDialog
+          tripTitle={trip.title}
+          participants={participants}
+          meId={meId}
+          onlineIds={onlineIds}
+          owner={owner}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel?.type === "settings" && (
+        <TripSettingsDialog
+          trip={trip}
+          participants={participants}
+          meId={meId}
+          onlineIds={onlineIds}
+          owner={owner}
+          onClose={() => setPanel(null)}
+          {...(canEdit && onSaveTrip
+            ? {
+                onSave: onSaveTrip,
+                impactOf: (values: TripFormValues) =>
+                  periodImpact(
+                    route,
+                    lodging,
+                    values.startDate,
+                    values.endDate,
+                  ),
+              }
+            : {})}
+        />
       )}
       {panel?.type === "paste" && canEdit && (
         <div className="trip-panel wide">
@@ -1110,6 +1152,26 @@ export function TripMapScreen({
         </div>
       )}
 
+      {!canEdit && !mobile && (
+        <div className="trip-toolbar" role="toolbar" aria-label="보기">
+          <button
+            type="button"
+            className="btn"
+            aria-pressed={tab === CANDIDATES_TAB}
+            onClick={() => setTab(CANDIDATES_TAB)}
+          >
+            후보 보기
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-expanded={panel?.type === "lodging"}
+            onClick={() => toggleLodging()}
+          >
+            숙소
+          </button>
+        </div>
+      )}
       {(canEdit || mobile) && (
         <div className="trip-toolbar" role="toolbar" aria-label="편집">
           {canEdit && (
@@ -1203,69 +1265,14 @@ function LodgingNote({
   );
 }
 
-/** 여행 제목, 기간, 지역. 편집 권한이면 `고치기`로 그 자리에서 고친다(결정 0033) */
+/** 여행 제목, 기간, 지역. 편집 권한이나 만든 사람이면 `설정`으로 여행 설정을 연다(결정 0033, 0036) */
 function TripHeader({
   trip,
-  onSave,
-  impactOf,
+  onOpenSettings,
 }: {
   trip: Trip;
-  onSave?: (values: TripFormValues) => Promise<void>;
-  impactOf?: (values: TripFormValues) => PeriodImpact | null;
+  onOpenSettings?: () => void;
 }) {
-  // 폼을 연 때의 값. 그 뒤 남이 고친 칸은 내가 바꾸지 않았으면 지금 값으로 보낸다.
-  const [opened, setOpened] = useState<TripFormValues | null>(null);
-  const current: TripFormValues = {
-    title: trip.title,
-    startDate: trip.startDate,
-    endDate: trip.endDate,
-    region: trip.region,
-  };
-  const setEditing = (on: boolean) => setOpened(on ? current : null);
-  if (opened !== null && onSave) {
-    const changedByOthers = !sameTripValues(opened, current);
-    return (
-      <TripForm
-        className="trip-edit"
-        heading="여행 정보 고치기"
-        initial={opened}
-        submitLabel="저장"
-        sendingLabel="저장하는 중이에요"
-        errorContext="updateTrip"
-        canCancel
-        onCancel={() => setEditing(false)}
-        submit={async (values) => {
-          await onSave(mergeTripEdit(opened, values, current));
-          setEditing(false);
-        }}
-        note={(values) => {
-          const impact = impactOf?.(mergeTripEdit(opened, values, current));
-          const lines = impact ? describeImpact(impact) : [];
-          return (
-            <>
-              {changedByOthers && (
-                <Notice>
-                  폼을 연 뒤 다른 사람이 여행 정보를 바꿨어요. 내가 고친 칸만
-                  저장하고 나머지는 바뀐 값을 그대로 둬요.
-                </Notice>
-              )}
-              <p className="faint">
-                Day 번호는 그대로예요. 시작 날짜를 옮기면 Day마다 날짜만
-                바뀌어요.
-              </p>
-              {lines.length > 0 && (
-                <Notice tone="warn">
-                  {lines.map((line) => (
-                    <span key={line}>{line}</span>
-                  ))}
-                </Notice>
-              )}
-            </>
-          );
-        }}
-      />
-    );
-  }
   return (
     <div>
       <Link className="back-link" to="/">
@@ -1273,13 +1280,9 @@ function TripHeader({
       </Link>
       <div className="row spread">
         <h1 className="trip-title">{trip.title}</h1>
-        {onSave && (
-          <button
-            type="button"
-            className="btn small"
-            onClick={() => setEditing(true)}
-          >
-            고치기
+        {onOpenSettings && (
+          <button type="button" className="btn small" onClick={onOpenSettings}>
+            설정
           </button>
         )}
       </div>

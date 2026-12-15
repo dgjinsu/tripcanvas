@@ -1,8 +1,9 @@
-import { type Hocuspocus, Server } from "@hocuspocus/server";
+import { type Connection, type Hocuspocus, Server } from "@hocuspocus/server";
 import { createHash } from "node:crypto";
 import type { Socket } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import * as Y from "yjs";
+import type { ParticipantAccess } from "./access.js";
 import type { RealtimeConfig } from "./config.js";
 import type { DocumentStorage, TripSummary } from "./storage.js";
 import {
@@ -20,6 +21,8 @@ export const REALTIME_PATH = "/realtime";
  * - `permission-denied`: 토큰이 틀렸거나 만료됐거나 다른 여행의 문서다. 토큰 문제에만 쓴다.
  * - `document-unavailable`: 토큰은 맞지만 서버가 문서를 열지 못했다(DB에서 못 읽었거나 저장본이 깨졌다).
  *   DB 장애면 잠시 뒤 다시 연결하면 된다. 저장본이 깨졌으면 다시 연결해도 낫지 않는다.
+ *
+ * 참여자를 내보냈거나 여행을 지웠을 때도 `permission-denied`다(결정 0036). 화면은 토큰을 버리고 다시 찾는다.
  *
  * Hocuspocus는 연결 중에 reason 없이 던진 오류를 모두 `permission-denied`로 보낸다.
  * 그래서 연결 중에 던지는 오류는 모두 이유를 단 `ConnectionRejected`로 바꿔 던진다.
@@ -60,16 +63,25 @@ export interface ServerOptions {
   stopOnSignals?: boolean;
   /** 저장 간격과 다시 하기 간격. 테스트에서 줄인다. */
   timing?: Partial<StoreTiming>;
+  /** 서버를 끝낼 때 storage를 닫기 전에 부른다. 접근 알림 듣기를 닫는다. */
+  beforeClose?: () => Promise<void>;
 }
 
 /**
  * Hocuspocus 서버를 만든다. listen()은 부르는 쪽에서 한다.
  * 서버를 끝낼 때(destroy) 남은 문서를 저장한 뒤 storage를 닫는다.
+ * 연결마다 토큰 서명을 확인한 뒤 `access`로 참여자가 아직 여행에 있는지 본다(결정 0036).
  */
 export function createRealtimeServer(
   config: Pick<RealtimeConfig, "port" | "jwtSecret">,
   storage: DocumentStorage,
-  { quiet = false, stopOnSignals = true, timing = {} }: ServerOptions = {},
+  access: ParticipantAccess,
+  {
+    quiet = false,
+    stopOnSignals = true,
+    timing = {},
+    beforeClose,
+  }: ServerOptions = {},
 ): Server<RealtimeContext> {
   const {
     debounceMs,
@@ -149,9 +161,48 @@ export function createRealtimeServer(
         );
         throw new ConnectionRejected(REJECT_REASON.permissionDenied);
       }
+      let active: boolean;
+      try {
+        active = await access.isActive(
+          participant.participantId,
+          participant.tripId,
+        );
+      } catch (error) {
+        // 토큰과 관계없는 실패다. 토큰을 버리게 하지 않는다(결정 0015).
+        logError(
+          `참여자를 확인하지 못해 연결을 거절했다 (${documentName}): ${errorMessage(error)}`,
+        );
+        throw new ConnectionRejected(REJECT_REASON.documentUnavailable);
+      }
+      if (!active) {
+        warn(
+          `내보냈거나 없는 참여자다 (${documentName}, 참여자 ${participant.participantId})`,
+        );
+        throw new ConnectionRejected(REJECT_REASON.permissionDenied);
+      }
       connectionConfig.readOnly = participant.role === "VIEW";
       // 돌려준 값은 이 연결의 context에 들어간다.
       return participant;
+    },
+
+    async connected({ context, connection, documentName }) {
+      // 확인한 뒤 연결이 붙기 전에 내보냈으면 그 알림은 이 연결을 보지 못했다. 붙은 뒤 한 번 더 본다.
+      // 여기서부터 온 알림은 이 연결을 찾는다(recheckConnections).
+      try {
+        if (!(await access.isActive(context.participantId, context.tripId))) {
+          warn(
+            `연결하는 사이 내보낸 참여자라 닫았다 (${documentName}, 참여자 ${context.participantId})`,
+          );
+          connection.close(REVOKED_CLOSE);
+        }
+      } catch (error) {
+        // 그사이 내보낸 알림은 이 연결을 보지 못했을 수 있다. 다음 알림이 언제 올지 모르니 닫는다.
+        // 이유가 document-unavailable이라 화면은 토큰을 지키고 다시 들어온다. 그때 다시 본다.
+        warn(
+          `연결한 뒤 참여자를 다시 확인하지 못해 닫았다 (${documentName}): ${errorMessage(error)}`,
+        );
+        connection.close(RECHECK_FAILED_CLOSE);
+      }
     },
 
     async onLoadDocument({ documentName, document }) {
@@ -223,9 +274,87 @@ export function createRealtimeServer(
     },
 
     async onDestroy() {
-      await storage.close();
+      try {
+        await beforeClose?.();
+      } finally {
+        await storage.close();
+      }
     },
   });
+}
+
+/** 내보낸 참여자의 연결을 닫을 때 보내는 이유. 화면은 문서 연결이 닫히면 다시 인증하고, 그때 거절된다. */
+/** 참여자를 다시 확인하지 못해 닫을 때 쓴다. 화면은 토큰을 지키고 다시 들어온다. */
+export const RECHECK_FAILED_CLOSE = {
+  code: 4503,
+  reason: REJECT_REASON.documentUnavailable,
+};
+
+export const REVOKED_CLOSE = {
+  code: 4403,
+  reason: REJECT_REASON.permissionDenied,
+} as const;
+
+/**
+ * 열린 연결의 참여자가 아직 여행에 있는지 다시 보고, 없으면 그 사람의 연결을 모두 닫는다(결정 0036).
+ * `tripId`를 주면 그 여행의 여행 문서와 핀 페이지 연결만 본다. null이면 모든 연결을 본다.
+ * 참여자마다 한 번만 묻는다. 묻다 실패하면 닫지 않고 다음 알림이나 다시 연결할 때 본다.
+ * 닫은 연결 수를 돌려준다.
+ */
+export async function recheckConnections(
+  instance: Hocuspocus<RealtimeContext>,
+  access: ParticipantAccess,
+  tripId: string | null,
+  log: (message: string) => void = console.error,
+): Promise<number> {
+  const byParticipant = new Map<string, Connection<RealtimeContext>[]>();
+  for (const document of instance.documents.values()) {
+    for (const connection of document.getConnections() as Connection<RealtimeContext>[]) {
+      const context = connection.context as RealtimeContext | undefined;
+      if (context === undefined) {
+        continue;
+      }
+      if (tripId !== null && context.tripId !== tripId) {
+        continue;
+      }
+      const key = `${context.tripId}:${context.participantId}`;
+      const list = byParticipant.get(key);
+      if (list === undefined) {
+        byParticipant.set(key, [connection]);
+      } else {
+        list.push(connection);
+      }
+    }
+  }
+  let closed = 0;
+  for (const connections of byParticipant.values()) {
+    const first = connections[0];
+    if (first === undefined) {
+      continue;
+    }
+    const { participantId, tripId: trip } = first.context;
+    let active: boolean;
+    try {
+      active = await access.isActive(participantId, trip);
+    } catch (error) {
+      // 내보낸 사람일 수 있다. 다음 알림을 기다리지 않고 닫는다. 다시 들어올 때 onAuthenticate가 본다.
+      log(
+        `참여자를 다시 확인하지 못해 닫았다 (여행 ${trip}, 참여자 ${participantId}): ${errorMessage(error)}`,
+      );
+      for (const connection of connections) {
+        connection.close(RECHECK_FAILED_CLOSE);
+      }
+      continue;
+    }
+    if (active) {
+      continue;
+    }
+    for (const connection of connections) {
+      connection.close(REVOKED_CLOSE);
+      closed += 1;
+    }
+  }
+  return closed;
 }
 
 /** 여행 문서면 핀 수를 센다(결정 0010). 여행 문서가 아니면 null이다. */

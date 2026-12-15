@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tripcanvas.api.ApiIntegrationTest;
 import com.tripcanvas.api.FakeKakaoLocalServer;
-import com.tripcanvas.api.auth.ParticipantTokens;
+import com.tripcanvas.api.TestTrips;
 import com.tripcanvas.api.invite.InviteRole;
 import java.util.Map;
 import java.util.UUID;
@@ -31,7 +31,7 @@ class NearestStationApiTest {
     FakeKakaoLocalServer kakao;
 
     @Autowired
-    ParticipantTokens tokens;
+    TestTrips trips;
 
     @BeforeEach
     @AfterEach
@@ -151,11 +151,11 @@ class NearestStationApiTest {
     }
 
     private String editToken() {
-        return tokens.issue(UUID.randomUUID(), UUID.randomUUID(), InviteRole.EDIT);
+        return trips.token(InviteRole.EDIT);
     }
 
     private String viewToken() {
-        return tokens.issue(UUID.randomUUID(), UUID.randomUUID(), InviteRole.VIEW);
+        return trips.token(InviteRole.VIEW);
     }
 
     private MockMvcRequestBuilder nearest(String token) {

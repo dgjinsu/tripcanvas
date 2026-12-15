@@ -1,0 +1,300 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../api/client";
+import type { InviteCodes, Participant, Trip } from "../api/endpoints";
+import { InviteDialog } from "./InviteDialog";
+import { TripSettingsDialog } from "./TripSettingsDialog";
+import type { OwnerTools } from "./tripManage";
+
+const trip: Trip = {
+  id: "t-1",
+  title: "부산 2박 3일",
+  startDate: "2026-03-14",
+  endDate: "2026-03-16",
+  region: "부산",
+};
+
+const participants: Participant[] = [
+  { id: "p-owner", nickname: "진수", color: "#2563EB", owner: true },
+  { id: "p-minji", nickname: "민지", color: "#DB2777", owner: false },
+  { id: "p-junho", nickname: "준호", color: "#047857", owner: false },
+  {
+    id: "p-gone",
+    nickname: "서연",
+    color: "#B45309",
+    owner: false,
+    removed: true,
+  },
+];
+
+function ownerTools(
+  invites: InviteCodes = { edit: "e-code", view: "v-code" },
+  overrides: Partial<OwnerTools> = {},
+): OwnerTools {
+  return {
+    invites,
+    renewInvite: vi.fn(() => Promise.resolve()),
+    closeInvite: vi.fn(() => Promise.resolve()),
+    removeParticipant: vi.fn(() => Promise.resolve()),
+    deleteTrip: vi.fn(() => Promise.resolve()),
+    ...overrides,
+  };
+}
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("초대 다이얼로그 (W05)", () => {
+  it("만든 사람에게 두 링크, 새로 만들기, 접속 여부가 붙은 참여자를 보여 준다", async () => {
+    const user = userEvent.setup();
+    const owner = ownerTools();
+    const onClose = vi.fn();
+    render(
+      <InviteDialog
+        tripTitle={trip.title}
+        participants={participants}
+        meId="p-owner"
+        onlineIds={new Set(["p-owner", "p-minji"])}
+        owner={owner}
+        onClose={onClose}
+      />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "초대" });
+    expect(
+      within(dialog).getByRole<HTMLInputElement>("textbox", {
+        name: "편집용 링크",
+      }).value,
+    ).toBe(`${window.location.origin}/join/e-code`);
+    expect(
+      within(dialog).getByRole<HTMLInputElement>("textbox", {
+        name: "보기용 링크",
+      }).value,
+    ).toBe(`${window.location.origin}/join/v-code`);
+
+    // 내보낸 서연은 목록에 없다.
+    expect(within(dialog).getByText("참여자 3명 · 2명 접속 중")).toBeTruthy();
+    expect(within(dialog).queryByText("서연")).toBeNull();
+    const row = (name: string) => within(dialog).getByText(name).closest("li")!;
+    expect(row("진수").textContent).toContain("만든 사람");
+    expect(row("진수").textContent).toContain("(나)");
+    expect(row("민지").textContent).toContain("접속 중");
+    expect(row("준호").textContent).toContain("지금 없음");
+    // 만든 사람은 내보낼 수 없다.
+    expect(
+      within(row("진수")).queryByRole("button", { name: /내보내기/ }),
+    ).toBeNull();
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "보기용 링크 새로 만들기" }),
+    );
+    expect(owner.renewInvite).toHaveBeenCalledWith("VIEW");
+    expect(
+      await within(dialog).findByText(
+        "보기용 링크를 새로 만들었어요. 새 링크를 보내 주세요.",
+      ),
+    ).toBeTruthy();
+
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("내보내기는 한 번 더 묻고, 고른 사람을 내보낸다", async () => {
+    const user = userEvent.setup();
+    const owner = ownerTools();
+    render(
+      <InviteDialog
+        tripTitle={trip.title}
+        participants={participants}
+        meId="p-owner"
+        onlineIds={new Set()}
+        owner={owner}
+        onClose={() => undefined}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "민지 내보내기" }));
+    const confirm = screen.getByRole("group", { name: "내보내기 확인" });
+    expect(confirm.textContent).toContain("민지님을 내보낼까요?");
+    expect(owner.removeParticipant).not.toHaveBeenCalled();
+
+    await user.click(within(confirm).getByRole("button", { name: "취소" }));
+    expect(screen.queryByRole("group", { name: "내보내기 확인" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "민지 내보내기" }));
+    await user.click(
+      within(screen.getByRole("group", { name: "내보내기 확인" })).getByRole(
+        "button",
+        { name: "내보내기" },
+      ),
+    );
+    expect(owner.removeParticipant).toHaveBeenCalledWith("p-minji");
+    expect(await screen.findByText("민지님을 내보냈어요.")).toBeTruthy();
+  });
+
+  it("내보내기가 실패하면 안내하고 묻는 칸을 그대로 둔다", async () => {
+    const user = userEvent.setup();
+    const owner = ownerTools(undefined, {
+      removeParticipant: () =>
+        Promise.reject(new ApiError(404, "NOT_FOUND", null)),
+    });
+    render(
+      <InviteDialog
+        tripTitle={trip.title}
+        participants={participants}
+        meId="p-owner"
+        onlineIds={new Set()}
+        owner={owner}
+        onClose={() => undefined}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "준호 내보내기" }));
+    await user.click(
+      within(screen.getByRole("group", { name: "내보내기 확인" })).getByRole(
+        "button",
+        { name: "내보내기" },
+      ),
+    );
+    expect(
+      await screen.findByText("이미 내보낸 사람이거나 없는 여행이에요."),
+    ).toBeTruthy();
+    expect(screen.getByRole("group", { name: "내보내기 확인" })).toBeTruthy();
+  });
+
+  it("닫힌 링크는 칸 대신 안내를 보여 준다", () => {
+    render(
+      <InviteDialog
+        tripTitle={trip.title}
+        participants={participants}
+        meId="p-owner"
+        onlineIds={new Set()}
+        owner={ownerTools({ edit: "e-code", view: null })}
+        onClose={() => undefined}
+      />,
+    );
+    expect(screen.queryByRole("textbox", { name: "보기용 링크" })).toBeNull();
+    expect(screen.getByText(/링크가 닫혀 있어요/)).toBeTruthy();
+  });
+
+  it("만든 사람이 아니면 참여자 목록만 보여 준다", () => {
+    render(
+      <InviteDialog
+        tripTitle={trip.title}
+        participants={participants}
+        meId="p-minji"
+        onlineIds={new Set(["p-minji"])}
+        owner={null}
+        onClose={() => undefined}
+      />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "참여자" });
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
+    expect(
+      within(dialog).queryByRole("button", { name: /내보내기/ }),
+    ).toBeNull();
+    expect(within(dialog).queryByText(/새로 만들기/)).toBeNull();
+    expect(
+      within(dialog).getByText("민지").closest("li")?.textContent,
+    ).toContain("(나)");
+  });
+});
+
+describe("여행 설정 (W43)", () => {
+  it("만든 사람에게 기본 정보, 참여자, 링크 관리, 위험 구역을 보여 준다", async () => {
+    const user = userEvent.setup();
+    const owner = ownerTools();
+    render(
+      <TripSettingsDialog
+        trip={trip}
+        participants={participants}
+        meId="p-owner"
+        onlineIds={new Set()}
+        onSave={() => Promise.resolve()}
+        owner={owner}
+        onClose={() => undefined}
+      />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "여행 설정" });
+    expect(within(dialog).getByRole("form", { name: "기본" })).toBeTruthy();
+    expect(within(dialog).getByRole("region", { name: "참여자" })).toBeTruthy();
+
+    const links = within(dialog).getByRole("region", { name: "링크 관리" });
+    await user.click(
+      within(links).getByRole("button", { name: "편집용 링크 새로 만들기" }),
+    );
+    expect(owner.renewInvite).toHaveBeenCalledWith("EDIT");
+    const viewSwitch = within(links).getByRole("switch", {
+      name: "보기용 링크 켜기",
+    });
+    expect((viewSwitch as HTMLInputElement).checked).toBe(true);
+    await user.click(viewSwitch);
+    expect(owner.closeInvite).toHaveBeenCalledWith("VIEW");
+  });
+
+  it("꺼진 링크를 켜면 새 링크를 만든다", async () => {
+    const user = userEvent.setup();
+    const owner = ownerTools({ edit: null, view: "v-code" });
+    render(
+      <TripSettingsDialog
+        trip={trip}
+        participants={participants}
+        meId="p-owner"
+        onlineIds={new Set()}
+        owner={owner}
+        onClose={() => undefined}
+      />,
+    );
+    const editSwitch = screen.getByRole<HTMLInputElement>("switch", {
+      name: "편집용 링크 켜기",
+    });
+    expect(editSwitch.checked).toBe(false);
+    await user.click(editSwitch);
+    expect(owner.renewInvite).toHaveBeenCalledWith("EDIT");
+  });
+
+  it("여행 삭제는 한 번 더 묻고 지운다", async () => {
+    const user = userEvent.setup();
+    const owner = ownerTools();
+    render(
+      <TripSettingsDialog
+        trip={trip}
+        participants={participants}
+        meId="p-owner"
+        onlineIds={new Set()}
+        owner={owner}
+        onClose={() => undefined}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "여행 삭제" }));
+    const confirm = screen.getByRole("group", { name: "여행 삭제 확인" });
+    expect(confirm.textContent).toContain("‘부산 2박 3일’을 지울까요?");
+    expect(owner.deleteTrip).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole("button", { name: "지우기" }));
+    await waitFor(() => expect(owner.deleteTrip).toHaveBeenCalled());
+  });
+
+  it("편집 권한의 손님은 기본 정보만 고친다", () => {
+    render(
+      <TripSettingsDialog
+        trip={trip}
+        participants={participants}
+        meId="p-minji"
+        onlineIds={new Set()}
+        onSave={() => Promise.resolve()}
+        owner={null}
+        onClose={() => undefined}
+      />,
+    );
+    expect(screen.getByRole("form", { name: "기본" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "링크 관리" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "위험 구역" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /내보내기/ })).toBeNull();
+  });
+});

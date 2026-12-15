@@ -112,7 +112,7 @@ export interface RequestOptions {
 
 /** API를 부르고 JSON을 돌려준다. 204면 undefined다. 실패하면 ApiError를 던진다. */
 export async function apiRequest<T>(
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   { auth = { type: "none" }, body }: RequestOptions = {},
 ): Promise<T> {

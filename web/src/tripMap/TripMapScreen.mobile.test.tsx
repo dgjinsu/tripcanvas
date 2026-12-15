@@ -102,6 +102,7 @@ function setup({
     doc,
     awareness: mine,
     getState: () => synced,
+    reconnect: () => undefined,
     subscribe: () => () => undefined,
     destroy: () => undefined,
   };
@@ -116,7 +117,7 @@ function setup({
         readOnly={role === "VIEW"}
         connection={connection}
         state={synced}
-        invites={null}
+        owner={null}
         loadMap={loader}
       />
     </MemoryRouter>,
