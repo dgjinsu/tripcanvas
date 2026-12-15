@@ -2,7 +2,7 @@ package com.tripcanvas.api.error;
 
 import org.springframework.http.HttpStatus;
 
-/** 오류 응답의 {@code code}. docs/architecture.md 'API'의 M2 ~ M4 오류 표와 같다. */
+/** 오류 응답의 {@code code}. docs/architecture.md 'API'의 M2 ~ M5 오류 표와 같다. */
 public enum ErrorCode {
     VALIDATION(HttpStatus.BAD_REQUEST),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED),
@@ -12,7 +12,15 @@ public enum ErrorCode {
     NO_COLOR_LEFT(HttpStatus.CONFLICT),
     INVITE_EXPIRED(HttpStatus.GONE),
     /** 카카오 로컬 API가 실패했거나, 3초 안에 답하지 않았거나, 한도를 넘었다. */
-    KAKAO_UNAVAILABLE(HttpStatus.BAD_GATEWAY);
+    KAKAO_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
+    /** 사진 한 장이 상한(기본 5MB)을 넘었다. */
+    PHOTO_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
+    /** JPEG, PNG, WebP가 아니다. 파일 앞 바이트로 판단한다. */
+    UNSUPPORTED_PHOTO(HttpStatus.UNSUPPORTED_MEDIA_TYPE),
+    /** 여행의 사진 용량 상한(기본 500MB)을 넘는다. */
+    PHOTO_QUOTA_EXCEEDED(HttpStatus.CONFLICT),
+    /** 파일 저장소가 실패했거나 설정되지 않았다. */
+    STORAGE_UNAVAILABLE(HttpStatus.BAD_GATEWAY);
 
     private final HttpStatus status;
 

@@ -14,6 +14,8 @@ import org.springframework.context.annotation.Import;
  *
  * <p>카카오 키와 {@code JWT_SECRET}은 테스트 값이다. 루트 {@code .env}가 있어도 이 값이 이긴다.
  *
+ * <p>사진 저장소는 {@link TestcontainersConfiguration}의 RustFS 컨테이너다.
+ *
  * <p>카카오 서버는 {@link FakeKakaoConfiguration}이, 링크 미리보기가 읽는 사이트와 DNS는 {@link FakeSitesConfiguration}이 흉내 낸다.
  */
 @Target(ElementType.TYPE)
@@ -24,6 +26,9 @@ import org.springframework.context.annotation.Import;
                 "KAKAO_REST_API_KEY=" + ApiIntegrationTest.KAKAO_CLIENT_ID,
                 "KAKAO_CLIENT_SECRET=test-kakao-client-secret",
                 "JWT_SECRET=" + ApiIntegrationTest.JWT_SECRET,
+                // 사진 상한을 작게 둬서 작은 파일로 상한과 용량을 시험한다(photo/PhotoApiTest).
+                "tripcanvas.photos.max-size=" + ApiIntegrationTest.PHOTO_MAX_SIZE,
+                "tripcanvas.photos.trip-quota=" + ApiIntegrationTest.PHOTO_TRIP_QUOTA,
         })
 @AutoConfigureMockMvc
 // 테스트는 지표 내보내기를 꺼 두는데, /actuator/prometheus를 확인하려고 켠다.
@@ -35,4 +40,10 @@ public @interface ApiIntegrationTest {
 
     /** 32바이트를 넘는 테스트 키. */
     String JWT_SECRET = "test-jwt-secret-for-integration-tests-0123456789";
+
+    /** 사진 한 장의 상한. 운영은 5MB다. */
+    String PHOTO_MAX_SIZE = "64KB";
+
+    /** 여행 하나의 사진 용량. 운영은 500MB다. */
+    String PHOTO_TRIP_QUOTA = "150KB";
 }
