@@ -133,10 +133,13 @@ export function toolbarHint({
   undoNote,
   pastePlacing,
   mobile,
+  board = false,
 }: {
   undoNote: string | null;
   pastePlacing: boolean;
   mobile: boolean;
+  /** 보드 보기. 지도가 없으니 카드 끄는 방법을 알린다 */
+  board?: boolean;
 }): string | null {
   if (undoNote !== null) {
     return undoNote;
@@ -145,6 +148,9 @@ export function toolbarHint({
     return mobile
       ? "붙여 넣은 장소의 자리를 지도에서 길게 눌러 찍어 주세요."
       : "붙여 넣은 장소의 자리를 지도에서 우클릭하거나 길게 눌러 찍어 주세요.";
+  }
+  if (board) {
+    return "카드를 끌어 Day와 순서를 정해요.";
   }
   return mobile
     ? null

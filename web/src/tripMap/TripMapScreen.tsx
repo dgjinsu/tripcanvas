@@ -38,7 +38,13 @@ import {
   type Category,
   type PinWriteContext,
 } from "../collab/pins";
-import { confirmPin, moveStop, setPinDay, unconfirmPin } from "../collab/route";
+import {
+  confirmPin,
+  moveStop,
+  placePin,
+  setPinDay,
+  unconfirmPin,
+} from "../collab/route";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
 import type { TripFormValues } from "../trip/tripForm";
@@ -100,6 +106,7 @@ import { PinCard } from "./PinCard";
 import { SearchBox } from "./SearchBox";
 import { StartGuide } from "./StartGuide";
 import { shouldShowStartGuide } from "./emptyTrip";
+import { TripBoard } from "./TripBoard";
 import { TripStatus } from "./TripStatus";
 import {
   buildCandidateRows,
@@ -307,6 +314,9 @@ export function TripMapScreen({
   const [sheet, setSheet] = useState<SheetSize>("collapsed");
   const sheetDrag = useSheetDrag(sheet, setSheet);
   const [searchOpen, setSearchOpen] = useState(false);
+  // 보드 보기(F-07). 데스크톱에만 있다. 지도는 그대로 두고 위를 덮는다(결정 0038).
+  const [view, setView] = useState<"map" | "board">("map");
+  const board = view === "board" && !mobile;
   const dragPresence = useMapPresence(map, awareness);
 
   const ctx: PinWriteContext = useMemo(
@@ -644,6 +654,7 @@ export function TripMapScreen({
   const focusPlace = (place: Place) => {
     // 휴대폰은 검색이 지도를 가린다. 고른 장소를 지도에서 보게 검색을 닫는다. 미리보기는 남긴다.
     setSearchOpen(false);
+    setView("map");
     if (map) {
       map.setView(
         { lat: place.lat, lng: place.lng },
@@ -736,7 +747,24 @@ export function TripMapScreen({
     searchOpen,
     pastePlacing,
   });
-  const hint = toolbarHint({ undoNote, pastePlacing, mobile });
+  const hint = toolbarHint({ undoNote, pastePlacing, mobile, board });
+  const tripHeader = (
+    <TripHeader
+      trip={trip}
+      {...((canEdit && onSaveTrip) || owner
+        ? { onOpenSettings: () => setPanel({ type: "settings" }) }
+        : {})}
+    />
+  );
+  const viewToggle = !mobile && (
+    <button
+      type="button"
+      className="btn"
+      onClick={() => setView(board ? "map" : "board")}
+    >
+      {board ? "지도 보기" : "보드 보기"}
+    </button>
+  );
   const searchView = canEdit && (
     <SearchBox
       text={searchText}
@@ -755,6 +783,7 @@ export function TripMapScreen({
     <div
       className="trip-screen"
       data-layer={mobile ? layer : undefined}
+      data-view={board ? "board" : undefined}
       style={
         sheetDrag.height !== null
           ? ({ "--sheet-h": `${sheetDrag.height}px` } as CSSProperties)
@@ -794,12 +823,7 @@ export function TripMapScreen({
             handlers={sheetDrag.handlers}
           />
         )}
-        <TripHeader
-          trip={trip}
-          {...((canEdit && onSaveTrip) || owner
-            ? { onOpenSettings: () => setPanel({ type: "settings" }) }
-            : {})}
-        />
+        {tripHeader}
         <ConnectionBadge state={state} />
         {!mobile && searchView}
         <TripTabs
@@ -885,6 +909,39 @@ export function TripMapScreen({
         />
       </aside>
 
+      {board && (
+        <TripBoard
+          header={
+            <>
+              {tripHeader}
+              <ConnectionBadge state={state} />
+            </>
+          }
+          days={days}
+          candidates={candidateRows}
+          unscheduled={unscheduledRows}
+          route={route}
+          lodging={lodging}
+          lodgingStates={stayStates}
+          pins={pins}
+          places={places}
+          votes={votes}
+          participants={participants}
+          selections={remote.selections}
+          selectedId={selectedId}
+          canEdit={canEdit}
+          onMove={(pinId, day, at) =>
+            moveStop(doc, pinId, day, at.before, at.after, undo.origin)
+          }
+          onConfirm={(pinId, day, at) =>
+            placePin(doc, pinId, day, at.before, at.after, ctx)
+          }
+          onClearDay={(pinId) => setPinDay(doc, pinId, null, undo.origin)}
+          onSelect={showPin}
+          onRetry={retryRow}
+        />
+      )}
+
       <TripStatus
         state={state}
         canEdit={canEdit}
@@ -894,7 +951,7 @@ export function TripMapScreen({
         pinCount: pins.length,
         everSynced,
         canEdit,
-        panelOpen: panel !== null,
+        panelOpen: panel !== null || board,
         dismissed: guideClosed,
       }) && (
         <StartGuide
@@ -1015,6 +1072,7 @@ export function TripMapScreen({
             onStartPlacing={(key) => {
               if (key !== null) {
                 clearSearch();
+                setView("map");
               }
               pasteReview.startPlacing(key);
             }}
@@ -1154,14 +1212,16 @@ export function TripMapScreen({
 
       {!canEdit && !mobile && (
         <div className="trip-toolbar" role="toolbar" aria-label="보기">
-          <button
-            type="button"
-            className="btn"
-            aria-pressed={tab === CANDIDATES_TAB}
-            onClick={() => setTab(CANDIDATES_TAB)}
-          >
-            후보 보기
-          </button>
+          {!board && (
+            <button
+              type="button"
+              className="btn"
+              aria-pressed={tab === CANDIDATES_TAB}
+              onClick={() => setTab(CANDIDATES_TAB)}
+            >
+              후보 보기
+            </button>
+          )}
           <button
             type="button"
             className="btn"
@@ -1170,6 +1230,7 @@ export function TripMapScreen({
           >
             숙소
           </button>
+          {viewToggle}
         </div>
       )}
       {(canEdit || mobile) && (
@@ -1215,6 +1276,7 @@ export function TripMapScreen({
           >
             숙소
           </button>
+          {viewToggle}
           <span className="faint" role="status">
             {hint}
           </span>

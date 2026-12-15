@@ -1,0 +1,237 @@
+/* 보드 보기(F-07, 시안 W41-Board). 지도 위를 덮는다. 데스크톱에만 있다(결정 0038). */
+
+/* 보드를 보는 동안 지도와 여행 카드는 숨긴다. 지도는 크기를 지켜야 돌아올 때 자리가 그대로다 */
+.trip-screen[data-view="board"] .trip-map {
+  visibility: hidden;
+}
+
+.trip-screen[data-view="board"] .trip-card {
+  display: none;
+}
+
+.trip-board {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.board-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  /* 오른쪽 위의 아바타와 초대 버튼 자리를 비운다 */
+  padding: 10px 260px 6px 16px;
+}
+
+/* 아래 가운데 툴바를 가리지 않게 밑을 비운다 */
+.board-columns {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  min-height: 0;
+  padding: 8px 16px 92px;
+  overflow-x: auto;
+}
+
+/* 가운데 위의 끊김 띠가 칸 머리를 가리지 않게 내린다 */
+.trip-board:has(~ .trip-status .offline-banner) .board-columns {
+  padding-top: 32px;
+}
+
+/* 오른쪽 패널을 열면 그만큼 줄인다. 가려진 Day는 옆으로 밀어 본다 */
+.trip-board:has(~ .trip-panel) .board-columns {
+  margin-right: 376px;
+}
+
+.trip-board:has(~ .trip-panel.wide) .board-columns {
+  margin-right: 396px;
+}
+
+.trip-board:has(~ .trip-panel.pin-page-panel) .board-columns {
+  margin-right: 476px;
+}
+
+.trip-board:has(~ .trip-panel.lodging-wide) .board-columns {
+  margin-right: min(796px, calc(100% - 332px));
+}
+
+.board-column {
+  display: flex;
+  flex: 1 0 248px;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 360px;
+  min-height: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--field);
+}
+
+.board-column.over {
+  border-color: var(--accent);
+}
+
+.board-column-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 4px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.board-column-head i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.board-column-head .faint {
+  font-weight: 400;
+}
+
+.board-cards {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  margin: 0 -4px;
+  padding: 2px 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.board-card {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.board-card.movable {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.board-card.dragging {
+  opacity: 0.4;
+}
+
+.board-card.picked {
+  outline: 2px solid var(--ring);
+}
+
+.board-card:has([aria-current="true"]) {
+  border-color: var(--accent);
+}
+
+.board-card.rejected {
+  opacity: 0.6;
+}
+
+.board-card.rejected strong {
+  text-decoration: line-through;
+}
+
+.board-card-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.board-card.movable .board-card-main {
+  cursor: inherit;
+}
+
+.board-card-main:hover {
+  background: var(--field);
+}
+
+.board-card-main .voter-avatars {
+  flex: none;
+  margin-left: auto;
+}
+
+.board-gap {
+  flex: none;
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* 놓을 자리. 포인터를 받지 않아야 그 아래 칸으로 자리를 고른다 */
+.board-slot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 4px 8px;
+  border: 2px dashed var(--accent);
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-press);
+  font-size: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.board-empty {
+  flex: none;
+  padding: 12px 4px;
+  text-align: center;
+}
+
+.board-foot {
+  flex: none;
+  padding: 8px 4px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.board-note {
+  flex: none;
+  padding: 2px 4px;
+}
+
+.board-unscheduled {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 45%;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.board-unscheduled .list-title {
+  margin: 0;
+  padding: 4px;
+}
+
+/* 이름표가 놓을 자리의 글을 가리지 않게 포인터 아래로 내린다 */
+.trip-board .route-drag-ghost {
+  transform: translate(14px, 14px);
+}
