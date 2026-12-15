@@ -1,6 +1,7 @@
 import { WebSocketStatus } from "@hocuspocus/provider";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  connectPage,
   connectTrip,
   retryDelay,
   type ConnectionState,
@@ -178,6 +179,48 @@ describe("connectTrip", () => {
     expect(t.provider.authenticate).not.toHaveBeenCalled();
     expect(t.provider.destroy).toHaveBeenCalled();
     expect(t.local.destroy).toHaveBeenCalled();
+  });
+});
+
+describe("connectPage", () => {
+  it("핀 페이지 이름으로 연결하고, 기기 저장과 서버보다 먼저 문서를 준비한다", () => {
+    const calls: string[] = [];
+    let name: string | undefined;
+    const connection = connectPage({
+      name: "page:t-1:p-1",
+      token: "jwt",
+      url: "ws://localhost:5173/realtime",
+      persistLocally: true,
+      prepare: (doc) => {
+        calls.push("prepare");
+        doc.getMap("ready").set("ok", true);
+      },
+      createLocalStore: (storeName, doc) => {
+        calls.push(
+          `local ${storeName} ${String(doc.getMap("ready").get("ok"))}`,
+        );
+        return {
+          whenSynced: Promise.resolve(),
+          destroy: () => Promise.resolve(),
+        };
+      },
+      createProvider: (options) => {
+        calls.push("provider");
+        name = options.name;
+        return {
+          isSynced: false,
+          authenticate: () => Promise.resolve(),
+          destroy: () => undefined,
+        };
+      },
+    });
+    expect(calls).toEqual([
+      "prepare",
+      "local tripcanvas.page:t-1:p-1 true",
+      "provider",
+    ]);
+    expect(name).toBe("page:t-1:p-1");
+    connection.destroy();
   });
 });
 

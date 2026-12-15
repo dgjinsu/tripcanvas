@@ -648,6 +648,6 @@
 }
 
 /* 핀 페이지(F-06). 패널 너비는 design-rules.md의 460이다. */
-.trip-panel.page {
+.trip-panel.pin-page-panel {
   width: 460px;
 }

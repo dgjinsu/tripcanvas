@@ -11,3 +11,57 @@ export const PAGE_FRAGMENT = "document-store";
 export function pageFragment(doc: Y.Doc): Y.XmlFragment {
   return doc.getXmlFragment(PAGE_FRAGMENT);
 }
+
+/*
+ * 씨앗. BlockNote는 조각 안에 `blockGroup` 하나를 두고 그 안에 블록을 쓴다.
+ * 빈 페이지를 두 사람이 따로 처음 고치면 각자 `blockGroup`을 만든다. 합치면 둘이 되는데,
+ * 편집기 규칙은 하나만 받아서 y-prosemirror가 한쪽을 통째로 지운다. 한 사람이 쓴 글이 모두 사라진다(원칙 4).
+ * 그래서 모든 기기가 문서를 만들자마자 똑같은 씨앗 업데이트를 넣는다. 고정한 clientID와 같은 내용으로 지은
+ * 항목이라 여러 기기가 넣어도 같은 항목 하나로 합쳐진다. 아무도 `blockGroup`을 따로 만들지 않는다(결정 0028).
+ * 씨앗의 내용, 순서, clientID를 바꾸면 이미 저장된 페이지와 합쳐지지 않는다. 바꾸지 않는다.
+ */
+
+/** 씨앗을 짓는 clientID. 브라우저의 clientID는 무작위 32비트라서 겹칠 가능성은 무시한다 */
+export const PAGE_SEED_CLIENT_ID = 1;
+/** 첫 블록의 id. 블록 id는 문서 안에서만 겹치지 않으면 된다 */
+export const PAGE_SEED_BLOCK_ID = "00000000-0000-4000-8000-000000000000";
+
+let seedUpdate: Uint8Array | null = null;
+
+/**
+ * 빈 첫 블록 하나를 담은 `blockGroup`. BlockNote가 빈 편집기에서 처음 쓰는 모양과 같다.
+ * 이름은 BlockNote 노드 이름 그대로다(대소문자를 지킨다). 이름이나 속성이 편집기 규칙에 맞지 않으면
+ * 편집기가 씨앗을 지우고 새로 만든다. 그러면 씨앗을 넣지 않은 것과 같다.
+ */
+export function pageSeedUpdate(): Uint8Array {
+  if (seedUpdate === null) {
+    const seed = new Y.Doc();
+    seed.clientID = PAGE_SEED_CLIENT_ID;
+    seed.transact(() => {
+      const group = new Y.XmlElement("blockGroup");
+      const container = new Y.XmlElement("blockContainer");
+      const paragraph = new Y.XmlElement("paragraph");
+      pageFragment(seed).insert(0, [group]);
+      group.insert(0, [container]);
+      container.setAttribute("id", PAGE_SEED_BLOCK_ID);
+      container.insert(0, [paragraph]);
+      paragraph.setAttribute("backgroundColor", "default");
+      paragraph.setAttribute("textAlignment", "left");
+      paragraph.setAttribute("textColor", "default");
+    });
+    seedUpdate = Y.encodeStateAsUpdate(seed);
+    seed.destroy();
+  }
+  return seedUpdate;
+}
+
+/**
+ * 페이지 문서에 씨앗을 넣는다. 편집기를 붙이기 전, 문서를 만들자마자 부른다.
+ * 이미 들어 있으면 아무것도 바뀌지 않는다. 되돌리기에 들어가지 않게 출처를 따로 둔다.
+ */
+export function seedPage(doc: Y.Doc): void {
+  Y.applyUpdate(doc, pageSeedUpdate(), PAGE_SEED_ORIGIN);
+}
+
+/** 씨앗을 넣을 때의 출처. 편집기의 되돌리기는 자기 출처만 담는다 */
+export const PAGE_SEED_ORIGIN = Symbol("page-seed");

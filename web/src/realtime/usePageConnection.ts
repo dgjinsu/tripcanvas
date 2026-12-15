@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { seedPage } from "../collab/pinPage";
 import { realtimeUrl } from "../trip/links";
 import {
   connectPage,
@@ -34,6 +35,8 @@ export function usePageConnection(
       token,
       url: realtimeUrl(window.location),
       persistLocally,
+      // 편집기가 쓰기 전에 모든 기기가 같은 씨앗을 넣는다. 빈 페이지를 둘이 따로 처음 고쳐도 글이 사라지지 않는다.
+      prepare: seedPage,
     });
     let active = true;
     const publish = (state: ConnectionState) => {

@@ -760,7 +760,7 @@ export function TripMapScreen({
         </div>
       )}
       {selectedPin && panel?.type === "page" && (
-        <div className="trip-panel page">
+        <div className="trip-panel pin-page-panel">
           <Suspense
             fallback={
               <section className="card">

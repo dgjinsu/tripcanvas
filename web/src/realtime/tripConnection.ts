@@ -99,6 +99,8 @@ export interface DocumentConnectOptions {
   persistLocally: boolean;
   createProvider?: (options: ProviderOptions) => ProviderLike;
   createLocalStore?: (name: string, doc: Y.Doc) => LocalStoreLike | null;
+  /** 문서를 만들자마자, 기기 저장본과 서버보다 먼저 부른다. 핀 페이지는 여기서 씨앗을 넣는다(결정 0028) */
+  prepare?: (doc: Y.Doc) => void;
 }
 
 export interface ConnectOptions extends Omit<DocumentConnectOptions, "name"> {
@@ -149,8 +151,10 @@ export function connectDocument({
   persistLocally,
   createProvider = createHocuspocusProvider,
   createLocalStore = createIndexeddb,
+  prepare,
 }: DocumentConnectOptions): TripConnection {
   const doc = new Y.Doc();
+  prepare?.(doc);
   const listeners = new Set<(state: ConnectionState) => void>();
   let state = INITIAL_CONNECTION_STATE;
   let destroyed = false;
