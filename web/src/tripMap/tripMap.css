@@ -269,3 +269,99 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* 투표(F-12). 체크 아이콘에 `투표`, 내가 투표했으면 채운 `투표함`(design-rules.md의 '화면 글과 범위') */
+.btn.vote {
+  gap: 4px;
+}
+
+.btn.vote.voted {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.voter-avatars .av {
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+}
+
+.voter-more {
+  margin-left: 4px;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.pin-row-main .voter-avatars {
+  margin-left: auto;
+}
+
+/* 동선 번호와 Day가 없는 확정 핀 */
+.pin-row-icon.pin-row-number,
+.pin-row-icon.pin-row-confirmed {
+  border-color: #fff;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pin-row-icon.pin-row-confirmed {
+  background: #3b424d;
+}
+
+.list-title {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+/* 동점이에요 카드 */
+.tie-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--warn-bg, #fff4ec);
+  color: var(--warn-text, #9a3412);
+  font-size: 13px;
+}
+
+.tie-card .faint {
+  color: inherit;
+}
+
+/* 핀 카드의 투표·확정 묶음 */
+.pin-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.confirmed-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ok-bg, #e6f4ea);
+}
+
+.confirmed-box strong {
+  color: var(--ok-text, #1e6b30);
+}
+
+.confirmed-box .faint {
+  color: var(--text-sub);
+}
+
+/* 표가 있는 후보 지우기 확인 */
+.ask-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--danger-text);
+  border-radius: 10px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 13px;
+}

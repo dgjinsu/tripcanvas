@@ -21,7 +21,10 @@ import {
   renamePin,
   setPinMemo,
 } from "../collab/pins";
+import { confirmPin } from "../collab/route";
+import { tripMaps } from "../collab/tripDoc";
 import { createTripUndo } from "../collab/undo";
+import { unvote, vote } from "../collab/votes";
 import type {
   ConnectionState,
   TripConnection,
@@ -579,3 +582,194 @@ function setPinMemoRemote(doc: Y.Doc, pinId: string) {
   setPinMemo(other, pinId, "저녁 7시 전에", "other-device");
   Y.applyUpdate(doc, Y.encodeStateAsUpdate(other), "remote");
 }
+
+describe("투표와 확정 (F-12)", () => {
+  const SPOT = { lat: 35.2, lng: 129.1 };
+
+  function addPin(doc: Y.Doc, name: string, createdAt: number): string {
+    let id = "";
+    act(() => {
+      id = createDroppedPin(
+        doc,
+        { position: SPOT, name },
+        { participantId: "p-owner", origin: "remote", now: () => createdAt },
+      );
+    });
+    return id;
+  }
+
+  async function openFromCandidates(name: RegExp) {
+    await userEvent.click(screen.getByRole("tab", { name: /^후보/ }));
+    // 줄 버튼 뒤에 투표 버튼("…에 투표")이 있다. 앞의 줄 버튼을 누른다.
+    const [row] = within(
+      screen.getByRole("list", { name: "후보 목록" }),
+    ).getAllByRole("button", { name });
+    await userEvent.click(row!);
+  }
+
+  it("핀 카드에서 투표하고 다시 누르면 취소한다. 표 키는 {핀 id}:{참여자 id}다", async () => {
+    const { doc, map } = setup();
+    await map();
+    const id = addPin(doc, "국제시장", 1);
+    await openFromCandidates(/국제시장/);
+
+    const card = screen.getByRole("region", { name: "국제시장" });
+    await userEvent.click(within(card).getByRole("button", { name: "투표" }));
+    expect(tripMaps(doc).votes.has(`${id}:p-minji`)).toBe(true);
+    expect(within(card).getByText("투표 1표")).toBeTruthy();
+
+    await userEvent.click(within(card).getByRole("button", { name: "투표함" }));
+    expect(tripMaps(doc).votes.size).toBe(0);
+  });
+
+  it("후보 목록은 득표순이고, 1위가 같으면 동점이에요 카드를 보여 준다", async () => {
+    const { doc, map } = setup();
+    await map();
+    const a = addPin(doc, "흰여울문화마을", 1);
+    const b = addPin(doc, "국제시장", 2);
+    addPin(doc, "해운대 전통시장", 3);
+    act(() => {
+      vote(doc, b, "p-owner", "remote");
+    });
+    await userEvent.click(screen.getByRole("tab", { name: "후보 3" }));
+    const list = screen.getByRole("list", { name: "후보 목록" });
+    expect(
+      Array.from(list.querySelectorAll("strong")).map((el) => el.textContent),
+    ).toEqual(["국제시장", "흰여울문화마을", "해운대 전통시장"]);
+    expect(screen.queryByText("동점이에요")).toBeNull();
+
+    // 내가 목록에서 흰여울문화마을에 투표하면 1표씩 같아진다.
+    await userEvent.click(
+      within(list).getByRole("button", { name: "흰여울문화마을에 투표" }),
+    );
+    expect(tripMaps(doc).votes.has(`${a}:p-minji`)).toBe(true);
+    expect(screen.getByText("동점이에요")).toBeTruthy();
+    expect(
+      screen.getByText("흰여울문화마을, 국제시장이 1표로 같아요."),
+    ).toBeTruthy();
+  });
+
+  it("확정할 때 Day를 고르면 그 Day 탭에 나오고 후보에서 빠진다. 되돌리면 다시 후보다", async () => {
+    const { doc, map } = setup();
+    await map();
+    const id = addPin(doc, "감천문화마을", 1);
+    await openFromCandidates(/감천문화마을/);
+
+    const card = screen.getByRole("region", { name: "감천문화마을" });
+    await userEvent.click(within(card).getByRole("button", { name: "확정" }));
+    await userEvent.click(
+      within(card).getByRole("button", { name: /^Day 2 · / }),
+    );
+
+    expect(readPins(doc)[0]?.confirmed?.by).toBe("p-minji");
+    expect(tripMaps(doc).stops.get(id)).toMatchObject({ day: 2 });
+    expect(within(card).getByText("확정한 장소예요")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "후보 0" })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("tab", { name: "Day 2" }));
+    expect(
+      within(screen.getByRole("list", { name: "Day 2 동선" })).getByText(
+        "감천문화마을",
+      ),
+    ).toBeTruthy();
+
+    await userEvent.click(
+      within(card).getByRole("button", { name: "확정 되돌리기" }),
+    );
+    expect(readPins(doc)[0]?.confirmed).toBeUndefined();
+    expect(tripMaps(doc).stops.size).toBe(0);
+    expect(screen.getByRole("tab", { name: "후보 1" })).toBeTruthy();
+  });
+
+  it("나중에 정하기로 확정하면 후보 탭 아래 Day를 정하지 않은 확정 장소에 나온다", async () => {
+    const { doc, map } = setup();
+    await map();
+    addPin(doc, "자갈치시장", 1);
+    await openFromCandidates(/자갈치시장/);
+
+    const card = screen.getByRole("region", { name: "자갈치시장" });
+    await userEvent.click(within(card).getByRole("button", { name: "확정" }));
+    await userEvent.click(
+      within(card).getByRole("button", { name: "나중에 정하기" }),
+    );
+
+    expect(tripMaps(doc).stops.size).toBe(0);
+    expect(
+      within(
+        screen.getByRole("list", { name: "Day를 정하지 않은 확정 장소" }),
+      ).getByText("자갈치시장"),
+    ).toBeTruthy();
+  });
+
+  it("표가 있는 후보를 지울 때는 투표한 사람을 보여 주고 한 번 더 묻는다", async () => {
+    const { doc, map } = setup();
+    await map();
+    const id = addPin(doc, "민락회센터", 1);
+    act(() => {
+      vote(doc, id, "p-owner", "remote");
+    });
+    await openFromCandidates(/민락회센터/);
+
+    await userEvent.click(screen.getByRole("button", { name: "장소 지우기" }));
+    expect(readPins(doc)).toHaveLength(1);
+    expect(screen.getByText("진수가 투표한 장소예요.")).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "취소" }));
+    expect(readPins(doc)).toHaveLength(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "장소 지우기" }));
+    await userEvent.click(screen.getByRole("button", { name: "지우기" }));
+    expect(readPins(doc)).toHaveLength(0);
+    expect(tripMaps(doc).votes.size).toBe(0);
+  });
+
+  it("지울지 묻는 동안 남이 표를 모두 취소하면 묻지 않은 상태로 돌아간다", async () => {
+    const { doc, map } = setup();
+    await map();
+    const id = addPin(doc, "민락회센터", 1);
+    act(() => {
+      vote(doc, id, "p-owner", "remote");
+    });
+    await openFromCandidates(/민락회센터/);
+    await userEvent.click(screen.getByRole("button", { name: "장소 지우기" }));
+    expect(screen.getByText("진수가 투표한 장소예요.")).toBeTruthy();
+
+    act(() => {
+      unvote(doc, id, "p-owner", "remote");
+    });
+    expect(screen.queryByText(/투표한 장소예요/)).toBeNull();
+    expect(screen.getByRole("button", { name: "장소 지우기" })).toBeTruthy();
+  });
+
+  it("보기 권한이면 투표와 확정 버튼이 없고 투표한 사람만 보인다", async () => {
+    const { doc, map } = setup({ role: "VIEW" });
+    await map();
+    const id = addPin(doc, "국제시장", 1);
+    act(() => {
+      vote(doc, id, "p-owner", "remote");
+    });
+    await openFromCandidates(/국제시장/);
+
+    expect(
+      screen.queryByRole("button", { name: /^투표함?$|에 투표/ }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "확정" })).toBeNull();
+    expect(
+      screen.getAllByRole("img", { name: "투표한 사람: 진수" }),
+    ).toHaveLength(2);
+  });
+
+  it("다른 사람의 확정이 지도 핀 모양에 바로 반영된다", async () => {
+    const { doc, map } = setup();
+    await map();
+    const id = addPin(doc, "부산역", 1);
+    expect(pinElement(id)?.className).toContain("map-pin--candidate");
+    act(() => {
+      confirmPin(doc, id, 1, { participantId: "p-owner", origin: "remote" });
+    });
+    await waitFor(() =>
+      expect(pinElement(id)?.className).toContain("map-pin--stop"),
+    );
+    expect(pinElement(id)?.textContent).toContain("1");
+  });
+});

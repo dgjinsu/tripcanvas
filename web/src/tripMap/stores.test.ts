@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import type { Place } from "../api/endpoints";
-import { createDroppedPin, renamePin } from "../collab/pins";
+import { createDroppedPin, renamePin, setPinCategory } from "../collab/pins";
+import { confirmPin } from "../collab/route";
+import { vote } from "../collab/votes";
 import type { PlaceResolver } from "../places/placeResolver";
 import { createAwarenessGroup, destroyAwareness } from "../test/awarenessPair";
 import {
   createPinsStore,
   createPlaceLookupStore,
   createRemotePinStore,
+  createRouteStore,
+  createVotesStore,
 } from "./stores";
 
 const place = (placeId: string): Place => ({
@@ -327,5 +331,54 @@ describe("남의 끌기와 선택 저장소", () => {
     const store = createRemotePinStore(null);
     expect(store.getSnapshot().drags.size).toBe(0);
     expect(store.subscribe(() => undefined)).toBeTypeOf("function");
+  });
+});
+
+describe("표와 동선 저장소", () => {
+  const newPin = (doc: Y.Doc) =>
+    createDroppedPin(
+      doc,
+      { position: { lat: 35, lng: 129 } },
+      { participantId: "p1", origin: "me" },
+    );
+
+  it("표 저장소는 투표하면 알리고 새 값을 만든다", () => {
+    const doc = new Y.Doc();
+    const id = newPin(doc);
+    const store = createVotesStore(doc);
+    const listener = vi.fn();
+    const off = store.subscribe(listener);
+    const before = store.getSnapshot();
+
+    vote(doc, id, "p2", "me", () => 7);
+    expect(listener).toHaveBeenCalled();
+    expect(store.getSnapshot()).not.toBe(before);
+    expect(store.getSnapshot().get(id)).toEqual([
+      { participantId: "p2", at: 7 },
+    ]);
+    off();
+  });
+
+  it("동선 저장소는 확정과 카테고리 바꾸기에 따라 Day를 다시 읽는다", () => {
+    const doc = new Y.Doc();
+    const id = newPin(doc);
+    const store = createRouteStore(doc, 3);
+    const listener = vi.fn();
+    const off = store.subscribe(listener);
+
+    confirmPin(doc, id, 2, { participantId: "p1", origin: "me" });
+    expect(listener).toHaveBeenCalled();
+    expect(store.getSnapshot().days.get(2)).toEqual([id]);
+
+    setPinCategory(doc, id, "lodging", "me");
+    expect(store.getSnapshot().days.size).toBe(0);
+    off();
+  });
+
+  it("기간 밖 Day는 Day가 없는 것으로 읽는다", () => {
+    const doc = new Y.Doc();
+    const id = newPin(doc);
+    confirmPin(doc, id, 3, { participantId: "p1", origin: "me" });
+    expect(createRouteStore(doc, 2).getSnapshot().unscheduled).toEqual([id]);
   });
 });

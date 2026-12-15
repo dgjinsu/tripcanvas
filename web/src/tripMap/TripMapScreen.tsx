@@ -20,7 +20,9 @@ import {
   setPinMemo,
   type PinWriteContext,
 } from "../collab/pins";
+import { confirmPin, setPinDay, unconfirmPin } from "../collab/route";
 import { createTripUndo } from "../collab/undo";
+import { unvote, vote } from "../collab/votes";
 import { Notice } from "../components/ui";
 import { isLatLng, type LatLng } from "../geo/latLng";
 import { MapCanvas } from "../map/MapCanvas";
@@ -42,26 +44,38 @@ import type {
   ConnectionState,
   TripConnection,
 } from "../realtime/tripConnection";
-import { formatDate, formatDateRange, tripDays } from "../trip/days";
+import { dayColor } from "../trip/dayColors";
+import {
+  dayCount,
+  formatDate,
+  formatDateRange,
+  tripDays,
+  type TripDay,
+} from "../trip/days";
+import { CandidatesTab } from "./CandidatesTab";
 import { ConnectionBadge } from "./ConnectionBadge";
 import { PeoplePanel } from "./PeoplePanel";
 import { PinCard } from "./PinCard";
 import { PinList } from "./PinList";
 import { SearchBox } from "./SearchBox";
 import {
-  buildPinRows,
+  buildCandidateRows,
   buildPinViews,
+  buildRowsFor,
   drawablePositions,
   foundPlace,
   isPreviewPinId,
   pinLabel,
   pinLocated,
   placesSettled,
+  type PinRow,
 } from "./pinViews";
 import {
   createPinsStore,
   createPlaceLookupStore,
   createRemotePinStore,
+  createRouteStore,
+  createVotesStore,
   type Store,
 } from "./stores";
 import "./tripMap.css";
@@ -122,8 +136,27 @@ export function TripMapScreen({
   const [lookupStore] = useState(() => createPlaceLookupStore(resolver));
   const [pinsStore] = useState(() => createPinsStore(doc));
   const [remoteStore] = useState(() => createRemotePinStore(awareness));
+  const [votesStore] = useState(() => createVotesStore(doc));
+  const days = useMemo(
+    () => tripDays(trip.startDate, trip.endDate),
+    [trip.startDate, trip.endDate],
+  );
+  const totalDays = dayCount(trip.startDate, trip.endDate);
+  // 기간이 바뀌면 기간 밖 Day가 달라지므로 새로 만든다(결정 0021).
+  const routeStore = useMemo(
+    () => createRouteStore(doc, totalDays),
+    [doc, totalDays],
+  );
 
   const pins = useSyncExternalStore(pinsStore.subscribe, pinsStore.getSnapshot);
+  const votes = useSyncExternalStore(
+    votesStore.subscribe,
+    votesStore.getSnapshot,
+  );
+  const route = useSyncExternalStore(
+    routeStore.subscribe,
+    routeStore.getSnapshot,
+  );
   const places = useSyncExternalStore(
     lookupStore.subscribe,
     lookupStore.getSnapshot,
@@ -174,6 +207,10 @@ export function TripMapScreen({
     const known = new Set(participants.map((p) => p.id));
     const fresh = [
       ...pins.map((pin) => pin.createdBy),
+      ...pins.map((pin) => pin.confirmed?.by ?? null),
+      ...[...votes.values()].flatMap((voters) =>
+        voters.map((v) => v.participantId),
+      ),
       ...remote.participantIds,
     ].filter(
       (id): id is string =>
@@ -185,7 +222,7 @@ export function TripMapScreen({
       }
       reportUnknown(fresh);
     }
-  }, [pins, remote.participantIds, participants]);
+  }, [pins, votes, remote.participantIds, participants]);
   const selectedPin =
     panel?.type === "pin"
       ? (pins.find((p) => p.id === panel.id) ?? null)
@@ -319,10 +356,21 @@ export function TripMapScreen({
         selections: remote.selections,
         previews: searchState.places,
         canEdit,
+        votes,
+        route,
       }),
-    [pins, places, remote, searchState.places, canEdit],
+    [pins, places, remote, searchState.places, canEdit, votes, route],
   );
-  const rows = useMemo(() => buildPinRows(pins, places), [pins, places]);
+  const candidateRows = useMemo(
+    () => buildCandidateRows(pins, places, votes),
+    [pins, places, votes],
+  );
+  const unscheduledRows = useMemo(
+    () => buildRowsFor(route.unscheduled, pins, places, votes),
+    [route, pins, places, votes],
+  );
+  const dayRows = (day: number) =>
+    buildRowsFor(route.days.get(day) ?? [], pins, places, votes);
   const pinnedByPlace = useMemo(() => {
     const byPlace = new Map<string, string>();
     for (const pin of pins) {
@@ -377,6 +425,21 @@ export function TripMapScreen({
     focusPlace(place);
   };
 
+  const retryRow = (row: PinRow) => {
+    const pin = pins.find((p) => p.id === row.id);
+    if (pin?.kind === "kakao") {
+      lookupStore.retry(pin.kakao);
+    }
+  };
+
+  const voteRow = (pinId: string, on: boolean) => {
+    if (on) {
+      vote(doc, pinId, meId, undo.origin);
+    } else {
+      unvote(doc, pinId, meId, undo.origin);
+    }
+  };
+
   const showPin = (pinId: string) => {
     setPanel({ type: "pin", id: pinId });
     const pin = pins.find((p) => p.id === pinId);
@@ -428,21 +491,41 @@ export function TripMapScreen({
           />
         )}
         <TripTabs
-          trip={trip}
+          days={days}
           candidates={
-            <PinList
-              rows={rows}
+            <CandidatesTab
+              candidates={candidateRows}
+              unscheduled={unscheduledRows}
               selectedId={selectedId}
+              participants={participants}
+              meId={meId}
+              canEdit={canEdit}
               onSelect={showPin}
-              onRetry={(row) => {
-                const pin = pins.find((p) => p.id === row.id);
-                if (pin?.kind === "kakao") {
-                  lookupStore.retry(pin.kakao);
-                }
-              }}
+              onRetry={retryRow}
+              onVote={(row, on) => voteRow(row.id, on)}
             />
           }
-          candidateCount={rows.length}
+          candidateCount={candidateRows.length}
+          renderDay={(day) => {
+            const rows = dayRows(day.number);
+            return rows.length > 0 ? (
+              <PinList
+                rows={rows}
+                label={`Day ${day.number} 동선`}
+                selectedId={selectedId}
+                participants={participants}
+                meId={meId}
+                dayColor={dayColor(day.number)}
+                onSelect={showPin}
+                onRetry={retryRow}
+              />
+            ) : (
+              <span className="faint">
+                아직 이 Day에 넣은 장소가 없어요. 후보를 확정할 때 Day를 고르면
+                여기에 들어와요.
+              </span>
+            );
+          }}
         />
       </aside>
 
@@ -480,6 +563,12 @@ export function TripMapScreen({
             place={foundPlace(selectedPin, places)}
             located={pinLocated(selectedPin, places)}
             participants={participants}
+            meId={meId}
+            voters={(votes.get(selectedPin.id) ?? []).map(
+              (v) => v.participantId,
+            )}
+            day={route.dayOf.get(selectedPin.id) ?? null}
+            days={days}
             canEdit={canEdit}
             findAddress={findAddress}
             onRename={(name) =>
@@ -491,6 +580,15 @@ export function TripMapScreen({
             onCategory={(category) =>
               setPinCategory(doc, selectedPin.id, category, undo.origin)
             }
+            onVote={(on) => voteRow(selectedPin.id, on)}
+            onConfirm={(day) =>
+              confirmPin(doc, selectedPin.id, day, {
+                participantId: meId,
+                origin: undo.origin,
+              })
+            }
+            onSetDay={(day) => setPinDay(doc, selectedPin.id, day, undo.origin)}
+            onUnconfirm={() => unconfirmPin(doc, selectedPin.id, undo.origin)}
             onDelete={() => {
               deletePin(doc, selectedPin.id, undo.origin);
               setPanel(null);
@@ -543,18 +641,19 @@ function TripHeader({ trip }: { trip: Trip }) {
 
 const CANDIDATES_TAB = 0;
 
-/** Day 탭과 후보 탭. 동선(F-07)은 M6에서 Day 탭에 채운다 */
+/** Day 탭과 후보 탭. Day 탭에는 확정한 장소가 순서대로 나온다. 순서 바꾸기와 거리(F-07)는 M6에서 더한다 */
 function TripTabs({
-  trip,
+  days,
   candidates,
   candidateCount,
+  renderDay,
 }: {
-  trip: Trip;
+  days: readonly TripDay[];
   candidates: ReactNode;
   candidateCount: number;
+  renderDay: (day: TripDay) => ReactNode;
 }) {
   const id = useId();
-  const days = tripDays(trip.startDate, trip.endDate);
   const [selected, setSelected] = useState(1);
   const day = days.find((d) => d.number === selected);
 
@@ -598,7 +697,7 @@ function TripTabs({
             <strong>
               Day {day.number} · {formatDate(day.date)}
             </strong>
-            <span className="faint">아직 동선에 넣은 장소가 없어요.</span>
+            {renderDay(day)}
           </>
         ) : (
           candidates

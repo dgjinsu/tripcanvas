@@ -6,7 +6,7 @@ import * as Y from "yjs";
 export interface TripMaps {
   /** 핀 id → 핀 필드를 담은 Y.Map */
   pins: Y.Map<unknown>;
-  /** 동선 항목 id → `{ pinId, ... }` 한 값 */
+  /** 핀 id → `{ day, order }` 한 값(결정 0021) */
   stops: Y.Map<unknown>;
   /** `{핀 id}:{참여자 id}` → 투표 시각(밀리초) */
   votes: Y.Map<unknown>;

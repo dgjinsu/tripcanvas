@@ -9,10 +9,13 @@ import {
 import type { LatLng } from "../geo/latLng";
 import { CategoryIcon } from "../map/CategoryIcon";
 import { CATEGORY_LABELS } from "../map/pinIcons";
+import { withSubject } from "../text/korean";
+import { formatDate, formatMoment, type TripDay } from "../trip/days";
 import type { PinLocated } from "./pinViews";
+import { VoterAvatars } from "./VoterAvatars";
 
 /**
- * 핀 카드(F-05). 이름, 카테고리, 메모를 고치고 핀을 지운다.
+ * 핀 카드(F-05, F-12). 이름, 카테고리, 메모를 고치고, 투표하고, 확정하고, 핀을 지운다.
  * 카카오 핀의 주소·전화는 화면이 다시 찾은 값이고, 직접 핀의 주소는 좌표로 찾은 값이다. 둘 다 저장하지 않는다(결정 0007).
  */
 export function PinCard({
@@ -21,11 +24,19 @@ export function PinCard({
   place,
   located,
   participants,
+  meId,
+  voters,
+  day,
+  days,
   canEdit,
   findAddress,
   onRename,
   onMemo,
   onCategory,
+  onVote,
+  onConfirm,
+  onSetDay,
+  onUnconfirm,
   onDelete,
   onClose,
 }: {
@@ -36,17 +47,36 @@ export function PinCard({
   place: Place | null;
   located: PinLocated;
   participants: readonly Participant[];
+  meId: string;
+  /** 투표한 참여자 id. 먼저 투표한 사람부터 */
+  voters: readonly string[];
+  /** 확정 핀의 Day. Day가 없거나 후보면 null이다 */
+  day: number | null;
+  /** 여행 기간의 Day들 */
+  days: readonly TripDay[];
   canEdit: boolean;
   findAddress: (latlng: LatLng) => Promise<Address>;
   onRename: (name: string) => void;
   onMemo: (memo: string) => void;
   onCategory: (category: Category) => void;
+  onVote: (on: boolean) => void;
+  /** day가 null이면 나중에 정하기다 */
+  onConfirm: (day: number | null) => void;
+  onSetDay: (day: number | null) => void;
+  onUnconfirm: () => void;
   onDelete: () => void;
   onClose: () => void;
 }) {
   const id = useId();
   const creator = participants.find((p) => p.id === pin.createdBy);
   const position = pin.kind === "dropped" ? pin.position : null;
+  const [askDelete, setAskDelete] = useState(false);
+  // 묻는 동안 남이 표를 모두 취소하거나 확정하면 묻지 않은 상태로 돌아간다. 묻는 조건은 렌더할 때마다 다시 본다.
+  const needsAsk = voters.length > 0 && pin.confirmed === undefined;
+  const voterNames = voters.map(
+    (voterId) =>
+      participants.find((p) => p.id === voterId)?.nickname ?? "알 수 없는 사람",
+  );
 
   return (
     <section className="card pin-card" aria-labelledby={`${id}-title`}>
@@ -117,15 +147,236 @@ export function PinCard({
         )}
       </dl>
 
+      <VoteSection
+        pin={pin}
+        voters={voters}
+        participants={participants}
+        meId={meId}
+        canEdit={canEdit}
+        onVote={onVote}
+      />
+
+      {pin.category !== "lodging" && (
+        <ConfirmSection
+          pin={pin}
+          day={day}
+          days={days}
+          participants={participants}
+          canEdit={canEdit}
+          onConfirm={onConfirm}
+          onSetDay={onSetDay}
+          onUnconfirm={onUnconfirm}
+        />
+      )}
+
       {canEdit && pin.kind === "dropped" && position && (
         <p className="faint">핀을 끌어서 옮길 수 있어요.</p>
       )}
+      {canEdit &&
+        (askDelete && needsAsk ? (
+          <div className="ask-box" role="alertdialog" aria-label="장소 지우기">
+            <strong>
+              {withSubject(voterNames.join(", "))} 투표한 장소예요.
+            </strong>
+            <span>지우면 표도 함께 지워져요. 그래도 지울까요?</span>
+            <div className="row">
+              <button type="button" className="btn danger" onClick={onDelete}>
+                지우기
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setAskDelete(false)}
+              >
+                취소
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="btn danger"
+            onClick={() => (needsAsk ? setAskDelete(true) : onDelete())}
+          >
+            장소 지우기
+          </button>
+        ))}
+    </section>
+  );
+}
+
+/** 투표(시안 W14-PinCard). 한 사람이 한 표이고 다시 누르면 취소한다 */
+function VoteSection({
+  pin,
+  voters,
+  participants,
+  meId,
+  canEdit,
+  onVote,
+}: {
+  pin: Pin;
+  voters: readonly string[];
+  participants: readonly Participant[];
+  meId: string;
+  canEdit: boolean;
+  onVote: (on: boolean) => void;
+}) {
+  const voted = voters.includes(meId);
+  const names = voters
+    .map(
+      (voterId) =>
+        participants.find((p) => p.id === voterId)?.nickname ??
+        "알 수 없는 사람",
+    )
+    .join(", ");
+  return (
+    <div className="pin-section">
+      <div className="row spread">
+        <span className="field-label">투표 {voters.length}표</span>
+        {canEdit && pin.confirmed === undefined && (
+          <button
+            type="button"
+            className={voted ? "btn small vote voted" : "btn small vote"}
+            aria-pressed={voted}
+            onClick={() => onVote(!voted)}
+          >
+            {voted ? "투표함" : "투표"}
+          </button>
+        )}
+      </div>
+      {voters.length > 0 ? (
+        <div className="row">
+          <VoterAvatars ids={voters} participants={participants} max={6} />
+          <span className="faint">{names}</span>
+        </div>
+      ) : (
+        <span className="faint">아직 아무도 투표하지 않았어요.</span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 확정(시안 W23-Confirm). 확정할 때 Day를 고르고, `나중에 정하기`면 Day가 없는 확정이 된다(결정 0021).
+ * 확정한 사람과 시각을 보여 주고 되돌릴 수 있다. 숙소 핀에는 두지 않는다.
+ */
+function ConfirmSection({
+  pin,
+  day,
+  days,
+  participants,
+  canEdit,
+  onConfirm,
+  onSetDay,
+  onUnconfirm,
+}: {
+  pin: Pin;
+  day: number | null;
+  days: readonly TripDay[];
+  participants: readonly Participant[];
+  canEdit: boolean;
+  onConfirm: (day: number | null) => void;
+  onSetDay: (day: number | null) => void;
+  onUnconfirm: () => void;
+}) {
+  const [picking, setPicking] = useState(false);
+  const confirmed = pin.confirmed;
+
+  if (!confirmed) {
+    if (!canEdit) {
+      return null;
+    }
+    if (!picking) {
+      return (
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => setPicking(true)}
+        >
+          확정
+        </button>
+      );
+    }
+    return (
+      <div className="pin-section" role="group" aria-label="확정할 Day">
+        <span className="field-label">어느 Day에 갈까요?</span>
+        <DayPicks
+          days={days}
+          current={undefined}
+          onPick={(picked) => {
+            setPicking(false);
+            onConfirm(picked);
+          }}
+        />
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => setPicking(false)}
+        >
+          취소
+        </button>
+      </div>
+    );
+  }
+
+  const by = participants.find((p) => p.id === confirmed.by);
+  const who = by ? withSubject(by.nickname) : "누군가";
+  return (
+    <div className="pin-section confirmed-box">
+      <strong>확정한 장소예요</strong>
+      <span className="faint">
+        {confirmed.at !== null
+          ? `${who} ${formatMoment(confirmed.at)}에 확정했어요.`
+          : `${who} 확정했어요.`}
+      </span>
+      {canEdit ? (
+        <div role="group" aria-label="Day">
+          <DayPicks days={days} current={day} onPick={onSetDay} />
+        </div>
+      ) : (
+        <span>{day === null ? "Day를 정하지 않았어요." : `Day ${day}`}</span>
+      )}
       {canEdit && (
-        <button type="button" className="btn danger" onClick={onDelete}>
-          장소 지우기
+        <button type="button" className="btn small" onClick={onUnconfirm}>
+          확정 되돌리기
         </button>
       )}
-    </section>
+    </div>
+  );
+}
+
+/** Day 고르기. current가 undefined면 아무것도 누르지 않은 상태다. null은 나중에 정하기다 */
+function DayPicks({
+  days,
+  current,
+  onPick,
+}: {
+  days: readonly TripDay[];
+  current: number | null | undefined;
+  onPick: (day: number | null) => void;
+}) {
+  return (
+    <div className="category-picks">
+      {days.map((d) => (
+        <button
+          key={d.number}
+          type="button"
+          className="category-pick"
+          aria-pressed={current === d.number}
+          onClick={() => onPick(d.number)}
+        >
+          Day {d.number} · {formatDate(d.date)}
+        </button>
+      ))}
+      <button
+        type="button"
+        className="category-pick"
+        aria-pressed={current === null}
+        onClick={() => onPick(null)}
+      >
+        나중에 정하기
+      </button>
+    </div>
   );
 }
 

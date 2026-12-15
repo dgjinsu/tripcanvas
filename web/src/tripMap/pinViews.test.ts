@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Place } from "../api/endpoints";
 import type { DroppedPin, KakaoPin } from "../collab/pins";
+import type { Route } from "../collab/route";
+import type { Voter } from "../collab/votes";
 import {
+  buildCandidateRows,
   buildPinRows,
   buildPinViews,
+  buildRowsFor,
   drawablePositions,
+  findTie,
   pinLabel,
   placesSettled,
   previewPinId,
@@ -172,5 +177,92 @@ describe("후보 목록과 처음 지도 맞추기", () => {
     const done = new Map<string, PlaceLookup>([["k1", { status: "missing" }]]);
     expect(placesSettled(pins, done)).toBe(true);
     expect(drawablePositions(pins, done)).toEqual([{ lat: 35, lng: 129 }]);
+  });
+});
+
+const SEOUL = { lat: 37.5, lng: 127 };
+const votesOf = (entries: Record<string, string[]>) =>
+  new Map<string, Voter[]>(
+    Object.entries(entries).map(([pinId, ids]) => [
+      pinId,
+      ids.map((participantId, i) => ({ participantId, at: i })),
+    ]),
+  );
+const confirmed = { by: "u1", at: 1 };
+
+describe("투표와 확정", () => {
+  const pins = [
+    droppedPin("a", SEOUL, "흰여울문화마을"),
+    droppedPin("b", SEOUL, "국제시장"),
+    droppedPin("c", SEOUL, "민락회센터"),
+    { ...droppedPin("d", SEOUL, "부산역"), confirmed },
+    { ...droppedPin("e", SEOUL, "광안리"), confirmed },
+  ];
+  const votes = votesOf({ a: ["u1"], b: ["u2", "u3"], c: ["u1", "u2"] });
+  const route: Route = {
+    days: new Map([[2, ["d"]]]),
+    unscheduled: ["e"],
+    dayOf: new Map([["d", 2]]),
+  };
+
+  it("후보 목록은 확정 핀을 빼고 득표순이다. 표가 같으면 문서 순서다", () => {
+    const rows = buildCandidateRows(pins, new Map(), votes);
+    expect(rows.map((r) => [r.id, r.voters.length])).toEqual([
+      ["b", 2],
+      ["c", 2],
+      ["a", 1],
+    ]);
+  });
+
+  it("득표 1위가 둘 이상이면 동점이다. 표가 없으면 동점이 아니다", () => {
+    const rows = buildCandidateRows(pins, new Map(), votes);
+    expect(findTie(rows).map((r) => r.id)).toEqual(["b", "c"]);
+    expect(findTie(rows.slice(1))).toEqual([]);
+    expect(findTie(buildCandidateRows(pins, new Map(), new Map()))).toEqual([]);
+  });
+
+  it("확정 핀의 줄은 주어진 순서이고 없는 핀은 건너뛴다", () => {
+    expect(
+      buildRowsFor(["e", "gone", "d"], pins, new Map(), votes).map((r) => [
+        r.id,
+        r.status,
+      ]),
+    ).toEqual([
+      ["e", "confirmed"],
+      ["d", "confirmed"],
+    ]);
+  });
+
+  it("지도에서 후보는 표 수를 붙이고, 확정 핀은 Day 색 번호나 체크로 그린다", () => {
+    const views = buildPinViews({
+      pins,
+      places: new Map(),
+      ...noRemote,
+      previews: [],
+      canEdit: false,
+      votes,
+      route,
+    });
+    const byId = new Map(views.map((v) => [v.id, v]));
+    expect(byId.get("b")).toMatchObject({
+      kind: "candidate",
+      label: "국제시장 · 2표",
+    });
+    expect(byId.get("d")).toMatchObject({
+      kind: "stop",
+      dayColor: "#C2410C",
+      number: 1,
+      label: "부산역",
+    });
+    expect(byId.get("e")).toMatchObject({ kind: "confirmed", label: "광안리" });
+    expect(byId.get("e")?.dayColor).toBeUndefined();
+  });
+
+  it("buildPinRows는 표와 상태를 함께 담는다", () => {
+    const rows = buildPinRows(pins, new Map(), votes);
+    expect(rows.find((r) => r.id === "c")).toMatchObject({
+      status: "candidate",
+      voters: ["u1", "u2"],
+    });
   });
 });
