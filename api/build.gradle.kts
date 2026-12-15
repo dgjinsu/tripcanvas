@@ -32,6 +32,8 @@ dependencies {
     // 링크 미리보기(F-11). 받은 HTML에서 Open Graph를 읽는다.
     implementation("org.jsoup:jsoup:1.21.2")
     runtimeOnly("org.postgresql:postgresql")
+    // 운영 모니터링(결정 0030). Prometheus가 /actuator/prometheus에서 지표를 긁어 간다.
+    runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     testImplementation("org.springframework.boot:spring-boot-starter-actuator-test")
     testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
     testImplementation("org.springframework.boot:spring-boot-starter-flyway-test")

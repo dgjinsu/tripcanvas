@@ -1,0 +1,20 @@
+# Prometheus가 긁어 가는 곳. 모두 Docker 내부망 안이다. 바깥에서는 Grafana로만 본다.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # API 서버. 관리 포트(8081)는 Nginx가 넘기지 않는다(결정 0030).
+  - job_name: api
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["api:8081"]
+
+  # PostgreSQL (DB 크기, 연결 수).
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

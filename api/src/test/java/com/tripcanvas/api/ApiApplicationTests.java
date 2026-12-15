@@ -44,6 +44,18 @@ class ApiApplicationTests {
     }
 
     @Test
+    @DisplayName("Prometheus가 로그인 없이 지표를 긁어 간다")
+    void prometheusScrapesWithoutLogin() {
+        mvc.get().uri("/api/me").exchange();
+
+        assertThat(mvc.get().uri("/actuator/prometheus"))
+                .hasStatusOk()
+                .bodyText()
+                .contains("jvm_memory_used_bytes", "hikaricp_connections_active",
+                        "http_server_requests_seconds_bucket");
+    }
+
+    @Test
     @DisplayName("Flyway가 마이그레이션을 모두 적용해 여섯 테이블을 만든다")
     void flywayCreatesTables() {
         assertThat(flyway.info().pending()).isEmpty();

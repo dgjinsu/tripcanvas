@@ -1,0 +1,60 @@
+name: infra
+
+# 운영 구성(이미지 셋, Nginx, HTTPS, 모니터링, 백업)을 러너에서 통째로 띄워 두드려 본다.
+# 인증서는 자체 서명이고 값은 infra/local.env(가짜 값)다. 이미지를 올리지 않는다.
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+      - "api/Dockerfile"
+      - "api/.dockerignore"
+      - "realtime/Dockerfile"
+      - "realtime/.dockerignore"
+      - "web/Dockerfile"
+      - "web/.dockerignore"
+      - "web/nginx.conf"
+      - ".github/workflows/infra.yml"
+      - ".github/workflows/deploy.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COMPOSE: docker compose -p tripcanvas-local --env-file infra/local.env -f infra/compose.prod.yml -f infra/compose.local.yml
+
+jobs:
+  smoke:
+    name: infra · 운영 구성 띄워 보기
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 셸 스크립트 검사
+        run: shellcheck -s sh infra/deploy.sh infra/smoke-test.sh infra/nginx/nginx-start.sh infra/certbot/certbot.sh infra/backup/*.sh
+
+      - name: Compose 설정 검사
+        run: |
+          $COMPOSE config --quiet
+          # 서버용 설정만으로도 읽히는지 본다(서버의 .env 대신 local.env).
+          docker compose --env-file infra/local.env -f infra/compose.prod.yml config --quiet
+
+      - name: 빌드하고 띄우기
+        run: $COMPOSE up -d --build --wait --wait-timeout 300
+
+      - name: 두드려 보기
+        run: sh infra/smoke-test.sh
+
+      - name: 실패하면 로그 남기기
+        if: failure()
+        run: |
+          $COMPOSE ps -a
+          $COMPOSE logs --no-color --tail 200
+
+      - name: 내리기
+        if: always()
+        run: $COMPOSE down -v

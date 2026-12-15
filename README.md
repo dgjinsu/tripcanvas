@@ -20,7 +20,7 @@
 | 실시간 서버 | Hocuspocus (Node) |
 | API 서버 | Spring Boot + JPA |
 | 저장 | PostgreSQL, S3 호환 파일 저장소 |
-| 배포 | 서버 한 대 + Docker Compose, GitHub Actions |
+| 배포 | 서버 한 대 + Docker Compose, GitHub Actions, Grafana (Prometheus·Loki) |
 
 ## 폴더
 
