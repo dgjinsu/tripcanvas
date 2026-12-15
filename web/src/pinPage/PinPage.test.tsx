@@ -31,6 +31,7 @@ function fakeConnection(doc: Y.Doc): TripConnection {
     awareness: null,
     getState: () => handle.current.state,
     subscribe: () => () => undefined,
+    reconnect: () => undefined,
     destroy: () => undefined,
   };
 }

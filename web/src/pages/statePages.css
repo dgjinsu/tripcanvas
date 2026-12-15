@@ -1,0 +1,162 @@
+/* 지도가 없는 상태 화면: 링크 오류(W52), 없는 페이지(W53) */
+
+.state-page {
+  min-height: 100vh;
+}
+
+.state-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 32px 16px 48px;
+}
+
+.state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.state-actions .btn {
+  height: 44px;
+  padding: 0 22px;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.link-error {
+  box-sizing: border-box;
+  width: min(520px, 100%);
+  padding: 36px 32px 32px;
+  gap: 24px;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16);
+}
+
+.link-error .state-actions .btn {
+  flex: 1;
+}
+
+.link-error-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.link-error-head h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 32px;
+}
+
+.link-error-head p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-sub);
+}
+
+.link-error-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.link-reasons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.link-reasons li,
+.link-hint {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.link-reasons li + li {
+  border-top: 1px solid var(--line);
+}
+
+.link-reasons svg,
+.link-hint svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.link-reasons svg {
+  color: var(--warn-text);
+}
+
+.link-reasons div,
+.link-hint div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.link-reasons strong,
+.link-hint strong {
+  font-size: 14px;
+}
+
+.link-reasons p,
+.link-hint p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-sub);
+}
+
+.link-hint {
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+
+.link-hint svg {
+  color: var(--accent);
+}
+
+.link-hint strong {
+  color: var(--accent-press);
+}
+
+.lost-map {
+  max-width: 100%;
+  height: auto;
+}
+
+.not-found-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.not-found-text h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 40px;
+}
+
+.not-found-text p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--text-sub);
+}

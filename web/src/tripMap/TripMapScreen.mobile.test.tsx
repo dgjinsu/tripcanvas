@@ -102,6 +102,7 @@ function setup({
     doc,
     awareness: mine,
     getState: () => synced,
+    reconnect: () => undefined,
     subscribe: () => () => undefined,
     destroy: () => undefined,
   };

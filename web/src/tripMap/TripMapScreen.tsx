@@ -103,6 +103,9 @@ import { buildLodgingRows, routeCenter } from "./lodgingViews";
 import { PeoplePanel } from "./PeoplePanel";
 import { PinCard } from "./PinCard";
 import { SearchBox } from "./SearchBox";
+import { StartGuide } from "./StartGuide";
+import { shouldShowStartGuide } from "./emptyTrip";
+import { TripStatus } from "./TripStatus";
 import {
   buildCandidateRows,
   buildPinViews,
@@ -292,6 +295,12 @@ export function TripMapScreen({
   const [onlyLodging, setOnlyLodging] = useState(true);
   const focusDay = days.some((d) => d.number === tab) ? tab : null;
   const [searchText, setSearchText] = useState("");
+  const [guideClosed, setGuideClosed] = useState(false);
+  // 서버와 한 번이라도 맞췄는지. 빈 여행 안내는 그 뒤에만 믿는다. 렌더 중에 한 번만 켠다.
+  const [everSynced, setEverSynced] = useState(state.status === "synced");
+  if (state.status === "synced" && !everSynced) {
+    setEverSynced(true);
+  }
   // 휴대폰 화면(F-10). 시트 크기와 검색 화면은 화면 상태다(결정 0035).
   const mobile = useIsMobile();
   const [sheet, setSheet] = useState<SheetSize>("collapsed");
@@ -800,9 +809,6 @@ export function TripMapScreen({
             : {})}
         />
         <ConnectionBadge state={state} />
-        {readOnly && (
-          <Notice>보기 전용으로 들어왔어요. 내용을 볼 수만 있어요.</Notice>
-        )}
         {!mobile && searchView}
         <TripTabs
           days={days}
@@ -887,6 +893,37 @@ export function TripMapScreen({
         />
       </aside>
 
+      <TripStatus
+        state={state}
+        canEdit={canEdit}
+        onReconnect={() => connection.reconnect()}
+      />
+      {shouldShowStartGuide({
+        pinCount: pins.length,
+        everSynced,
+        canEdit,
+        panelOpen: panel !== null,
+        dismissed: guideClosed,
+      }) && (
+        <StartGuide
+          onSearch={() =>
+            document
+              .querySelector<HTMLInputElement>(
+                '.trip-card input[type="search"]',
+              )
+              ?.focus()
+          }
+          onPaste={() => {
+            setPasteSummary(null);
+            setPanel({ type: "paste" });
+          }}
+          {...(invites !== null
+            ? { onInvite: () => setPanel({ type: "people" }) }
+            : {})}
+          onClose={() => setGuideClosed(true)}
+        />
+      )}
+
       {routeDrag && (
         <div
           className="route-drag-ghost"
@@ -899,16 +936,6 @@ export function TripMapScreen({
 
       <div className="trip-top-right">
         {awareness && <PresenceAvatars awareness={awareness} />}
-        {!canEdit && (
-          <button
-            type="button"
-            className="btn"
-            aria-expanded={panel?.type === "lodging"}
-            onClick={() => toggleLodging()}
-          >
-            숙소
-          </button>
-        )}
         <button
           type="button"
           className="btn"
@@ -1109,6 +1136,26 @@ export function TripMapScreen({
         </div>
       )}
 
+      {!canEdit && !mobile && (
+        <div className="trip-toolbar" role="toolbar" aria-label="보기">
+          <button
+            type="button"
+            className="btn"
+            aria-pressed={tab === CANDIDATES_TAB}
+            onClick={() => setTab(CANDIDATES_TAB)}
+          >
+            후보 보기
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-expanded={panel?.type === "lodging"}
+            onClick={() => toggleLodging()}
+          >
+            숙소
+          </button>
+        </div>
+      )}
       {(canEdit || mobile) && (
         <div className="trip-toolbar" role="toolbar" aria-label="편집">
           {canEdit && (

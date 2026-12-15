@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { isApiError } from "../api/client";
 import { errorMessage } from "../api/errorMessages";
+import { inviteProblem, type LinkProblem } from "../auth/linkProblem";
 import {
   getInvite,
   joinInvite,
@@ -20,13 +21,14 @@ import { formatDateRange } from "../trip/days";
 import { findSameNickname, rejoinCandidates } from "../trip/participants";
 import { withTopic } from "../text/korean";
 import { NICKNAME_MAX, nicknameError } from "../trip/tripForm";
+import { LinkErrorPage } from "./LinkErrorPage";
 import type { JoinRedirectState } from "./TripPage";
 
 type InviteState =
   | { status: "loading" }
   | { status: "ok"; invite: InviteInfo }
   /** 없거나 만료된 링크. 다시 시도해도 같다. */
-  | { status: "gone"; message: string }
+  | { status: "gone"; problem: LinkProblem }
   | { status: "error"; message: string };
 
 /** `/join/{code}`. 초대 링크로 들어오는 화면(F-02, 결정 0009). */
@@ -61,11 +63,11 @@ function JoinGate({ code }: { code: string }) {
         if (!active) {
           return;
         }
-        const message = errorMessage(error, "invite");
+        const problem = inviteProblem(error);
         setState(
-          isApiError(error, 404) || isApiError(error, 410)
-            ? { status: "gone", message }
-            : { status: "error", message },
+          problem !== null
+            ? { status: "gone", problem }
+            : { status: "error", message: errorMessage(error, "invite") },
         );
       },
     );
@@ -80,6 +82,9 @@ function JoinGate({ code }: { code: string }) {
   if (state.status === "ok" && hasUsableToken(state.invite.trip.id)) {
     return <Navigate to={`/trips/${state.invite.trip.id}`} replace />;
   }
+  if (state.status === "gone") {
+    return <LinkErrorPage problem={state.problem} />;
+  }
 
   return (
     <div className="page">
@@ -87,12 +92,6 @@ function JoinGate({ code }: { code: string }) {
       <main className="content narrow">
         {state.status === "loading" && (
           <Loading label="초대 정보를 불러오는 중이에요." />
-        )}
-        {state.status === "gone" && (
-          <section className="card">
-            <h1 className="section-title">이 초대 링크로는 들어갈 수 없어요</h1>
-            <p className="sub">{state.message}</p>
-          </section>
         )}
         {state.status === "error" && (
           <Notice tone="warn">
