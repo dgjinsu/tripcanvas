@@ -1,0 +1,152 @@
+// 휴대폰 화면(F-10)의 상태와 계산. 배치는 tripMap.css의 미디어 쿼리가 하고, 여기서는 고르기만 한다(결정 0035).
+
+import { formatKm } from "../geo/distance";
+
+/** 이보다 좁으면 휴대폰 배치다. tripMap.css와 index.css의 미디어 쿼리와 같은 값이다 */
+export const MOBILE_QUERY = "(max-width: 767px)";
+
+/** 아래 시트의 크기. 접으면 Day 탭과 그날 요약, 펼치면 동선 전체가 보인다 */
+export type SheetSize = "collapsed" | "expanded";
+
+/** 접은 시트 높이(px). design-rules.md의 '휴대폰 배치' */
+export const SHEET_COLLAPSED = 200;
+/** 펼친 시트 높이(px). 화면이 낮으면 위 머리줄 아래까지만 편다 */
+export const SHEET_EXPANDED = 560;
+/** 지도 위 머리줄(위 여백 12 + 높이 44 + 아래 여백 16)이 차지하는 높이 */
+export const SHEET_TOP_GAP = 72;
+/** 이보다 적게 움직이면 끌기가 아니라 누르기다 */
+export const SHEET_TAP_PX = 8;
+/** 이보다 빠르게 놓으면(px/ms) 움직인 쪽으로 넘긴다 */
+export const SHEET_FLICK = 0.5;
+
+/** 화면 높이에 맞춘 시트 높이. 펼친 높이는 접은 높이보다 작지 않다 */
+export function sheetHeights(viewportHeight: number): {
+  collapsed: number;
+  expanded: number;
+} {
+  const expanded = Math.min(
+    SHEET_EXPANDED,
+    Math.max(SHEET_COLLAPSED, viewportHeight - SHEET_TOP_GAP),
+  );
+  return { collapsed: SHEET_COLLAPSED, expanded };
+}
+
+/** 손잡이를 끄는 동안의 높이. 시작 높이에서 끈 만큼(아래가 +) 바꾸고 접은·펼친 높이 사이로 묶는다 */
+export function dragSheetHeight(
+  startHeight: number,
+  dy: number,
+  heights: { collapsed: number; expanded: number },
+): number {
+  return Math.min(
+    heights.expanded,
+    Math.max(heights.collapsed, startHeight - dy),
+  );
+}
+
+/**
+ * 손을 뗀 뒤의 시트 크기. 거의 움직이지 않았으면 누르기로 보고 바꾼다.
+ * 빠르게 튕겼으면 그 방향으로, 아니면 놓은 높이가 가까운 쪽으로 간다.
+ */
+export function snapSheet(
+  from: SheetSize,
+  dy: number,
+  velocity: number,
+  heights: { collapsed: number; expanded: number },
+): SheetSize {
+  if (Math.abs(dy) < SHEET_TAP_PX) {
+    return from === "collapsed" ? "expanded" : "collapsed";
+  }
+  if (velocity > SHEET_FLICK) {
+    return "collapsed";
+  }
+  if (velocity < -SHEET_FLICK) {
+    return "expanded";
+  }
+  const start = heights[from];
+  const height = dragSheetHeight(start, dy, heights);
+  const middle = (heights.collapsed + heights.expanded) / 2;
+  return height > middle ? "expanded" : "collapsed";
+}
+
+/**
+ * 휴대폰에서 지도 위에 무엇이 떠 있는지.
+ * - `sheet`: 지도와 아래 시트
+ * - `card`: 지도와 아래 핀 카드·참여자 카드. 시트는 숨긴다
+ * - `screen`: 검색, 붙여넣기, 숙소 비교, 핀 페이지, 여행 설정을 화면 가득 연다
+ * - `placing`: 붙여 넣은 장소의 자리를 찍는 동안. 지도만 보인다
+ */
+export type MobileLayer = "sheet" | "card" | "screen" | "placing";
+
+export type PanelType =
+  "pin" | "page" | "people" | "paste" | "lodging" | "settings";
+
+export function mobileLayer({
+  panel,
+  searchOpen,
+  pastePlacing,
+}: {
+  panel: PanelType | null;
+  searchOpen: boolean;
+  pastePlacing: boolean;
+}): MobileLayer {
+  if (panel === "paste" && pastePlacing) {
+    return "placing";
+  }
+  if (panel === "pin" || panel === "people") {
+    return "card";
+  }
+  if (panel !== null || searchOpen) {
+    return "screen";
+  }
+  return "sheet";
+}
+
+/** 시트 맨 위의 그날 요약. `Day 2 · 3곳 · 직선 16.3km` */
+export function daySummary({
+  day,
+  places,
+  meters,
+}: {
+  day: number;
+  /** 그날 동선의 장소 수. 숙소는 세지 않는다 */
+  places: number;
+  /** 구간 직선 거리의 합. 잴 구간이 없으면 null이다 */
+  meters: number | null;
+}): string {
+  if (places === 0) {
+    return `Day ${day} · 아직 장소가 없어요`;
+  }
+  return [
+    `Day ${day}`,
+    `${places}곳`,
+    meters !== null && `직선 ${formatKm(meters)}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/**
+ * 툴바 안내 글. 되돌리기 안내가 먼저고, 자리를 찍는 중이면 찍는 방법을 알린다.
+ * 휴대폰은 지도를 가리지 않게 평소 안내를 쓰지 않는다(null).
+ */
+export function toolbarHint({
+  undoNote,
+  pastePlacing,
+  mobile,
+}: {
+  undoNote: string | null;
+  pastePlacing: boolean;
+  mobile: boolean;
+}): string | null {
+  if (undoNote !== null) {
+    return undoNote;
+  }
+  if (pastePlacing) {
+    return mobile
+      ? "붙여 넣은 장소의 자리를 지도에서 길게 눌러 찍어 주세요."
+      : "붙여 넣은 장소의 자리를 지도에서 우클릭하거나 길게 눌러 찍어 주세요.";
+  }
+  return mobile
+    ? null
+    : "지도를 우클릭하거나 길게 누르면 그 자리에 장소를 넣어요.";
+}

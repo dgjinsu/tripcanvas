@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import {
@@ -40,7 +41,6 @@ import {
 import { confirmPin, moveStop, setPinDay, unconfirmPin } from "../collab/route";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
-import { Notice } from "../components/ui";
 import type { TripFormValues } from "../trip/tripForm";
 import { Link } from "react-router";
 import { periodImpact } from "./periodEdit";
@@ -80,12 +80,27 @@ import { PastePanel } from "./PastePanel";
 import { createPasteReview, isRowReady, rowToPin } from "./pasteReview";
 import { DayRoute, GripIcon } from "./DayRoute";
 import { LodgingPanel } from "./LodgingPanel";
+import {
+  MobileAddButton,
+  MobileScreenHead,
+  MobileTopBar,
+  SheetHandle,
+} from "./MobileChrome";
+import {
+  daySummary,
+  mobileLayer,
+  toolbarHint,
+  type SheetSize,
+} from "./mobileSheet";
 import { buildLodgingRows, routeCenter } from "./lodgingViews";
 import { InviteDialog } from "./InviteDialog";
 import { TripSettingsDialog } from "./TripSettingsDialog";
 import type { OwnerTools } from "./tripManage";
 import { PinCard } from "./PinCard";
 import { SearchBox } from "./SearchBox";
+import { StartGuide } from "./StartGuide";
+import { shouldShowStartGuide } from "./emptyTrip";
+import { TripStatus } from "./TripStatus";
 import {
   buildCandidateRows,
   buildPinViews,
@@ -117,7 +132,9 @@ import {
 import { buildRouteLines, dayPlan, planLegs } from "./routeViews";
 import "./tripMap.css";
 import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
+import { useIsMobile } from "./useIsMobile";
 import { useRouteDrag } from "./useRouteDrag";
+import { useSheetDrag } from "./useSheetDrag";
 
 type Panel =
   | { type: "pin"; id: string }
@@ -279,6 +296,17 @@ export function TripMapScreen({
   const [onlyLodging, setOnlyLodging] = useState(true);
   const focusDay = days.some((d) => d.number === tab) ? tab : null;
   const [searchText, setSearchText] = useState("");
+  const [guideClosed, setGuideClosed] = useState(false);
+  // 서버와 한 번이라도 맞췄는지. 빈 여행 안내는 그 뒤에만 믿는다. 렌더 중에 한 번만 켠다.
+  const [everSynced, setEverSynced] = useState(state.status === "synced");
+  if (state.status === "synced" && !everSynced) {
+    setEverSynced(true);
+  }
+  // 휴대폰 화면(F-10). 시트 크기와 검색 화면은 화면 상태다(결정 0035).
+  const mobile = useIsMobile();
+  const [sheet, setSheet] = useState<SheetSize>("collapsed");
+  const sheetDrag = useSheetDrag(sheet, setSheet);
+  const [searchOpen, setSearchOpen] = useState(false);
   const dragPresence = useMapPresence(map, awareness);
 
   const ctx: PinWriteContext = useMemo(
@@ -614,6 +642,8 @@ export function TripMapScreen({
   };
 
   const focusPlace = (place: Place) => {
+    // 휴대폰은 검색이 지도를 가린다. 고른 장소를 지도에서 보게 검색을 닫는다. 미리보기는 남긴다.
+    setSearchOpen(false);
     if (map) {
       map.setView(
         { lat: place.lat, lng: place.lng },
@@ -692,6 +722,7 @@ export function TripMapScreen({
   };
 
   const showPin = (pinId: string) => {
+    setSearchOpen(false);
     setPanel({ type: "pin", id: pinId });
     const pin = pins.find((p) => p.id === pinId);
     const position = pin ? drawablePositions([pin], places)[0] : undefined;
@@ -700,8 +731,36 @@ export function TripMapScreen({
     }
   };
 
+  const layer = mobileLayer({
+    panel: panel?.type ?? null,
+    searchOpen,
+    pastePlacing,
+  });
+  const hint = toolbarHint({ undoNote, pastePlacing, mobile });
+  const searchView = canEdit && (
+    <SearchBox
+      text={searchText}
+      state={searchState}
+      pinnedByPlace={pinnedByPlace}
+      onText={changeSearch}
+      onFocusPlace={focusPlace}
+      onAdd={addPlace}
+      onShowPin={showPin}
+      onMore={() => searchBox.loadMore()}
+      onRetry={() => searchBox.retry()}
+    />
+  );
+
   return (
-    <div className="trip-screen">
+    <div
+      className="trip-screen"
+      data-layer={mobile ? layer : undefined}
+      style={
+        sheetDrag.height !== null
+          ? ({ "--sheet-h": `${sheetDrag.height}px` } as CSSProperties)
+          : undefined
+      }
+    >
       <div className="trip-map">
         <MapCanvas loadMap={loadMap} onReady={setMap}>
           {(view) => (
@@ -723,7 +782,18 @@ export function TripMapScreen({
         </MapCanvas>
       </div>
 
-      <aside className="trip-card card">
+      <aside
+        className="trip-card card"
+        data-sheet={mobile ? sheet : undefined}
+        aria-label={mobile ? "일정 시트" : undefined}
+      >
+        {mobile && (
+          <SheetHandle
+            size={sheet}
+            onSize={setSheet}
+            handlers={sheetDrag.handlers}
+          />
+        )}
         <TripHeader
           trip={trip}
           {...((canEdit && onSaveTrip) || owner
@@ -731,22 +801,7 @@ export function TripMapScreen({
             : {})}
         />
         <ConnectionBadge state={state} />
-        {readOnly && (
-          <Notice>보기 전용으로 들어왔어요. 내용을 볼 수만 있어요.</Notice>
-        )}
-        {canEdit && (
-          <SearchBox
-            text={searchText}
-            state={searchState}
-            pinnedByPlace={pinnedByPlace}
-            onText={changeSearch}
-            onFocusPlace={focusPlace}
-            onAdd={addPlace}
-            onShowPin={showPin}
-            onMore={() => searchBox.loadMore()}
-            onRetry={() => searchBox.retry()}
-          />
-        )}
+        {!mobile && searchView}
         <TripTabs
           days={days}
           selected={tab}
@@ -763,7 +818,7 @@ export function TripMapScreen({
               onSelect={showPin}
               onRetry={retryRow}
               onVote={(row, on) => voteRow(row.id, on)}
-              {...(canEdit
+              {...(canEdit && !mobile
                 ? {
                     unscheduledGrip: (row: PinRow) => (
                       <span
@@ -785,26 +840,81 @@ export function TripMapScreen({
           candidateCount={candidateRows.length}
           renderDay={(day) => {
             const plan = dayPlan(route, lodging, day.number);
+            const rows = dayRows(day.number);
+            const legs = planLegs(plan, pins, places);
+            // 휴대폰에서는 동선을 보기만 한다. 순서는 넓은 화면에서 바꾼다(결정 0035).
+            const canReorder = canEdit && !mobile;
             return (
-              <DayRoute
-                day={day.number}
-                rows={dayRows(day.number)}
-                start={lodgingRow(plan.start)}
-                end={lodgingRow(plan.end)}
-                legs={planLegs(plan, pins, places)}
-                color={dayColor(day.number)}
-                selectedId={selectedId}
-                canEdit={canEdit}
-                drag={routeDrag}
-                grip={grip}
-                onStep={(pinId, delta) => stepStop(day.number, pinId, delta)}
-                onSelect={showPin}
-                onRetry={retryRow}
-              />
+              <>
+                {mobile && (
+                  <p className="sheet-summary">
+                    {daySummary({
+                      day: day.number,
+                      places: rows.length,
+                      meters:
+                        legs.end !== null || legs.legs.some((l) => l !== null)
+                          ? legs.total
+                          : null,
+                    })}
+                  </p>
+                )}
+                <DayRoute
+                  day={day.number}
+                  rows={rows}
+                  start={lodgingRow(plan.start)}
+                  end={lodgingRow(plan.end)}
+                  legs={legs}
+                  color={dayColor(day.number)}
+                  selectedId={selectedId}
+                  canEdit={canReorder}
+                  drag={routeDrag}
+                  grip={grip}
+                  onStep={(pinId, delta) => stepStop(day.number, pinId, delta)}
+                  onSelect={showPin}
+                  onRetry={retryRow}
+                />
+                {mobile && canEdit && rows.length > 1 && (
+                  <p className="faint">
+                    휴대폰에서는 순서를 보기만 해요. 순서는 넓은 화면에서
+                    바꿔요.
+                  </p>
+                )}
+              </>
             );
           }}
         />
       </aside>
+
+      <TripStatus
+        state={state}
+        canEdit={canEdit}
+        onReconnect={() => connection.reconnect()}
+      />
+      {shouldShowStartGuide({
+        pinCount: pins.length,
+        everSynced,
+        canEdit,
+        panelOpen: panel !== null,
+        dismissed: guideClosed,
+      }) && (
+        <StartGuide
+          onSearch={() =>
+            document
+              .querySelector<HTMLInputElement>(
+                '.trip-card input[type="search"]',
+              )
+              ?.focus()
+          }
+          onPaste={() => {
+            setPasteSummary(null);
+            setPanel({ type: "paste" });
+          }}
+          {...(owner !== null
+            ? { onInvite: () => setPanel({ type: "people" }) }
+            : {})}
+          onClose={() => setGuideClosed(true)}
+        />
+      )}
 
       {routeDrag && (
         <div
@@ -818,16 +928,6 @@ export function TripMapScreen({
 
       <div className="trip-top-right">
         {awareness && <PresenceAvatars awareness={awareness} />}
-        {!canEdit && (
-          <button
-            type="button"
-            className="btn"
-            aria-expanded={panel?.type === "lodging"}
-            onClick={() => toggleLodging()}
-          >
-            숙소
-          </button>
-        )}
         <button
           type="button"
           className="btn"
@@ -841,6 +941,35 @@ export function TripMapScreen({
           {owner !== null ? "초대" : "참여자"}
         </button>
       </div>
+
+      {mobile && (
+        <MobileTopBar
+          trip={trip}
+          awareness={awareness}
+          peopleLabel={owner !== null ? "초대" : "참여자"}
+          peopleOpen={panel?.type === "people"}
+          onPeople={() =>
+            setPanel((current) =>
+              current?.type === "people" ? null : { type: "people" },
+            )
+          }
+        />
+      )}
+      {mobile && canEdit && (
+        <MobileAddButton onClick={() => setSearchOpen(true)} />
+      )}
+      {mobile && searchOpen && (
+        <div className="trip-panel screen mobile-search">
+          <MobileScreenHead
+            title="장소 검색"
+            onBack={() => setSearchOpen(false)}
+          />
+          {searchView}
+          <p className="faint">
+            찾는 곳이 없으면 지도를 길게 눌러 직접 찍어요.
+          </p>
+        </div>
+      )}
 
       {panel?.type === "people" && (
         <InviteDialog
@@ -1022,36 +1151,15 @@ export function TripMapScreen({
         </div>
       )}
 
-      {canEdit && (
-        <div className="trip-toolbar" role="toolbar" aria-label="편집">
+      {!canEdit && !mobile && (
+        <div className="trip-toolbar" role="toolbar" aria-label="보기">
           <button
             type="button"
             className="btn"
-            disabled={!canUndo}
-            onClick={() => runUndo("undo")}
+            aria-pressed={tab === CANDIDATES_TAB}
+            onClick={() => setTab(CANDIDATES_TAB)}
           >
-            되돌리기
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={!canRedo}
-            onClick={() => runUndo("redo")}
-          >
-            다시 하기
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-expanded={panel?.type === "paste"}
-            onClick={() => {
-              setPasteSummary(null);
-              setPanel((current) =>
-                current?.type === "paste" ? null : { type: "paste" },
-              );
-            }}
-          >
-            붙여넣기
+            후보 보기
           </button>
           <button
             type="button"
@@ -1061,12 +1169,63 @@ export function TripMapScreen({
           >
             숙소
           </button>
+        </div>
+      )}
+      {(canEdit || mobile) && (
+        <div className="trip-toolbar" role="toolbar" aria-label="편집">
+          {canEdit && (
+            <>
+              <button
+                type="button"
+                className="btn"
+                disabled={!canUndo}
+                onClick={() => runUndo("undo")}
+              >
+                되돌리기
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={!canRedo}
+                onClick={() => runUndo("redo")}
+              >
+                다시 하기
+              </button>
+              <button
+                type="button"
+                className="btn"
+                aria-expanded={panel?.type === "paste"}
+                onClick={() => {
+                  setPasteSummary(null);
+                  setPanel((current) =>
+                    current?.type === "paste" ? null : { type: "paste" },
+                  );
+                }}
+              >
+                붙여넣기
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="btn"
+            aria-expanded={panel?.type === "lodging"}
+            onClick={() => toggleLodging()}
+          >
+            숙소
+          </button>
           <span className="faint" role="status">
-            {undoNote ??
-              (pastePlacing
-                ? "붙여 넣은 장소의 자리를 지도에서 우클릭하거나 길게 눌러 찍어 주세요."
-                : "지도를 우클릭하거나 길게 누르면 그 자리에 장소를 넣어요.")}
+            {hint}
           </span>
+          {mobile && pastePlacing && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => pasteReview.startPlacing(null)}
+            >
+              찍기 취소
+            </button>
+          )}
         </div>
       )}
     </div>

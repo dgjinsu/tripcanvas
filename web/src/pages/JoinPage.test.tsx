@@ -208,22 +208,29 @@ describe("입장 화면", () => {
     );
   });
 
-  it("없는 링크와 만료된 링크를 안내한다", async () => {
+  it("없는 링크와 만료된 링크를 안내한다 (W52)", async () => {
     setup({ "GET /api/invites/code-a": problem(404, "NOT_FOUND") });
     expect(
-      await screen.findByText("없는 초대 링크예요. 링크를 다시 확인해 주세요."),
+      await screen.findByRole("heading", {
+        name: "이 초대 링크로는 들어갈 수 없어요",
+      }),
     ).toBeTruthy();
+    expect(screen.getByText("주소 일부가 빠졌을 수 있어요")).toBeTruthy();
+    expect(screen.queryByText("링크가 만료되었어요")).toBeNull();
+    expect(screen.getByText("초대한 사람에게 새 링크 받기")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "처음 화면으로" }).getAttribute("href"),
+    ).toBe("/");
+    // 다시 시도해도 같은 링크라 다시 시도 버튼을 두지 않는다.
+    expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
     cleanup();
 
     setup(
       { "GET /api/invites/code-b": problem(410, "INVITE_EXPIRED") },
       "/join/code-b",
     );
-    expect(
-      await screen.findByText(
-        "만료된 초대 링크예요. 만든 사람에게 새 링크를 받아 주세요.",
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText("링크가 만료되었어요")).toBeTruthy();
+    expect(screen.queryByText("주소 일부가 빠졌을 수 있어요")).toBeNull();
   });
 
   it("고른 색을 방금 다른 사람이 쓰면 안내하고 색을 다시 받는다", async () => {

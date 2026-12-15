@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>핀 페이지 (휴대폰)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+button{font:inherit}
+.sub{font-size:12px;color:#5B6370}
+.av{width:28px;height:28px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;border:2px solid #fff;box-sizing:border-box;flex:0 0 auto}
+.st{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap}
+.st.ok{background:#E6F4EA;color:#1E6B30}
+.st.wait{background:#F1F3F5;color:#3B424D}
+.ib{width:44px;height:44px;border:0;background:transparent;color:#1A1D23;display:flex;align-items:center;justify-content:center;padding:0;flex:0 0 auto}
+.info{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;font-size:14px;color:#1A1D23;text-decoration:none;border-top:1px solid #E3E6EB}
+.h2{font-size:15px;font-weight:700;margin:0}
+.chk{display:flex;align-items:center;gap:12px;min-height:44px;font-size:14px;cursor:pointer}
+.box{width:22px;height:22px;border-radius:6px;border:2px solid #D5DAE0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.blk{flex:1;height:52px;border:0;background:transparent;color:#3B424D;font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #fff; font-family: 'Noto Sans KR', system-ui, sans-serif; color: #1A1D23; display: flex; flex-direction: column">
+<header style="height: 56px; flex: 0 0 auto; display: flex; align-items: center; gap: 4px; padding: 0 4px; border-bottom: 1px solid #E3E6EB">
+<button type="button" class="ib" aria-label="지도로 돌아가기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<strong style="flex: 1; min-width: 0; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">광안리 오션뷰 숙소</strong>
+<div aria-label="이 페이지를 보는 사람: 나, 민지" style="display: flex; align-items: center">
+<span class="av" style="background: #2563EB">나</span>
+<span class="av" style="background: #DB2777; margin-left: -6px">민지</span>
+</div>
+<button type="button" class="ib" aria-label="더보기"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="12" cy="19" r="1.8"></circle></svg></button>
+</header>
+
+<main style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 18px; padding: 14px 16px 16px">
+<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+<span class="st" style="background: #E9EBEE; color: #1A1D23"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 11l9-7 9 7v9H3z"></path></svg>숙소</span>
+<span class="st ok">1박째 · 2박째 확정</span>
+<span class="st wait">1박 14만 원</span>
+<span class="st wait">3표</span>
+</div>
+
+<section style="border: 1px solid #E3E6EB; border-radius: 14px; overflow: hidden">
+<div class="info" style="border-top: 0">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2" aria-hidden="true" style="flex: 0 0 auto"><path d="M12 21s-6-6.5-6-11a6 6 0 0112 0c0 4.5-6 11-6 11z"></path><circle cx="12" cy="10" r="2"></circle></svg>
+<span style="flex: 1">부산 수영구 광안해변로</span>
+<button type="button" class="ib" aria-label="주소 복사" style="width: 44px; margin-right: -12px; color: #3B424D"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"></path></svg></button>
+</div>
+<a href="#" class="info" style="color: #2563EB">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2" aria-hidden="true" style="flex: 0 0 auto"><path d="M5 4h4l2 5-3 2a11 11 0 005 5l2-3 5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"></path></svg>
+051-000-1234
+</a>
+<a href="#" class="info" style="color: #2563EB">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2" aria-hidden="true" style="flex: 0 0 auto"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"></path><path d="M9 4v14M15 6v14"></path></svg>
+<span style="flex: 1">카카오맵에서 보기</span>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"></path></svg>
+</a>
+<div class="sub" style="padding: 8px 12px; background: #F6F7F9; border-top: 1px solid #E3E6EB">장소 정보를 자동으로 채웠어요</div>
+</section>
+
+<section style="display: flex; flex-direction: column">
+<h2 class="h2">체크리스트</h2>
+<label class="chk"><span class="box" style="background: #2563EB; border-color: #2563EB"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg></span><input type="checkbox" checked style="position: absolute; opacity: 0; width: 1px; height: 1px"><span style="color: #5B6370; text-decoration: line-through">체크인 15시</span></label>
+<label class="chk"><span class="box"></span><input type="checkbox" style="position: absolute; opacity: 0; width: 1px; height: 1px">예약번호 적기</label>
+<button type="button" class="chk" style="border: 0; background: transparent; padding: 0; color: #5B6370"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 6v12M6 12h12"></path></svg>항목 추가</button>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 class="h2">메모</h2>
+<div style="position: relative; border: 2px solid #DB2777; border-radius: 8px; padding: 10px 12px; font-size: 14px; line-height: 22px; color: #1A1D23">
+<span style="position: absolute; right: 8px; top: -12px; background: #DB2777; color: #fff; font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 999px">민지가 쓰는 중</span>
+바다 보이는 방이에요. 주차는 한 대만 돼요<span aria-hidden="true" style="display: inline-block; width: 2px; height: 18px; background: #DB2777; vertical-align: -3px; margin-left: 1px"></span>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 class="h2">사진</h2>
+<div style="display: flex; gap: 8px">
+<div style="width: 96px; height: 96px; border-radius: 10px; background: #DDE3EA; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; color: #3B424D">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="M21 16l-5-5-9 8"></path></svg>
+숙소 방 사진
+</div>
+<button type="button" style="width: 96px; height: 96px; border-radius: 10px; border: 2px dashed #D5DAE0; background: #fff; color: #2563EB; font-size: 12px; font-weight: 500; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"></path></svg>
+사진 올리기
+</button>
+</div>
+</section>
+</main>
+
+<nav aria-label="블록 넣기" style="height: 56px; flex: 0 0 auto; display: flex; align-items: center; padding: 0 8px; border-top: 1px solid #E3E6EB; background: #fff">
+<button type="button" class="blk"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>글</button>
+<button type="button" class="blk"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5v14M15 5v14M5 12h10M19 9v10"></path></svg>제목</button>
+<button type="button" class="blk"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="6" height="6" rx="1"></rect><path d="M4.5 16l1.5 1.5 3-3M12 7h9M12 16h9"></path></svg>체크리스트</button>
+<button type="button" class="blk"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="M21 16l-5-5-9 8"></path></svg>사진</button>
+<button type="button" class="blk"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1"></path></svg>링크</button>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

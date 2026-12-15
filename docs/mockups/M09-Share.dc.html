@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>링크 공유로 후보 넣기</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+button{font:inherit}
+.pin{position:absolute;transform:translate(-50%,-14px);display:flex;flex-direction:column;align-items:center;gap:4px}
+.dot{width:28px;height:28px;border-radius:50%;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(16,24,40,.28);box-sizing:border-box;flex:0 0 auto}
+.dot.c{background:#fff;border:2px solid #6B7280;color:#4B5563}
+.lbl{background:#fff;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:500;color:#1A1D23;box-shadow:0 1px 3px rgba(16,24,40,.18);white-space:nowrap}
+.stay{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center}
+.stayb{display:flex;align-items:center;gap:6px;background:#1A1D23;color:#fff;border-radius:999px;padding:4px 12px 4px 8px;font-size:12px;font-weight:500;white-space:nowrap;box-shadow:0 2px 6px rgba(16,24,40,.25)}
+.stayb.o{background:#fff;color:#1A1D23;border:2px solid #1A1D23;padding:2px 10px 2px 6px}
+.stayt{width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid #1A1D23}
+.card{position:absolute;background:#fff;border-radius:14px;box-shadow:0 8px 24px rgba(16,24,40,.16);box-sizing:border-box}
+.av{width:32px;height:32px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;border:2px solid #fff;box-sizing:border-box;flex:0 0 auto}
+.av.m{width:28px;height:28px;letter-spacing:-.5px}
+.btn{height:36px;padding:0 14px;border-radius:8px;border:1px solid #D5DAE0;background:#fff;color:#3B424D;font-size:13px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;white-space:nowrap}
+.btn.p{background:#2563EB;border-color:#2563EB;color:#fff}
+.btn.k{background:#1A1D23;border-color:#1A1D23;color:#fff}
+.btn.x{color:#B42318;border-color:#F3C4BE}
+.btn.m{height:44px;padding:0 16px;font-size:14px}
+.sub{font-size:12px;color:#5B6370}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;border:1px solid #E3E6EB;background:#fff;font-size:13px;color:#3B424D;box-sizing:border-box;white-space:nowrap}
+.chip.on{background:#2563EB;border-color:#2563EB;color:#fff;font-weight:500}
+.st{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:500;white-space:nowrap}
+.st.ok{background:#E6F4EA;color:#1E6B30}
+.st.wait{background:#F1F3F5;color:#3B424D}
+.st.warn{background:#FFF4EC;color:#9A3412}
+.st.out{background:#F1F3F5;color:#5B6370;text-decoration:line-through}
+.hd{height:56px;flex:0 0 56px;display:flex;align-items:center;gap:4px;padding:0 8px 0 4px;border-bottom:1px solid #E3E6EB;background:#fff;box-sizing:border-box}
+.ib{width:44px;height:44px;border:0;background:transparent;color:#3B424D;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;padding:0;position:relative}
+.tb{height:44px;border:0;background:transparent;padding:0;display:inline-flex;align-items:center;flex:0 0 auto}
+.lab{font-size:12px;font-weight:500;color:#3B424D}
+.inp{height:44px;border:1px solid #D5DAE0;border-radius:8px;padding:0 12px;font:inherit;font-size:15px;color:#1A1D23;background:#fff;box-sizing:border-box;width:100%;min-width:0}
+.ph{background:#DDE3EA;color:#3B424D;font-size:11px;line-height:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;padding:0 6px;box-sizing:border-box;flex:0 0 auto}
+.cat{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:500;white-space:nowrap}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #fff; font-family: 'Noto Sans KR', system-ui, sans-serif; color: #1A1D23; display: flex; flex-direction: column">
+<div class="hd">
+<button type="button" class="ib" aria-label="닫기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+<div style="display: flex; flex-direction: column; min-width: 0">
+<strong style="font-size: 16px; line-height: 22px">후보로 넣기</strong>
+<span class="sub" style="line-height: 16px">카카오톡에서 공유한 링크예요</span>
+</div>
+</div>
+<div style="flex: 1; min-height: 0; overflow: hidden; padding: 14px 16px; display: flex; flex-direction: column; gap: 16px">
+<div style="flex: 0 0 auto; display: flex; gap: 12px; align-items: center; border: 1px solid #E3E6EB; border-radius: 14px; padding: 10px">
+<div class="ph" style="width: 84px; height: 84px; border-radius: 10px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="M21 16l-5-5-8 8"></path></svg><span>링크 대표 사진</span></div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span class="sub">링크에서 읽었어요</span>
+<strong style="font-size: 15px">광안리 오션뷰 숙소</strong>
+<span style="font-size: 12px; color: #5B6370; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">https://…/rooms/2381</span>
+</div>
+</div>
+<fieldset style="flex: 0 0 auto; border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px">
+<legend class="lab" style="padding: 0; margin-bottom: 6px">어느 여행에 넣을까요</legend>
+<label style="display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border: 2px solid #2563EB; background: #EEF4FF; border-radius: 10px; box-sizing: border-box">
+<input type="radio" name="trip" checked style="width: 18px; height: 18px; margin: 0; accent-color: #2563EB">
+<span style="font-size: 14px; font-weight: 700">부산 2박 3일</span>
+<span class="sub" style="margin-left: auto">3/14 – 3/16 · 4명</span>
+</label>
+<label style="display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border: 1px solid #D5DAE0; border-radius: 10px; box-sizing: border-box">
+<input type="radio" name="trip" style="width: 18px; height: 18px; margin: 0; accent-color: #2563EB">
+<span style="font-size: 14px">강릉 당일치기</span>
+<span class="sub" style="margin-left: auto">5/2 · 2명</span>
+</label>
+</fieldset>
+<div style="flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; align-items: center"><span class="lab">찾은 위치</span><a href="#" style="font-size: 13px; min-height: 32px; display: inline-flex; align-items: center">다른 곳이에요</a></div>
+<div style="position: relative; height: 112px; border-radius: 12px; overflow: hidden; background: #EAEFF3">
+<svg viewBox="450 300 300 120" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%" aria-hidden="true">
+<path d="M0 540C120 520 250 560 330 520S480 470 560 450S660 410 720 400S860 380 900 330S960 220 1000 200L1000 700L0 700Z" fill="#CFE1F2"></path>
+<g fill="none" stroke="#FFFFFF" stroke-width="5" vector-effect="non-scaling-stroke"><path d="M0 460L700 380"></path><path d="M560 0L600 460"></path><path d="M760 0L700 400"></path></g>
+<g fill="none" stroke="#F3DCA6" stroke-width="7" vector-effect="non-scaling-stroke"><path d="M0 300C250 280 450 330 1000 250"></path></g>
+</svg>
+<div style="position: absolute; left: 208px; top: 56px; transform: translate(-50%,-50%); display: flex; flex-direction: column; align-items: center; gap: 4px">
+<span class="dot" style="background: #fff; border: 2px dashed #2563EB; color: #1A1D23"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 11l9-7 9 7v9H3z"></path></svg></span>
+</div>
+</div>
+<span style="font-size: 13px; color: #3B424D">부산 수영구 광안동 근처 · 광안역 걸어서 8분</span>
+</div>
+<div style="flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px">
+<span class="lab">카테고리</span>
+<div style="display: flex; gap: 6px; flex-wrap: wrap" role="group" aria-label="카테고리">
+<button type="button" class="tb" aria-pressed="true"><span class="chip" style="background: #1A1D23; border-color: #1A1D23; color: #fff; font-weight: 500"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 11l9-7 9 7v9H3z"></path></svg>숙소</span></button>
+<button type="button" class="tb" aria-pressed="false"><span class="chip">맛집</span></button>
+<button type="button" class="tb" aria-pressed="false"><span class="chip">카페</span></button>
+<button type="button" class="tb" aria-pressed="false"><span class="chip">관광</span></button>
+<button type="button" class="tb" aria-pressed="false"><span class="chip">교통</span></button>
+<button type="button" class="tb" aria-pressed="false"><span class="chip">기타</span></button>
+</div>
+</div>
+<div style="flex: 0 0 auto; display: flex; gap: 10px">
+<label class="lab" style="flex: 0 0 124px; display: flex; flex-direction: column; gap: 6px">1박 가격<input class="inp" value="140,000원" aria-label="1박 가격"></label>
+<label class="lab" style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px">메모<input class="inp" value="바다 보이는 방. 체크인 15시" aria-label="메모"></label>
+</div>
+</div>
+<div style="flex: 0 0 auto; padding: 12px 16px 16px; border-top: 1px solid #E3E6EB; display: flex; flex-direction: column; gap: 8px; background: #fff">
+<button type="button" class="btn p" style="height: 52px; border-radius: 12px; font-size: 16px; font-weight: 700">후보로 넣기</button>
+<span class="sub" style="text-align: center">넣으면 민지, 준호, 서연 화면에도 바로 보여요</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

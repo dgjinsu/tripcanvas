@@ -111,6 +111,7 @@ function setup({
     awareness: mine,
     getState: () => synced,
     subscribe: () => () => undefined,
+    reconnect: () => undefined,
     destroy: () => undefined,
   };
   const loader = fakeMapLoader();
@@ -333,6 +334,51 @@ describe("여행 지도 화면", () => {
     expect(theirs.getStates().get(mine.clientID)?.selection).toBe(pin!.id);
     await userEvent.click(screen.getByRole("button", { name: "닫기" }));
     expect(theirs.getStates().get(mine.clientID)?.selection).toBeNull();
+  });
+
+  it("빈 여행이면 시작 안내를 띄우고, 핀이 생기면 닫는다 (W11)", async () => {
+    const { doc, map } = setup();
+    const view = await map();
+    const guide = screen.getByRole("region", { name: "시작 안내" });
+    expect(within(guide).getByText("첫 장소를 넣어 볼까요?")).toBeTruthy();
+    // 초대 링크를 볼 수 없는 사람에게는 친구 초대를 두지 않는다.
+    expect(
+      within(guide).queryByRole("button", { name: "친구 초대하기" }),
+    ).toBeNull();
+
+    await userEvent.click(
+      within(guide).getByRole("button", { name: "검색하기" }),
+    );
+    expect(document.activeElement).toBe(
+      screen.getByRole("searchbox", { name: "장소 검색" }),
+    );
+
+    act(() => view.fireContextMenu({ lat: 35.2, lng: 129.1 }));
+    expect(readPins(doc)).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull();
+  });
+
+  it("시작 안내의 붙여넣기는 붙여넣기 패널을 열고, 닫으면 다시 띄우지 않는다", async () => {
+    const { map } = setup();
+    await map();
+    const guide = screen.getByRole("region", { name: "시작 안내" });
+    await userEvent.click(
+      within(guide).getByRole("button", { name: "붙여넣기" }),
+    );
+    const paste = screen.getByRole("region", { name: "후보 모으기" });
+    expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull();
+
+    await userEvent.click(within(paste).getByRole("button", { name: "닫기" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "시작 안내 닫기" }),
+    );
+    expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull();
+  });
+
+  it("보기 권한이면 빈 여행에도 시작 안내가 없다", async () => {
+    const { map } = setup({ role: "VIEW" });
+    await map();
+    expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull();
   });
 
   it("보기 권한이면 검색, 우클릭 핀, 되돌리기가 없다", async () => {
@@ -766,6 +812,9 @@ describe("투표와 확정 (F-12)", () => {
     ).toBeNull();
     expect(screen.queryByRole("button", { name: "확정" })).toBeNull();
     expect(
+      screen.getByText("보기 전용이라 투표와 확정은 할 수 없어요."),
+    ).toBeTruthy();
+    expect(
       screen.getAllByRole("img", { name: "투표한 사람: 진수" }),
     ).toHaveLength(2);
   });
@@ -811,7 +860,10 @@ describe("붙여넣기로 후보 모으기(F-11)", () => {
   });
 
   async function openPaste() {
-    await userEvent.click(screen.getByRole("button", { name: "붙여넣기" }));
+    const toolbar = screen.getByRole("toolbar", { name: "편집" });
+    await userEvent.click(
+      within(toolbar).getByRole("button", { name: "붙여넣기" }),
+    );
     return screen.getByRole("region", { name: "후보 모으기" });
   }
 

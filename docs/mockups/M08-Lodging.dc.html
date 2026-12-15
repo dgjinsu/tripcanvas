@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>숙소 비교</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1D4ED8}
+button{font:inherit}
+.pin{position:absolute;transform:translate(-50%,-14px);display:flex;flex-direction:column;align-items:center;gap:4px}
+.dot{width:28px;height:28px;border-radius:50%;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(16,24,40,.28);box-sizing:border-box;flex:0 0 auto}
+.dot.c{background:#fff;border:2px solid #6B7280;color:#4B5563}
+.lbl{background:#fff;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:500;color:#1A1D23;box-shadow:0 1px 3px rgba(16,24,40,.18);white-space:nowrap}
+.stay{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center}
+.stayb{display:flex;align-items:center;gap:6px;background:#1A1D23;color:#fff;border-radius:999px;padding:4px 12px 4px 8px;font-size:12px;font-weight:500;white-space:nowrap;box-shadow:0 2px 6px rgba(16,24,40,.25)}
+.stayb.o{background:#fff;color:#1A1D23;border:2px solid #1A1D23;padding:2px 10px 2px 6px}
+.stayt{width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid #1A1D23}
+.card{position:absolute;background:#fff;border-radius:14px;box-shadow:0 8px 24px rgba(16,24,40,.16);box-sizing:border-box}
+.av{width:32px;height:32px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;border:2px solid #fff;box-sizing:border-box;flex:0 0 auto}
+.av.m{width:28px;height:28px;letter-spacing:-.5px}
+.btn{height:36px;padding:0 14px;border-radius:8px;border:1px solid #D5DAE0;background:#fff;color:#3B424D;font-size:13px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;white-space:nowrap}
+.btn.p{background:#2563EB;border-color:#2563EB;color:#fff}
+.btn.k{background:#1A1D23;border-color:#1A1D23;color:#fff}
+.btn.x{color:#B42318;border-color:#F3C4BE}
+.btn.m{height:44px;padding:0 16px;font-size:14px}
+.sub{font-size:12px;color:#5B6370}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;border:1px solid #E3E6EB;background:#fff;font-size:13px;color:#3B424D;box-sizing:border-box;white-space:nowrap}
+.chip.on{background:#2563EB;border-color:#2563EB;color:#fff;font-weight:500}
+.st{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:500;white-space:nowrap}
+.st.ok{background:#E6F4EA;color:#1E6B30}
+.st.wait{background:#F1F3F5;color:#3B424D}
+.st.warn{background:#FFF4EC;color:#9A3412}
+.st.out{background:#F1F3F5;color:#5B6370;text-decoration:line-through}
+.hd{height:56px;flex:0 0 56px;display:flex;align-items:center;gap:4px;padding:0 8px 0 4px;border-bottom:1px solid #E3E6EB;background:#fff;box-sizing:border-box}
+.ib{width:44px;height:44px;border:0;background:transparent;color:#3B424D;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;padding:0;position:relative}
+.tb{height:44px;border:0;background:transparent;padding:0;display:inline-flex;align-items:center;flex:0 0 auto}
+.lab{font-size:12px;font-weight:500;color:#3B424D}
+.inp{height:44px;border:1px solid #D5DAE0;border-radius:8px;padding:0 12px;font:inherit;font-size:15px;color:#1A1D23;background:#fff;box-sizing:border-box;width:100%;min-width:0}
+.ph{background:#DDE3EA;color:#3B424D;font-size:11px;line-height:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;padding:0 6px;box-sizing:border-box;flex:0 0 auto}
+.cat{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:500;white-space:nowrap}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F6F7F9; font-family: 'Noto Sans KR', system-ui, sans-serif; color: #1A1D23; display: flex; flex-direction: column">
+<div class="hd">
+<button type="button" class="ib" aria-label="지도로 돌아가기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<div style="display: flex; flex-direction: column; min-width: 0">
+<strong style="font-size: 16px; line-height: 22px">숙소 비교</strong>
+<span class="sub" style="line-height: 16px">부산 2박 3일 · 숙소 후보 4곳</span>
+</div>
+<button type="button" class="ib" aria-label="숙소 링크 넣기" style="margin-left: auto"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+</div>
+<div style="flex: 0 0 180px; position: relative; overflow: hidden; background: #EAEFF3; border-bottom: 1px solid #E3E6EB">
+<svg viewBox="300 150 650 300" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%" aria-hidden="true">
+<path d="M0 540C120 520 250 560 330 520S480 470 560 450S660 410 720 400S860 380 900 330S960 220 1000 200L1000 700L0 700Z" fill="#CFE1F2"></path>
+<path d="M480 150C520 120 600 130 610 170S540 220 480 150Z" fill="#DCEBD6"></path>
+<g fill="none" stroke="#FFFFFF" stroke-width="5" vector-effect="non-scaling-stroke"><path d="M0 150L1000 110"></path><path d="M0 460L700 380"></path><path d="M330 0L360 520"></path><path d="M760 0L700 400"></path><path d="M560 0L600 460"></path></g>
+<g fill="none" stroke="#F3DCA6" stroke-width="7" vector-effect="non-scaling-stroke"><path d="M0 300C250 280 450 330 1000 250"></path><path d="M440 700L470 0"></path></g>
+<path d="M500 280L180 392L360 420" fill="none" stroke="#2563EB" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>
+<path d="M820 308L700 357L560 168" fill="none" stroke="#C2410C" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>
+<path d="M880 140L500 280" fill="none" stroke="#7048E8" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>
+<path d="M600 315L610 413" fill="none" stroke="#1A1D23" stroke-width="2" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"></path>
+</svg>
+<div style="position: absolute; left: 180px; top: 99px; transform: translate(-50%,-50%); display: flex; align-items: center; gap: 4px">
+<span style="width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid #1A1D23; box-sizing: border-box"></span>
+</div>
+<span class="lbl" style="position: absolute; left: 194px; top: 90px; font-size: 11px">동선 중심 · 2.1km</span>
+<div class="stay" style="left: 186px; top: 158px"><span class="stayb o" style="box-shadow: 0 0 0 3px rgba(37,99,235,.35)">14만 원</span><span class="stayt"></span></div>
+<div class="stay" style="left: 336px; top: 61px"><span class="stayb o">19만 원</span><span class="stayt"></span></div>
+<div class="stay" style="left: 132px; top: 36px"><span class="stayb o">9만 원</span><span class="stayt"></span></div>
+<div class="stay" style="left: 48px; top: 137px"><span class="stayb o">6만 원</span><span class="stayt"></span></div>
+</div>
+<div style="flex: 1; min-height: 0; overflow: hidden; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span class="sub">아직 확정한 숙소가 없어요</span>
+<span class="sub">표가 많은 순서예요</span>
+</div>
+<article style="flex: 0 0 auto; background: #fff; border: 2px solid #2563EB; border-radius: 14px; padding: 11px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 12px">
+<div class="ph" style="width: 88px; height: 88px; border-radius: 10px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="M21 16l-5-5-8 8"></path></svg><span>오션뷰 숙소 사진</span></div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<strong style="font-size: 15px">광안리 오션뷰 숙소</strong>
+<div style="font-size: 13px"><strong style="font-size: 16px">14만 원</strong><span class="sub"> / 1박</span></div>
+<div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #3B424D"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><circle cx="12" cy="12" r="8"></circle></svg>동선 중심까지 직선 2.1km</div>
+<div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #3B424D"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2.2" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="3"></rect><path d="M5 11h14M8 21l2-4M16 21l-2-4"></path></svg>광안역 걸어서 8분</div>
+</div>
+</div>
+<div style="display: flex; gap: 8px; align-items: flex-start; background: #F6F7F9; border-radius: 8px; padding: 8px 10px; font-size: 13px; color: #3B424D"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5B6370" stroke-width="2" aria-hidden="true" style="flex: 0 0 auto; margin-top: 3px"><path d="M5 4h14v16H5z"></path><path d="M9 9h6M9 13h6M9 17h3"></path></svg>바다 보이는 방. 체크인 15시</div>
+<div style="display: flex; align-items: center; gap: 8px">
+<strong style="font-size: 14px">3표</strong>
+<span style="display: flex"><span class="av m" style="background: #2563EB">나</span><span class="av m" style="background: #DB2777; margin-left: -6px">민지</span><span class="av m" style="background: #047857; margin-left: -6px">준호</span></span>
+<button type="button" class="btn m p" style="margin-left: auto; padding: 0 12px" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M4 12l5 5L20 6"></path></svg>투표함</button>
+<button type="button" class="btn m k" style="padding: 0 14px">확정</button>
+</div>
+</article>
+<article style="flex: 0 0 auto; background: #fff; border: 1px solid #E3E6EB; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 12px">
+<div class="ph" style="width: 88px; height: 88px; border-radius: 10px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="M21 16l-5-5-8 8"></path></svg><span>바다앞 호텔 사진</span></div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<strong style="font-size: 15px">해운대 바다앞 호텔</strong>
+<div style="font-size: 13px"><strong style="font-size: 16px">19만 원</strong><span class="sub"> / 1박</span></div>
+<div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #3B424D"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><circle cx="12" cy="12" r="8"></circle></svg>동선 중심까지 직선 6.4km</div>
+<div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #3B424D"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2.2" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="3"></rect><path d="M5 11h14M8 21l2-4M16 21l-2-4"></path></svg>해운대역 걸어서 6분</div>
+</div>
+</div>
+<div style="display: flex; gap: 8px; align-items: flex-start; background: #F6F7F9; border-radius: 8px; padding: 8px 10px; font-size: 13px; color: #3B424D"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5B6370" stroke-width="2" aria-hidden="true" style="flex: 0 0 auto; margin-top: 3px"><path d="M5 4h14v16H5z"></path><path d="M9 9h6M9 13h6M9 17h3"></path></svg>조식 포함</div>
+<div style="display: flex; align-items: center; gap: 8px">
+<strong style="font-size: 14px">1표</strong>
+<span style="display: flex"><span class="av m" style="background: #DB2777">민지</span></span>
+<button type="button" class="btn m" style="margin-left: auto; padding: 0 12px; color: #2563EB; border-color: #2563EB" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M4 12l5 5L20 6"></path></svg>투표</button>
+<button type="button" class="btn m k" style="padding: 0 14px">확정</button>
+</div>
+</article>
+<article style="flex: 0 0 auto; background: #fff; border: 1px solid #E3E6EB; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 12px">
+<div class="ph" style="width: 88px; height: 88px; border-radius: 10px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="M21 16l-5-5-8 8"></path></svg><span>역세권 호텔 사진</span></div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<strong style="font-size: 15px">서면 역세권 호텔</strong>
+<div style="font-size: 13px"><strong style="font-size: 16px">9만 원</strong><span class="sub"> / 1박</span></div>
+<div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #3B424D"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><circle cx="12" cy="12" r="8"></circle></svg>동선 중심까지 직선 3.0km</div>
+<div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #3B424D"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3B424D" stroke-width="2.2" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="3"></rect><path d="M5 11h14M8 21l2-4M16 21l-2-4"></path></svg>서면역 걸어서 3분</div>
+</div>
+</div>
+</article>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -29,11 +29,14 @@ import type { TripFormValues } from "../trip/tripForm";
 import { createTripRefresher, type TripRefresher } from "../trip/tripRefresh";
 import { TripMapScreen } from "../tripMap/TripMapScreen";
 import type { OwnerTools } from "../tripMap/tripManage";
+import { NotFoundPage } from "./NotFoundPage";
 
 type Loaded<T> =
   | { status: "loading" }
   | { status: "ok"; data: T }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string }
+  /** 토큰은 맞지만 여행이 지워졌다. */
+  | { status: "notFound" };
 
 interface TripData {
   trip: Trip;
@@ -82,6 +85,10 @@ export function TripView({
         }
         if (isApiError(error, 401)) {
           rejectToken();
+          return;
+        }
+        if (isApiError(error, 404)) {
+          setData({ status: "notFound" });
           return;
         }
         setData({ status: "error", message: errorMessage(error, "trip") });
@@ -246,6 +253,9 @@ export function TripView({
   // 쓰기 막기는 서버의 읽기 전용 표시만 믿지 않는다. 인증 응답 전에는 false라서 토큰의 권한으로도 본다.
   const readOnly = claims.role === "VIEW" || state.readOnly;
 
+  if (data.status === "notFound") {
+    return <NotFoundPage />;
+  }
   if (data.status === "ok" && connection !== null) {
     return (
       <TripMapScreen

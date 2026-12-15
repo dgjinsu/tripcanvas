@@ -597,13 +597,22 @@ p {
   white-space: nowrap;
 }
 
+/* 휴대폰(F-10). 767px은 tripMap/mobileSheet.ts의 MOBILE_QUERY와 같다.
+   누르는 영역은 44px 이상이고, 입력 글자는 16px이라 iOS가 칸을 누를 때 화면을 키우지 않는다. */
+@media (max-width: 767px) {
+  .btn {
+    min-height: 44px;
+  }
+
+  .input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
 @media (max-width: 560px) {
   .field-row {
     grid-template-columns: 1fr;
-  }
-
-  .btn {
-    min-height: 44px;
   }
 
   .content {
