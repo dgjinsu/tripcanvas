@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Import;
  *
  * <p>카카오 키와 {@code JWT_SECRET}은 테스트 값이다. 루트 {@code .env}가 있어도 이 값이 이긴다.
  *
- * <p>카카오 서버는 {@link FakeKakaoConfiguration}이 흉내 낸다.
+ * <p>카카오 서버는 {@link FakeKakaoConfiguration}이, 링크 미리보기가 읽는 사이트와 DNS는 {@link FakeSitesConfiguration}이 흉내 낸다.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
@@ -25,7 +25,7 @@ import org.springframework.context.annotation.Import;
                 "JWT_SECRET=" + ApiIntegrationTest.JWT_SECRET,
         })
 @AutoConfigureMockMvc
-@Import({TestcontainersConfiguration.class, FakeKakaoConfiguration.class})
+@Import({TestcontainersConfiguration.class, FakeKakaoConfiguration.class, FakeSitesConfiguration.class})
 public @interface ApiIntegrationTest {
 
     String KAKAO_CLIENT_ID = "test-kakao-client-id";

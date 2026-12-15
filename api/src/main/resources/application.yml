@@ -58,6 +58,11 @@ tripcanvas:
       timeout: 3s
       # Authorization: KakaoAK {키}. 카카오 로그인의 client id와 같은 REST API 키다.
       rest-api-key: ${KAKAO_REST_API_KEY:}
+  link-preview:
+    # 링크 하나를 읽는 전체 시간. DNS, 연결, 리다이렉트, 본문을 모두 포함한다. 넘으면 링크만 남긴다(F-11).
+    timeout: 3s
+    # 읽은 미리보기를 다시 쓰는 기간. 지나면 다시 읽는다(결정 0022).
+    cache-ttl: 1d
 
 management:
   endpoints:

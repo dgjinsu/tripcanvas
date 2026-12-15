@@ -27,6 +27,10 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.flywaydb:flyway-database-postgresql")
+    // 링크 미리보기(F-11). 연결할 주소를 직접 확인하려고 DNS 해석기를 바꿔 끼운다.
+    implementation("org.apache.httpcomponents.client5:httpclient5")
+    // 링크 미리보기(F-11). 받은 HTML에서 Open Graph를 읽는다.
+    implementation("org.jsoup:jsoup:1.21.2")
     runtimeOnly("org.postgresql:postgresql")
     testImplementation("org.springframework.boot:spring-boot-starter-actuator-test")
     testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")

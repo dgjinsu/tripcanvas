@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tripcanvas.api.error.ApiException;
 import com.tripcanvas.api.error.ErrorCode;
 import com.tripcanvas.api.place.PlaceDtos.AddressResponse;
+import com.tripcanvas.api.place.PlaceDtos.NearestStationResponse;
 import com.tripcanvas.api.place.PlaceDtos.Place;
 import com.tripcanvas.api.place.PlaceDtos.PlaceSearchResponse;
 import java.math.BigDecimal;
@@ -39,6 +40,11 @@ class KakaoLocalClient {
     static final int PAGE_SIZE = 15;
     static final String KEYWORD_PATH = "/v2/local/search/keyword.json";
     static final String COORD_TO_ADDRESS_PATH = "/v2/local/geo/coord2address.json";
+    static final String CATEGORY_PATH = "/v2/local/search/category.json";
+    /** 카카오 카테고리 그룹 코드: 지하철역. */
+    static final String SUBWAY_STATION = "SW8";
+    /** 가까운 역을 찾는 반경(m). 이 안에 역이 없으면 역이 없다고 답한다(결정 0023). */
+    static final int STATION_RADIUS_METERS = 5000;
 
     private static final Logger log = LoggerFactory.getLogger(KakaoLocalClient.class);
 
@@ -93,6 +99,49 @@ class KakaoLocalClient {
             AddressDocument first = body.documents().getFirst();
             return new AddressResponse(addressName(first.address()), addressName(first.roadAddress()));
         });
+    }
+
+    /**
+     * 좌표에서 가장 가까운 지하철역(결정 0023). 반경 5km 안에 없으면 모든 필드가 {@code null}이다.
+     *
+     * <p>거리는 카카오가 주는 중심 좌표와의 직선 거리다. 없으면 두 좌표로 계산한다.
+     */
+    NearestStationResponse nearestStation(double lat, double lng) {
+        return call("category", () -> {
+            KeywordBody body = rest.get()
+                    .uri(CATEGORY_PATH + "?category_group_code={code}&x={x}&y={y}&radius={radius}&sort={sort}&size={size}",
+                            SUBWAY_STATION, plain(lng), plain(lat), STATION_RADIUS_METERS, "distance", 1)
+                    .retrieve()
+                    .body(KeywordBody.class);
+            if (body == null) {
+                throw new MalformedResponse();
+            }
+            if (body.documents() == null || body.documents().isEmpty()) {
+                return new NearestStationResponse(null, null, null);
+            }
+            KeywordDocument station = body.documents().getFirst();
+            String name = blankToNull(station.placeName());
+            if (name == null) {
+                throw new MalformedResponse();
+            }
+            int distance = distance(station, lat, lng);
+            return new NearestStationResponse(name, distance, WalkingTime.minutes(distance));
+        });
+    }
+
+    private static int distance(KeywordDocument station, double lat, double lng) {
+        String given = blankToNull(station.distance());
+        if (given != null) {
+            try {
+                int meters = Integer.parseInt(given.strip());
+                if (meters >= 0) {
+                    return meters;
+                }
+            } catch (NumberFormatException e) {
+                // 아래에서 좌표로 계산한다.
+            }
+        }
+        return (int) Math.round(WalkingTime.straightMeters(lat, lng, coordinate(station.y()), coordinate(station.x())));
     }
 
     private static <T> T call(String operation, Supplier<T> request) {
@@ -164,7 +213,7 @@ class KakaoLocalClient {
         }
     }
 
-    // --- 카카오 응답 모양. 쓰는 필드만 읽는다. ---
+    // --- 카카오 응답 모양. 쓰는 필드만 읽는다. 키워드 검색과 카테고리 검색은 모양이 같다. ---
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record KeywordBody(KeywordMeta meta, List<KeywordDocument> documents) {
@@ -184,7 +233,9 @@ class KakaoLocalClient {
             String phone,
             String x,
             String y,
-            @JsonProperty("place_url") String placeUrl) {
+            @JsonProperty("place_url") String placeUrl,
+            // 요청에 좌표를 넣었을 때만 온다. 미터 단위 문자열이다. 카테고리 검색이 쓴다.
+            String distance) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
