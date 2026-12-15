@@ -13,6 +13,7 @@ import { withSubject } from "../text/korean";
 import { formatDate, formatMoment, type TripDay } from "../trip/days";
 import type { PinLocated } from "./pinViews";
 import { VoterAvatars } from "./VoterAvatars";
+import { urlHost } from "./pasteReview";
 
 /**
  * 핀 카드(F-05, F-12). 이름, 카테고리, 메모를 고치고, 투표하고, 확정하고, 핀을 지운다.
@@ -129,6 +130,16 @@ export function PinCard({
         onCommit={onMemo}
       />
 
+      {pin.imageUrl && (
+        <img
+          className="pin-photo"
+          src={pin.imageUrl}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+        />
+      )}
+
       <dl className="pin-facts">
         {pin.kind === "kakao" ? (
           <KakaoFacts
@@ -138,6 +149,16 @@ export function PinCard({
           />
         ) : (
           <DroppedFacts position={position} findAddress={findAddress} />
+        )}
+        {pin.sourceUrl && (
+          <>
+            <dt>원본 링크</dt>
+            <dd>
+              <a href={pin.sourceUrl} target="_blank" rel="noreferrer noopener">
+                {urlHost(pin.sourceUrl) ?? "링크 열기"}
+              </a>
+            </dd>
+          </>
         )}
         {creator && (
           <>

@@ -1,0 +1,318 @@
+import { describe, expect, it, vi } from "vitest";
+import type { PastedCandidate, Place } from "../api/endpoints";
+import { place } from "../places/testPlaces";
+import {
+  createPasteReview,
+  isRowReady,
+  rowToPin,
+  titleQuery,
+  type PasteReviewDeps,
+} from "./pasteReview";
+
+function candidate(fields: Partial<PastedCandidate>): PastedCandidate {
+  return {
+    kind: "NAME",
+    line: "",
+    name: null,
+    url: null,
+    kakaoPlaceId: null,
+    status: null,
+    title: null,
+    description: null,
+    imageUrl: null,
+    ...fields,
+  };
+}
+
+const NAME_ONE = candidate({ line: "- 자갈치시장", name: "자갈치시장" });
+const NAME_MANY = candidate({ line: "국밥", name: "국밥" });
+const NAME_NONE = candidate({ line: "없는 곳", name: "없는 곳" });
+const LINK_OK = candidate({
+  kind: "LINK",
+  line: "https://blog.example.com/1",
+  url: "https://blog.example.com/1",
+  status: "OK",
+  title: "흰여울문화마을",
+  imageUrl: "https://img.example.com/1.jpg",
+});
+const LINK_FAILED = candidate({
+  kind: "LINK",
+  line: "https://slow.example.com/",
+  url: "https://slow.example.com/",
+  status: "FAILED",
+});
+const KAKAO = candidate({
+  kind: "KAKAO_MAP",
+  line: "https://place.map.kakao.com/999",
+  url: "https://place.map.kakao.com/999",
+  kakaoPlaceId: "999",
+});
+
+const RESULTS: Record<string, Place[]> = {
+  자갈치시장: [place("1", "자갈치시장")],
+  국밥: [place("2", "국밥 A"), place("3", "국밥 B")],
+  "없는 곳": [],
+  흰여울문화마을: [place("4", "흰여울문화마을")],
+  할매국밥: [place("5", "할매국밥")],
+};
+
+function setup(
+  candidates: PastedCandidate[],
+  overrides: Partial<PasteReviewDeps> = {},
+) {
+  const preview = vi.fn(() => Promise.resolve(candidates));
+  const deps: PasteReviewDeps = {
+    preview,
+    search: {
+      searchPlaces: vi.fn((query: string) =>
+        Promise.resolve({ places: RESULTS[query] ?? [], isEnd: true }),
+      ),
+    },
+    ...overrides,
+  };
+  const review = createPasteReview(deps);
+  return { review, deps, preview };
+}
+
+/** 기다리는 약속을 모두 풀어 준다. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 50; i++) {
+    await Promise.resolve();
+  }
+}
+
+function row(review: ReturnType<typeof createPasteReview>, index: number) {
+  const found = review.getState().rows[index];
+  if (!found) {
+    throw new Error(`줄 ${index}이 없다`);
+  }
+  return found;
+}
+
+describe("붙여넣기 확인", () => {
+  it("줄마다 찾아 하나면 고르고, 여럿이면 기다리고, 없으면 못 찾음이다", async () => {
+    const { review } = setup([NAME_ONE, NAME_MANY, NAME_NONE, LINK_OK]);
+    review.submit("아무 글");
+    expect(review.getState().phase).toBe("loading");
+    await settle();
+
+    expect(review.getState().phase).toBe("review");
+    expect(row(review, 0)).toMatchObject({
+      searched: "자갈치시장",
+      chosen: { placeId: "1" },
+      include: true,
+    });
+    expect(row(review, 1).find).toMatchObject({ type: "found" });
+    expect(row(review, 1)).toMatchObject({ chosen: null, include: false });
+    expect(row(review, 2)).toMatchObject({
+      find: { type: "none" },
+      include: false,
+    });
+    // 링크는 읽은 제목으로 찾는다.
+    expect(row(review, 3)).toMatchObject({
+      query: "흰여울문화마을",
+      chosen: { placeId: "4" },
+    });
+
+    review.choose(row(review, 1).key, "3");
+    expect(row(review, 1)).toMatchObject({
+      chosen: { placeId: "3" },
+      include: true,
+    });
+  });
+
+  it("링크를 못 읽었으면 이름을 적어야 찾는다", async () => {
+    const { review, deps } = setup([LINK_FAILED]);
+    review.submit("https://slow.example.com/");
+    await settle();
+
+    expect(row(review, 0).find).toEqual({ type: "needsQuery" });
+    expect(deps.search.searchPlaces).not.toHaveBeenCalled();
+
+    review.setQuery(row(review, 0).key, "  할매국밥 ");
+    review.search(row(review, 0).key);
+    await settle();
+    expect(row(review, 0)).toMatchObject({
+      searched: "할매국밥",
+      chosen: { placeId: "5" },
+    });
+  });
+
+  it("카카오맵 링크는 적은 이름으로 1~3쪽을 찾아 링크의 장소 id만 받는다", async () => {
+    const pages: Record<string, { places: Place[]; isEnd: boolean }> = {
+      "다른 장소:1": { places: [place("998")], isEnd: true },
+      "카카오 장소:1": { places: [place("1"), place("2")], isEnd: false },
+      "카카오 장소:2": { places: [place("999", "카카오 장소")], isEnd: true },
+    };
+    const searchPlaces = vi.fn((query: string, page: number) =>
+      Promise.resolve(pages[`${query}:${page}`] ?? { places: [], isEnd: true }),
+    );
+    const { review } = setup([KAKAO], { search: { searchPlaces } });
+    review.submit(KAKAO.line);
+    await settle();
+    expect(row(review, 0).find).toEqual({ type: "needsQuery" });
+
+    review.setQuery(row(review, 0).key, "다른 장소");
+    review.search(row(review, 0).key);
+    await settle();
+    expect(row(review, 0).find).toEqual({ type: "none" });
+
+    review.setQuery(row(review, 0).key, "카카오 장소");
+    review.search(row(review, 0).key);
+    await settle();
+    expect(searchPlaces).toHaveBeenLastCalledWith("카카오 장소", 2);
+    expect(row(review, 0)).toMatchObject({
+      chosen: { placeId: "999" },
+      include: true,
+    });
+    expect(rowToPin(row(review, 0))).toEqual({
+      kakao: { placeId: "999", query: "카카오 장소" },
+      category: "other",
+      sourceUrl: KAKAO.url,
+    });
+  });
+
+  it("핀 입력에는 장소 id와 찾은 검색어, 원본 링크, 사진 주소만 들어간다", async () => {
+    const { review } = setup([LINK_OK]);
+    review.submit(LINK_OK.line);
+    await settle();
+    // 찾은 뒤 입력칸을 고쳐도 핀의 검색어는 결과를 찾은 말이다.
+    review.setQuery(row(review, 0).key, "고친 글");
+    review.setCategory(row(review, 0).key, "sight");
+
+    expect(rowToPin(row(review, 0))).toEqual({
+      kakao: { placeId: "4", query: "흰여울문화마을" },
+      category: "sight",
+      sourceUrl: LINK_OK.url,
+      imageUrl: LINK_OK.imageUrl,
+    });
+  });
+
+  it("지도에서 찍은 줄은 이름과 자리로 직접 핀이 된다", async () => {
+    const { review } = setup([NAME_NONE]);
+    review.submit("없는 곳");
+    await settle();
+    const key = row(review, 0).key;
+
+    expect(review.placeAt({ lat: 1, lng: 2 })).toBe(false);
+    review.startPlacing(key);
+    expect(review.getState().placingKey).toBe(key);
+    expect(review.placeAt({ lat: 35.1, lng: 129.1 })).toBe(true);
+
+    expect(review.getState().placingKey).toBeNull();
+    expect(row(review, 0)).toMatchObject({
+      spot: { lat: 35.1, lng: 129.1 },
+      include: true,
+    });
+    expect(rowToPin(row(review, 0))).toEqual({
+      position: { lat: 35.1, lng: 129.1 },
+      category: "other",
+      name: "없는 곳",
+    });
+  });
+
+  it("고르지 않은 줄은 체크할 수 없고 넣은 줄은 다시 넣지 않는다", async () => {
+    const { review } = setup([NAME_ONE, NAME_MANY]);
+    review.submit("글");
+    await settle();
+
+    review.setInclude(row(review, 1).key, true);
+    expect(row(review, 1).include).toBe(false);
+
+    review.markAdded(
+      [row(review, 0).key],
+      [{ status: "created", pinId: "p1" }],
+    );
+    expect(row(review, 0)).toMatchObject({
+      result: { status: "created", pinId: "p1" },
+      include: false,
+    });
+    expect(isRowReady(row(review, 0))).toBe(false);
+    expect(rowToPin(row(review, 0))).toBeNull();
+  });
+
+  it("늦게 온 찾기 결과는 새 결과를 덮지 않는다", async () => {
+    let first!: (places: Place[]) => void;
+    const { review } = setup([NAME_MANY], {
+      search: {
+        searchPlaces: vi
+          .fn()
+          .mockImplementationOnce(
+            () =>
+              new Promise((resolve) => {
+                first = (places) => resolve({ places, isEnd: true });
+              }),
+          )
+          .mockImplementation(() =>
+            Promise.resolve({ places: RESULTS["할매국밥"], isEnd: true }),
+          ),
+      },
+    });
+    review.submit("국밥");
+    await settle();
+    review.setQuery(row(review, 0).key, "할매국밥");
+    review.search(row(review, 0).key);
+    await settle();
+    first(RESULTS["국밥"] ?? []);
+    await settle();
+
+    expect(row(review, 0)).toMatchObject({
+      searched: "할매국밥",
+      chosen: { placeId: "5" },
+    });
+  });
+
+  it("찾기가 실패하면 다시 찾을 수 있다", async () => {
+    const searchPlaces = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValue({ places: RESULTS["자갈치시장"], isEnd: true });
+    const { review } = setup([NAME_ONE], { search: { searchPlaces } });
+    review.submit("자갈치시장");
+    await settle();
+    expect(row(review, 0).find).toMatchObject({ type: "error" });
+
+    review.search(row(review, 0).key);
+    await settle();
+    expect(row(review, 0).chosen).toMatchObject({ placeId: "1" });
+  });
+
+  it("미리보기가 실패하면 입력으로 돌아가 오류를 둔다", async () => {
+    const error = new Error("down");
+    const { review } = setup([], { preview: () => Promise.reject(error) });
+    review.submit("자갈치시장");
+    await settle();
+    expect(review.getState()).toMatchObject({ phase: "input", error });
+  });
+
+  it("보낼 수 없는 글은 보내지 않는다", () => {
+    const { review, preview } = setup([]);
+    review.submit("   ");
+    review.submit("x".repeat(10_001));
+    review.submit(Array.from({ length: 21 }, (_, i) => `장소 ${i}`).join("\n"));
+    expect(preview).not.toHaveBeenCalled();
+  });
+
+  it("처음으로 돌아가면 받는 중인 응답을 버린다", async () => {
+    const { review } = setup([NAME_ONE]);
+    review.submit("자갈치시장");
+    review.reset();
+    await settle();
+    expect(review.getState()).toMatchObject({ phase: "input", rows: [] });
+  });
+});
+
+describe("링크 제목에서 찾을 말", () => {
+  it("구분자 뒤의 사이트 이름을 뗀다", () => {
+    expect(titleQuery("감천문화마을 - 위키백과, 우리 모두의 백과사전")).toBe(
+      "감천문화마을",
+    );
+    expect(titleQuery("해운대 할매국밥 : 네이버 블로그")).toBe(
+      "해운대 할매국밥",
+    );
+    expect(titleQuery("광안리 숙소 | 여행 블로그")).toBe("광안리 숙소");
+    expect(titleQuery("흰여울문화마을")).toBe("흰여울문화마을");
+    expect(titleQuery("서면-전포 카페거리")).toBe("서면-전포 카페거리");
+    expect(titleQuery("| 사이트")).toBe("| 사이트");
+  });
+});
