@@ -72,14 +72,14 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 | 체인 | 경로 | 인증 | CSRF |
 | --- | --- | --- | --- |
-| 참여자 토큰 | `GET /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `POST /api/trips/{id}/candidates/preview` | `Authorization: Bearer` JWT. 세션을 보지 않는다 | 없음 |
+| 참여자 토큰 | `GET /api/trips/{id}`, `PUT /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `POST /api/trips/{id}/candidates/preview` | `Authorization: Bearer` JWT. 세션을 보지 않는다 | 없음 |
 | 세션 | 나머지 모두 | 카카오 로그인 세션(`JSESSIONID`) | `XSRF-TOKEN` 쿠키 + `X-XSRF-TOKEN` 헤더. `/api/invites/**`는 뺀다 |
 
 - 참여자 토큰으로 부르는 API를 더하면 `SecurityConfig.PARTICIPANT_REQUESTS`에도 더한다. 빠뜨리면 세션 체인으로 가서 401이 난다.
 - 참여자 토큰 체인은 세션을 건드리지 않는다. 브라우저는 토큰 요청에도 세션 쿠키를 싣는다. 그래서 이 체인의 세션 고정 보호(`sessionFixation().none()`)를 끈 채로 둔다. 켜면 토큰 요청마다 세션 ID가 바뀌어 만든 사람의 로그인이 풀린다.
 - 컨트롤러는 세션이면 `@AuthenticationPrincipal OAuth2User`를 `KakaoAccount.from(...)`으로, 토큰이면 `@AuthenticationPrincipal Jwt`를 `ParticipantToken.from(...)`으로 읽는다.
 - 장소 API는 편집과 보기 권한 모두 부른다. 토큰의 여행은 보지 않는다(결정 0016).
-- 후보 미리보기는 토큰의 여행이 경로의 여행과 같고 편집 권한이어야 한다. 아니면 403이다.
+- 후보 미리보기와 여행 고치기는 토큰의 여행이 경로의 여행과 같고 편집 권한이어야 한다. 아니면 403이다.
 - "내 여행"은 `trip.created_by` 참여자의 `kakao_account_id`가 내 카카오 회원번호인 여행이다.
 - 모든 요청이 `XSRF-TOKEN` 쿠키를 심는다(`CsrfCookieFilter`). 로그인하지 않은 `GET /api/me`의 401에도 실린다.
 

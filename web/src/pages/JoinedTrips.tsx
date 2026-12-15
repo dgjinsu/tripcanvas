@@ -1,0 +1,85 @@
+import { useEffect, useMemo, useState } from "react";
+import { isApiError } from "../api/client";
+import {
+  getParticipants,
+  getTrip,
+  type Participant,
+  type Trip,
+} from "../api/endpoints";
+import { listUsableTokens, removeToken } from "../auth/tokenStorage";
+import { splitTrips, todayDate } from "../trip/tripList";
+import { TripSections } from "./TripCard";
+
+interface JoinedTrip extends Trip {
+  participants: Participant[];
+}
+
+/**
+ * 이 기기에 토큰이 있는 여행. 초대 링크로 들어온 사람에게도 목록이 생긴다.
+ * 여행 정보와 참여자는 그 여행의 토큰으로 받는다. 받지 못한 여행은 보여 주지 않는다.
+ * 서버가 토큰을 거절하거나 여행이 없으면 그 토큰을 지운다.
+ */
+export function JoinedTrips({
+  title,
+  exclude,
+}: {
+  title: string;
+  /** 이미 다른 목록에 있는 여행 id(내가 만든 여행) */
+  exclude?: ReadonlySet<string>;
+}) {
+  const [trips, setTrips] = useState<JoinedTrip[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const stored = listUsableTokens(localStorage, Date.now()).filter(
+      ({ tripId }) => !exclude?.has(tripId),
+    );
+    void Promise.all(
+      stored.map(({ tripId, stored: { token } }) =>
+        Promise.all([getTrip(tripId, token), getParticipants(tripId, token)])
+          .then(([trip, participants]): JoinedTrip => ({
+            ...trip,
+            participants,
+          }))
+          .catch((error: unknown) => {
+            if (isApiError(error, 401) || isApiError(error, 404)) {
+              removeToken(localStorage, tripId);
+            }
+            return null;
+          }),
+      ),
+    ).then((loaded) => {
+      if (active) {
+        setTrips(loaded.filter((trip): trip is JoinedTrip => trip !== null));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [exclude]);
+
+  const today = todayDate();
+  const shown = useMemo(
+    () =>
+      splitTrips(
+        trips.filter((trip) => !exclude?.has(trip.id)),
+        today,
+      ),
+    [trips, exclude, today],
+  );
+  if (shown.upcoming.length + shown.past.length === 0) {
+    return null;
+  }
+  return (
+    <section className="joined-trips" aria-label={title}>
+      <h2 className="section-title">{title}</h2>
+      <TripSections
+        trips={shown}
+        today={today}
+        label={title}
+        nested
+        card={(trip) => ({ participants: trip.participants })}
+      />
+    </section>
+  );
+}

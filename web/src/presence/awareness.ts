@@ -310,3 +310,58 @@ export function remoteSelections(
   }
   return selections;
 }
+
+/* ---------- 여행 정보 고침 알림 ---------- */
+
+/**
+ * 여행 정보(제목, 기간, 지역)를 고친 기기가 보내는 필드 이름(결정 0033).
+ * 여행 정보는 문서가 아니라 API 서버에 있다. 다른 기기는 이 값이 바뀌는 것을 보고 여행을 다시 받는다.
+ * 값은 고친 시각(밀리초)이다. 기기마다 시계가 다르니 크기를 비교하지 않고 바뀌었는지만 본다.
+ */
+export const TRIP_REVISION_FIELD = "tripRevision";
+
+/** 여행 정보를 고쳤다고 알린다 */
+export function announceTripRevision(
+  awareness: Pick<AwarenessLike, "setLocalStateField">,
+  revision: number,
+): void {
+  awareness.setLocalStateField(TRIP_REVISION_FIELD, revision);
+}
+
+export function parseTripRevision(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** 내 기기를 뺀 기기들이 알린 값. clientId → 값 */
+export function remoteTripRevisions(
+  states: ReadonlyMap<number, unknown>,
+  myClientId: number,
+): Map<number, number> {
+  const revisions = new Map<number, number>();
+  for (const [clientId, state] of states) {
+    if (clientId === myClientId || !isRecord(state)) {
+      continue;
+    }
+    const revision = parseTripRevision(state[TRIP_REVISION_FIELD]);
+    if (revision !== null) {
+      revisions.set(clientId, revision);
+    }
+  }
+  return revisions;
+}
+
+/**
+ * 전에 본 값과 비교해 새로 고친 기기가 있는가. 처음 보는 기기의 값도 새것으로 본다.
+ * 내가 들어오기 전에 고쳤을 수도 있지만, 여행을 한 번 더 받을 뿐이다.
+ */
+export function hasNewTripRevision(
+  seen: ReadonlyMap<number, number>,
+  current: ReadonlyMap<number, number>,
+): boolean {
+  for (const [clientId, revision] of current) {
+    if (seen.get(clientId) !== revision) {
+      return true;
+    }
+  }
+  return false;
+}

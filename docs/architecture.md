@@ -110,6 +110,7 @@ API 서버는 바깥과 통하는 일만 맡는다. 업로드 주소 발급은 M
 | `POST /api/trips/{id}/token` | 세션 | 만든 사람의 참여자 토큰을 다시 발급한다. 내 여행이 아니면 403 |
 | `GET /api/trips/{id}/invites` | 세션 | 편집용·보기용 초대 코드. 내 여행이 아니면 403 |
 | `GET /api/trips/{id}` | 참여자 토큰 | 여행 정보. 토큰의 여행이 아니면 403 |
+| `PUT /api/trips/{id}` | 참여자 토큰 | 제목, 기간, 지역을 고친다. 편집 권한이어야 한다. 토큰의 여행이 아니거나 보기 권한이면 403([결정 0033](decisions/0033-trip-period-edit-keeps-day-numbers.md)) |
 | `GET /api/trips/{id}/participants` | 참여자 토큰 | 참여자 목록([결정 0008](decisions/0008-participant-list-from-api.md)). 토큰의 여행이 아니면 403 |
 | `GET /api/invites/{code}` | 없음 | 초대 화면 정보 |
 | `POST /api/invites/{code}/join` | 없음 | 새 참여자로 들어오거나, 고른 기존 참여자로 다시 들어온다. 권한은 이번 링크를 따른다([결정 0009](decisions/0009-guest-rejoin-by-picking-name.md)) |
@@ -121,9 +122,10 @@ API 서버는 바깥과 통하는 일만 맡는다. 업로드 주소 발급은 M
 | 여행 | `{ "id", "title", "startDate", "endDate", "region" }` |
 | 참여자 | `{ "id", "nickname", "color", "owner" }`. `owner`는 만든 사람만 `true`다 |
 | `GET /api/me` | `{ "nickname" }` |
-| `POST /api/trips` 요청 | `{ "title", "startDate", "endDate", "region" }` |
+| `POST /api/trips`, `PUT /api/trips/{id}` 요청 | `{ "title", "startDate", "endDate", "region" }` |
+| `PUT /api/trips/{id}` 응답 | 여행 |
 | `POST /api/trips` 응답 | `{ "trip": 여행, "participantToken" }` |
-| `GET /api/trips` | `[ { 여행의 필드, "pinCount" } ]` |
+| `GET /api/trips` | `[ { 여행의 필드, "pinCount", "participants": [ 참여자 ] } ]`. 참여자는 들어온 순서다 |
 | `POST /api/trips/{id}/token` | `{ "participantToken" }` |
 | `GET /api/trips/{id}/invites` | `{ "edit": 코드, "view": 코드 }` |
 | `GET /api/trips/{id}/participants` | `[ 참여자 ]` |
@@ -143,7 +145,7 @@ API 서버는 바깥과 통하는 일만 맡는다. 업로드 주소 발급은 M
 | --- | --- | --- |
 | 400 | `VALIDATION` | 입력 규칙에 어긋날 때 |
 | 401 | `UNAUTHORIZED` | 세션이나 토큰이 없거나 틀릴 때 |
-| 403 | `FORBIDDEN` | 내 여행이 아니거나 토큰의 여행이 다를 때, 만든 사람의 id로 초대 링크에 들어오려 할 때 |
+| 403 | `FORBIDDEN` | 내 여행이 아니거나 토큰의 여행이 다를 때, 만든 사람의 id로 초대 링크에 들어오려 할 때, 보기 권한으로 여행을 고치려 할 때 |
 | 404 | `NOT_FOUND` | 여행, 초대, 참여자가 없을 때 |
 | 409 | `COLOR_TAKEN` | 그 여행에서 이미 쓰는 색일 때 |
 | 409 | `NO_COLOR_LEFT` | 색 6개를 모두 써서 새 참여자를 받을 수 없을 때 |

@@ -84,6 +84,8 @@ src/
 - 여행 화면은 토큰이 없거나 만료되면 이 순서로 찾는다(`auth/resolveTripAccess.ts`). 로그인한 만든 사람이면 세션으로 다시 받는다. 아니면 저장된 초대 코드의 입장 화면으로 보낸다. 둘 다 아니면 안내한다.
 - API나 실시간 서버가 토큰을 거절하면 토큰을 지우고 한 번만 다시 찾는다.
 - 로그아웃하면 내 여행 목록에 있는 여행의 토큰을 지운다. 같은 기기를 다른 사람이 쓰는 경우를 막는다.
+- 첫 화면은 이 기기에 쓸 수 있는 토큰이 있는 여행(`listUsableTokens`)을 "초대받은 여행"(로그인 전에는 "이 기기에서 들어간 여행")으로 보여 준다. 내가 만든 여행은 뺀다. 그 토큰으로 여행과 참여자를 받고, 401이나 404면 토큰을 지운다.
+- 내 여행 목록은 다가오는 여행(하는 중 포함, 출발이 가까운 순서)과 지난 여행(최근 순서)으로 나눈다(`trip/tripList.ts`). 카드에 기간, N박 M일, D-n, 장소 수, 참여자 아바타를 보여 준다.
 - 만든 사람은 참여자의 `owner`로 알아본다. 색으로 알아보지 않는다. 입장 화면의 이름 고르기에서 빼고, 여행 화면 참여자 목록에 "만든 사람"을 붙인다.
 
 ## 실시간 연결 (`src/realtime/`)
@@ -98,7 +100,7 @@ src/
 - `unavailable`이거나 서버가 문서 연결만 닫으면 열린 소켓으로 다시 들어간다(`provider.authenticate()`). 1초부터 두 배씩, 30초까지 기다린다. 문서를 맞추면 처음부터 센다.
 - 보기 권한이면 서버가 읽기 전용으로 받고 화면에 표시한다. 쓰기 막기는 `connection.readOnly`만 믿지 않는다. 인증 응답 전에는 `false`라서 토큰의 `role`로도 판단한다.
 - 토큰이 바뀌면 `key`로 컴포넌트를 새로 만들어 연결을 다시 연다.
-- 화면 테스트는 `src/test/fakeConnection.ts`로 연결을 바꿔 끼운다. jsdom에는 WebSocket 서버와 IndexedDB가 없다.
+- 화면 테스트는 `src/test/fakeConnection.ts`로 연결을 바꿔 끼운다. jsdom에는 WebSocket 서버와 IndexedDB가 없다. 접속 상태가 필요하면 `setAwareness`로 붙인다.
 - `connectTrip`은 공급자와 기기 저장을 바꿔 끼울 수 있다(`createProvider`, `createLocalStore`). `tripConnection.test.ts`가 이것으로 상태와 다시 시도를 시험한다.
 - 핀 페이지는 `usePageConnection(문서 이름, 토큰, 기기 저장 여부)`로 따로 연결한다. 페이지를 열 때 연결하고 닫으면 버린다. 상태와 다시 시도는 여행 문서와 같다(`connectPage`).
   - 문서 이름은 `trip/links.ts`의 `pageDocumentName(여행 id, 핀 id)`로 짓는다. 핀 id가 소문자 UUID가 아니면 `null`이고, 그 핀은 페이지 열기를 보여 주지 않는다.
@@ -171,6 +173,13 @@ src/
 
 ## 여행 지도 화면 (`src/tripMap/`)
 
+- 머리에 `← 내 여행` 링크가 있다. 편집 권한이면 `고치기`로 제목, 기간, 지역을 그 자리에서 고친다(결정 0033).
+  - 폼은 `components/TripForm.tsx`다. 여행 만들기와 같이 쓴다.
+  - 기간을 줄이면 `periodEdit.ts`의 `periodImpact`로 기간 밖으로 나가는 Day의 장소 수와 숙소 밤을 알린다. 문서는 고치지 않는다.
+  - 저장하면 `TripView`가 여행을 바꾸고 접속 상태에 `tripRevision`을 보낸다(`announceTripRevision`). 다른 기기는 값이 바뀐 기기를 보면(`hasNewTripRevision`) 여행을 다시 받는다. 화면으로 돌아올 때와 문서를 다시 맞출 때도 다시 받는다.
+  - 다시 받기는 `trip/tripRefresh.ts`의 `createTripRefresher`로 한다. 2초에 한 번으로 묶고 마지막 요청의 응답만 쓴다.
+  - 폼을 연 뒤 남이 고쳤으면 알리고, 저장할 때 `mergeTripEdit`으로 내가 바꾼 칸만 내 값을 쓴다.
+  - 고른 Day 탭이 기간 밖이 되면 마지막 Day를 보여 준다.
 - `TripMapScreen`이 문서, 접속 상태, 검색, 지도를 잇는다. 계산은 `pinViews.ts`, 구독은 `stores.ts`에 두고 테스트한다.
 - 저장소는 `useSyncExternalStore`로 구독한다.
 - 저장소는 구독할 때 다시 읽고, 처음 읽은 값과 다르면 알린다. 첫 렌더와 구독 사이에 서버 동기화가 들어올 수 있다.

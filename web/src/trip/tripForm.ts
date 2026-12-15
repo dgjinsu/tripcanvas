@@ -75,3 +75,34 @@ export function nicknameError(nickname: string): string | null {
   }
   return null;
 }
+
+/**
+ * 고치기 폼을 연 뒤 남이 여행을 고쳤을 때 보낼 값(결정 0033).
+ * 내가 바꾼 칸만 내 값을 쓰고, 나머지는 지금 값을 쓴다. 남이 바꾼 칸을 연 때의 값으로 되돌리지 않는다.
+ * 기간은 시작·끝을 한 묶음으로 본다. 섞으면 아무도 고르지 않은 기간이 된다.
+ */
+export function mergeTripEdit(
+  opened: TripFormValues,
+  edited: TripFormValues,
+  current: TripFormValues,
+): TripFormValues {
+  const periodEdited =
+    edited.startDate !== opened.startDate || edited.endDate !== opened.endDate;
+  return {
+    title: edited.title !== opened.title.trim() ? edited.title : current.title,
+    region:
+      edited.region !== opened.region.trim() ? edited.region : current.region,
+    startDate: periodEdited ? edited.startDate : current.startDate,
+    endDate: periodEdited ? edited.endDate : current.endDate,
+  };
+}
+
+/** 두 값이 같은 여행 정보인가 */
+export function sameTripValues(a: TripFormValues, b: TripFormValues): boolean {
+  return (
+    a.title === b.title &&
+    a.region === b.region &&
+    a.startDate === b.startDate &&
+    a.endDate === b.endDate
+  );
+}

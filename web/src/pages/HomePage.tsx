@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { errorMessage } from "../api/errorMessages";
 import { getMe, type Me } from "../api/endpoints";
 import { KakaoLoginButton, Loading, Notice, TopBar } from "../components/ui";
+import { JoinedTrips } from "./JoinedTrips";
 import { MyTrips } from "./MyTrips";
 
 type MeState =
@@ -102,6 +103,7 @@ function Landing({
           들어와요.
         </p>
       </section>
+      <JoinedTrips title="이 기기에서 들어간 여행" />
     </>
   );
 }

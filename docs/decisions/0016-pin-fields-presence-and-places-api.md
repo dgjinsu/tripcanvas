@@ -1,6 +1,6 @@
 # 0016. 핀 필드와 접속 상태 모양을 정하고, 장소 검색은 참여자 토큰으로 부른다
 
-- 상태: 결정. 일부가 [0017](0017-read-every-pin-map-and-undo-one-step.md), [0018](0018-presence-pointer-fields-sent-together.md), [0019](0019-viewport-not-sent-until-follow.md), [0020](0020-same-kakao-place-tries-every-query.md), [0021](0021-confirm-picks-day-stops-keyed-by-pin.md), [0024](0024-paste-candidates-query-links-and-duplicates.md)로 바뀜
+- 상태: 결정. 일부가 [0017](0017-read-every-pin-map-and-undo-one-step.md), [0018](0018-presence-pointer-fields-sent-together.md), [0019](0019-viewport-not-sent-until-follow.md), [0020](0020-same-kakao-place-tries-every-query.md), [0021](0021-confirm-picks-day-stops-keyed-by-pin.md), [0024](0024-paste-candidates-query-links-and-duplicates.md), [0033](0033-trip-period-edit-keeps-day-numbers.md)로 바뀜
 - 날짜: 2026-12-14
 
 ## 배경
@@ -71,6 +71,7 @@ M3에서 장소 검색 API, 핀 데이터, 지도와 커서를 따로 만든다.
 | `viewport` | `[LatLng, LatLng, LatLng, LatLng]` | 지도가 멈출 때. 왼쪽 위부터 시계 방향이다 |
 | `selection` | 핀 id 또는 `null` | 핀을 고르거나 놓을 때 |
 | `drag` | `{ pinId: string, lat: number, lng: number }` 또는 `null` | 직접 핀을 끄는 동안. 초당 최대 20번. 손을 떼면 `null` |
+| `tripRevision` | `number`(밀리초) | 여행 제목, 기간, 지역을 고쳐 저장한 뒤 한 번([결정 0033](0033-trip-period-edit-keeps-day-numbers.md)) |
 
 - `LatLng`은 `{ lat: number, lng: number }`다.
 - `t`는 보낸 시각(밀리초)이다.

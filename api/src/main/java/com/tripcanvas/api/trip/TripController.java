@@ -5,7 +5,7 @@ import com.tripcanvas.api.auth.ParticipantToken;
 import com.tripcanvas.api.error.ApiException;
 import com.tripcanvas.api.error.ErrorCode;
 import com.tripcanvas.api.participant.ParticipantResponse;
-import com.tripcanvas.api.trip.TripDtos.CreateTripRequest;
+import com.tripcanvas.api.trip.TripDtos.TripRequest;
 import com.tripcanvas.api.trip.TripDtos.CreateTripResponse;
 import com.tripcanvas.api.trip.TripDtos.InviteCodesResponse;
 import com.tripcanvas.api.trip.TripDtos.MyTrip;
@@ -21,6 +21,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -43,7 +44,7 @@ class TripController {
 
     @PostMapping
     ResponseEntity<CreateTripResponse> create(@AuthenticationPrincipal OAuth2User user,
-            @Valid @RequestBody CreateTripRequest request) {
+            @Valid @RequestBody TripRequest request) {
         CreateTripResponse created = service.create(KakaoAccount.from(user), request);
         return ResponseEntity.created(URI.create("/api/trips/" + created.trip().id())).body(created);
     }
@@ -68,6 +69,12 @@ class TripController {
     @GetMapping("/{id}")
     TripResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return service.get(participant(jwt), id);
+    }
+
+    @PutMapping("/{id}")
+    TripResponse update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+            @Valid @RequestBody TripRequest request) {
+        return service.update(participant(jwt), id, request);
     }
 
     @GetMapping("/{id}/participants")

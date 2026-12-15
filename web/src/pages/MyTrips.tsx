@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { errorMessage } from "../api/errorMessages";
 import {
   listMyTrips,
@@ -9,8 +9,10 @@ import {
 } from "../api/endpoints";
 import { removeToken, saveToken } from "../auth/tokenStorage";
 import { Loading, Notice, TopBar } from "../components/ui";
-import { formatDateRange } from "../trip/days";
+import { splitTrips, todayDate } from "../trip/tripList";
+import { JoinedTrips } from "./JoinedTrips";
 import { NewTripForm } from "./NewTripForm";
+import { TripSections } from "./TripCard";
 
 type TripsState =
   | { status: "loading" }
@@ -62,6 +64,13 @@ export function MyTrips({
     }
     onLoggedOut();
   };
+
+  const today = todayDate();
+  const mine = useMemo(
+    () =>
+      new Set(trips.status === "ok" ? trips.trips.map((trip) => trip.id) : []),
+    [trips],
+  );
 
   const showForm =
     formOpen || (trips.status === "ok" && trips.trips.length === 0);
@@ -135,22 +144,18 @@ export function MyTrips({
           </p>
         )}
         {trips.status === "ok" && trips.trips.length > 0 && (
-          <ul className="trip-list" aria-label="내가 만든 여행">
-            {trips.trips.map((trip) => (
-              <li key={trip.id}>
-                <Link className="trip-item" to={`/trips/${trip.id}`}>
-                  <strong>{trip.title}</strong>
-                  <span className="row sub">
-                    <span>{formatDateRange(trip.startDate, trip.endDate)}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{trip.region}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>장소 {trip.pinCount}곳</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <TripSections
+            trips={splitTrips(trips.trips, today)}
+            today={today}
+            label="내가 만든 여행"
+            card={(trip) => ({
+              pinCount: trip.pinCount,
+              participants: trip.participants,
+            })}
+          />
+        )}
+        {trips.status === "ok" && (
+          <JoinedTrips title="초대받은 여행" exclude={mine} />
         )}
       </main>
     </div>
