@@ -48,6 +48,7 @@ const pin: DroppedPin = {
 function page(canEdit = true) {
   return (
     <PinPage
+      tripId="t-1"
       documentName={`page:t-1:${pin.id}`}
       token="jwt"
       pin={pin}

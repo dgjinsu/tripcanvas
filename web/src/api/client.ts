@@ -140,6 +140,53 @@ export async function apiRequest<T>(
   return (await response.json()) as T;
 }
 
+/**
+ * 바이트를 그대로 보내고 JSON을 받는다. 사진 올리기(결정 0034)에 쓴다. 참여자 토큰 요청이라 CSRF가 없다.
+ * 실패하면 ApiError를 던진다.
+ */
+export async function apiSendBytes<T>(
+  path: string,
+  token: string,
+  body: Blob,
+  contentType: string,
+): Promise<T> {
+  const response = await send(path, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+      "Content-Type": contentType,
+    },
+    body,
+  });
+  return (await response.json()) as T;
+}
+
+/** 파일을 받는다. `<img>`는 토큰을 싣지 못해서 사진은 이것으로 받아 blob 주소로 그린다(결정 0034). */
+export async function apiGetBlob(path: string, token: string): Promise<Blob> {
+  const response = await send(path, {
+    method: "GET",
+    headers: {
+      Accept: "image/*, application/problem+json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  return response.blob();
+}
+
+async function send(path: string, init: RequestInit): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(path, { credentials: "same-origin", ...init });
+  } catch {
+    throw new ApiError(NETWORK_ERROR_STATUS, null, null);
+  }
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return response;
+}
+
 export function isApiError(error: unknown, status?: number): error is ApiError {
   return (
     error instanceof ApiError &&

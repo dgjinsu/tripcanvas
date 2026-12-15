@@ -15,8 +15,8 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | 지표 | `curl localhost:8080/actuator/prometheus` |
 | 이미지 빌드 | 저장소 루트에서 `docker build -t tripcanvas-api api` |
 
-- 테스트는 Testcontainers로 PostgreSQL 컨테이너를 띄운다. Docker가 켜져 있어야 한다.
-- `bootRun` 전에 DB를 띄운다. 방법은 `infra/README.md`에 있다.
+- 테스트는 Testcontainers로 PostgreSQL과 사진 저장소(RustFS) 컨테이너를 띄운다. Docker가 켜져 있어야 한다.
+- `bootRun` 전에 DB와 사진 저장소를 띄운다. 방법은 `infra/README.md`에 있다.
 - 카카오 로그인은 화면(http://localhost:5173)을 거쳐 확인한다. API 서버 주소로 직접 열면 카카오가 돌려보내는 주소가 맞지 않는다.
 
 ## 환경 변수
@@ -33,6 +33,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | `KAKAO_CLIENT_SECRET` | 카카오 로그인의 client secret. `client_secret_post`로 보낸다 |
 | `JWT_SECRET` | 참여자 토큰(HS256) 서명 키. 문자열의 UTF-8 바이트를 그대로 쓰고 32바이트 이상이다. 실시간 서버와 같은 값이다 |
 
+- 사진 저장소 변수(`S3_*`)는 비어 있어도 서버가 뜬다. 그때 사진 API만 502 `STORAGE_UNAVAILABLE`이다.
 - 카카오 개발자 콘솔의 Redirect URI에 `http://localhost:5173/login/oauth2/code/kakao`를 넣는다. 운영 주소 `https://{도메인}/login/oauth2/code/kakao`도 함께 넣는다.
 
 ## 운영 (Docker)
@@ -77,7 +78,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 | 체인 | 경로 | 인증 | CSRF |
 | --- | --- | --- | --- |
-| 참여자 토큰 | `GET /api/trips/{id}`, `PUT /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `POST /api/trips/{id}/candidates/preview` | `Authorization: Bearer` JWT. 세션을 보지 않는다. 서명을 확인한 뒤 DB에서 그 참여자가 여행에 있는지 본다 | 없음 |
+| 참여자 토큰 | `GET /api/trips/{id}`, `PUT /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `POST /api/trips/{id}/candidates/preview`, `POST /api/trips/{id}/photos`, `GET /api/trips/{id}/photos/{photoId}` | `Authorization: Bearer` JWT. 세션을 보지 않는다. 서명을 확인한 뒤 DB에서 그 참여자가 여행에 있는지 본다 | 없음 |
 | 세션 | 나머지 모두 | 카카오 로그인 세션(`JSESSIONID`) | `XSRF-TOKEN` 쿠키 + `X-XSRF-TOKEN` 헤더. `/api/invites/**`는 뺀다 |
 
 - 참여자 토큰으로 부르는 API를 더하면 `SecurityConfig.PARTICIPANT_REQUESTS`에도 더한다. 빠뜨리면 세션 체인으로 가서 401이 난다.
@@ -87,7 +88,8 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 참여자 토큰 체인은 세션을 건드리지 않는다. 브라우저는 토큰 요청에도 세션 쿠키를 싣는다. 그래서 이 체인의 세션 고정 보호(`sessionFixation().none()`)를 끈 채로 둔다. 켜면 토큰 요청마다 세션 ID가 바뀌어 만든 사람의 로그인이 풀린다.
 - 컨트롤러는 세션이면 `@AuthenticationPrincipal OAuth2User`를 `KakaoAccount.from(...)`으로, 토큰이면 `@AuthenticationPrincipal Jwt`를 `ParticipantToken.from(...)`으로 읽는다.
 - 장소 API는 편집과 보기 권한 모두 부른다. 토큰의 여행은 보지 않는다(결정 0016).
-- 후보 미리보기와 여행 고치기는 토큰의 여행이 경로의 여행과 같고 편집 권한이어야 한다. 아니면 403이다.
+- 후보 미리보기, 여행 고치기, 사진 올리기는 토큰의 여행이 경로의 여행과 같고 편집 권한이어야 한다. 아니면 403이다.
+- 사진 보기는 토큰의 여행이 경로의 여행과 같으면 보기 권한도 된다.
 - "내 여행"은 `trip.created_by` 참여자의 `kakao_account_id`가 내 카카오 회원번호인 여행이다.
 - 모든 요청이 `XSRF-TOKEN` 쿠키를 심는다(`CsrfCookieFilter`). 로그인하지 않은 `GET /api/me`의 401에도 실린다.
 
@@ -130,16 +132,39 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | `timeout` | `3s` | 요청을 받은 때부터 링크를 읽는 전체 시간. 넘으면 그 링크는 `FAILED`다 |
 | `cache-ttl` | `1d` | 읽은 미리보기를 다시 쓰는 기간 |
 
+## 사진 (`photo`)
+
+[결정 0034](../docs/decisions/0034-photo-upload-through-api-rustfs.md)와 `docs/architecture.md`의 '사진'을 옮긴다.
+
+- **저장소는 `PhotoStorage`로만 다룬다.** S3 SDK의 모양은 `S3PhotoStorage` 밖으로 내보내지 않는다. 저장소 응답 본문과 키를 로그와 오류에 담지 않는다.
+- **형식은 `PhotoType.detect`가 파일 앞 바이트로 정한다.** 요청의 `Content-Type`을 믿지 않는다. 사진은 같은 출처에서 나가므로 HTML을 사진으로 받으면 안 된다.
+- 본문은 바이트 그대로 받는다. `Content-Length`가 상한을 넘으면 읽지 않고 413이고, 없어도 상한 + 1바이트까지만 읽는다.
+- 용량은 `PhotoService`가 파일을 넣은 뒤 한 트랜잭션에서 여행 행을 잠그고(`for update`) 합을 다시 세어 지킨다. 행을 넣지 못하면 넣은 파일을 지운다.
+- 사진 받기 응답에는 `Cache-Control: private, immutable`과 `Content-Security-Policy: sandbox`를 붙인다.
+- 버킷이 없으면 처음 올릴 때 만든다. 저장소가 늦게 떠도 서버는 뜬다.
+
+설정은 `application.yml`의 `tripcanvas.photos`다.
+
+| 설정 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `endpoint` | `${S3_ENDPOINT}` | S3 호환 저장소 주소. 비어 있으면 사진 API가 502다 |
+| `region` | `${S3_REGION:us-east-1}` | 서명 지역. RustFS는 아무 값이나 받는다 |
+| `bucket` | `${S3_BUCKET:tripcanvas-photos}` | 버킷 |
+| `access-key-id`, `secret-access-key` | `${S3_ACCESS_KEY_ID}`, `${S3_SECRET_ACCESS_KEY}` | 접근 키 |
+| `max-size` | `5MB` | 사진 한 장의 상한. 넘으면 413 `PHOTO_TOO_LARGE`다 |
+| `trip-quota` | `500MB` | 여행 하나의 사진 크기 합. 넘으면 409 `PHOTO_QUOTA_EXCEEDED`다 |
+| `timeout` | `10s` | 저장소 연결과 응답 시간. 넘으면 502 `STORAGE_UNAVAILABLE`이다 |
+
 ## 오류
 
 - 오류는 `ApiException(ErrorCode, 설명)`으로 던진다. `error/ApiExceptionHandler`가 ProblemDetail(`application/problem+json`)에 `code`를 붙여 돌려준다.
 - 보안 필터의 401·403도 `auth/ProblemSupport`가 같은 처리기로 넘긴다.
-- `code`는 `docs/architecture.md` 'API'의 M2 ~ M4 오류 표에 있는 것만 쓴다. 새 코드가 필요하면 문서부터 고친다.
+- `code`는 `docs/architecture.md` 'API'의 M2 ~ M5 오류 표에 있는 것만 쓴다. 새 코드가 필요하면 문서부터 고친다.
 - `KAKAO_UNAVAILABLE`(502)은 카카오 로컬 API가 실패했을 때다. 카카오의 4xx·5xx, 3초 시간 초과, 연결 실패, 한도 초과, 약속과 다른 응답을 모두 이것으로 바꾼다. 우리 입력 오류는 카카오를 부르기 전에 400 `VALIDATION`으로 막는다.
 
 ## 코드 구조
 
-- 기능별 패키지로 나눈다: `auth`, `error`, `trip`, `participant`, `invite`, `place`, `preview`.
+- 기능별 패키지로 나눈다: `auth`, `error`, `trip`, `participant`, `invite`, `place`, `preview`, `photo`.
 - `place`는 카카오 로컬 API를 대신 부른다. `PlaceController`가 입력을 확인하고, `KakaoLocalClient`가 카카오를 불러 응답 모양(`PlaceDtos`)으로 옮긴다. 카카오 응답의 모양은 `KakaoLocalClient` 밖으로 내보내지 않는다.
 - 요청·응답 모양은 패키지마다 `…Dtos`의 record로 둔다. 이름과 모양은 `docs/architecture.md`의 'API'를 그대로 따른다.
 - 엔티티는 기본 생성자를 `protected`로 두고, 바꿀 수 있는 필드에만 setter를 둔다.
@@ -154,6 +179,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 토큰 내용은 `TestSupport.verifiedClaims(...)`로 서버와 따로 서명을 확인하고 읽는다.
 - 카카오 로컬 API는 `FakeKakaoLocalServer`(JDK HTTP 서버)가 흉내 낸다. `FakeKakaoConfiguration`이 띄우고 `tripcanvas.kakao.local.base-url`을 그 주소로 바꾼다. 경로마다 `reply(...)`로 응답을 정하고, `requests()`로 받은 요청(헤더, 디코딩한 파라미터)을 본다. 모든 클래스가 나눠 쓰므로 쓰는 테스트는 앞뒤로 `reset()`을 부른다.
 - 참여자 토큰은 DB에 그 참여자가 있어야 받는다. 여행 내용과 상관없는 테스트는 `TestTrips`로 여행과 참여자 행을 넣고 토큰을 받는다(`token(권한)`, `newMember(권한)`, `join(여행 id, 권한)`).
+- 사진 저장소는 `TestcontainersConfiguration`의 RustFS 컨테이너(`rustfs/rustfs:1.0.7`)다. 테스트는 사진 한 장 64KB, 여행 하나 150KB로 상한을 줄인다(`ApiIntegrationTest`). 서버는 앞 바이트만 보므로 앞머리만 맞춘 작은 파일로 시험한다.
 - 링크 미리보기가 읽는 사이트는 `FakeSitesConfiguration`이 흉내 낸다. 실제 DNS와 인터넷을 쓰지 않는다.
   - 공용 사이트는 127.0.0.2의 `FakeSiteServer`이고 `*.site.test` 이름으로 부른다. 테스트의 `AddressGuard`는 운영 규칙에서 이 주소 하나만 통과시킨다.
   - 내부망 서버는 127.0.0.1의 `FakeSiteServer`다. 차단 테스트는 여기에 요청이 하나도 오지 않았는지 본다.

@@ -1,5 +1,5 @@
 import type { Role } from "../auth/participantToken";
-import { apiRequest, isApiError } from "./client";
+import { apiGetBlob, apiRequest, apiSendBytes, isApiError } from "./client";
 
 // M2·M3 API. 경로와 모양은 docs/architecture.md의 'API'를 따른다.
 
@@ -323,4 +323,38 @@ export function nearestStation(
     `/api/places/nearest-station?${params}`,
     { auth: participant(token) },
   );
+}
+
+// --- M5: 사진 올리기(#21, 결정 0034) ---
+// 사진은 API 서버를 거쳐 파일 저장소에 넣는다. 핀 페이지에는 돌려받은 `url`만 들어간다.
+
+/** 올린 사진. `url`은 `/api/trips/{여행 id}/photos/{사진 id}`이고, 볼 때도 참여자 토큰이 필요하다 */
+export interface UploadedPhoto {
+  id: string;
+  url: string;
+  /** 저장한 크기(바이트) */
+  size: number;
+  /** 이 사진을 넣은 뒤 여행에 올린 사진 크기의 합(바이트) */
+  tripUsage: number;
+  /** 여행의 사진 용량 상한(바이트) */
+  tripQuota: number;
+}
+
+/** 사진을 올린다. 편집 권한이어야 한다. 화면이 긴 변 2000px JPEG로 줄여 보낸다 */
+export function uploadPhoto(
+  token: string,
+  tripId: string,
+  photo: Blob,
+): Promise<UploadedPhoto> {
+  return apiSendBytes<UploadedPhoto>(
+    `/api/trips/${encodeURIComponent(tripId)}/photos`,
+    token,
+    photo,
+    photo.type || "image/jpeg",
+  );
+}
+
+/** 사진 파일을 받는다. 편집과 보기 권한 모두 된다. `url`은 uploadPhoto가 돌려준 주소다 */
+export function fetchPhoto(token: string, url: string): Promise<Blob> {
+  return apiGetBlob(url, token);
 }

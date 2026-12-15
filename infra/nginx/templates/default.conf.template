@@ -89,6 +89,13 @@ server {
         proxy_pass $api;
     }
 
+    # 사진 올리기(결정 0034). 화면이 긴 변 2000px로 줄여 보내고 API 서버가 한 장 5MB까지 받는다.
+    location ~ ^/api/trips/[^/]+/photos$ {
+        client_max_body_size 6m;
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_pass $api;
+    }
+
     location /oauth2/ {
         include /etc/nginx/snippets/proxy.conf;
         proxy_pass $api;

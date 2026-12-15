@@ -10,6 +10,7 @@ export type ErrorContext =
   | "createTrip"
   | "updateTrip"
   | "join"
+  | "photo"
   /** 만든 사람의 여행 관리: 초대 링크, 참여자 내보내기, 여행 지우기(결정 0036) */
   | "manage";
 
@@ -29,6 +30,10 @@ export function errorMessage(
   if (error.code === "KAKAO_UNAVAILABLE") {
     return KAKAO_UNAVAILABLE;
   }
+  // 502지만 API 서버는 살아 있다. 파일 저장소가 답하지 않는다.
+  if (error.code === "STORAGE_UNAVAILABLE") {
+    return "지금은 사진을 다룰 수 없어요. 잠시 뒤 다시 시도해 주세요.";
+  }
   if (error.status === NETWORK_ERROR_STATUS || error.status >= 500) {
     return SERVER_DOWN;
   }
@@ -47,6 +52,9 @@ export function errorMessage(
       // 초대 링크로 만든 사람의 이름을 고르면 403이다(결정 0009).
       if (context === "join") {
         return "만든 사람은 카카오로 로그인해서 들어와요.";
+      }
+      if (context === "photo") {
+        return "보기 권한으로는 사진을 올릴 수 없어요.";
       }
       if (context === "manage") {
         return "여행을 만든 사람만 할 수 있어요.";
@@ -69,6 +77,12 @@ export function errorMessage(
       return "만료된 초대 링크예요. 만든 사람에게 새 링크를 받아 주세요.";
     case "COLOR_TAKEN":
       return "그 색은 방금 다른 사람이 골랐어요. 다른 색을 골라 주세요.";
+    case "PHOTO_TOO_LARGE":
+      return "사진이 너무 커요. 한 장에 5MB까지 올릴 수 있어요.";
+    case "UNSUPPORTED_PHOTO":
+      return "JPEG, PNG, WebP 사진만 올릴 수 있어요.";
+    case "PHOTO_QUOTA_EXCEEDED":
+      return "이 여행의 사진 용량을 다 썼어요. 더 올릴 수 없어요.";
     case "NO_COLOR_LEFT":
       return "자리가 다 찼어요. 전에 들어왔다면 내 이름을 골라 주세요.";
     default:

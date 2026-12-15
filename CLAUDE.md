@@ -30,7 +30,7 @@ Node 24와 npm, JDK 21, Docker를 쓴다. 환경 변수는 루트 `.env` 하나�
 
 | 하는 일 | 명령 | 어디서 |
 | --- | --- | --- |
-| DB 띄우기 | `docker compose --env-file .env -f infra/docker-compose.yml up -d` | 루트 |
+| DB와 사진 저장소 띄우기 | `docker compose --env-file .env -f infra/docker-compose.yml up -d` | 루트 |
 | API 서버 띄우기 (http://localhost:8080) | `./gradlew bootRun` | `api/` |
 | API 빌드와 테스트 | `./gradlew build` | `api/` |
 | 실시간 서버 띄우기 (ws://localhost:1234) | `npm ci` 뒤 `npm run dev` | `realtime/` |

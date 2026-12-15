@@ -4,8 +4,8 @@ Docker Compose 파일이 둘 있다.
 
 | 파일 | 쓰는 곳 | 띄우는 것 |
 | --- | --- | --- |
-| `docker-compose.yml` | 개발 | PostgreSQL만 |
-| `compose.prod.yml` | 운영 서버 | Nginx(화면), API 서버, 실시간 서버, PostgreSQL, 백업, 인증서, 모니터링 |
+| `docker-compose.yml` | 개발 | PostgreSQL, 사진 저장소(RustFS) |
+| `compose.prod.yml` | 운영 서버 | Nginx(화면), API 서버, 실시간 서버, PostgreSQL, 사진 저장소, 백업, 인증서, 모니터링 |
 
 개발 방법은 바로 아래 '개발 DB'에 있다. 운영은 그 아래 '운영' 부터 읽는다.
 
@@ -13,7 +13,7 @@ Docker Compose 파일이 둘 있다.
 
 ### 처음 한 번
 
-루트 `.env.example`을 루트 `.env`로 복사하고 `POSTGRES_PASSWORD`를 채운다. 값은 아무거나 된다.
+루트 `.env.example`을 루트 `.env`로 복사하고 `POSTGRES_PASSWORD`를 채운다. 값은 아무거나 된다. 사진 저장소 키(`S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`)는 개발용 기본값이 들어 있다.
 
 ```bash
 cp .env.example .env
@@ -25,7 +25,7 @@ cp .env.example .env
 
 | 하는 일 | 명령 |
 | --- | --- |
-| DB 띄우기 | `docker compose --env-file .env -f infra/docker-compose.yml up -d` |
+| DB와 사진 저장소 띄우기 | `docker compose --env-file .env -f infra/docker-compose.yml up -d` |
 | 상태 보기 | `docker compose --env-file .env -f infra/docker-compose.yml ps` |
 | 로그 보기 | `docker compose --env-file .env -f infra/docker-compose.yml logs -f postgres` |
 | psql로 붙기 | `docker compose --env-file .env -f infra/docker-compose.yml exec postgres psql -U tripcanvas -d tripcanvas` |
@@ -33,9 +33,12 @@ cp .env.example .env
 | 초기화 (데이터를 지운다) | `docker compose --env-file .env -f infra/docker-compose.yml down -v` |
 
 - psql 명령의 `-U`, `-d`는 `.env`의 `POSTGRES_USER`, `POSTGRES_DB`와 같아야 한다. 위는 기본값이다.
-- 데이터는 Docker 볼륨 `tripcanvas_postgres-data`에 남는다. 초기화하면 볼륨까지 지운다.
-- 포트는 `127.0.0.1:${POSTGRES_PORT}`에만 연다. 다른 기기에서는 붙지 못한다.
-- `.env`의 `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`는 볼륨을 처음 만들 때만 쓰인다. 바꾸면 초기화해야 적용된다.
+- 데이터는 Docker 볼륨 `tripcanvas_postgres-data`, 사진은 `tripcanvas_rustfs-data`에 남는다. 초기화하면 볼륨까지 지운다.
+- 포트는 `127.0.0.1:${POSTGRES_PORT}`와 `127.0.0.1:9000`(사진 저장소, `S3_PORT`로 바꾼다)에만 연다. 다른 기기에서는 붙지 못한다.
+- 사진 저장소는 RustFS(S3 호환)다([결정 0034](../docs/decisions/0034-photo-upload-through-api-rustfs.md)). API 서버만 붙고 브라우저는 닿지 않는다. 버킷은 API 서버가 처음 올릴 때 만든다.
+- 사진 저장소 키가 `.env`에 없으면 `docker-compose.yml`의 개발용 기본값(`tripcanvas-dev`)으로 뜬다. API 서버는 `.env`의 키로 붙으므로, 예전 `.env`를 쓰면 `.env.example`의 `S3_*` 줄을 옮겨 적는다. 그 전에는 사진 API만 502다.
+- 이미 띄운 개발 구성에 사진 저장소를 더하려면 같은 명령을 다시 돌린다.
+- `.env`의 `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`는 볼륨을 처음 만들 때만 쓰인다. 바꾸면 초기화해야 적용된다. 사진 저장소 키도 같다.
 
 ### 테이블
 
@@ -43,11 +46,12 @@ cp .env.example .env
 
 ## 운영
 
-서버 한 대에 모두 올린다([결정 0001](../docs/decisions/0001-self-hosted-hocuspocus.md)). 구성과 정한 이유는 [결정 0030](../docs/decisions/0030-monitoring-inside-server-only.md), [0031](../docs/decisions/0031-nginx-certbot-ghcr-ssh-deploy.md), [0032](../docs/decisions/0032-daily-pg-dump-on-server.md)에 있다.
+서버 한 대에 모두 올린다([결정 0001](../docs/decisions/0001-self-hosted-hocuspocus.md)). 구성과 정한 이유는 [결정 0030](../docs/decisions/0030-monitoring-inside-server-only.md), [0031](../docs/decisions/0031-nginx-certbot-ghcr-ssh-deploy.md), [0032](../docs/decisions/0032-daily-pg-dump-on-server.md), [0034](../docs/decisions/0034-photo-upload-through-api-rustfs.md)에 있다.
 
 ```
 인터넷 ──80/443──▶ nginx ─┬─ 화면 빌드 결과 (이미지 안)
                           ├─ /api, /oauth2, /login/oauth2 ──▶ api:8080 ──▶ postgres
+                          │                                      └──▶ rustfs:9000 (사진)
                           └─ /realtime (WebSocket) ─────────▶ realtime:1234 ──▶ postgres
 certbot ── 인증서를 받아 nginx에 넣는다
 backup ── 매일 pg_dump ──▶ 서버의 backups/
@@ -57,7 +61,8 @@ grafana (서버의 127.0.0.1:3000) ◀── prometheus, loki
 ```
 
 - 바깥에 여는 포트는 80과 443뿐이다. Grafana, Prometheus, Loki, DB는 바깥에서 닿지 않는다.
-- 컨테이너 네트워크는 셋이다. `edge`(Nginx, API, 실시간 서버, certbot)만 바깥과 통한다. `db`와 `monitoring`은 바깥으로 나가지 못한다.
+- 컨테이너 네트워크는 넷이다. `edge`(Nginx, API, 실시간 서버, certbot)만 바깥과 통한다. `db`, `storage`(API와 사진 저장소), `monitoring`은 바깥으로 나가지 못한다.
+- Nginx는 요청 본문을 1MB까지 받는다. 사진 올리기(`/api/trips/{id}/photos`)만 6MB까지 받는다.
 - 앱 이미지 셋은 루트가 아닌 사용자로 돈다. Nginx도 그래서 컨테이너 안에서는 8080·8443을 받는다.
 - 운영 값은 서버의 `.env` 하나에 둔다. 루트 `.env.example`의 모든 구역을 채운다. 맨 아래 '운영 서버' 구역이 운영에만 쓰는 값이다.
 
@@ -76,7 +81,7 @@ grafana (서버의 127.0.0.1:3000) ◀── prometheus, loki
 
 ## 서버 준비 (처음 한 번)
 
-1. **서버를 빌린다.** Ubuntu 24.04, 메모리 4GB 이상을 권한다. 컨테이너 메모리 한도의 합이 약 3.4GB다.
+1. **서버를 빌린다.** Ubuntu 24.04, 메모리 4GB 이상을 권한다. 컨테이너 메모리 한도의 합이 약 4.1GB다. 한도라서 실제로 쓰는 양은 이보다 적다. 사진이 쌓이므로 디스크도 넉넉히 둔다(여행 하나에 최대 500MB).
 2. **도메인을 서버에 잇는다.** 도메인의 DNS에 서버 공인 IP로 A 레코드를 만든다. 예: `tripcanvas.example.com`.
 3. **방화벽에서 22, 80, 443만 연다.** 80은 인증서 확인과 HTTPS로 보내기에 쓴다.
 4. **Docker를 깐다.** Docker 공식 문서의 Ubuntu 설치 방법을 따른다. `docker compose version`이 2.20 이상이어야 한다.
@@ -96,7 +101,8 @@ grafana (서버의 127.0.0.1:3000) ◀── prometheus, loki
    chmod 600 ~/tripcanvas/.env
    ```
 
-   - `JWT_SECRET`, `POSTGRES_PASSWORD`, `GRAFANA_ADMIN_PASSWORD`는 새로 만든다. 예: `openssl rand -base64 48`.
+   - `JWT_SECRET`, `POSTGRES_PASSWORD`, `GRAFANA_ADMIN_PASSWORD`, `S3_SECRET_ACCESS_KEY`는 새로 만든다. 예: `openssl rand -base64 48`. `S3_ACCESS_KEY_ID`는 아무 이름이나 된다.
+   - `S3_ENDPOINT`는 읽지 않는다. Compose가 `http://rustfs:9000`으로 정한다.
    - `DOMAIN=tripcanvas.example.com`, `PUBLIC_ORIGIN=https://tripcanvas.example.com`, `CERT_MODE=letsencrypt`, `LETSENCRYPT_EMAIL=내 메일`.
    - `VITE_KAKAO_JS_KEY`는 서버 `.env`에 넣어도 쓰이지 않는다. 화면 이미지를 빌드할 때 박히므로 GitHub 저장소 변수에 넣는다.
 
@@ -182,6 +188,23 @@ Actions 탭의 deploy에서 **Run workflow**로 손으로 돌릴 수도 있다.
   scp -r deploy@{서버}:tripcanvas/backups ./tripcanvas-backups
   ```
 
+- **사진 파일은 덤프에 들어가지 않는다.** 사진 저장소의 `rustfs-data` 볼륨에 있다([결정 0034](../docs/decisions/0034-photo-upload-through-api-rustfs.md)). 덤프에는 사진의 크기와 주인(`photo` 테이블)만 있다.
+- 사진은 볼륨을 통째로 묶어 받는다. 사진은 바뀌지 않아서 돌아가는 중에 묶어도 된다. 그 순간 올리던 사진 하나만 빠질 수 있다.
+
+  ```bash
+  # 서버에서: backups/photos-{날짜}.tar.gz를 만든다
+  docker run --rm -v tripcanvas-prod_rustfs-data:/data:ro -v ~/tripcanvas/backups:/out alpine \
+    tar czf /out/photos-$(date +%Y%m%d).tar.gz -C /data .
+  # 되살리기: rustfs를 내리고 볼륨을 새로 만들어 푼 뒤 다시 띄운다. 지금 사진은 모두 바뀐다
+  docker compose -f compose.prod.yml rm -sf rustfs
+  docker volume rm tripcanvas-prod_rustfs-data
+  docker run --rm -v tripcanvas-prod_rustfs-data:/data -v ~/tripcanvas/backups:/in alpine \
+    tar xzf /in/photos-{날짜}.tar.gz -C /data
+  docker compose -f compose.prod.yml up -d --wait rustfs
+  ```
+
+- `backups/`의 오래된 `photos-*.tar.gz`는 자동으로 지우지 않는다. 받아 둔 뒤 손으로 지운다.
+
 모두 서버의 배포 폴더(`~/tripcanvas`)에서 돌린다.
 
 | 하는 일 | 명령 |
@@ -247,7 +270,7 @@ sh infra/smoke-test.sh      # 바깥에서 두드려 본다
 $C down -v                  # 내리고 볼륨까지 지운다
 ```
 
-- `smoke-test.sh`는 HTTPS, HTTP→HTTPS, API 응답, 로그인 리다이렉트 주소, `/actuator` 차단, WebSocket 연결, 링크 미리보기의 내부망 차단, Prometheus·Loki 수집, 대시보드, 백업과 복구 확인을 본다.
+- `smoke-test.sh`는 HTTPS, HTTP→HTTPS, API 응답, 로그인 리다이렉트 주소, `/actuator` 차단, WebSocket 연결, 링크 미리보기의 내부망 차단, 사진 올리기와 받기(2MB, Nginx → API → RustFS), Prometheus·Loki 수집, 대시보드, 백업과 복구 확인을 본다.
 - 덤프는 `infra/backups-local/`에 쌓인다. git에 올라가지 않는다.
 - 카카오 로그인과 지도까지 보려면 진짜 키가 든 루트 `.env`를 뒤에 하나 더 준다(`--env-file infra/local.env --env-file .env`). 카카오 콘솔에 `https://localhost:8443`도 더해야 한다.
 - PR에서 `infra/`나 Dockerfile을 바꾸면 CI(`.github/workflows/infra.yml`)가 같은 일을 한다.

@@ -63,6 +63,21 @@ tripcanvas:
     timeout: 3s
     # 읽은 미리보기를 다시 쓰는 기간. 지나면 다시 읽는다(결정 0022).
     cache-ttl: 1d
+  photos:
+    # 사진 올리기(#21, 결정 0034). 저장소 값이 비어 있으면 사진 API만 502 STORAGE_UNAVAILABLE이고 서버는 뜬다.
+    # 개발은 infra/docker-compose.yml의 RustFS(http://localhost:9000), 운영은 compose.prod.yml의 rustfs다.
+    endpoint: ${S3_ENDPOINT:}
+    # RustFS와 MinIO는 아무 값이나 받는다. Cloudflare R2는 auto다.
+    region: ${S3_REGION:us-east-1}
+    bucket: ${S3_BUCKET:tripcanvas-photos}
+    access-key-id: ${S3_ACCESS_KEY_ID:}
+    secret-access-key: ${S3_SECRET_ACCESS_KEY:}
+    # 사진 한 장의 상한. 화면이 긴 변 2000px JPEG로 줄여 올리므로 보통 1MB 안팎이다.
+    max-size: 5MB
+    # 여행 하나에 올릴 수 있는 사진 크기의 합. 넘으면 409 PHOTO_QUOTA_EXCEEDED다.
+    trip-quota: 500MB
+    # 저장소에 연결하고 답을 받는 시간. 넘으면 502 STORAGE_UNAVAILABLE이다.
+    timeout: 10s
 
 management:
   endpoints:

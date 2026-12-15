@@ -58,6 +58,9 @@ function texts(editor: BlockNoteEditor<typeof pageSchema.blockSchema>) {
   ]);
 }
 
+const PHOTO_URL =
+  "/api/trips/01900000-0000-7000-8000-00000000f006/photos/01900000-0000-7000-8000-0000000000aa";
+
 function sync(a: Y.Doc, b: Y.Doc) {
   Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
   Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
@@ -205,12 +208,98 @@ describe("핀 페이지 동시 편집", () => {
     expect(texts(editorA)).toEqual(texts(editorB));
   });
 
-  it("사진·파일 블록은 페이지에 넣을 수 없다", () => {
-    expect(Object.keys(pageSchema.blockSpecs)).not.toEqual(
-      expect.arrayContaining(["image"]),
-    );
-    for (const type of ["image", "video", "audio", "file"]) {
+  it("사진 블록은 있고 동영상·소리·파일 블록은 페이지에 넣을 수 없다", () => {
+    expect("image" in pageSchema.blockSpecs).toBe(true);
+    for (const type of ["video", "audio", "file"]) {
       expect(type in pageSchema.blockSpecs, type).toBe(false);
     }
+  });
+
+  it("올리는 동안 빈 사진 블록이 먼저 퍼지고, 주소를 넣으면 남도 같은 사진을 본다", async () => {
+    const a = newPage();
+    const b = newPage();
+    const editorA = openPage(a);
+    const editorB = openPage(b);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const firstA = editorA.document[0];
+    if (!firstA) throw new Error("빈 페이지에도 블록 하나는 있다");
+    // BlockNote는 빈 사진 블록을 넣고 uploadFile이 끝나면 주소를 채운다.
+    const [photo] = editorA.insertBlocks(
+      [{ type: "image", props: { name: "바다.jpg" } }],
+      firstA,
+      "after",
+    );
+    if (!photo) throw new Error("사진 블록을 넣었다");
+    sync(a, b);
+    expect(editorB.getBlock(photo.id)?.props).toMatchObject({ url: "" });
+
+    // 그사이 민지는 사진 설명을 쓴다.
+    editorB.updateBlock(photo.id, { props: { caption: "광안대교 야경" } });
+    editorA.updateBlock(photo.id, { props: { url: PHOTO_URL } });
+    sync(a, b);
+
+    const seen = [editorA, editorB].map((editor) => {
+      const block = editor.getBlock(photo.id);
+      return block?.type === "image"
+        ? { url: block.props.url, caption: block.props.caption }
+        : null;
+    });
+    expect(seen).toEqual([
+      { url: PHOTO_URL, caption: "광안대교 야경" },
+      { url: PHOTO_URL, caption: "광안대교 야경" },
+    ]);
+    expect(editorA.document).toEqual(editorB.document);
+  });
+
+  it("올리는 중인 사진 블록을 남이 지우면 주소를 채워도 되살아나지 않는다", async () => {
+    const a = newPage();
+    const b = newPage();
+    const editorA = openPage(a);
+    const editorB = openPage(b);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const firstA = editorA.document[0];
+    if (!firstA) throw new Error("빈 페이지에도 블록 하나는 있다");
+    const [photo] = editorA.insertBlocks(
+      [{ type: "image", props: { name: "바다.jpg" } }],
+      firstA,
+      "after",
+    );
+    if (!photo) throw new Error("사진 블록을 넣었다");
+    sync(a, b);
+
+    editorB.removeBlocks([photo.id]);
+    editorA.updateBlock(photo.id, { props: { url: PHOTO_URL } });
+    sync(a, b);
+
+    expect(editorA.getBlock(photo.id)).toBeUndefined();
+    expect(editorB.getBlock(photo.id)).toBeUndefined();
+    expect(editorA.document).toEqual(editorB.document);
+  });
+
+  it("둘이 같은 빈 사진 블록을 동시에 채우면 두 사진 중 한 장만 남고 두 문서가 같다", async () => {
+    const a = newPage();
+    const b = newPage();
+    const editorA = openPage(a);
+    const editorB = openPage(b);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const firstA = editorA.document[0];
+    if (!firstA) throw new Error("빈 페이지에도 블록 하나는 있다");
+    const [photo] = editorA.insertBlocks([{ type: "image" }], firstA, "after");
+    if (!photo) throw new Error("사진 블록을 넣었다");
+    sync(a, b);
+
+    // 올리는 중 표시는 올리는 사람 화면에만 있다. 민지에게는 빈 사진 블록으로 보인다.
+    const otherUrl = PHOTO_URL.replace(/.$/, "b");
+    editorA.updateBlock(photo.id, { props: { url: PHOTO_URL } });
+    editorB.updateBlock(photo.id, { props: { url: otherUrl } });
+    sync(a, b);
+
+    const urls = [editorA, editorB].map((editor) => {
+      const block = editor.getBlock(photo.id);
+      return block?.type === "image" ? block.props.url : null;
+    });
+    expect([PHOTO_URL, otherUrl]).toContain(urls[0]);
+    expect(urls[1]).toBe(urls[0]);
+    expect(editorA.document).toEqual(editorB.document);
   });
 });
