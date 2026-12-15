@@ -48,8 +48,10 @@
   -webkit-user-select: none;
 }
 
-/* 후보와 미리보기: 동그라미 가운데가 그 자리다. */
+/* 후보, 확정, 미리보기: 동그라미 가운데가 그 자리다. */
 .map-pin--candidate,
+.map-pin--stop,
+.map-pin--confirmed,
 .map-pin--preview {
   transform: translate(-50%, -14px);
 }
@@ -87,6 +89,22 @@
   background: #fff;
   color: #4b5563;
   box-shadow: 0 1px 4px rgba(16, 24, 40, 0.28);
+}
+
+/* 확정해 동선에 들어간 핀: Day 색에 순서 번호 */
+.map-pin--stop .map-pin-dot {
+  border: 2px solid #fff;
+  background: var(--pin-day, #2563eb);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Day가 없는 확정 핀: 짙은 회색에 흰 체크 */
+.map-pin--confirmed .map-pin-dot {
+  border: 2px solid #fff;
+  background: #3b424d;
+  color: #fff;
 }
 
 .map-pin--preview .map-pin-dot {

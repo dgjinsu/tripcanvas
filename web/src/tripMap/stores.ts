@@ -1,6 +1,8 @@
 // 여행 지도 화면이 useSyncExternalStore로 구독하는 저장소들. React 없이 쓰고 테스트한다.
 import type * as Y from "yjs";
 import { observePins, readPins, type Pin } from "../collab/pins";
+import { observeRoute, readRoute, type Route } from "../collab/route";
+import { observeVotes, readVotes, type Voter } from "../collab/votes";
 import {
   otherDevices,
   remoteDrags,
@@ -18,20 +20,25 @@ export interface Store<T> {
 }
 
 /**
- * 여행 문서의 핀 목록. 핀이 바뀔 때만 새 배열을 만든다.
- * 구독할 때 다시 읽는다. 첫 렌더와 구독 사이에 서버나 기기 저장에서 들어온 핀을 놓치지 않는다.
+ * 여행 문서에서 읽은 값. 바뀔 때만 새 값을 만든다.
+ * 구독할 때 다시 읽는다. 첫 렌더와 구독 사이에 서버나 기기 저장에서 들어온 변경을 놓치지 않는다.
+ * `key`는 두 값이 같은지 비교할 문자열을 만든다.
  */
-export function createPinsStore(doc: Y.Doc): Store<Pin[]> {
-  let snapshot: Pin[] | null = null;
+function createDocStore<T>(
+  observe: (listener: () => void) => () => void,
+  read: () => T,
+  key: (value: T) => string,
+): Store<T> {
+  let snapshot: T | null = null;
   return {
     subscribe(listener) {
-      const off = observePins(doc, () => {
+      const off = observe(() => {
         snapshot = null;
         listener();
       });
       if (snapshot !== null) {
-        const fresh = readPins(doc);
-        if (JSON.stringify(fresh) !== JSON.stringify(snapshot)) {
+        const fresh = read();
+        if (key(fresh) !== key(snapshot)) {
           snapshot = fresh;
           listener();
         }
@@ -39,10 +46,42 @@ export function createPinsStore(doc: Y.Doc): Store<Pin[]> {
       return off;
     },
     getSnapshot() {
-      snapshot ??= readPins(doc);
+      snapshot ??= read();
       return snapshot;
     },
   };
+}
+
+/** 여행 문서의 핀 목록 */
+export function createPinsStore(doc: Y.Doc): Store<Pin[]> {
+  return createDocStore(
+    (listener) => observePins(doc, listener),
+    () => readPins(doc),
+    (pins) => JSON.stringify(pins),
+  );
+}
+
+/** 핀 id → 투표한 사람들. 지워진 핀의 표는 뺀다 */
+export function createVotesStore(
+  doc: Y.Doc,
+): Store<ReadonlyMap<string, readonly Voter[]>> {
+  return createDocStore<ReadonlyMap<string, readonly Voter[]>>(
+    (listener) => observeVotes(doc, listener),
+    () => readVotes(doc),
+    (votes) => JSON.stringify([...votes.entries()]),
+  );
+}
+
+/**
+ * 확정 핀의 Day와 순서. `dayCount`는 여행 기간의 Day 수다. 기간 밖 Day는 Day가 없는 것으로 본다(결정 0021).
+ * 기간이 바뀌면 화면이 저장소를 새로 만든다.
+ */
+export function createRouteStore(doc: Y.Doc, dayCount: number): Store<Route> {
+  return createDocStore(
+    (listener) => observeRoute(doc, listener),
+    () => readRoute(doc, dayCount),
+    (route) => JSON.stringify([[...route.days.entries()], route.unscheduled]),
+  );
 }
 
 export interface PlaceLookupStore extends Store<

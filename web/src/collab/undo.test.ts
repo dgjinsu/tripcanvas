@@ -202,12 +202,12 @@ describe("되돌리기", () => {
 
   it("지우기를 되돌리면 핀과 그 표, 동선 항목, 숙소 확정이 한 번에 돌아온다", () => {
     const { a, b } = pinFromOther();
-    // 다른 사람이 투표하고 동선과 숙소에 넣었다. 투표·동선·숙소 함수는 M4~M6에서 만든다.
+    // 다른 사람이 투표하고 동선과 숙소에 넣었다.
     b.doc.transact(() => {
       const { stops, votes, lodging } = tripMaps(b.doc);
       votes.set("p1:u2", 1);
       votes.set("p1:u3", 2);
-      stops.set("s1", { pinId: "p1", day: 1, order: "a0" });
+      stops.set("p1", { day: 1, order: "a0" });
       lodging.set("1", { pinId: "p1", by: "u2", at: 3 });
     }, b.undo.origin);
     sync(a.doc, b.doc);

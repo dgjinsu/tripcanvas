@@ -5,6 +5,7 @@ import {
   formatDateRange,
   parseDate,
   tripDays,
+  formatMoment,
 } from "./days";
 
 describe("tripDays", () => {
@@ -78,5 +79,16 @@ describe("날짜 글", () => {
 
   it("하루짜리는 날짜 하나다", () => {
     expect(formatDateRange("2027-03-14", "2027-03-14")).toBe("3월 14일(일)");
+  });
+});
+
+describe("formatMoment", () => {
+  it("월, 일, 오전·오후, 시:분으로 쓴다", () => {
+    expect(formatMoment(new Date(2026, 11, 15, 14, 5).getTime())).toBe(
+      "12월 15일 오후 2:05",
+    );
+    expect(formatMoment(new Date(2026, 2, 1, 0, 30).getTime())).toBe(
+      "3월 1일 오전 12:30",
+    );
   });
 });

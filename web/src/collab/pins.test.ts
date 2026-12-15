@@ -443,7 +443,7 @@ describe("위치 없는 직접 핀", () => {
         ]),
       );
       votes.set("p1:u2", 1);
-      stops.set("s1", { pinId: "p1", day: 1, order: "a0" });
+      stops.set("p1", { day: 1, order: "a0" });
     });
   };
 
@@ -539,7 +539,7 @@ describe("위치 없는 직접 핀", () => {
     const { pins, stops } = tripMaps(doc);
     doc.transact(() => {
       pins.set("junk", { position: SEOUL });
-      stops.set("s1", { pinId: "junk", day: 1, order: "a0" });
+      stops.set("junk", { day: 1, order: "a0" });
     });
     const update = vi.fn();
     doc.on("update", update);
@@ -686,9 +686,8 @@ describe("지우기", () => {
       votes.set("p1:u1", 1);
       votes.set("p1:u2", 2);
       votes.set("p10:u1", 3);
-      stops.set("s1", { pinId: "p1", day: 1, order: "a0" });
-      stops.set("s2", { pinId: "p10", day: 1, order: "a1" });
-      stops.set("s3", { pinId: "p1", day: 2, order: "a0" });
+      stops.set("p1", { day: 1, order: "a0" });
+      stops.set("p10", { day: 1, order: "a1" });
       lodging.set("1", { pinId: "p1", by: "u1", at: 1 });
       lodging.set("2", { pinId: "p10", by: "u1", at: 1 });
     });
@@ -708,7 +707,7 @@ describe("지우기", () => {
           createdAt: 1000,
         },
       },
-      stops: { s2: { pinId: "p10", day: 1, order: "a1" } },
+      stops: { p10: { day: 1, order: "a1" } },
       votes: { "p10:u1": 3 },
       lodging: { "2": { pinId: "p10", by: "u1", at: 1 } },
     });
@@ -723,18 +722,18 @@ describe("지우기", () => {
     expect(origins).toEqual([ORIGIN]);
   });
 
-  it("지우는 동안 다른 사람이 동선에 넣은 항목은 남는다", () => {
+  it("지우는 동안 다른 사람이 Day를 바꾼 항목은 남는다(고아)", () => {
     const [a, b] = twoDocs(setup);
     deletePin(a, "p1", ORIGIN);
     b.transact(
-      () => tripMaps(b).stops.set("s9", { pinId: "p1", day: 3, order: "a0" }),
+      () => tripMaps(b).stops.set("p1", { day: 3, order: "a0" }),
       ORIGIN,
     );
     sync(a, b);
 
     expect(tripMaps(a).stops.toJSON()).toEqual({
-      s2: { pinId: "p10", day: 1, order: "a1" },
-      s9: { pinId: "p1", day: 3, order: "a0" },
+      p10: { day: 1, order: "a1" },
+      p1: { day: 3, order: "a0" },
     });
     expect(readPin(a, "p1")).toBeNull();
     expectSameDocs(a, b);

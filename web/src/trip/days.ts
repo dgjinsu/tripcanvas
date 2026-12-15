@@ -102,3 +102,13 @@ export function formatDateRange(startDate: string, endDate: string): string {
   }
   return `${formatDate(startDate)} – ${e.day}일(${e.weekday})`;
 }
+
+/** `12월 15일 오후 2:05`. 이 기기의 시간대로 쓴다 */
+export function formatMoment(ms: number): string {
+  const d = new Date(ms);
+  const hour = d.getHours();
+  const half = hour < 12 ? "오전" : "오후";
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  const minute = String(d.getMinutes()).padStart(2, "0");
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${half} ${h12}:${minute}`;
+}

@@ -27,6 +27,15 @@ export type Category = (typeof CATEGORIES)[number];
 /** 이름, 메모, 검색어는 앞뒤 공백을 지우고 이 길이까지 받는다. 길이는 JS 문자열 길이(UTF-16)로 센다. 입력칸의 maxLength와 같다. */
 export const PIN_TEXT_MAX = 100;
 
+/**
+ * 확정. 값이 있으면 확정 핀이다. 확정한 사람과 시각은 모양이 틀리면 null이다.
+ * 숙소 핀은 읽지 않는다. 숙소 확정은 `lodging`으로만 판단한다(결정 0005, 0021).
+ */
+export interface Confirmation {
+  by: string | null;
+  at: number | null;
+}
+
 /** 카카오 연결. 장소 id와 사람이 친 검색어만 둔다(결정 0007). */
 export interface KakaoLink {
   placeId: string;
@@ -44,6 +53,8 @@ interface PinBase {
   /** 만든 시각(밀리초). 없거나 틀리면 null이고 목록 맨 앞에 둔다 */
   createdAt: number | null;
   memo?: string;
+  /** 없으면 후보다. 숙소 핀은 늘 없다 */
+  confirmed?: Confirmation;
 }
 
 /** 장소 검색으로 넣은 핀. 위치는 문서에 없고 화면이 검색어로 다시 찾는다. */
@@ -133,7 +144,8 @@ function checkLatLng(value: LatLng): LatLng {
 
 // --- 읽기 ---
 
-function pinMapOf(doc: Y.Doc, pinId: string): Y.Map<unknown> | null {
+/** 핀의 Y.Map. 없거나 Y.Map이 아니면 null이다. collab 안에서만 쓴다 */
+export function pinMapOf(doc: Y.Doc, pinId: string): Y.Map<unknown> | null {
   const value = tripMaps(doc).pins.get(pinId);
   return value instanceof Y.Map ? (value as Y.Map<unknown>) : null;
 }
@@ -165,6 +177,12 @@ function toPin(id: string, value: unknown): Pin | null {
   if (memo !== undefined) {
     base.memo = memo;
   }
+  if (base.category !== "lodging") {
+    const confirmed = readConfirmation(map.get("confirmed"));
+    if (confirmed !== null) {
+      base.confirmed = confirmed;
+    }
+  }
 
   if (map.has("kakao")) {
     const kakao = readKakaoLink(map.get("kakao"));
@@ -182,6 +200,21 @@ function toPin(id: string, value: unknown): Pin | null {
     position: isLatLng(position)
       ? { lat: position.lat, lng: position.lng }
       : null,
+  };
+}
+
+/** `confirmed`에 값이 있으면 확정이다. 안의 모양이 틀려도 확정으로 읽고, 틀린 칸만 null로 둔다 */
+function readConfirmation(value: unknown): Confirmation | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  const record = isRecord(value) ? value : {};
+  return {
+    by: typeof record.by === "string" && record.by !== "" ? record.by : null,
+    at:
+      typeof record.at === "number" && Number.isFinite(record.at)
+        ? record.at
+        : null,
   };
 }
 
@@ -400,12 +433,8 @@ export function movePin(
 
 // --- 지우기 ---
 
-function pinIdOf(value: unknown): unknown {
-  return isRecord(value) ? value.pinId : undefined;
-}
-
 /**
- * 핀과 그 핀을 가리키는 동선 항목, 숙소 확정, 표를 한 트랜잭션에서 지운다. 되돌리면 모두 돌아온다.
+ * 핀과 그 핀의 동선 항목, 숙소 확정, 표를 한 트랜잭션에서 지운다. 되돌리면 모두 돌아온다.
  * 동시에 다른 사람이 그 핀에 쓴 항목은 남는다(고아). 읽는 쪽이 readPin으로 걸러 낸다.
  * 핀이 없거나 값이 Y.Map이 아니면 false고 아무것도 지우지 않는다.
  */
@@ -422,11 +451,13 @@ export function deletePin(
   const prefix = voteKeyPrefix(pinId);
   doc.transact(() => {
     pins.delete(pinId);
-    for (const map of [stops, lodging]) {
-      for (const [key, value] of Array.from(map.entries())) {
-        if (pinIdOf(value) === pinId) {
-          map.delete(key);
-        }
+    // 동선 항목은 핀 id가 키다(결정 0021).
+    if (stops.has(pinId)) {
+      stops.delete(pinId);
+    }
+    for (const [night, value] of Array.from(lodging.entries())) {
+      if (isRecord(value) && value.pinId === pinId) {
+        lodging.delete(night);
       }
     }
     for (const key of Array.from(votes.keys())) {

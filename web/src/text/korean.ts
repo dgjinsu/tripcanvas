@@ -16,3 +16,8 @@ export function hasFinalConsonant(word: string): boolean {
 export function withTopic(word: string): string {
   return word + (hasFinalConsonant(word) ? "은" : "는");
 }
+
+/** `민지가`, `준호가`, `서연이` */
+export function withSubject(word: string): string {
+  return word + (hasFinalConsonant(word) ? "이" : "가");
+}
