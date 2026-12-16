@@ -43,8 +43,11 @@ export function useFollow({
   pinPadding: ((height: number) => FitPadding) | null;
   /** 지도를 덮는 화면(보드)이 열렸다. 따라가기를 멈춘다 */
   mapHidden: boolean;
-  /** 따라가기를 시작하기 전에 부른다. 지도가 보이게 한다 */
-  onStart: () => void;
+  /**
+   * 따라가기를 시작하기 전에 부른다. 지도가 보이게 한다.
+   * 그 뒤의 화면에 맞는 pinPadding을 돌려준다. 다시 그리기 전에 지도를 옮길 수 있어서다
+   */
+  onStart: () => ((height: number) => FitPadding) | null;
   /** createViewTracker의 onAppMove와 같다. 처음 받은 함수만 쓴다 */
   onAppMove: () => void;
 }): Follow {
@@ -104,7 +107,7 @@ export function useFollow({
       session.stop();
       return;
     }
-    onStart();
+    session.setPinPadding(onStart());
     session.start(participantId);
   };
   return { state, move: session.move, toggle, stop };

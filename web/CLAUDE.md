@@ -198,6 +198,7 @@ perf/
 - 커서와 `drag`는 `startLocalPointer`의 한 제한기로 보낸다. 따로 `setLocalStateField`로 보내지 않는다.
 - 따라가기는 `presence/followView.ts`(순수 함수), `viewTracker.ts`(움직인 이유와 보내기), `mapGlide.ts`(매 프레임 옮기기), `followSession.ts`(따라가기와 멈추기), `tripMap/useFollow.ts`(화면에 잇기)다(결정 0048).
   - 화면에서 지도를 옮길 때는 `map.panTo`, `setView`, `fitBounds`를 바로 부르지 않고 `useFollow`의 `move`를 쓴다. 바로 부르면 카카오 좌표가 접속 상태로 나갈 수 있다.
+  - 휴대폰에서 핀이나 장소로 옮길 때는 `move.toPin`, `move.toPlace`에 비울 자리(`padding`)를 넘긴다. 지도 가운데는 `map/centerFor.ts`가 셈한다. 남을 따라 핀으로 옮길 때 비울 자리는 `useFollow`의 `pinPadding`이다.
   - `MapView.onUserMove`는 사람이 끌거나 확대할 때만 부른다. 가짜 지도는 `userDrag`, `userZoom`으로 흉내 낸다.
 - 받은 접속 상태는 `parsePresence`로만 읽는다. 참여자 색은 `#RRGGBB`만 받는다. CSS로 바깥 주소를 부르는 값을 막는다.
 - 커서는 기기마다 그리고, 아바타는 참여자 id마다 그린다.
@@ -267,7 +268,7 @@ perf/
   - 표가 있는 후보를 지울 때는 투표한 사람을 보여 주고 한 번 더 묻는다. 묻는 동안 표가 모두 취소되거나 확정되면 묻지 않은 상태로 돌아간다.
   - 표와 확정에 나온 참여자 id도 `onUnknownParticipant`로 목록을 다시 받게 한다.
 - 붙여넣기(F-11)는 툴바의 `붙여넣기`로 오른쪽 패널을 연다(결정 0024).
-  - 상태는 `pasteReview.ts`에 있다. 패널을 닫아도 확인 중인 줄을 지킨다.
+  - 상태는 `pasteReview.ts`에 있다. 패널을 닫아도 확인 중인 줄을 지킨다. 할 일이 남지 않은 결과(`isPasteDone`)면 다시 열 때 입력칸부터 보여 준다. 여는 자리는 모두 `openPaste`를 부른다.
   - 글 길이와 후보 수는 `places/pastedText.ts`의 `pasteProblem`으로 보내기 전에 막는다. 서버와 같은 방법으로 센다.
   - 넣기는 `collab/candidates.ts`의 `addCandidates`로 한 트랜잭션에서 한다. 같은 카카오 장소의 핀이 있으면 "이미 있음"이다.
   - 카카오 핀의 검색어는 결과를 찾은 검색어(`row.searched`)다. 입력칸 글이 아니다. 지역이 앞에 붙을 수 있다.
@@ -376,7 +377,8 @@ perf/
 - 휴대폰에서는 동선 끌기 손잡이를 그리지 않는다. 동선은 보기만 한다.
 - 화면 가득 여는 패널은 지도 위 상태 띠를 덮는다. 패널 첫머리에 `PanelStatus`를 둬 끊김과 보기 전용을 알린다. 이 띠가 있으면 지도 위 띠(`.trip-status`)는 숨긴다. 핀 페이지는 끊김을 스스로 알리므로 보기 전용만 둔다.
 - 휴대폰의 툴바 안내(`toolbarHint`)는 툴바가 아니라 `TripStatus` 안에 끊김 띠와 쌓아 보여 준다.
-- 화면 밖에 있는 남의 커서 이름표는 `mobileEdgeInsets`로 머리줄과 아래에 뜬 것을 피해 붙인다. 이름표는 누를 수 있어 겹치면 단추를 가로챈다.
+- 화면 밖에 있는 남의 커서 이름표는 `mobileEdgeInsets`로 머리줄과 아래에 뜬 것을 피해 붙인다. 이름표는 누를 수 있어 겹치면 단추를 가로챈다. 지도 위 띠가 있으면 그 아래에 둔다(`TripStatus`의 `onBottom`). 둘 높이가 없으면 `null`을 돌려주고 이름표를 감춘다.
+- 핀으로 옮길 때는 `mobilePinPadding`으로 덮인 만큼 비운다. 지도의 핀을 누르면 `isPinClear`가 거짓일 때만 지도를 옮기고, 남을 따라가는 중이면 옮기지 않는다.
 - 처음 지도를 맞출 때는 `sheetFitPadding`으로 시트가 덮는 만큼 아래를 비운다. 펼친 시트(오늘 모드)도 셈에 넣는다.
 - 휴대폰 화면 테스트는 `TripMapScreen.mobile.test.tsx`다. `matchMedia`를 바꿔 끼운다. jsdom은 CSS를 모르니 숨긴 요소도 DOM에 있다.
 - 실제 배치는 브라우저 도구의 `resize_window`(mobile 프리셋)로 본다.

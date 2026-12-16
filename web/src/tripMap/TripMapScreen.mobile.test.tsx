@@ -272,6 +272,38 @@ describe("휴대폰 화면 (F-10)", () => {
     expect(screen.getByRole("status", { name: "따라가기" })).toBeTruthy();
   });
 
+  it("핀을 보고 있는 사람을 따라가면 닫힌 카드가 아니라 접은 시트에 맞춰 비켜 둔다", async () => {
+    const doc = new Y.Doc();
+    const pin = { lat: 35.1, lng: 129.03 };
+    const id = createDroppedPin(
+      doc,
+      { position: pin },
+      { participantId: "p-minji", origin: "test" },
+    );
+    const { map, peer } = setup({ doc });
+    const view = await map();
+    act(() => {
+      setPresenceField(peer, "participant", {
+        id: "p-owner",
+        nickname: "진수",
+        color: "#2563EB",
+      });
+      setPresenceField(peer, "view", { kind: "pin", pinId: id, level: 4 });
+    });
+    const topbar = document.querySelector<HTMLElement>(".mobile-topbar")!;
+    await userEvent.click(
+      within(topbar).getByRole("button", { name: /참여자/ }),
+    );
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "진수 화면 따라가기",
+      }),
+    );
+    expect(layer()).toBe("sheet");
+    // 머리줄(72)과 시트·툴바(212 + 72) 사이의 가운데다.
+    expect(view.toPoint(pin).y).toBeCloseTo((72 + 600 - 284) / 2, 3);
+  });
+
   it("검색에서 지도로 돌아가면 시트가 다시 보인다", async () => {
     const { map } = setup();
     await map();

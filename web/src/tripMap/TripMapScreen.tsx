@@ -410,6 +410,10 @@ export function TripMapScreen({
       setView("map");
       setSheet("collapsed");
       setPanel((current) => (current?.type === "people" ? null : current));
+      return mobile
+        ? (height) =>
+            mobilePinPadding("sheet", "collapsed", height, statusBottom)
+        : null;
     },
   });
   const moveMap = follow.move;

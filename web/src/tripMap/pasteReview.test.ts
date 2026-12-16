@@ -312,7 +312,7 @@ describe("할 일이 남지 않은 결과", () => {
     review.submit("글");
     expect(isPasteDone(review.getState(), none)).toBe(false);
     await vi.waitFor(() =>
-      expect(review.getState().rows.every(isRowReady)).toBe(true),
+      expect(review.getState().rows.map(isRowReady)).toEqual([true, true]),
     );
     expect(isPasteDone(review.getState(), none)).toBe(false);
     const [first, second] = review.getState().rows;
