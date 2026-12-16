@@ -19,6 +19,10 @@ public enum ErrorCode {
     UNSUPPORTED_PHOTO(HttpStatus.UNSUPPORTED_MEDIA_TYPE),
     /** 여행의 사진 용량 상한(기본 500MB)을 넘는다. */
     PHOTO_QUOTA_EXCEEDED(HttpStatus.CONFLICT),
+    /** 저장소 전체의 사진 상한(기본 10GB)을 넘는다. 여행의 용량이 남아 있어도 그렇다(결정 0053). */
+    PHOTO_STORAGE_FULL(HttpStatus.CONFLICT),
+    /** 한 사람이 가진 여행이 상한(기본 50개)에 닿았다. 하나를 지우면 다시 만들 수 있다(결정 0053). */
+    TRIP_LIMIT_EXCEEDED(HttpStatus.CONFLICT),
     /** 파일 저장소가 실패했거나 설정되지 않았다. */
     STORAGE_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
     /** 호출 제한에 걸렸다. {@code Retry-After}초 뒤에 다시 부를 수 있다(결정 0045). */
