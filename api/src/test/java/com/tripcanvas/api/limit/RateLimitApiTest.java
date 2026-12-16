@@ -137,6 +137,22 @@ class RateLimitApiTest {
     }
 
     @Test
+    @DisplayName("이동 시간: 사람마다 세고 장소 API와 따로 센다")
+    void routesPerPerson() {
+        String token = trips.token(InviteRole.VIEW);
+        // 같은 자리는 카카오를 부르지 않는다. 하루 상한에 걸리지 않고 호출 제한만 본다.
+        IntFunction<MvcTestResult> travelTime = i -> mvc.get().uri("/api/places/travel-time").param("mode", "walk")
+                .param("fromLat", "35.1").param("fromLng", "129.1").param("toLat", "35.1").param("toLng", "129.1")
+                .header("Authorization", "Bearer " + token).exchange();
+
+        MvcTestResult blocked = callUntilBlocked(travelTime, 120);
+
+        assertThat(blocked).hasStatus(HttpStatus.TOO_MANY_REQUESTS)
+                .bodyJson().extractingPath("$.code").isEqualTo("TOO_MANY_REQUESTS");
+        assertThat(search(token)).hasStatusOk();
+    }
+
+    @Test
     @DisplayName("후보 미리보기: 사람마다 세고 본문을 읽기 전에 막는다")
     void previewPerPerson() {
         Member member = trips.newMember(InviteRole.EDIT);
@@ -188,6 +204,8 @@ class RateLimitApiTest {
                 .bodyText()
                 .contains("tripcanvas_rate_limit_rejected_total{limit=\"places\",scope=\"person\"}",
                         "tripcanvas_rate_limit_rejected_total{limit=\"places\",scope=\"address\"}",
+                        "tripcanvas_rate_limit_rejected_total{limit=\"routes\",scope=\"person\"}",
+                        "tripcanvas_rate_limit_rejected_total{limit=\"routes\",scope=\"address\"}",
                         "tripcanvas_rate_limit_rejected_total{limit=\"preview\",scope=\"person\"}",
                         "tripcanvas_rate_limit_rejected_total{limit=\"photo-upload\",scope=\"person\"}",
                         "tripcanvas_rate_limit_rejected_total{limit=\"invite\",scope=\"address\"}");

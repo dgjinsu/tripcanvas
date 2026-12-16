@@ -11,7 +11,7 @@ public enum ErrorCode {
     COLOR_TAKEN(HttpStatus.CONFLICT),
     NO_COLOR_LEFT(HttpStatus.CONFLICT),
     INVITE_EXPIRED(HttpStatus.GONE),
-    /** 카카오 로컬 API가 실패했거나, 3초 안에 답하지 않았거나, 한도를 넘었다. */
+    /** 카카오 로컬 API나 길찾기가 실패했거나, 3초 안에 답하지 않았거나, 한도를 넘었다. */
     KAKAO_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
     /** 사진 한 장이 상한(기본 5MB)을 넘었다. */
     PHOTO_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
@@ -22,7 +22,9 @@ public enum ErrorCode {
     /** 파일 저장소가 실패했거나 설정되지 않았다. */
     STORAGE_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
     /** 호출 제한에 걸렸다. {@code Retry-After}초 뒤에 다시 부를 수 있다(결정 0045). */
-    TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS);
+    TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS),
+    /** 카카오 길찾기를 오늘 부를 만큼 다 불렀다. 한국 시각으로 자정이 지나면 풀린다(결정 0050). */
+    ROUTE_QUOTA_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS);
 
     private final HttpStatus status;
 

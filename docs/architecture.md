@@ -6,7 +6,7 @@
 브라우저 (React 한 페이지 앱)
   ├─ HTTPS ────────▶ API 서버 (Spring Boot) ──▶ PostgreSQL
   │                    ├─▶ 파일 저장소 (S3 호환, 사진)
-  │                    ├─▶ 카카오 API (장소 검색, 로그인)
+  │                    ├─▶ 카카오 API (장소 검색, 길찾기, 로그인)
   │                    └─▶ 외부 페이지 (링크 미리보기)
   ├─ WebSocket ────▶ 실시간 서버 (Hocuspocus) ─▶ PostgreSQL (Yjs 저장본)
   └─ 카카오맵 JS SDK
@@ -21,7 +21,7 @@ Nginx가 맨 앞에서 화면 빌드 결과를 내주고, API와 WebSocket 요�
 | 핀, 동선, 투표, 숙소 확정, 핀 페이지 | 브라우저가 Yjs 문서에 바로 쓴다. 실시간 서버가 퍼뜨리고 저장한다 |
 | 커서, 보는 영역, 드래그 중 위치 | 접속 상태(awareness)로만 주고받는다. 저장하지 않는다 |
 | 로그인, 여행·참여자·초대 관리 | API 서버 |
-| 카카오 장소 검색, 링크 미리보기 | API 서버가 대신 부른다. 키를 브라우저에 두지 않는다 |
+| 카카오 장소 검색, 이동 시간, 링크 미리보기 | API 서버가 대신 부른다. 키를 브라우저에 두지 않는다 |
 | 사진 | 브라우저가 줄여서 API 서버에 올리고, API 서버가 파일 저장소에 넣는다. 볼 때도 API 서버를 거친다([결정 0034](decisions/0034-photo-upload-through-api-rustfs.md)) |
 
 **핀·투표·확정을 API로 보내지 않는다.** Yjs 문서에 바로 써야 모두의 화면에 1초 안에 뜨고, 연결이 끊겨도 계속 쓸 수 있다. API 서버는 Yjs 문서를 읽거나 고치지 않는다.
@@ -77,6 +77,7 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 | Yjs 저장본 | 문서 이름, 바이너리, 저장 시각, 여행 id(이름에서 꺼낸 생성 열) | PostgreSQL | — |
 | 여행 요약 | 여행 id, 핀 수, 갱신 시각 | PostgreSQL. 실시간 서버가 저장할 때 쓰고 API 서버는 읽기만 한다 | 아니오 |
 | 사진 정리 할 일 | 지운 여행 id, 지운 시각, 파일을 지울 시각 | PostgreSQL `trip_photo_cleanup`. 파일을 지우면 행도 지운다([결정 0042](decisions/0042-trip-photo-cleanup-and-backup.md)) | 아니오 |
+| 길찾기 호출 수 | 날짜(한국 시각), 종류, 횟수 | PostgreSQL `route_call_count`. 좌표와 걸리는 시간은 넣지 않는다([결정 0050](decisions/0050-travel-time-kakao-route-daily-cap.md)) | 아니오 |
 | 링크 미리보기 | 주소, 제목, 설명, 사진 주소, 읽은 시각 | PostgreSQL `link_preview` (하루 보관, [결정 0022](decisions/0022-link-preview-db-cache-and-separate-place-search.md)) | 아니오 |
 | 커서·보는 영역 | 위도·경도, 지도 영역, 선택한 핀 | 서버 메모리만 | 예 |
 
@@ -109,6 +110,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 묶음 | 요청 | 사람마다 | 주소마다 |
 | --- | --- | --- | --- |
 | `places` | `GET /api/places/search`, `/address`, `/nearest-station` | 8,000번, 1분에 5번씩 다시 참 | 30,000번, 1분에 10번씩 |
+| `routes` | `GET /api/places/travel-time` | 120번, 1분에 1번씩 | 300번, 1분에 2번씩 |
 | `preview` | `POST /api/trips/{id}/candidates/preview` | 40번, 1분에 4번씩 | 150번, 1분에 12번씩 |
 | `photo-upload` | `POST /api/trips/{id}/photos` | 120번, 1분에 30번씩 | 600번, 1분에 60번씩 |
 | `invite` | `GET /api/invites/{code}`, `POST /api/invites/{code}/join` | 세지 않는다 | 120번, 1분에 60번씩 |
@@ -118,6 +120,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 - 둘 다 있으면 둘 다 지켜야 한다. 넘으면 429 `TOO_MANY_REQUESTS`이고, `Retry-After`에 다시 부를 수 있을 때까지의 초가 있다.
 - 막힌 요청은 세지 않는다. 카카오나 바깥 페이지도 부르지 않는다.
 - 횟수는 API 서버의 메모리에만 둔다. 서버가 다시 뜨면 처음부터 센다.
+- `routes`는 하루 상한이 하나 더 있다. 모두가 부른 것을 합쳐 종류마다 하루 900번이다. 이것은 DB에 센다(아래 '2단계: 이동 시간').
 
 | 상태 | `code` | 언제 |
 | --- | --- | --- |
@@ -286,6 +289,38 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 413 | `PHOTO_TOO_LARGE` | 한 장이 5MB를 넘을 때 |
 | 415 | `UNSUPPORTED_PHOTO` | JPEG, PNG, WebP가 아닐 때 |
 | 502 | `STORAGE_UNAVAILABLE` | 파일 저장소가 실패하거나 답하지 않을 때, 저장소 값(`S3_*`)이 비었을 때 |
+
+### 2단계: 이동 시간
+
+카카오 길찾기를 대신 부른다. 정한 내용은 [결정 0050](decisions/0050-travel-time-kakao-route-daily-cap.md)에 있다.
+
+| 요청 | 인증 | 하는 일 |
+| --- | --- | --- |
+| `GET /api/places/travel-time?mode={walk 또는 transit}&fromLat={위도}&fromLng={경도}&toLat={위도}&toLng={경도}` | 참여자 토큰 | 두 자리 사이를 걷거나(`walk`) 대중교통으로(`transit`) 갈 때 걸리는 시간 |
+
+| 이름 | 모양 |
+| --- | --- |
+| 이동 시간 | `{ "status", "seconds", "meters", "transfers" }` |
+
+| `status` | 뜻 |
+| --- | --- |
+| `OK` | 길이 있다. `seconds`는 초, `meters`는 길을 따라간 거리(m)다. `transfers`는 갈아타는 횟수이고 걷기면 `null`이다 |
+| `NO_ROUTE` | 길이 없다. 너무 멀거나 근처에 길이나 정류장이 없다. 나머지는 `null`이다 |
+| `SAME_PLACE` | 두 자리가 같다. 나머지는 `null`이다 |
+
+- 대중교통은 가장 빠른 경로 하나다. 시간이 같으면 덜 갈아타는 것이다. 요금과 경로 모양은 보내지 않는다.
+- 가까워도 대중교통은 `NO_ROUTE`일 수 있다. 탈 것이 없을 때다.
+- 편집과 보기 권한 모두 부를 수 있다. 토큰의 여행은 보지 않는다. 좌표의 규칙은 M3의 주소 찾기와 같다.
+- **하루 상한:** 종류마다 하루 900번까지만 카카오를 부른다(`tripcanvas.routes.daily-limit`). 무료가 하루 1,000건이라서다. 한국 시각 자정에 다시 채워진다. 실패한 호출도 센다. 두 좌표가 똑같으면 부르지 않고 세지 않는다.
+- 카카오 응답과 좌표를 저장하거나 캐시하지 않는다([결정 0007](decisions/0007-kakao-place-store-id-only.md)). 화면도 메모리에만 둔다.
+
+| 상태 | `code` | 언제 |
+| --- | --- | --- |
+| 400 | `VALIDATION` | `mode`나 좌표가 틀릴 때 |
+| 401 | `UNAUTHORIZED` | 토큰이 없거나 틀릴 때 |
+| 429 | `ROUTE_QUOTA_EXCEEDED` | 그 종류의 하루 상한을 다 썼을 때. `Retry-After`는 없다. 내일 다시 부른다 |
+| 429 | `TOO_MANY_REQUESTS` | 한 사람이나 한 주소가 많이 불렀을 때('호출 제한') |
+| 502 | `KAKAO_UNAVAILABLE` | 카카오가 실패하거나 3초 안에 답하지 않을 때, 카카오의 한도에 먼저 닿았을 때 |
 
 ## 로그인과 권한
 
