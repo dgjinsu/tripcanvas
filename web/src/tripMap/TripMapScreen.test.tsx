@@ -474,6 +474,14 @@ describe("여행 지도 화면", () => {
       screen.getByRole("searchbox", { name: "장소 검색" }),
     );
 
+    // 검색하는 동안에는 안내가 미리보기 핀을 덮지 않게 숨긴다. 글을 지우면 다시 나온다.
+    await userEvent.keyboard("gukje");
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull(),
+    );
+    await userEvent.clear(screen.getByRole("searchbox", { name: "장소 검색" }));
+    expect(screen.getByRole("region", { name: "시작 안내" })).toBeTruthy();
+
     act(() => view.fireContextMenu({ lat: 35.2, lng: 129.1 }));
     expect(readPins(doc)).toHaveLength(1);
     expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull();

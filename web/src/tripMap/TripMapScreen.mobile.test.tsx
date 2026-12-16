@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import type { Participant, Place, Trip } from "../api/endpoints";
+import { setPresenceField } from "../presence/awareness";
 import { createDroppedPin, readPins, renamePin } from "../collab/pins";
 import { confirmPin } from "../collab/route";
 import type {
@@ -99,7 +100,7 @@ function setup({
   );
   const group = createAwarenessGroup(2);
   awarenessGroups.push(group);
-  const [mine] = group as [Awareness, Awareness];
+  const [mine, peer] = group as [Awareness, Awareness];
   const reconnect = vi.fn();
   const connection: TripConnection = {
     doc,
@@ -130,7 +131,7 @@ function setup({
     await act(() => Promise.resolve());
     return loader.created()!;
   };
-  return { doc, map, reconnect };
+  return { doc, map, peer, reconnect };
 }
 
 const layer = () =>
@@ -287,6 +288,46 @@ describe("휴대폰 화면 (F-10)", () => {
     expect(people.getAttribute("aria-expanded")).toBe("true");
     await userEvent.click(people);
     expect(layer()).toBe("sheet");
+  });
+
+  it("화면 밖 커서의 이름표는 지금 떠 있는 시트나 카드 위에 붙는다", async () => {
+    const doc = new Y.Doc();
+    doc.transact(() => {
+      createDroppedPin(
+        doc,
+        { position: { lat: 35.1, lng: 129.03 } },
+        { participantId: "p-minji", origin: "test" },
+      );
+    });
+    const { map, peer } = setup({ doc });
+    const view = await map();
+    const height = view.container.clientHeight;
+    act(() => {
+      setPresenceField(peer, "participant", {
+        id: "p-owner",
+        nickname: "진수",
+        color: "#2563EB",
+      });
+      setPresenceField(peer, "cursor", {
+        ...view.toLatLng({ x: 100, y: height + 2000 }),
+        t: 1,
+      });
+    });
+    const cursorY = () =>
+      Number(
+        /, (-?[\d.]+)px\)/.exec(
+          document.querySelector<HTMLElement>(".remote-cursor--edge")!.style
+            .transform,
+        )?.[1],
+      );
+    expect(cursorY()).toBe(height - 302);
+
+    const topbar = document.querySelector<HTMLElement>(".mobile-topbar")!;
+    await userEvent.click(
+      within(topbar).getByRole("button", { name: /참여자/ }),
+    );
+    expect(layer()).toBe("card");
+    expect(cursorY()).toBeCloseTo(height * 0.4 - 18, 5);
   });
 
   it("빈 여행 안내의 검색하기는 검색 화면을 열고, 휴대폰에 맞는 말로 안내한다", async () => {

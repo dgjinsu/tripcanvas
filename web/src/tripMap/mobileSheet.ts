@@ -2,6 +2,7 @@
 
 import { formatKm } from "../geo/distance";
 import type { FitPadding } from "../map/mapView";
+import { EDGE_INSETS, type EdgeInsets } from "../presence/edge";
 
 /** 이보다 좁으면 휴대폰 배치다. tripMap.css와 index.css의 미디어 쿼리와 같은 값이다 */
 export const MOBILE_QUERY = "(max-width: 767px)";
@@ -68,6 +69,41 @@ export function sheetFitPadding(
       ),
     ),
     left: FIT_SIDE,
+  };
+}
+
+/** 시트 바로 위에 뜬 툴바와 `+`가 차지하는 높이(아래 여백 16 + `+` 56) */
+const ABOVE_SHEET = 72;
+/** 자리를 찍는 동안 남는 `취소`가 차지하는 높이(아래 여백 24 + 높이 44) */
+const PLACING_BAR = 68;
+/** 핀 카드와 참여자 카드의 가장 큰 높이. tripMap.css의 60dvh와 같다 */
+const CARD_MAX_RATIO = 0.6;
+
+/**
+ * 화면 밖 커서를 붙일 가장자리. 머리줄과 아래에 뜬 것을 피한다.
+ * 이름표는 누를 수 있어서 그 위에 놓이면 아래 단추를 누르지 못한다.
+ * 낮은 화면에서 남는 높이가 없으면 머리줄 바로 아래에 붙인다.
+ */
+export function mobileEdgeInsets(
+  layer: MobileLayer,
+  sheet: SheetSize,
+  viewportHeight: number,
+): EdgeInsets {
+  const top = SHEET_TOP_GAP + EDGE_INSETS.top;
+  const covered =
+    layer === "card"
+      ? viewportHeight * CARD_MAX_RATIO
+      : layer === "placing"
+        ? PLACING_BAR
+        : sheetHeights(viewportHeight)[sheet] + ABOVE_SHEET;
+  return {
+    top,
+    right: EDGE_INSETS.right,
+    bottom: Math.max(
+      0,
+      Math.min(covered + EDGE_INSETS.top, viewportHeight - top),
+    ),
+    left: EDGE_INSETS.left,
   };
 }
 

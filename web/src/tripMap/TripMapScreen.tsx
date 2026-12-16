@@ -102,6 +102,7 @@ import {
 } from "./MobileChrome";
 import {
   daySummary,
+  mobileEdgeInsets,
   mobileLayer,
   sheetFitPadding,
   toolbarHint,
@@ -892,6 +893,10 @@ export function TripMapScreen({
     searchOpen,
     pastePlacing,
   });
+  const cursorInsets = useCallback(
+    (size: { height: number }) => mobileEdgeInsets(layer, sheet, size.height),
+    [layer, sheet],
+  );
   const hint = toolbarHint({ undoNote, pastePlacing, mobile, board });
   const tripHeader = (
     <TripHeader
@@ -963,6 +968,7 @@ export function TripMapScreen({
                   map={view}
                   awareness={awareness}
                   onGoTo={moveMap.toCursor}
+                  insets={mobile ? cursorInsets : undefined}
                 />
               )}
             </>
@@ -1134,6 +1140,7 @@ export function TripMapScreen({
         everSynced,
         canEdit,
         panelOpen: panel !== null || board,
+        searching: searchState.status !== "idle",
         dismissed: guideClosed,
       }) && (
         <StartGuide

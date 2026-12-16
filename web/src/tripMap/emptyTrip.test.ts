@@ -6,6 +6,7 @@ const empty: StartGuideInput = {
   everSynced: true,
   canEdit: true,
   panelOpen: false,
+  searching: false,
   dismissed: false,
 };
 
@@ -26,5 +27,9 @@ describe("shouldShowStartGuide", () => {
     expect(shouldShowStartGuide({ ...empty, canEdit: false })).toBe(false);
     expect(shouldShowStartGuide({ ...empty, dismissed: true })).toBe(false);
     expect(shouldShowStartGuide({ ...empty, panelOpen: true })).toBe(false);
+  });
+
+  it("장소를 검색하는 동안에는 숨긴다", () => {
+    expect(shouldShowStartGuide({ ...empty, searching: true })).toBe(false);
   });
 });
