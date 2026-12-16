@@ -109,6 +109,9 @@ export interface PlaceLookupStore extends Store<
   retry(ref: KakaoPinRef): void;
 }
 
+/** 찾은 결과를 화면에 알리는 간격. 핀이 많으면 응답이 초당 수십 개씩 온다 */
+export const LOOKUP_NOTIFY_MS = 100;
+
 /**
  * 카카오 핀을 다시 찾은 결과(결정 0007, 0016). 장소 id가 키다. 화면 메모리에만 둔다.
  * 실패(error)는 다시 시도할 수 있고, 못 찾음(missing)은 그대로 둔다.
@@ -141,10 +144,27 @@ export function createPlaceLookupStore(
     return undefined;
   };
 
-  const set = (placeId: string, lookup: PlaceLookup) => {
-    lookups = new Map(lookups).set(placeId, lookup);
+  let notifiedAt = -Infinity;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const notify = () => {
+    timer = null;
+    notifiedAt = performance.now();
     for (const listener of listeners) {
       listener();
+    }
+  };
+
+  // 값은 바로 바꾸고 알림만 모은다. 알릴 때마다 지도 화면 전체를 다시 그리기 때문이다(결정 0046).
+  const set = (placeId: string, lookup: PlaceLookup) => {
+    lookups = new Map(lookups).set(placeId, lookup);
+    if (timer !== null) {
+      return;
+    }
+    const wait = notifiedAt + LOOKUP_NOTIFY_MS - performance.now();
+    if (wait <= 0) {
+      notify();
+    } else {
+      timer = setTimeout(notify, wait);
     }
   };
 

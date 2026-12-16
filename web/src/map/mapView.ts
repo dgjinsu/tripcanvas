@@ -1,7 +1,7 @@
 // 지도 어댑터. 화면 코드는 이 인터페이스만 쓰고 카카오 SDK를 직접 부르지 않는다(결정 0004, 0016).
 // 카카오 구현은 kakaoMapView.ts, 테스트용 가짜는 src/test/fakeMapView.ts에 있다.
 
-import type { LatLng } from "../geo/latLng";
+import { sameLatLng, type LatLng } from "../geo/latLng";
 
 export { isLatLng, sameLatLng, type LatLng } from "../geo/latLng";
 
@@ -14,6 +14,11 @@ export interface Point {
 export interface MapViewState {
   center: LatLng;
   level: number;
+}
+
+/** 두 때의 지도 자리와 확대가 같은지. 그사이 지도가 움직였는지 볼 때 쓴다 */
+export function sameView(a: MapViewState, b: MapViewState): boolean {
+  return a.level === b.level && sameLatLng(a.center, b.center);
 }
 
 /** 지도 영역의 네 꼭짓점. 왼쪽 위부터 시계 방향이다. */

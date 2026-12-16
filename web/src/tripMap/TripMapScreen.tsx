@@ -55,7 +55,12 @@ import { LineLayer } from "../map/LineLayer";
 import { MapCanvas } from "../map/MapCanvas";
 import { PinLayer } from "../map/PinLayer";
 import { loadKakaoMap } from "../map/kakaoMapView";
-import type { MapLoader, MapView } from "../map/mapView";
+import {
+  sameView,
+  type MapLoader,
+  type MapView,
+  type MapViewState,
+} from "../map/mapView";
 import { CursorLayer } from "../presence/CursorLayer";
 import { PresenceAvatars } from "../presence/PresenceAvatars";
 import { setPresenceField } from "../presence/awareness";
@@ -113,6 +118,7 @@ import {
   buildCandidateRows,
   buildPinViews,
   buildRowsFor,
+  canFitEarly,
   CENTER_PIN_ID,
   drawablePositions,
   foundPlace,
@@ -402,18 +408,58 @@ export function TripMapScreen({
   }, [awareness, selectedId]);
 
   // 처음 한 번 핀이 다 보이게 지도를 맞춘다. 핀이 없으면 여행 지역으로 옮긴다.
+  // 찾을 카카오 핀이 많으면 아는 자리로 먼저 맞추고, 다 찾은 뒤 다시 맞춘다(결정 0046).
   const fitted = useRef(false);
+  /** 먼저 맞춘 지도 영역. 그사이 사람이 지도를 움직였는지 본다 */
+  const earlyView = useRef<MapViewState | null>(null);
+  // 핀을 끌거나 길게 누르는 중에 지도를 맞추면 누른 곳과 다른 자리가 문서에 써진다.
+  // 핀이 이벤트를 멈추므로 캡처 단계에서 받는다.
+  const press = useRef({ down: false, sinceEarly: false });
+  useEffect(() => {
+    if (!map) {
+      return;
+    }
+    const onDown = () => {
+      press.current = { down: true, sinceEarly: true };
+    };
+    const onUp = () => {
+      press.current.down = false;
+    };
+    map.container.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onUp, true);
+    return () => {
+      map.container.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onUp, true);
+    };
+  }, [map]);
   const docReady =
     state.status === "synced" ||
     (state.localLoaded &&
       state.status !== "connecting" &&
       state.status !== "connected");
   const settled = docReady && placesSettled(pins, places);
+  const fitsEarly = docReady && !settled && canFitEarly(pins, places);
+  useEffect(() => {
+    // 누르는 중이면 건너뛴다. 다음 장소를 찾았을 때 다시 본다.
+    if (map && fitsEarly && !earlyView.current && !press.current.down) {
+      map.fitBounds(drawablePositions(pins, places), FIT_PADDING);
+      earlyView.current = map.getView();
+      press.current.sinceEarly = false;
+    }
+  }, [map, fitsEarly, pins, places]);
   useEffect(() => {
     if (!map || fitted.current || !settled) {
       return;
     }
     fitted.current = true;
+    if (
+      earlyView.current &&
+      (press.current.sinceEarly || !sameView(earlyView.current, map.getView()))
+    ) {
+      return;
+    }
     const positions = drawablePositions(pins, places);
     if (positions.length > 0) {
       map.fitBounds(positions, FIT_PADDING);
