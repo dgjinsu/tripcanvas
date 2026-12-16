@@ -916,11 +916,16 @@ export function TripMapScreen({
           ctx.origin,
         ),
       check: (id, on) => setPacked(doc, id, on, ctx),
-      remove: (id) => deletePackingItem(doc, id, ctx.origin),
-      undo: () => runUndo("undo"),
+      remove: (id) =>
+        deletePackingItem(doc, id, ctx.origin) ? undo.lastStep() : null,
+      undoRemove: (step) => {
+        if (undo.lastStep() === step) {
+          runUndo("undo");
+        }
+      },
       onLocalChange: (listener) => observeLocalChanges(doc, listener),
     }),
-    [doc, ctx, runUndo],
+    [doc, ctx, undo, runUndo],
   );
   const packingButton = (
     <button

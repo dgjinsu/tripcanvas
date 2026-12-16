@@ -45,7 +45,7 @@ export function assigneeOptions(
   const me = people.filter((p) => p.id === meId);
   const rest = people.filter((p) => p.id !== meId);
   return [
-    { value: "", label: "맡은 사람 없음" },
+    { value: "", label: "정하지 않음" },
     { value: EACH, label: "각자 챙기기" },
     ...me.map((p) => ({ value: p.id, label: `${p.nickname} (나)` })),
     ...rest.map((p) => ({ value: p.id, label: p.nickname })),
@@ -84,7 +84,7 @@ export function buildPackingGroups(
       text: item.text,
       assignee: assignee ?? "",
       assigneeLabel:
-        assignee === null ? "맡은 사람 없음" : (person?.nickname ?? UNKNOWN),
+        assignee === null ? "정하지 않음" : (person?.nickname ?? UNKNOWN),
       checked: item.packed !== null,
       note:
         item.packed === null

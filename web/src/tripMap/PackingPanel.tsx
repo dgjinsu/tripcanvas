@@ -22,8 +22,10 @@ export interface PackingActions {
   /** 빈 글이면 맡은 사람을 비운다 */
   assign: (id: string, assignee: string) => void;
   check: (id: string, on: boolean) => void;
-  remove: (id: string) => void;
-  undo: () => void;
+  /** 지우고 그 되돌리기 단계를 돌려준다. 지운 것이 없으면 null이다 */
+  remove: (id: string) => object | null;
+  /** 지우기가 아직 마지막 단계일 때만 되돌린다. 아니면 아무것도 하지 않는다 */
+  undoRemove: (step: object) => void;
   /** 이 기기에서 여행 문서를 바꾸면 부른다. 렌더마다 같은 함수여야 한다 */
   onLocalChange: (listener: () => void) => () => void;
 }
@@ -55,10 +57,15 @@ export function PackingPanel({
   const options = assigneeOptions(participants, meId);
   const summary = packingSummary(groups);
   const [box, handoff] = useFocusHandoff<HTMLElement>();
-  // 방금 지운 준비물. 다른 것을 바꾸면 되돌리기가 그것을 되돌리므로 그때 치운다.
-  const [removed, setRemoved] = useState<{ id: string; text: string } | null>(
-    null,
-  );
+  // 방금 지운 준비물. 다른 것을 바꾸거나 남의 변경으로 다시 나타나면 치운다.
+  const [removed, setRemoved] = useState<{
+    id: string;
+    text: string;
+    step: object;
+  } | null>(null);
+  if (removed !== null && items.some((item) => item.id === removed.id)) {
+    setRemoved(null);
+  }
   const { onLocalChange } = actions;
   useEffect(
     () =>
@@ -67,14 +74,20 @@ export function PackingPanel({
   );
   // 고치는 중인 글. 준비물 id가 키다. 남이 글이나 맡은 사람을 바꿔도 초안을 지킨다.
   // 줄이 다른 묶음으로 옮겨 가면 새로 그려지므로 줄 안에 두지 않는다.
-  const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(new Map());
+  // `from`은 고치기를 열 때의 글이다. 그대로 저장하면 쓰지 않아 그사이 남이 고친 글을 지킨다.
+  const [drafts, setDrafts] = useState<
+    ReadonlyMap<string, { text: string; from: string }>
+  >(new Map());
   const setDraft = (rowId: string, draft: string | null) =>
     setDrafts((current) => {
       const next = new Map(current);
       if (draft === null) {
         next.delete(rowId);
       } else {
-        next.set(rowId, draft);
+        next.set(rowId, {
+          text: draft,
+          from: current.get(rowId)?.from ?? draft,
+        });
       }
       return next;
     });
@@ -101,19 +114,23 @@ export function PackingPanel({
               row={row}
               options={options}
               canEdit={canEdit}
-              draft={drafts.get(row.id) ?? null}
+              draft={drafts.get(row.id)?.text ?? null}
               onDraft={(draft) => setDraft(row.id, draft)}
               onCheck={(on) => actions.check(row.id, on)}
               onAssign={(assignee) => {
                 moved.current = row.id;
                 actions.assign(row.id, assignee);
               }}
-              onRename={(text) => actions.rename(row.id, text)}
+              onRename={(text) => {
+                if (text !== drafts.get(row.id)?.from) {
+                  actions.rename(row.id, text);
+                }
+              }}
               onRemove={() => {
                 handoff();
-                actions.remove(row.id);
+                const step = actions.remove(row.id);
                 setDraft(row.id, null);
-                setRemoved({ id: row.id, text: row.text });
+                setRemoved(step && { id: row.id, text: row.text, step });
               }}
             />
           ))}
@@ -145,7 +162,7 @@ export function PackingPanel({
           <p className="faint">보기 전용이라 체크할 수 없어요.</p>
         )
       )}
-      {removed !== null && !items.some((item) => item.id === removed.id) && (
+      {canEdit && removed !== null && (
         <div className="notice packing-removed">
           <span role="status">“{removed.text}” 지웠어요.</span>
           <button
@@ -154,7 +171,9 @@ export function PackingPanel({
             data-focus-next
             onClick={() => {
               moved.current = removed.id;
-              actions.undo();
+              // 남이 먼저 바꿔 효과가 없어도 치운다. 남겨 두면 다음에 누를 때 앞의 동작을 되돌린다.
+              setRemoved(null);
+              actions.undoRemove(removed.step);
             }}
           >
             되돌리기

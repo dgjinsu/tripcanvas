@@ -17,6 +17,8 @@ export interface TripUndo {
   redo(): boolean;
   canUndo(): boolean;
   canRedo(): boolean;
+  /** 다음에 되돌릴 단계를 알아보는 값. 방금 한 동작만 되돌리는 단추가 그 단계가 아직 맨 위인지 볼 때 쓴다. */
+  lastStep(): object | null;
   /** canUndo나 canRedo가 바뀌면 부른다. 끄는 함수를 돌려준다. */
   onChange(listener: () => void): () => void;
   /** 문서 구독을 끊는다. 화면을 닫을 때 부른다. */
@@ -99,6 +101,7 @@ export function createTripUndo(doc: Y.Doc): TripUndo {
     redo: () => popOne("redoStack", () => manager.redo()),
     canUndo: () => hasSteps("undoStack"),
     canRedo: () => hasSteps("redoStack"),
+    lastStep: () => manager.undoStack.at(-1) ?? null,
     onChange(listener) {
       listeners.add(listener);
       return () => {

@@ -50,6 +50,7 @@
   align-items: center;
   gap: 4px;
   min-height: 44px;
+  padding: 4px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -109,6 +110,8 @@ button.packing-text {
 .packing-note {
   color: var(--text-faint);
   font-size: 12px;
+  /* 이름이 낱말 가운데에서 끊기지 않게 한다 */
+  word-break: keep-all;
 }
 
 .packing-assign {

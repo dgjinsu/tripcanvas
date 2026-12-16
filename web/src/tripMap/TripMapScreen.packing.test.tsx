@@ -10,6 +10,7 @@ import {
   deletePackingItem,
   EACH,
   readPacking,
+  renamePackingItem,
   setPacked,
   setPackingAssignee,
 } from "../collab/packing";
@@ -154,7 +155,7 @@ describe("준비물 패널", () => {
     await user.selectOptions(select(), "민지 (나)");
     expect(within(group("내가 챙길 것")).getByText("버너")).toBeTruthy();
     expect(document.activeElement).toBe(select());
-    await user.selectOptions(select(), "맡은 사람 없음");
+    await user.selectOptions(select(), "정하지 않음");
     expect(readPacking(doc)[0]?.assignee).toBeNull();
   });
 
@@ -221,6 +222,67 @@ describe("준비물 패널", () => {
     expect(
       within(panel()).queryByRole("button", { name: "되돌리기" }),
     ).toBeNull();
+  });
+
+  it("지운 것이 남의 변경으로 돌아왔다가 다시 지워져도, 되돌리기가 앞의 동작을 되돌리지 않는다", async () => {
+    const { doc, user } = setup();
+    act(() => void add(doc, "버너"));
+    await user.click(openButton());
+    // 앞의 동작. 이것이 되돌려지면 안 된다.
+    await user.type(
+      within(panel()).getByRole("textbox", { name: "준비물" }),
+      "컵{Enter}",
+    );
+    const peer = new Y.Doc();
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(doc));
+    await user.click(screen.getByRole("button", { name: "버너 고치기" }));
+    await user.click(screen.getByRole("button", { name: "지우기" }));
+    renamePackingItem(peer, "버너", "버너 2개", PEER);
+    deletePackingItem(peer, "버너", PEER);
+
+    // 한꺼번에 오면 준비물이 다시 나타나지 않아 단추가 남는다. 눌러도 앞의 동작은 그대로다.
+    act(() => Y.applyUpdate(doc, Y.encodeStateAsUpdate(peer)));
+    const undo = within(panel()).queryByRole("button", { name: "되돌리기" });
+    if (undo) {
+      await user.click(undo);
+    }
+    expect(readPacking(doc).map((i) => i.text)).toContain("컵");
+    expect(
+      within(panel()).queryByRole("button", { name: "되돌리기" }),
+    ).toBeNull();
+  });
+
+  it("지운 준비물이 남의 글로 되살아나면 되돌리기를 치운다", async () => {
+    const { doc, user } = setup();
+    act(() => void add(doc, "버너"));
+    const peer = new Y.Doc();
+    // 글을 바꾼 쪽이 남게 한다.
+    peer.clientID = 4_000_000_000;
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(doc));
+    await user.click(openButton());
+    await user.click(screen.getByRole("button", { name: "버너 고치기" }));
+    await user.click(screen.getByRole("button", { name: "지우기" }));
+    renamePackingItem(peer, "버너", "버너 2개", PEER);
+    act(() => Y.applyUpdate(doc, Y.encodeStateAsUpdate(peer)));
+    expect(
+      screen.getByRole("button", { name: "버너 2개 고치기" }),
+    ).toBeTruthy();
+    deletePackingItem(peer, "버너", PEER);
+    act(() => Y.applyUpdate(doc, Y.encodeStateAsUpdate(peer)));
+    expect(readPacking(doc)).toEqual([]);
+    expect(
+      within(panel()).queryByRole("button", { name: "되돌리기" }),
+    ).toBeNull();
+  });
+
+  it("고치지 않고 저장하면 그사이 남이 고친 글을 지킨다", async () => {
+    const { doc, user } = setup();
+    act(() => void add(doc, "버너"));
+    await user.click(openButton());
+    await user.click(screen.getByRole("button", { name: "버너 고치기" }));
+    act(() => void renamePackingItem(doc, "버너", "버너 2개", PEER));
+    await user.click(screen.getByRole("button", { name: "저장" }));
+    expect(readPacking(doc)[0]?.text).toBe("버너 2개");
   });
 
   it("남이 지운 준비물에는 되돌리기를 띄우지 않는다", async () => {

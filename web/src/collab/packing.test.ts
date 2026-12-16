@@ -368,6 +368,52 @@ describe("되돌리기와 알림", () => {
     expect(readPacking(doc)).toHaveLength(1);
   });
 
+  it("각자로 넣은 뒤 남이 글을 고치고 내가 넣기를 되돌리면, 준비물과 체크는 남고 종류만 함께가 된다", () => {
+    for (const aWins of [true, false]) {
+      const { a, b, undo } = twoDocs(() => undefined, aWins);
+      addPackingItem(
+        a,
+        { text: "여건", each: true },
+        { origin: undo.origin, newId: () => "passport" },
+      );
+      sync(a, b);
+      check(b, "passport", "u2");
+      renamePackingItem(b, "passport", "여권", ORIGIN);
+      sync(a, b);
+      undo.undo();
+      sync(a, b);
+      expect(dump(a)).toEqual(dump(b));
+      expect(readPacking(a)).toMatchObject([{ text: "여권", assignee: null }]);
+      setPackingAssignee(b, "passport", EACH, ORIGIN);
+      expect(readPacking(b)[0]?.packedBy).toEqual(["u2"]);
+    }
+  });
+
+  it("내가 고친 뒤 남이 지운 준비물은 고치기를 되돌리면 옛 글로 돌아온다", () => {
+    for (const aWins of [true, false]) {
+      const { a, b, undo } = twoDocs((doc) => add(doc, "버너"), aWins);
+      renamePackingItem(a, "버너", "버너 2개", undo.origin);
+      sync(a, b);
+      deletePackingItem(b, "버너", ORIGIN);
+      sync(a, b);
+      undo.undo();
+      sync(a, b);
+      expect(dump(a)).toEqual(dump(b));
+      expect(readPacking(a).map((i) => i.text)).toEqual(["버너"]);
+    }
+  });
+
+  it("lastStep은 새 동작을 하면 달라지고, 되돌리면 앞 단계로 돌아온다", () => {
+    const { a, undo } = twoDocs((doc) => add(doc, "버너"), true);
+    expect(undo.lastStep()).toBeNull();
+    renamePackingItem(a, "버너", "버너 2개", undo.origin);
+    const first = undo.lastStep();
+    deletePackingItem(a, "버너", undo.origin);
+    expect(undo.lastStep()).not.toBe(first);
+    undo.undo();
+    expect(undo.lastStep()).toBe(first);
+  });
+
   it("핀과 같은 되돌리기에 차례로 담긴다", () => {
     const doc = new Y.Doc();
     const undo = createTripUndo(doc);

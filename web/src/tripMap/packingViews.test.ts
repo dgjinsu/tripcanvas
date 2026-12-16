@@ -97,7 +97,7 @@ describe("준비물 묶음", () => {
 
   it("고를 수 있는 사람은 나를 앞에 두고 내보낸 사람을 뺀다", () => {
     expect(assigneeOptions(people, "u2").map((o) => o.label)).toEqual([
-      "맡은 사람 없음",
+      "정하지 않음",
       "각자 챙기기",
       "민지 (나)",
       "진수",
