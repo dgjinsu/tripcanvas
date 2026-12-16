@@ -1,14 +1,8 @@
 import type { ReactNode } from "react";
 import type { Participant } from "../api/endpoints";
 import { CategoryIcon } from "../map/CategoryIcon";
-import type { PinRow } from "./pinViews";
+import { LOCATED_TEXT, type PinRow } from "./pinViews";
 import { VoterAvatars } from "./VoterAvatars";
-
-const LOCATED_TEXT = {
-  loading: "위치를 찾는 중이에요",
-  missing: "위치를 찾지 못함",
-  error: "위치를 찾지 못했어요",
-} as const;
 
 /**
  * 핀 목록. 지도에 그릴 수 없는 핀도 여기에는 나온다. 눌러서 고치거나 지울 수 있다(결정 0017).
