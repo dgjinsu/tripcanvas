@@ -1,5 +1,6 @@
 // 내 지도가 왜 움직였는지 기억하고, 누가 따라올 때 그 이유로 만든 값을 보낸다(결정 0048).
 // 앱이 지도를 옮길 때는 지도를 바로 부르지 않고 여기를 거친다.
+import { centerFor, setViewFor } from "../map/centerFor";
 import type { FitPadding, LatLng, MapView } from "../map/mapView";
 import type { PresenceView } from "./awareness";
 import {
@@ -23,17 +24,30 @@ export const MIN_DRAG_PX = 24;
 export interface ViewTracker {
   /** 점들이 모두 보이게 맞춘다 */
   fit(positions: readonly LatLng[], padding?: number | FitPadding): void;
-  /** 핀으로 옮긴다. level이 없으면 확대는 그대로 두고 부드럽게 옮긴다 */
-  toPin(pinId: string, position: LatLng, level?: number): void;
+  /**
+   * 핀으로 옮긴다. level이 없으면 확대는 그대로 두고 부드럽게 옮긴다.
+   * padding이 있으면 그만큼 비우고 남은 자리의 가운데에 핀을 둔다. 보내는 값은 같다
+   */
+  toPin(
+    pinId: string,
+    position: LatLng,
+    level?: number,
+    padding?: FitPadding,
+  ): void;
   /** 핀이 아닌 카카오 장소로 옮긴다. 이 자리는 보내지 않는다 */
-  toPlace(position: LatLng, level: number): void;
+  toPlace(position: LatLng, level: number, padding?: FitPadding): void;
   /** 사람이 정한 자리(남의 커서)로 옮긴다 */
   toPoint(position: LatLng): void;
   /**
    * 남을 따라가며 옮긴다. move가 지도를 옮긴다. 아직 옮길 수 없으면 null을 준다.
    * open이면 옮기기 전과 뒤의 가운데를 남이 알아도 된다. 아니면 중간 자리를 거치지 않고 바로 옮겨야 한다.
+   * kakao는 옮겨 가는 카카오 자리다. 지도 가운데가 그 자리와 다를 수 있어 따로 받는다.
    */
-  relay(view: PresenceView, move: ((open: boolean) => void) | null): void;
+  relay(
+    view: PresenceView,
+    move: ((open: boolean) => void) | null,
+    kakao?: LatLng,
+  ): void;
   /** 따라가기를 멈췄다 */
   endRelay(): void;
   /** 나를 따라오는 사람이 있으면 켠다. 끄면 보낸 값을 비운다 */
@@ -127,24 +141,33 @@ export function createViewTracker(options: {
   return {
     fit: (positions, padding) =>
       moveWith({ kind: "fit" }, () => map.fitBounds(positions, padding)),
-    toPin: (pinId, position, level) =>
+    // 비켜 둔 지도 가운데도 카카오 좌표에서 나온 값이다. 끌어서 그리로 돌아와도 보내지 않는다.
+    toPin: (pinId, position, level, padding) =>
       moveWith(
         { kind: "pin", pinId },
-        () =>
-          level === undefined
-            ? map.panTo(position)
-            : map.setView(position, level),
+        () => {
+          if (level === undefined) {
+            const center = centerFor(map, position, padding);
+            hidden.push(center);
+            map.panTo(center);
+          } else {
+            hidden.push(setViewFor(map, position, level, padding));
+          }
+        },
         position,
       ),
-    toPlace: (position, level) =>
+    toPlace: (position, level, padding) =>
       moveWith(
         { kind: "held", last: current() },
-        () => map.setView(position, level),
+        () => {
+          hidden.push(setViewFor(map, position, level, padding));
+        },
         position,
       ),
     toPoint: (position) =>
       moveWith({ kind: "point", position }, () => map.panTo(position)),
-    relay: (view, move) => moveWith({ kind: "relay", view }, move),
+    relay: (view, move, kakao) =>
+      moveWith({ kind: "relay", view }, move, kakao),
     endRelay() {
       if (origin.kind === "relay") {
         origin = originAfterRelay(origin.view);

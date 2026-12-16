@@ -19,8 +19,8 @@ export function CursorLayer({
   awareness: AwarenessLike;
   /** 화면 밖 커서를 눌러 그곳으로 지도를 옮긴다. 렌더마다 같은 함수여야 한다. 기본은 지도를 바로 옮긴다 */
   onGoTo?: (position: LatLng) => void;
-  /** 화면 밖 커서를 가장자리에서 띄울 거리. 렌더마다 같은 함수여야 한다 */
-  insets?: ((size: Size) => EdgeInsets) | undefined;
+  /** 화면 밖 커서를 가장자리에서 띄울 거리. null이면 감춘다. 렌더마다 같은 함수여야 한다 */
+  insets?: ((size: Size) => EdgeInsets | null) | undefined;
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
 

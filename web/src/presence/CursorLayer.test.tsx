@@ -160,6 +160,24 @@ describe("CursorLayer", () => {
     expect(insets).toHaveBeenCalledWith({ width: 800, height: 600 });
   });
 
+  it("이름표를 둘 자리가 없으면 화면 밖 커서만 감추고, 자리가 나면 다시 보인다", () => {
+    cleanup();
+    let room = false;
+    const insets = () =>
+      room ? { top: 90, right: 18, bottom: 200, left: 18 } : null;
+    render(<CursorLayer map={map} awareness={mine} insets={insets} />);
+    sendCursor(map.toLatLng({ x: 400, y: -500 }));
+    expect(only().style.visibility).toBe("hidden");
+    room = true;
+    frames();
+    expect(only().style.visibility).toBe("");
+
+    room = false;
+    sendCursor(map.toLatLng({ x: 400, y: 300 }));
+    frames(60);
+    expect(only().style.visibility).toBe("");
+  });
+
   it("화면 안 커서는 눌러도 지도를 옮기지 않는다", () => {
     sendCursor(SEOUL_CITY_HALL);
     act(() => only().click());

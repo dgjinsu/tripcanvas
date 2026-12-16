@@ -3,6 +3,7 @@ import type { PastedCandidate, Place } from "../api/endpoints";
 import { place } from "../places/testPlaces";
 import {
   createPasteReview,
+  isPasteDone,
   isRowReady,
   rowToPin,
   titleQuery,
@@ -299,6 +300,34 @@ describe("붙여넣기 확인", () => {
     review.reset();
     await settle();
     expect(review.getState()).toMatchObject({ phase: "input", rows: [] });
+  });
+});
+
+describe("할 일이 남지 않은 결과", () => {
+  const none = () => false;
+
+  it("모든 줄을 넣었거나 이미 있으면 끝났다. 못 찾은 줄이 있으면 아니다", async () => {
+    const { review } = setup([NAME_ONE, LINK_OK]);
+    expect(isPasteDone(review.getState(), none)).toBe(false);
+    review.submit("글");
+    expect(isPasteDone(review.getState(), none)).toBe(false);
+    await vi.waitFor(() =>
+      expect(review.getState().rows.every(isRowReady)).toBe(true),
+    );
+    expect(isPasteDone(review.getState(), none)).toBe(false);
+    const [first, second] = review.getState().rows;
+    review.markAdded([first!.key], [{ pinId: "p-1", status: "created" }]);
+    expect(isPasteDone(review.getState(), none)).toBe(false);
+    expect(
+      isPasteDone(review.getState(), (id) => id === second?.chosen?.placeId),
+    ).toBe(true);
+
+    const missing = setup([NAME_NONE]).review;
+    missing.submit("글");
+    await vi.waitFor(() =>
+      expect(missing.getState().rows[0]?.find.type).toBe("none"),
+    );
+    expect(isPasteDone(missing.getState(), () => true)).toBe(false);
   });
 });
 

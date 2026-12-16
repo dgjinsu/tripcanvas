@@ -691,6 +691,54 @@ describe("카카오 좌표는 접속 상태로 나가지 않는다(결정 0007, 
     expect(stateOf(minji, junho)?.cursor).toBeNull();
   });
 
+  it("핀을 비켜 둔 지도 가운데도 보내지 않는다. 끌어서 그리로 돌아와도 같다", () => {
+    const { minji, junho, seen } = record();
+    const card = { top: 72, right: 0, bottom: 384, left: 0 };
+    for (const level of [1, undefined]) {
+      minji.session.move.toPin("pin-a", KAKAO, level, card);
+      const aside = center(minji);
+      expect(aside).not.toEqual(KAKAO);
+      tick();
+      expect(stateOf(minji, junho)?.view).toEqual({
+        kind: "pin",
+        pinId: "pin-a",
+        level: 1,
+      });
+      minji.map.userDrag({ lat: 35.2, lng: 129.1 }, aside);
+      tick();
+      minji.map.userDrag({ lat: 35.2, lng: 129.1 }, KAKAO);
+      tick();
+      expect(stateOf(minji, junho)?.view).toMatchObject({ kind: "pin" });
+      expect(JSON.stringify(seen())).not.toContain(String(aside.lat));
+    }
+    minji.session.move.toPlace(KAKAO_B, 1, card);
+    const aside = center(minji);
+    minji.map.userDrag({ lat: 35.2, lng: 129.1 }, aside);
+    tick();
+    expect(JSON.stringify(seen())).not.toContain(String(aside.lat));
+    expectClean(seen());
+  });
+
+  it("남을 따라 핀으로 옮기면 내 화면에서 덮인 자리를 비운다", () => {
+    const [minji, junho] = open(0, 1) as [Device, Device];
+    junho.session.setPinPadding((height) => ({
+      top: 72,
+      right: 0,
+      bottom: height + 384,
+      left: 0,
+    }));
+    junho.session.start("p-minji");
+    minji.session.move.toPin("pin-a", KAKAO, 1);
+    tick();
+    expect(center(minji)).toEqual(KAKAO);
+    expect(junho.map.toPoint(KAKAO).y).toBeCloseTo(300 - (384 - 72) / 2);
+    // 비켜 둔 채 멈춘 뒤 핀 자리를 가운데로 끌어도 그 자리를 보내지 않는다.
+    minji.session.start("p-junho");
+    junho.map.userDrag({ lat: 35.2, lng: 129.1 }, KAKAO);
+    tick();
+    expect(stateOf(junho, minji)?.view).toMatchObject({ kind: "pin" });
+  });
+
   it("따라가다 카카오 핀에서 떠날 때는 중간 자리를 거치지 않는다", () => {
     const [minji, junho] = open(0, 1) as [Device, Device];
     junho.session.start("p-minji");

@@ -1278,6 +1278,62 @@ describe("붙여넣기로 후보 모으기(F-11)", () => {
     ]);
   });
 
+  it("다 넣은 결과는 다시 열면 입력칸부터, 남은 줄이 있으면 그 결과를 보여 준다", async () => {
+    const { map } = setup({
+      routes: {
+        [previewRoute]: {
+          status: 200,
+          body: { candidates: [blog, nameLine("jagalchi")] },
+        },
+        [searchUrl("gukje market")]: {
+          status: 200,
+          body: { places: [market], isEnd: true },
+        },
+        [searchUrl("jagalchi")]: {
+          status: 200,
+          body: { places: [], isEnd: true },
+        },
+      },
+    });
+    const view = await map();
+    const paste = async () => {
+      const panel = await openPaste();
+      await userEvent.type(
+        within(panel).getByLabelText(/한 줄에 하나씩/),
+        "jagalchi",
+      );
+      await userEvent.click(
+        within(panel).getByRole("button", { name: "확인하기" }),
+      );
+      return panel;
+    };
+    const close = (panel: HTMLElement) =>
+      userEvent.click(within(panel).getByRole("button", { name: "닫기" }));
+
+    let panel = await paste();
+    await within(panel).findByText(/찾은 장소가 없어요/);
+    await userEvent.click(
+      await within(panel).findByRole("button", { name: "1곳을 후보에 추가" }),
+    );
+    await close(panel);
+    panel = await openPaste();
+    expect(within(panel).getByText(/찾은 장소가 없어요/)).toBeTruthy();
+
+    await userEvent.click(
+      within(panel).getByRole("button", { name: /지도에서 직접 찍기$/ }),
+    );
+    act(() => view.fireContextMenu({ lat: 35.2, lng: 129.1 }));
+    await userEvent.click(
+      within(panel).getByRole("button", { name: "1곳을 후보에 추가" }),
+    );
+    // 넣은 직후에는 결과를 그대로 보여 준다.
+    expect(within(panel).getByText("1곳을 넣었어요.")).toBeTruthy();
+    await close(panel);
+    panel = await openPaste();
+    expect(within(panel).getByLabelText(/한 줄에 하나씩/)).toBeTruthy();
+    expect(within(panel).queryByText("1곳을 넣었어요.")).toBeNull();
+  });
+
   it("20개나 10,000자를 넘으면 보내지 않는다", async () => {
     const { api } = setup();
     const panel = await openPaste();

@@ -90,7 +90,12 @@ import {
 import { CandidatesTab } from "./CandidatesTab";
 import { ConnectionBadge } from "./ConnectionBadge";
 import { PastePanel } from "./PastePanel";
-import { createPasteReview, isRowReady, rowToPin } from "./pasteReview";
+import {
+  createPasteReview,
+  isPasteDone,
+  isRowReady,
+  rowToPin,
+} from "./pasteReview";
 import { DayRoute, GripIcon } from "./DayRoute";
 import { DayTravel } from "./DayTravel";
 import { LodgingPanel } from "./LodgingPanel";
@@ -102,8 +107,10 @@ import {
 } from "./MobileChrome";
 import {
   daySummary,
+  isPinClear,
   mobileEdgeInsets,
   mobileLayer,
+  mobilePinPadding,
   sheetFitPadding,
   toolbarHint,
   type SheetSize,
@@ -369,6 +376,25 @@ export function TripMapScreen({
   // 보드 보기(F-07). 데스크톱에만 있다. 지도는 그대로 두고 위를 덮는다(결정 0038).
   const [view, setView] = useState<"map" | "board">("map");
   const board = view === "board" && !mobile;
+  // 휴대폰에서 지금 떠 있는 것. 지도를 옮기거나 남의 커서를 붙일 때 덮인 자리를 비운다.
+  const pastePlacing =
+    panel?.type === "paste" && pasteState.placingKey !== null;
+  const layer = mobileLayer({
+    panel: panel?.type ?? null,
+    searchOpen,
+    pastePlacing,
+  });
+  /** 지도 위 상태 띠의 아래 끝(px). 띠가 없으면 0이다 */
+  const [statusBottom, setStatusBottom] = useState(0);
+  const cursorInsets = useCallback(
+    (size: { height: number }) =>
+      mobileEdgeInsets(layer, sheet, size.height, statusBottom),
+    [layer, sheet, statusBottom],
+  );
+  const followPadding = useCallback(
+    (height: number) => mobilePinPadding(layer, sheet, height, statusBottom),
+    [layer, sheet, statusBottom],
+  );
   const dragPresence = useMapPresence(map, awareness);
   // 따라가기(결정 0048). 앱이 지도를 옮길 때는 map을 바로 부르지 않고 follow.move를 쓴다.
   const follow = useFollow({
@@ -377,6 +403,7 @@ export function TripMapScreen({
     pins,
     places,
     fitPadding: FIT_PADDING,
+    pinPadding: mobile ? followPadding : null,
     mapHidden: board,
     onAppMove: dragPresence.rest,
     onStart: () => {
@@ -607,8 +634,6 @@ export function TripMapScreen({
   }, [canEdit, runUndo]);
 
   // 붙여넣기에서 고른 장소도 점선 미리보기로 그린다. 자리를 찍는 동안에는 그리지 않는다(결정 0007).
-  const pastePlacing =
-    panel?.type === "paste" && pasteState.placingKey !== null;
   const previews = useMemo(() => {
     if (pastePlacing) {
       return [];
@@ -765,6 +790,12 @@ export function TripMapScreen({
     searchBox.setInput(text);
   };
 
+  /** 휴대폰에서 지도를 옮긴 뒤 떠 있을 것이 덮는 자리. 넓은 화면은 가운데로 옮긴다 */
+  const coverOf = (view: MapView, next: "card" | "sheet") =>
+    mobile
+      ? mobilePinPadding(next, sheet, view.container.clientHeight, statusBottom)
+      : undefined;
+
   /** 장소로 지도를 옮긴다. 그 장소의 핀이 있으면 pinId를 넘긴다 */
   const focusPlace = (place: Place, pinId?: string) => {
     // 휴대폰은 검색이 지도를 가린다. 고른 장소를 지도에서 보게 검색을 닫는다. 미리보기는 남긴다.
@@ -774,9 +805,9 @@ export function TripMapScreen({
       const position = { lat: place.lat, lng: place.lng };
       const level = Math.min(map.getView().level, FOCUS_LEVEL);
       if (pinId === undefined) {
-        moveMap.toPlace(position, level);
+        moveMap.toPlace(position, level, coverOf(map, "sheet"));
       } else {
-        moveMap.toPin(pinId, position, level);
+        moveMap.toPin(pinId, position, level, coverOf(map, "card"));
       }
     }
   };
@@ -856,8 +887,33 @@ export function TripMapScreen({
     const pin = pins.find((p) => p.id === pinId);
     const position = pin ? drawablePositions([pin], places)[0] : undefined;
     if (map && position) {
-      moveMap.toPin(pinId, position);
+      moveMap.toPin(pinId, position, undefined, coverOf(map, "card"));
     }
+  };
+
+  // 지도의 핀을 누르면 카드만 연다. 휴대폰에서 그 핀이 카드에 가려질 자리면 지도도 옮긴다.
+  // 남을 따라가는 중이면 지도를 옮기지 않는다. 핀을 누르는 것으로 따라가기가 멈추지 않는다(결정 0048).
+  const openPin = (pinId: string) => {
+    const pin = pins.find((p) => p.id === pinId);
+    const position = pin ? drawablePositions([pin], places)[0] : undefined;
+    const cover = map ? coverOf(map, "card") : undefined;
+    if (map && position && cover && follow.state.leader === null) {
+      const { clientWidth: width, clientHeight: height } = map.container;
+      if (!isPinClear(map.toPoint(position), { width, height }, cover)) {
+        showPin(pinId);
+        return;
+      }
+    }
+    setPanel({ type: "pin", id: pinId });
+  };
+
+  /** 붙여넣기를 연다. 앞의 결과에 할 일이 남지 않았으면 입력칸부터 보여 준다 */
+  const openPaste = (category?: Category) => {
+    setPasteSummary(null);
+    if (isPasteDone(pasteState, (placeId) => pinnedByPlace.has(placeId))) {
+      pasteReview.reset();
+    }
+    setPanel({ type: "paste", ...(category ? { category } : {}) });
   };
 
   const renderToday = (day: TripDay) => {
@@ -888,15 +944,6 @@ export function TripMapScreen({
     );
   };
 
-  const layer = mobileLayer({
-    panel: panel?.type ?? null,
-    searchOpen,
-    pastePlacing,
-  });
-  const cursorInsets = useCallback(
-    (size: { height: number }) => mobileEdgeInsets(layer, sheet, size.height),
-    [layer, sheet],
-  );
   const hint = toolbarHint({ undoNote, pastePlacing, mobile, board });
   const tripHeader = (
     <TripHeader
@@ -958,7 +1005,7 @@ export function TripMapScreen({
                 pins={views}
                 onSelect={(id) => {
                   if (!isPreviewPinId(id) && id !== CENTER_PIN_ID) {
-                    setPanel({ type: "pin", id });
+                    openPin(id);
                   }
                 }}
                 {...dragHandlers}
@@ -1126,6 +1173,7 @@ export function TripMapScreen({
         state={state}
         canEdit={canEdit}
         onReconnect={() => connection.reconnect()}
+        onBottom={setStatusBottom}
       >
         {mobile && (
           <p className="map-hint" role="status">
@@ -1156,10 +1204,7 @@ export function TripMapScreen({
                 ?.focus();
             }
           }}
-          onPaste={() => {
-            setPasteSummary(null);
-            setPanel({ type: "paste" });
-          }}
+          onPaste={() => openPaste()}
           {...(owner !== null
             ? { onInvite: () => setPanel({ type: "people" }) }
             : {})}
@@ -1323,10 +1368,7 @@ export function TripMapScreen({
             onlyLodging={onlyLodging}
             findStation={findStation}
             onOnlyLodging={setOnlyLodging}
-            onPaste={() => {
-              setPasteSummary(null);
-              setPanel({ type: "paste", category: "lodging" });
-            }}
+            onPaste={() => openPaste("lodging")}
             onSelect={showPin}
             onRetry={(row) => {
               const pin = pins.find((p) => p.id === row.id);
@@ -1489,12 +1531,9 @@ export function TripMapScreen({
                 type="button"
                 className="btn"
                 aria-expanded={panel?.type === "paste"}
-                onClick={() => {
-                  setPasteSummary(null);
-                  setPanel((current) =>
-                    current?.type === "paste" ? null : { type: "paste" },
-                  );
-                }}
+                onClick={() =>
+                  panel?.type === "paste" ? setPanel(null) : openPaste()
+                }
               >
                 붙여넣기
               </button>

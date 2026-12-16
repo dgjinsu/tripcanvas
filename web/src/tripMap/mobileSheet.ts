@@ -1,7 +1,7 @@
 // 휴대폰 화면(F-10)의 상태와 계산. 배치는 tripMap.css의 미디어 쿼리가 하고, 여기서는 고르기만 한다(결정 0035).
 
 import { formatKm } from "../geo/distance";
-import type { FitPadding } from "../map/mapView";
+import type { FitPadding, Point } from "../map/mapView";
 import { EDGE_INSETS, type EdgeInsets } from "../presence/edge";
 
 /** 이보다 좁으면 휴대폰 배치다. tripMap.css와 index.css의 미디어 쿼리와 같은 값이다 */
@@ -79,32 +79,100 @@ const PLACING_BAR = 68;
 /** 핀 카드와 참여자 카드의 가장 큰 높이. tripMap.css의 60dvh와 같다 */
 const CARD_MAX_RATIO = 0.6;
 
+/** 상태 띠와 그 아래에 두는 것 사이 */
+const BELOW_STATUS = 8;
 /**
- * 화면 밖 커서를 붙일 가장자리. 머리줄과 아래에 뜬 것을 피한다.
+ * 화면 밖 커서의 이름표를 둘 높이.
+ * 가장자리 여백 18 + 화살표에서 이름표까지 14 + 이름표 24다. 위쪽과 아래쪽이 같다
+ */
+const EDGE_ROOM = EDGE_INSETS.top + 14 + 24;
+/** 핀 하나가 보이는 높이 */
+const PIN_ROOM = 32;
+
+/** 위에서 가려지는 높이. 머리줄과 그 아래 상태 띠다. statusBottom은 띠의 아래 끝이고 없으면 0이다 */
+function coveredTop(statusBottom: number): number {
+  return Math.max(
+    SHEET_TOP_GAP,
+    statusBottom > 0 ? statusBottom + BELOW_STATUS : 0,
+  );
+}
+
+/** 아래에서 가려지는 높이. 시트 위에 뜬 툴바와 `+`도 센다 */
+function coveredBottom(
+  layer: MobileLayer,
+  sheet: SheetSize,
+  viewportHeight: number,
+): number {
+  if (layer === "card") {
+    return viewportHeight * CARD_MAX_RATIO;
+  }
+  return layer === "placing"
+    ? PLACING_BAR
+    : sheetHeights(viewportHeight)[sheet] + ABOVE_SHEET;
+}
+
+/**
+ * 화면 밖 커서를 붙일 가장자리. 머리줄과 상태 띠, 아래에 뜬 것을 피한다.
  * 이름표는 누를 수 있어서 그 위에 놓이면 아래 단추를 누르지 못한다.
- * 낮은 화면에서 남는 높이가 없으면 머리줄 바로 아래에 붙인다.
+ * 이름표를 둘 높이가 남지 않으면 null이다. 낮은 화면에서 시트를 펼쳤을 때가 그렇다.
  */
 export function mobileEdgeInsets(
   layer: MobileLayer,
   sheet: SheetSize,
   viewportHeight: number,
-): EdgeInsets {
-  const top = SHEET_TOP_GAP + EDGE_INSETS.top;
-  const covered =
-    layer === "card"
-      ? viewportHeight * CARD_MAX_RATIO
-      : layer === "placing"
-        ? PLACING_BAR
-        : sheetHeights(viewportHeight)[sheet] + ABOVE_SHEET;
+  statusBottom = 0,
+): EdgeInsets | null {
+  const top = coveredTop(statusBottom);
+  const bottom = coveredBottom(layer, sheet, viewportHeight);
+  if (viewportHeight - top - bottom < EDGE_ROOM) {
+    return null;
+  }
   return {
-    top,
+    top: top + EDGE_INSETS.top,
     right: EDGE_INSETS.right,
-    bottom: Math.max(
-      0,
-      Math.min(covered + EDGE_INSETS.top, viewportHeight - top),
-    ),
+    bottom: bottom + EDGE_INSETS.top,
     left: EDGE_INSETS.left,
   };
+}
+
+/**
+ * 핀이나 장소로 지도를 옮길 때 비울 자리. 남은 자리의 가운데에 핀을 둔다.
+ * 툴바까지 비우면 핀 하나 둘 높이도 없을 때는 툴바를 세지 않는다.
+ */
+export function mobilePinPadding(
+  layer: MobileLayer,
+  sheet: SheetSize,
+  viewportHeight: number,
+  statusBottom = 0,
+): FitPadding {
+  const top = coveredTop(statusBottom);
+  const bottom = coveredBottom(layer, sheet, viewportHeight);
+  const toolbar =
+    layer !== "card" &&
+    layer !== "placing" &&
+    viewportHeight - top - bottom < PIN_ROOM
+      ? ABOVE_SHEET
+      : 0;
+  return {
+    top,
+    right: 0,
+    bottom: Math.max(0, Math.min(bottom - toolbar, viewportHeight - top)),
+    left: 0,
+  };
+}
+
+/** 이 점의 핀이 가려지지 않았는지. 핀을 눌렀을 때 지도를 옮길지 정한다 */
+export function isPinClear(
+  point: Point,
+  size: { width: number; height: number },
+  padding: FitPadding,
+): boolean {
+  return (
+    point.x >= PIN_ROOM &&
+    point.x <= size.width - PIN_ROOM &&
+    point.y >= padding.top + PIN_ROOM / 2 &&
+    point.y <= size.height - padding.bottom - PIN_ROOM
+  );
 }
 
 /**

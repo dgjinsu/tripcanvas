@@ -1,5 +1,6 @@
 // 따라가기(결정 0048). 남의 지도를 따라 내 지도를 옮기고, 나를 따라오는 사람에게 내 지도를 보낸다.
 // React를 쓰지 않는다. 화면은 subscribe와 getSnapshot으로 구독한다.
+import { setViewFor } from "../map/centerFor";
 import type { FitPadding, LatLng, MapView } from "../map/mapView";
 import {
   parsePresence,
@@ -65,8 +66,14 @@ export interface MapMoves {
   /** 여행을 열 때 여행 지역을 보여 준다. 남을 따라 지도를 옮긴 뒤에는 하지 않는다 */
   showRegion: (position: LatLng, level: number) => void;
   /** 핀이 아닌 카카오 장소로 옮긴다 */
-  toPlace: (position: LatLng, level: number) => void;
-  toPin: (pinId: string, position: LatLng, level?: number) => void;
+  toPlace: (position: LatLng, level: number, padding?: FitPadding) => void;
+  /** padding이 있으면 그만큼 비우고 남은 자리의 가운데에 핀을 둔다 */
+  toPin: (
+    pinId: string,
+    position: LatLng,
+    level?: number,
+    padding?: FitPadding,
+  ) => void;
   /** 남의 커서가 있는 곳으로 옮긴다 */
   toCursor: (position: LatLng) => void;
 }
@@ -78,6 +85,8 @@ export interface FollowSession {
   attach(map: MapView): () => void;
   /** 핀이나 찾은 위치가 바뀌었다. 기다리던 핀이 있으면 그리로 옮긴다 */
   setPins(pins: KnownPins): void;
+  /** 남을 따라 핀으로 옮길 때 내 화면에서 비울 자리. 지도 높이를 넘긴다. 부르는 것만으로는 옮기지 않는다 */
+  setPinPadding(padding: ((height: number) => FitPadding) | null): void;
   /** 이 사람의 지도를 따라간다. 접속해 있지 않으면 아무 일도 없다 */
   start(participantId: string): void;
   stop(): void;
@@ -106,6 +115,7 @@ export function createFollowSession(options: {
   let tracker: ViewTracker | null = null;
   let glide: MapGlide | null = null;
   let pins = NO_PINS;
+  let pinPadding: ((height: number) => FitPadding) | null = null;
 
   let leaderId: number | null = null;
   /** 전에 본 leader의 following과 view */
@@ -180,8 +190,15 @@ export function createFollowSession(options: {
         position &&
           (() => {
             moved();
-            target.setView(position, view.level);
+            // 상대가 비운 자리는 모른다. 내 화면에서 덮인 만큼 비켜 핀이 보이게 한다.
+            setViewFor(
+              target,
+              position,
+              view.level,
+              pinPadding?.(target.container.clientHeight),
+            );
           }),
+        position ?? undefined,
       );
       return;
     }
@@ -399,6 +416,10 @@ export function createFollowSession(options: {
       apply();
     },
 
+    setPinPadding(next) {
+      pinPadding = next;
+    },
+
     start(participantId) {
       if (!awareness || !tracker) {
         return;
@@ -442,9 +463,10 @@ export function createFollowSession(options: {
           tracker?.toPlace(position, level);
         }
       },
-      toPlace: (position, level) => byMe((to) => to.toPlace(position, level)),
-      toPin: (pinId, position, level) =>
-        byMe((to) => to.toPin(pinId, position, level)),
+      toPlace: (position, level, padding) =>
+        byMe((to) => to.toPlace(position, level, padding)),
+      toPin: (pinId, position, level, padding) =>
+        byMe((to) => to.toPin(pinId, position, level, padding)),
       toCursor: (position) => byMe((to) => to.toPoint(position)),
     },
   };
