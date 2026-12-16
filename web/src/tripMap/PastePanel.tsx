@@ -439,9 +439,11 @@ function RowFindStatus({
           <span className={row.chosen ? "ok" : "faint"}>
             {single
               ? "찾았어요."
-              : row.chosen
-                ? `${find.places.length}곳 가운데 하나를 골랐어요.`
-                : `${find.places.length}곳이 나왔어요. 하나를 골라 주세요.`}
+              : row.byName
+                ? `${find.places.length}곳 가운데 이름이 같은 곳을 골랐어요. 아니면 바꿔 주세요.`
+                : row.chosen
+                  ? `${find.places.length}곳 가운데 하나를 골랐어요.`
+                  : `${find.places.length}곳이 나왔어요. 하나를 골라 주세요.`}
           </span>
           <ul className="paste-choices" aria-label="찾은 장소">
             {shown.map((place) => (

@@ -56,6 +56,7 @@ import { setPresenceField } from "../presence/awareness";
 import { pinDragHandlers } from "../presence/senders";
 import { useMapPresence, useOnlineIds } from "../presence/usePresence";
 import { createPlaceResolver } from "../places/placeResolver";
+import { createTripArea } from "../places/tripArea";
 import { createApiPlaceSearch } from "../places/placeSearch";
 import {
   createPlaceSearchBox,
@@ -205,8 +206,13 @@ export function TripMapScreen({
   // 되돌리기는 따로 치우지 않는다. 연결을 닫으면 문서가 없어지고 그때 함께 없어진다.
   const [undo] = useState(() => createTripUndo(doc));
   const [search] = useState(() => createApiPlaceSearch(() => token));
-  const [resolver] = useState(() => createPlaceResolver(search));
-  const [searchBox] = useState(() => createPlaceSearchBox(search));
+  // 여행 지역에서 가까운 장소를 먼저 찾는다(결정 0040). 지역의 좌표는 이 객체의 메모리에만 있다.
+  const [area] = useState(() => createTripArea(search, trip.region));
+  useEffect(() => area.setRegion(trip.region), [area, trip.region]);
+  const [resolver] = useState(() =>
+    createPlaceResolver(search, { centers: area }),
+  );
+  const [searchBox] = useState(() => createPlaceSearchBox(area));
   const [lookupStore] = useState(() => createPlaceLookupStore(resolver));
   const [pinsStore] = useState(() => createPinsStore(doc));
   const [remoteStore] = useState(() => createRemotePinStore(awareness));
@@ -216,6 +222,7 @@ export function TripMapScreen({
     createPasteReview({
       preview: (text) => previewCandidates(trip.id, token, text),
       search,
+      nearby: area,
     }),
   );
   const days = useMemo(
@@ -654,7 +661,7 @@ export function TripMapScreen({
 
   const addPlace = (place: Place) => {
     // 핀의 검색어는 입력칸 글이 아니라 이 결과를 찾은 검색어다. 다시 찾을 때 같은 결과가 나와야 한다.
-    const query = searchState.query;
+    const query = searchState.pinQuery;
     if (!query) {
       return;
     }

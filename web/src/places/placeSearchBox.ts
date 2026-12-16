@@ -3,8 +3,8 @@ import {
   normalizePlaceQuery,
   PLACE_SEARCH_DEBOUNCE_MS,
   PLACE_SEARCH_MAX_PAGE,
-  type PlaceSearch,
 } from "./placeSearch";
+import type { Area, NearbySearch } from "./tripArea";
 
 // 검색 입력칸의 상태. React 없이 쓰고, 화면은 useSyncExternalStore로 구독한다.
 
@@ -14,10 +14,16 @@ export interface PlaceSearchState {
   /** idle: 입력이 비었다. loading: 찾는 중. done: 찾았다. error: 실패했다. */
   status: PlaceSearchStatus;
   /**
-   * `places`를 찾은 검색어. 입력이 비면 null이다.
-   * 결과에서 장소를 골라 핀을 만들 때 이 값을 `kakao.query`로 쓴다. 입력칸의 지금 글과 다를 수 있다.
+   * `places`를 찾은 검색어. 입력이 비면 null이다. 입력칸의 지금 글과 다를 수 있다.
    */
   query: string | null;
+  /**
+   * 결과에서 장소를 골라 핀을 만들 때 `kakao.query`로 쓰는 말. 결과를 받기 전에는 null이다.
+   * 여행 지역에서 가까운 순서로 찾았으면 `query` 앞에 지역이 붙는다(결정 0040).
+   */
+  pinQuery: string | null;
+  /** 1쪽을 찾은 여행 지역. 다음 쪽도 이 지역으로 찾는다. 좌표 없이 찾았으면 null이다. */
+  area: Area | null;
   /** 지금까지 받은 쪽의 장소를 이어 붙인 것. 같은 장소 id는 한 번만 있다. */
   places: Place[];
   /** 받은 마지막 쪽. 아직 없으면 0이다. */
@@ -45,6 +51,8 @@ export interface PlaceSearchBox {
 export const IDLE_SEARCH_STATE: PlaceSearchState = {
   status: "idle",
   query: null,
+  pinQuery: null,
+  area: null,
   places: [],
   page: 0,
   isEnd: false,
@@ -64,7 +72,7 @@ export interface PlaceSearchBoxOptions {
  * - 결과는 메모리에만 둔다(결정 0007).
  */
 export function createPlaceSearchBox(
-  search: Pick<PlaceSearch, "searchPlaces">,
+  search: NearbySearch,
   { debounceMs = PLACE_SEARCH_DEBOUNCE_MS }: PlaceSearchBoxOptions = {},
 ): PlaceSearchBox {
   let state = IDLE_SEARCH_STATE;
@@ -95,7 +103,11 @@ export function createPlaceSearchBox(
     } else {
       emit({ ...state, status: "loading", error: null });
     }
-    search.searchPlaces(query, page).then(
+    const pending =
+      page === 1
+        ? search.searchPlaces(query, page)
+        : search.searchPlaces(query, page, state.area);
+    pending.then(
       (result) => {
         if (id !== latest) {
           return;
@@ -111,6 +123,8 @@ export function createPlaceSearchBox(
         emit({
           status: "done",
           query,
+          pinQuery: result.pinQuery ?? query,
+          area: result.area ?? null,
           places: page === 1 ? added : [...state.places, ...added],
           page,
           isEnd: result.isEnd || page >= PLACE_SEARCH_MAX_PAGE,
