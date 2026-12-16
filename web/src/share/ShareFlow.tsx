@@ -104,6 +104,7 @@ export function ShareFlow({ shared }: { shared: SharedContent }) {
   const options = trips.kind === "ok" ? trips.data.trips : [];
   const option = options.find(({ trip }) => trip.id === picked) ?? null;
   const tripId = option?.trip.id ?? null;
+  const region = option?.trip.region ?? "";
   const access = tripId === null ? undefined : accesses.get(tripId);
   const token =
     access === undefined
@@ -146,9 +147,9 @@ export function ShareFlow({ shared }: { shared: SharedContent }) {
 
   useEffect(() => {
     if (tripId !== null && token !== null) {
-      session.use({ tripId, token });
+      session.use({ tripId, token, region });
     }
-  }, [session, tripId, token]);
+  }, [session, tripId, token, region]);
 
   /** 실시간 서버가 토큰을 거절했다. 만든 사람이면 한 번만 다시 받는다 */
   const handleRejected = (rejected: ShareTrip, rejectedToken: string) => {

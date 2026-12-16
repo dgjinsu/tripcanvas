@@ -48,8 +48,10 @@ function setup(
   };
 }
 
-const A = { tripId: "a", token: "ta" };
-const B = { tripId: "b", token: "tb" };
+const A = { tripId: "a", token: "ta", region: "" };
+const B = { tripId: "b", token: "tb", region: "" };
+const BUSAN = { ...A, region: "부산" };
+const GANGNEUNG = { ...B, region: "강릉" };
 
 describe("createShareReview", () => {
   it("여행을 고르기 전에는 아무것도 부르지 않는다", () => {
@@ -123,5 +125,70 @@ describe("createShareReview", () => {
     t.use(B);
     await settle();
     expect(t.preview).toHaveBeenCalledTimes(3);
+  });
+
+  describe("여행 지역에서 가까운 장소 먼저(결정 0040)", () => {
+    const busan = { lat: 35.18, lng: 129.07 };
+    const gangneung = { lat: 37.75, lng: 128.88 };
+    const regions = {
+      부산: [{ ...place("r1"), ...busan }],
+      강릉: [{ ...place("r2"), ...gangneung }],
+    };
+    const markets = [
+      { ...place("1", "중앙시장"), ...busan },
+      { ...place("2", "중앙시장"), ...gangneung },
+    ];
+
+    it("고른 여행의 지역 안에 이름이 같은 곳이 하나면 바로 고르고 지역을 붙여 남긴다", async () => {
+      const t = setup({}, link({ title: "중앙시장" }), {
+        ...regions,
+        중앙시장: markets,
+      });
+      t.use(BUSAN);
+      await settle();
+      expect(t.row()?.chosen?.placeId).toBe("1");
+      expect(t.row()?.searched).toBe("부산 중앙시장");
+    });
+
+    it("여행을 바꾸면 새 지역에서 다시 골라 앞 지역의 장소를 남기지 않는다", async () => {
+      const t = setup({}, link({ title: "중앙시장" }), {
+        ...regions,
+        중앙시장: markets,
+      });
+      t.use(BUSAN);
+      await settle();
+      t.use(GANGNEUNG);
+      await settle();
+      expect(t.row()?.chosen?.placeId).toBe("2");
+      expect(t.row()?.searched).toBe("강릉 중앙시장");
+      expect(t.preview).toHaveBeenCalledTimes(1);
+    });
+
+    it("사람이 고른 장소는 여행을 바꿔도 지킨다", async () => {
+      const t = setup({}, link({ title: "중앙시장" }), {
+        ...regions,
+        중앙시장: markets,
+      });
+      t.use(BUSAN);
+      await settle();
+      t.review.choose(t.row()?.key ?? "", "2");
+      t.use(GANGNEUNG);
+      await settle();
+      expect(t.row()?.chosen?.placeId).toBe("2");
+      expect(t.row()?.searched).toBe("부산 중앙시장");
+    });
+
+    it("토큰만 새로 받으면 다시 찾지 않는다", async () => {
+      const t = setup({}, link({ title: "중앙시장" }), {
+        ...regions,
+        중앙시장: markets,
+      });
+      t.use(BUSAN);
+      await settle();
+      const before = t.queries().length;
+      t.use({ ...BUSAN, token: "새 토큰" });
+      await settle();
+      expect(t.queries()).toHaveLength(before);
+    });
   });
 });
