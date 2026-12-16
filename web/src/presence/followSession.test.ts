@@ -680,6 +680,15 @@ describe("카카오 좌표는 접속 상태로 나가지 않는다(결정 0007, 
     minji.map.userDrag(away, KAKAO);
     tick();
     expectClean(seen());
+
+    // 돌아온 자리에서 떠날 때도 커서를 비운다.
+    tick(1000);
+    hover(minji, 120, 90);
+    hover(minji, 200, 90);
+    expect(stateOf(minji, junho)?.cursor).not.toBeNull();
+    minji.session.move.toCursor(FAR);
+    tick();
+    expect(stateOf(minji, junho)?.cursor).toBeNull();
   });
 
   it("따라가다 카카오 핀에서 떠날 때는 중간 자리를 거치지 않는다", () => {

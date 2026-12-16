@@ -68,10 +68,10 @@ export function createViewTracker(options: {
     return Math.hypot(a.x - b.x, a.y - b.y) >= MIN_DRAG_PX;
   };
 
-  const current = () => {
-    const open = origin.kind !== "dragged" || hidden.every(farFrom);
-    return viewToSend(open ? origin : beforeDrag, map.getView());
-  };
+  /** 지금 자리의 이유. 끌어서 카카오 자리로 돌아왔으면 끌기 전의 이유다 */
+  const effective = () =>
+    origin.kind === "dragged" && !hidden.every(farFrom) ? beforeDrag : origin;
+  const current = () => viewToSend(effective(), map.getView());
 
   const flush = () => {
     const next = active ? current() : null;
@@ -109,7 +109,7 @@ export function createViewTracker(options: {
     kakao?: LatLng,
   ) => {
     // 이유를 먼저 바꾼다. 옮기는 동안의 가운데가 옛 이유로 나가면 안 된다.
-    const open = isPublicCenter(origin) && isPublicCenter(next);
+    const open = isPublicCenter(effective()) && isPublicCenter(next);
     origin = next;
     dragFrom = null;
     hidden = kakao ? [kakao] : [];
