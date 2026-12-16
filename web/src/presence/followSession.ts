@@ -159,9 +159,15 @@ export function createFollowSession(options: {
       everFollowed = true;
     };
     if (view.kind === "free") {
-      tracker.relay(view, () => {
+      const center = { lat: view.lat, lng: view.lng };
+      tracker.relay(view, (open) => {
         moved();
-        smooth.to({ lat: view.lat, lng: view.lng }, view.level);
+        if (open) {
+          smooth.to(center, view.level);
+        } else {
+          smooth.cancel();
+          target.setView(center, view.level);
+        }
       });
       return;
     }
@@ -169,22 +175,28 @@ export function createFollowSession(options: {
     if (view.kind === "pin") {
       const position = pins.positionOf(view.pinId);
       // 못 찾은 핀이면 그대로 있는다. 나중에 찾으면 그때 옮긴다.
-      tracker.relay(view, () => {
-        if (position) {
-          moved();
-          target.setView(position, view.level);
-        }
-      });
+      tracker.relay(
+        view,
+        position &&
+          (() => {
+            moved();
+            target.setView(position, view.level);
+          }),
+      );
       return;
     }
     const positions = pins.positions();
-    tracker.relay(view, () => {
-      // 일부만 찾았을 때 맞추면 나머지 핀이 화면 밖에 남는다.
-      if (positions.length > 0 && pins.settled()) {
-        moved();
-        target.fitBounds(positions, fitPadding);
-      }
-    });
+    // 일부만 찾았을 때 맞추면 나머지 핀이 화면 밖에 남는다.
+    const ready = positions.length > 0 && pins.settled();
+    tracker.relay(
+      view,
+      ready
+        ? () => {
+            moved();
+            target.fitBounds(positions, fitPadding);
+          }
+        : null,
+    );
   };
 
   const readLeaderView = () => {
@@ -239,14 +251,17 @@ export function createFollowSession(options: {
 
   const noteCursors = (clientIds: Iterable<number>) => {
     for (const clientId of clientIds) {
-      const cursor = presenceOf(clientId).cursor;
+      const { cursor, following } = presenceOf(clientId);
       if (!cursor) {
         continue;
       }
       const key = JSON.stringify(cursor);
       if (cursorKeys.get(clientId) !== key) {
         cursorKeys.set(clientId, key);
-        cursorOrder.set(clientId, (cursorCount += 1));
+        // 남을 따라가는 기기는 포인터가 멈춰 있어도 지도가 움직여 커서를 다시 보낸다.
+        if (following === null) {
+          cursorOrder.set(clientId, (cursorCount += 1));
+        }
       }
     }
   };
@@ -405,6 +420,7 @@ export function createFollowSession(options: {
       leaderFollows = leaderFollowing(states, picked);
       leaderView = null;
       pending = null;
+      glide?.cancel();
       setState({ leader: participant, stopped: null });
       setPresenceField(awareness, "following", picked);
       watchLoop();

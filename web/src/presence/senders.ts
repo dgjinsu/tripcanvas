@@ -27,7 +27,7 @@ export interface DragPresence {
 
 export interface MapPresence extends DragPresence {
   /**
-   * 앱이 카카오에서 받은 자리로 지도를 옮긴다. 포인터가 다시 움직일 때까지 커서를 비운다.
+   * 앱이 카카오에서 받은 자리로 지도를 옮긴다. 지도가 멈추고 포인터가 REST_PX만큼 움직일 때까지 커서를 비운다.
    * 멈춘 포인터의 커서가 저절로 다시 나가면, 보는 지도(view)와 견줘 카카오 좌표를 계산할 수 있다(결정 0048).
    */
   rest: () => void;
@@ -37,6 +37,11 @@ export interface LocalPointer extends MapPresence {
   /** 그만 보낸다. 보낸 커서와 drag가 있으면 바로 null로 보낸다 */
   stop(): void;
 }
+
+/** 쉬던 커서는 포인터가 이만큼 움직여야 다시 보낸다(px). 거의 멈춘 포인터는 화면 위치를 짐작할 수 있다 */
+export const REST_PX = 24;
+/** 지도가 이만큼 움직이지 않으면 멈춘 것으로 본다(ms) */
+export const REST_QUIET_MS = 300;
 
 /**
  * 내 커서와 끄는 핀 위치를 보낸다(결정 0011, 0016).
@@ -64,6 +69,11 @@ export function startLocalPointer(options: {
   const hz = options.hz ?? PRESENCE_HZ;
   const now = options.now ?? Date.now;
   let pointer: Point | null = null;
+  /** 지도 상자 안에서 마지막으로 본 포인터. 떠나도 남는다 */
+  let lastPoint: Point | null = null;
+  /** 커서를 쉬는 중이다. from에서 REST_PX만큼 움직여야 끝난다 */
+  let resting: { from: Point | null } | null = null;
+  let quietTimer: ReturnType<typeof setTimeout> | null = null;
   let cursorShown = false;
   let drag: PresenceDrag | null = null;
   let sentDrag: PresenceDrag | null = null;
@@ -95,9 +105,33 @@ export function startLocalPointer(options: {
     flush();
   };
 
+  const clearQuiet = () => {
+    if (quietTimer !== null) {
+      clearTimeout(quietTimer);
+      quietTimer = null;
+    }
+  };
+  /** 지도가 멈추기를 처음부터 다시 기다린다 */
+  const waitQuiet = () => {
+    clearQuiet();
+    quietTimer = setTimeout(() => {
+      quietTimer = null;
+    }, REST_QUIET_MS);
+  };
+
   const onMove = (event: PointerEvent) => {
     const rect = map.container.getBoundingClientRect();
-    pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    lastPoint = point;
+    if (resting) {
+      const from = (resting.from ??= point);
+      const moved = Math.hypot(point.x - from.x, point.y - from.y);
+      if (quietTimer !== null || moved < REST_PX) {
+        return;
+      }
+      resting = null;
+    }
+    pointer = point;
     schedule();
   };
 
@@ -117,6 +151,9 @@ export function startLocalPointer(options: {
 
   // 지도를 끌거나 확대하면 포인터가 가만히 있어도 그 아래 장소가 바뀐다.
   const offView = map.onViewChange(() => {
+    if (quietTimer !== null) {
+      waitQuiet();
+    }
     if (pointer) {
       schedule();
     }
@@ -149,6 +186,11 @@ export function startLocalPointer(options: {
       }
     },
     rest() {
+      if (stopped) {
+        return;
+      }
+      resting = { from: lastPoint };
+      waitQuiet();
       if (pointer) {
         pointer = null;
         schedule();
@@ -159,6 +201,7 @@ export function startLocalPointer(options: {
         return;
       }
       stopped = true;
+      clearQuiet();
       offView();
       area.removeEventListener("pointermove", onMove, capture);
       area.removeEventListener("pointerleave", onLeave);

@@ -29,8 +29,11 @@ export interface ViewTracker {
   toPlace(position: LatLng, level: number): void;
   /** 사람이 정한 자리(남의 커서)로 옮긴다 */
   toPoint(position: LatLng): void;
-  /** 남을 따라가며 옮긴다. move가 지도를 옮긴다 */
-  relay(view: PresenceView, move: () => void): void;
+  /**
+   * 남을 따라가며 옮긴다. move가 지도를 옮긴다. 아직 옮길 수 없으면 null을 준다.
+   * open이면 옮기기 전과 뒤의 가운데를 남이 알아도 된다. 아니면 중간 자리를 거치지 않고 바로 옮겨야 한다.
+   */
+  relay(view: PresenceView, move: ((open: boolean) => void) | null): void;
   /** 따라가기를 멈췄다 */
   endRelay(): void;
   /** 나를 따라오는 사람이 있으면 켠다. 끄면 보낸 값을 비운다 */
@@ -52,10 +55,23 @@ export function createViewTracker(options: {
   let origin: ViewOrigin = { kind: "held", last: null };
   /** 끌기 시작할 때의 가운데. 끄는 동안만 있다 */
   let dragFrom: LatLng | null = null;
+  /** 카카오에서 받은 자리들. 끌어서 여기로 돌아와도 가운데를 보내지 않는다 */
+  let hidden: LatLng[] = [];
+  /** 끌기 전의 이유. 가운데를 보낼 수 없을 때 쓴다 */
+  let beforeDrag: ViewOrigin = origin;
   let active = false;
   let sent: PresenceView | null = null;
 
-  const current = () => viewToSend(origin, map.getView());
+  const farFrom = (from: LatLng) => {
+    const a = map.toPoint(from);
+    const b = map.toPoint(map.getView().center);
+    return Math.hypot(a.x - b.x, a.y - b.y) >= MIN_DRAG_PX;
+  };
+
+  const current = () => {
+    const open = origin.kind !== "dragged" || hidden.every(farFrom);
+    return viewToSend(open ? origin : beforeDrag, map.getView());
+  };
 
   const flush = () => {
     const next = active ? current() : null;
@@ -66,22 +82,20 @@ export function createViewTracker(options: {
   };
   const schedule = throttle(1000 / VIEW_HZ, flush);
 
-  const draggedFarEnough = (from: LatLng) => {
-    const a = map.toPoint(from);
-    const b = map.toPoint(map.getView().center);
-    return Math.hypot(a.x - b.x, a.y - b.y) >= MIN_DRAG_PX;
-  };
-
   const offUser = map.onUserMove((kind) => {
     // 끌기가 끝나거나 확대하면 지운다. 확대로 움직인 거리를 끈 거리로 세면 안 된다.
-    dragFrom =
-      kind === "dragstart" && origin.kind !== "dragged"
-        ? map.getView().center
-        : null;
+    dragFrom = null;
+    if (kind === "dragstart" && origin.kind !== "dragged") {
+      dragFrom = map.getView().center;
+      if (!isPublicCenter(origin)) {
+        hidden.push(dragFrom);
+      }
+    }
   });
   const offView = map.onViewChange(() => {
-    if (dragFrom && draggedFarEnough(dragFrom)) {
+    if (dragFrom && farFrom(dragFrom)) {
       dragFrom = null;
+      beforeDrag = origin;
       origin = { kind: "dragged" };
     }
     if (active) {
@@ -89,15 +103,22 @@ export function createViewTracker(options: {
     }
   });
 
-  const moveWith = (next: ViewOrigin, move: () => void) => {
+  const moveWith = (
+    next: ViewOrigin,
+    move: ((open: boolean) => void) | null,
+    kakao?: LatLng,
+  ) => {
     // 이유를 먼저 바꾼다. 옮기는 동안의 가운데가 옛 이유로 나가면 안 된다.
     const open = isPublicCenter(origin) && isPublicCenter(next);
     origin = next;
     dragFrom = null;
-    if (!open) {
-      onAppMove?.();
+    hidden = kakao ? [kakao] : [];
+    if (move) {
+      if (!open) {
+        onAppMove?.();
+      }
+      move(open);
     }
-    move();
     if (active) {
       schedule();
     }
@@ -107,14 +128,19 @@ export function createViewTracker(options: {
     fit: (positions, padding) =>
       moveWith({ kind: "fit" }, () => map.fitBounds(positions, padding)),
     toPin: (pinId, position, level) =>
-      moveWith({ kind: "pin", pinId }, () =>
-        level === undefined
-          ? map.panTo(position)
-          : map.setView(position, level),
+      moveWith(
+        { kind: "pin", pinId },
+        () =>
+          level === undefined
+            ? map.panTo(position)
+            : map.setView(position, level),
+        position,
       ),
     toPlace: (position, level) =>
-      moveWith({ kind: "held", last: current() }, () =>
-        map.setView(position, level),
+      moveWith(
+        { kind: "held", last: current() },
+        () => map.setView(position, level),
+        position,
       ),
     toPoint: (position) =>
       moveWith({ kind: "point", position }, () => map.panTo(position)),

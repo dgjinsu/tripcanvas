@@ -245,6 +245,17 @@ describe("따라가기", () => {
     expect(junho.session.getSnapshot().stopped).toBeNull();
   });
 
+  it("남을 따라가는 기기의 커서는 움직인 차례로 세지 않는다", () => {
+    const all = open(0, 0, 1, 2) as [Device, Device, Device, Device];
+    const [laptop, phone, junho, sua] = all;
+    laptop.session.start("p-junho");
+    setPresenceField(phone.awareness, "cursor", { lat: 37, lng: 127, t: 1 });
+    // 준호가 끌자 노트북의 멈춘 포인터 아래 장소가 바뀌어 커서가 다시 나갔다.
+    setPresenceField(laptop.awareness, "cursor", { lat: 36, lng: 127, t: 2 });
+    sua.session.start("p-minji");
+    expect(stateOf(sua, junho)?.following).toBe(phone.awareness.clientID);
+  });
+
   it("내가 끌거나 확대하거나 핀으로 옮기면 멈춘다. 안내는 띄우지 않는다", () => {
     const [minji, junho] = open(0, 1) as [Device, Device];
     const moves: (() => void)[] = [
@@ -292,6 +303,35 @@ describe("따라가기", () => {
       settled: () => true,
     });
     expect(center(junho)).toEqual(KAKAO);
+  });
+
+  it("핀을 기다리는 동안 핀 목록이 바뀌어도 내 커서는 그대로다", () => {
+    const [minji, junho] = open(0, 1) as [Device, Device];
+    const missing = {
+      positionOf: () => null,
+      positions: () => [],
+      settled: () => false,
+    };
+    junho.session.setPins(missing);
+    junho.session.start("p-minji");
+    minji.session.move.toPin("pin-a", KAKAO);
+    hover(junho, 120, 90);
+    junho.session.setPins({ ...missing });
+    tick();
+    expect(stateOf(junho, minji)?.cursor).not.toBeNull();
+  });
+
+  it("옮기던 중에 다른 사람을 따라가면 앞사람 자리로 가지 않는다", () => {
+    const [minji, junho] = open(0, 1, 2) as [Device, Device, Device];
+    minji.map.userDrag({ lat: 36, lng: 128 });
+    junho.session.start("p-minji");
+    resize(junho.map, 1000);
+    minji.map.userDrag({ lat: 36, lng: 128.02 });
+    tick(150);
+    junho.session.start("p-sua");
+    const before = center(junho);
+    tick(1000);
+    expect(center(junho)).toEqual(before);
   });
 
   it("핀을 다 찾기 전에는 맞추지 않고, 다 찾으면 모든 핀에 맞춘다", () => {
@@ -589,13 +629,74 @@ describe("카카오 좌표는 접속 상태로 나가지 않는다(결정 0007, 
       () => minji.session.move.toPlace(KAKAO_B, 4),
       () => minji.session.move.fitFirst([KAKAO]),
     ];
-    for (const move of kakaoMoves) {
-      hover(minji, 120, 90);
+    for (const [i, move] of kakaoMoves.entries()) {
+      // 지도가 멈춘 뒤 포인터를 넉넉히 움직여야 다시 보낸다.
+      tick(1000);
+      hover(minji, 120 + i * 40, 90);
       expect(cursor()).toMatchObject({ t: expect.any(Number) as number });
       move();
       tick();
       expect(cursor()).toBeNull();
     }
+  });
+
+  it("지도가 움직이는 동안과, 멈춘 뒤 포인터가 조금만 움직인 동안은 커서를 보내지 않는다", () => {
+    const { minji, junho } = record();
+    hover(minji, 120, 90);
+    minji.session.move.toPin("pin-a", KAKAO);
+    const cursors: unknown[] = [];
+    junho.awareness.on("change", () => {
+      const cursor = stateOf(minji, junho)?.cursor as unknown;
+      if (cursor) {
+        cursors.push(cursor);
+      }
+    });
+    // 부드럽게 옮겨지는 동안 포인터가 크게 움직여도 쉰다.
+    for (let i = 1; i <= 8; i += 1) {
+      minji.map.moveTo({ lat: KAKAO.lat, lng: KAKAO.lng + (8 - i) / 1000 });
+      hover(minji, 120 + i * 5, 90);
+    }
+    tick(1000);
+    expect(cursors).toEqual([]);
+
+    minji.session.move.toPin("pin-b", KAKAO_B);
+    tick(1000);
+    hover(minji, 165, 90);
+    expect(cursors).toEqual([]);
+    hover(minji, 220, 90);
+    expect(cursors).toHaveLength(1);
+  });
+
+  it("끌었다가 카카오 자리로 돌아오면 가운데 대신 끌기 전의 값을 보낸다", () => {
+    const { minji, junho, seen } = record();
+    minji.session.move.toPin("pin-a", KAKAO, 1);
+    const away = { lat: 35.2, lng: 129.1 };
+    minji.map.userDrag(away);
+    tick();
+    expect(stateOf(minji, junho)?.view).toMatchObject({ kind: "free" });
+    minji.map.userDrag(KAKAO);
+    tick();
+    expect(stateOf(minji, junho)?.view).toMatchObject({ kind: "pin" });
+    minji.map.userDrag(away, KAKAO);
+    tick();
+    expectClean(seen());
+  });
+
+  it("따라가다 카카오 핀에서 떠날 때는 중간 자리를 거치지 않는다", () => {
+    const [minji, junho] = open(0, 1) as [Device, Device];
+    junho.session.start("p-minji");
+    minji.session.move.toPin("pin-a", KAKAO, 1);
+    tick();
+    resize(junho.map, 1000);
+    const near = { lat: KAKAO.lat, lng: KAKAO.lng + 0.01 };
+    junho.map.setView.mockClear();
+    minji.map.userDrag(near);
+    tick();
+    expect(junho.map.setView.mock.calls).toEqual([[near, 1]]);
+    // 그다음부터는 부드럽게 옮긴다.
+    minji.map.userDrag({ lat: near.lat, lng: near.lng + 0.01 });
+    tick();
+    expect(junho.map.setView.mock.calls.length).toBeGreaterThan(3);
   });
 
   it("사람이 정한 자리끼리 옮기면 커서를 비우지 않는다", () => {
