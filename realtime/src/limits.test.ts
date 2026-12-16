@@ -1,10 +1,13 @@
 import * as encoding from "lib0/encoding";
-import { describe, expect, it } from "vitest";
+import type { IncomingMessage } from "node:http";
+import { Socket } from "node:net";
+import { describe, expect, it, onTestFinished } from "vitest";
 import {
   DEFAULT_LIMITS,
   dropExtraStates,
   isSameOrigin,
   MAX_ADDRESS_BYTES,
+  OpenSockets,
   RateBucket,
   safeName,
   SocketGuard,
@@ -163,6 +166,84 @@ describe("SocketGuard", () => {
     expect(new SocketGuard(DEFAULT_LIMITS).check(new Uint8Array(data))).toBe(
       "malformed-message",
     );
+  });
+});
+
+describe("OpenSockets", () => {
+  /** 쌓인 양을 손으로 정하는 소켓 */
+  function open(sockets: OpenSockets) {
+    const socket = new Socket();
+    let buffered = 0;
+    Object.defineProperty(socket, "writableLength", { get: () => buffered });
+    sockets.add({ headers: {} } as IncomingMessage, socket);
+    return {
+      socket,
+      buffer: (bytes: number) => {
+        buffered = bytes;
+      },
+    };
+  }
+
+  function start() {
+    const sockets = new OpenSockets(
+      {
+        ...DEFAULT_LIMITS,
+        maxBufferedBytes: 100,
+        stuckAfterMs: 1_000,
+        maxTotalBufferedBytes: 1_000,
+      },
+      () => undefined,
+    );
+    onTestFinished(() => {
+      sockets.stop();
+    });
+    return sockets;
+  }
+
+  it("쌓인 것이 오래 줄지 않을 때만 끊는다. 한 번 줄면 처음부터 센다", () => {
+    const sockets = start();
+    const { socket, buffer } = open(sockets);
+
+    buffer(101);
+    sockets.sweep(0);
+    sockets.sweep(999);
+    expect(socket.destroyed).toBe(false);
+    buffer(100);
+    sockets.sweep(1_000);
+    buffer(101);
+    sockets.sweep(1_001);
+    sockets.sweep(2_000);
+    expect(socket.destroyed).toBe(false);
+    sockets.sweep(2_001);
+    expect(socket.destroyed).toBe(true);
+  });
+
+  it("합이 크면 많이 쌓인 소켓부터, 합이 상한 아래가 될 때까지만 끊는다", () => {
+    const sockets = start();
+    const small = open(sockets);
+    const large = open(sockets);
+    const middle = open(sockets);
+    small.buffer(300);
+    large.buffer(700);
+    middle.buffer(600);
+
+    sockets.sweep(0);
+
+    expect(large.socket.destroyed).toBe(true);
+    expect(middle.socket.destroyed).toBe(false);
+    expect(small.socket.destroyed).toBe(false);
+  });
+
+  it("닫힌 소켓은 세지 않는다", async () => {
+    const sockets = start();
+    const { socket } = open(sockets);
+    expect(sockets.size).toBe(1);
+
+    const closed = new Promise((resolve) => socket.once("close", resolve));
+    socket.destroy();
+    await closed;
+
+    expect(sockets.size).toBe(0);
   });
 });
 

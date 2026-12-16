@@ -7,6 +7,7 @@ import * as Y from "yjs";
 import type { ParticipantAccess } from "./access.js";
 import type { RealtimeConfig } from "./config.js";
 import {
+  asksForAll,
   DEFAULT_LIMITS,
   DocumentCounter,
   dropExtraStates,
@@ -245,9 +246,9 @@ export function createRealtimeServer(
       }
     },
 
-    beforeHandleMessage({ connection, requestHeaders }) {
-      if (openSockets.dropIfStuckFor(requestHeaders)) {
-        // 남은 메시지의 답을 더 만들지 않게 문서 연결도 바로 닫는다.
+    beforeHandleMessage({ connection, requestHeaders, update }) {
+      if (asksForAll(update) && !openSockets.canSendAll(requestHeaders)) {
+        // 소켓은 이미 끊겼다. 문서 연결도 바로 닫아 답을 더 보내지 않는다. 먼저 온 변경은 그대로 적용된다.
         connection.close();
       }
       return Promise.resolve();

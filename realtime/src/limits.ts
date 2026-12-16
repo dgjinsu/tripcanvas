@@ -21,8 +21,17 @@ export interface RealtimeLimits {
    * 화면은 다시 연결하면 같은 변경을 또 보내서, 넘는 변경이 있는 문서는 다시 맞출 수 없다. 그래서 아주 넉넉히 둔다.
    */
   maxMessageBytes: number;
-  /** 소켓 하나에 보내려고 쌓아 둔 바이트 수. 넘으면 소켓을 끊는다. 받지 않는 상대가 메모리를 채우지 못하게 한다. */
+  /**
+   * 소켓 하나에 보내려고 쌓아 둔 바이트 수. 넘은 채로 또 통째로 달라고 하거나 `stuckAfterMs` 동안 줄지 않으면 끊는다.
+   * 넘었다고 바로 끊지 않는다. 큰 문서를 느리게 받는 화면은 다시 연결해도 또 끊겨서 영영 열지 못한다.
+   */
   maxBufferedBytes: number;
+  /** 쌓인 것이 이만큼 이어서 `maxBufferedBytes`를 넘으면 받지 않는 상대로 본다(ms). */
+  stuckAfterMs: number;
+  /** 모든 소켓에 쌓아 둔 바이트 수의 합. 넘으면 가장 많이 쌓인 소켓부터 끊는다. */
+  maxTotalBufferedBytes: number;
+  /** 모든 소켓에서 다 오지 않은 메시지의 바이트 수의 합. 넘으면 가장 많이 보낸 소켓부터 끊는다. */
+  maxTotalIncomingBytes: number;
   /** 소켓을 열고 이 안에 토큰을 확인받지 못하면 닫는다(ms). */
   authenticationTimeoutMs: number;
   /** 소켓 하나로 한꺼번에 여는 문서 수. 화면은 문서마다 소켓을 따로 쓴다. */
@@ -53,7 +62,11 @@ export const DEFAULT_LIMITS: RealtimeLimits = {
   maxSockets: 1_000,
   maxBytesBeforeLogin: 256 * 1024,
   maxMessageBytes: 32 * MIB,
-  maxBufferedBytes: 32 * MIB,
+  // 운영 컨테이너의 메모리는 384MB다(infra/compose.prod.yml).
+  maxBufferedBytes: 8 * MIB,
+  stuckAfterMs: 60_000,
+  maxTotalBufferedBytes: 128 * MIB,
+  maxTotalIncomingBytes: 64 * MIB,
   authenticationTimeoutMs: 20_000,
   maxDocumentsPerSocket: 20,
   maxAwarenessBytes: 16 * 1024,
@@ -115,6 +128,31 @@ export class RateBucket {
   }
 }
 
+interface MessageHead {
+  addressBytes: number;
+  type: number;
+  /** 문서나 접속 상태를 통째로 달라는 요청인가. 작은 요청에 큰 답이 나간다. */
+  asksForAll: boolean;
+}
+
+/** 주소와 종류만 읽는다. 문서 내용은 보지 않는다. 읽을 수 없으면 던진다. */
+function readHead(data: Uint8Array): MessageHead {
+  const decoder = decoding.createDecoder(data);
+  const addressBytes = decoding.readVarUint(decoder);
+  decoding.readUint8Array(decoder, addressBytes);
+  const type = decoding.readVarUint(decoder);
+  const asksForAll =
+    type === QUERY_AWARENESS_MESSAGE ||
+    ((type === SYNC_MESSAGE || type === SYNC_REPLY_MESSAGE) &&
+      decoding.readVarUint(decoder) === SYNC_STEP_1);
+  return { addressBytes, type, asksForAll };
+}
+
+/** `SocketGuard`를 지난 메시지가 문서나 접속 상태를 통째로 달라는 요청인가. */
+export function asksForAll(data: Uint8Array): boolean {
+  return readHead(data).asksForAll;
+}
+
 /** 소켓 하나가 보내는 메시지를 센다. 토큰을 확인하기 전부터 본다. */
 export class SocketGuard {
   private readonly messages: RateBucket;
@@ -140,23 +178,15 @@ export class SocketGuard {
     if (!this.bytes.spend(data.byteLength)) {
       return "too-many-bytes";
     }
-    let addressBytes: number;
-    let type: number;
-    let asksForAll: boolean;
+    let head: MessageHead;
     try {
-      const decoder = decoding.createDecoder(data);
-      addressBytes = decoding.readVarUint(decoder);
-      if (addressBytes > MAX_ADDRESS_BYTES) {
-        return "address-too-long";
-      }
-      decoding.readUint8Array(decoder, addressBytes);
-      type = decoding.readVarUint(decoder);
-      asksForAll =
-        type === QUERY_AWARENESS_MESSAGE ||
-        ((type === SYNC_MESSAGE || type === SYNC_REPLY_MESSAGE) &&
-          decoding.readVarUint(decoder) === SYNC_STEP_1);
+      head = readHead(data);
     } catch {
       return "malformed-message";
+    }
+    const { type, asksForAll } = head;
+    if (head.addressBytes > MAX_ADDRESS_BYTES) {
+      return "address-too-long";
     }
     if (
       type === AWARENESS_MESSAGE &&
@@ -180,23 +210,31 @@ const SOCKET_ID_HEADER = "x-tripcanvas-socket";
 /** 막힌 소켓을 찾는 간격(ms). */
 const SWEEP_INTERVAL_MS = 1_000;
 
+interface OpenSocket {
+  readonly socket: Socket;
+  loggedIn: boolean;
+  /** 마지막으로 메시지를 다 받았을 때의 `bytesRead` */
+  readUntil: number;
+  /** 다 오지 않은 메시지의 바이트 수 */
+  incoming: number;
+  /** 쌓인 것이 상한을 넘기 시작한 때. 넘지 않았으면 null이다. */
+  overSince: number | null;
+}
+
 /**
  * 열린 TCP 소켓. 다 오지 않은 메시지와 다 보내지 못한 답은 WebSocket 쪽에서 보이지 않아 여기서 잰다.
  */
 export class OpenSockets {
-  private readonly sockets = new Map<string, Socket>();
-  private readonly loggedIn = new Set<string>();
+  private readonly sockets = new Map<string, OpenSocket>();
   private readonly sweeper: NodeJS.Timeout;
+  private totalIncoming = 0;
 
   constructor(
     private readonly limits: RealtimeLimits,
     private readonly warn: (message: string) => void,
   ) {
-    // 남이 고친 것을 받기만 하고 읽지 않는 소켓은 메시지를 보내지 않으니 때마다 본다.
     this.sweeper = setInterval(() => {
-      for (const id of this.sockets.keys()) {
-        this.dropIfStuck(id);
-      }
+      this.sweep(performance.now());
     }, SWEEP_INTERVAL_MS);
     this.sweeper.unref();
   }
@@ -209,61 +247,143 @@ export class OpenSockets {
   add(request: IncomingMessage, socket: Socket): void {
     const id = randomUUID();
     request.headers[SOCKET_ID_HEADER] = id;
-    this.sockets.set(id, socket);
+    const entry: OpenSocket = {
+      socket,
+      loggedIn: false,
+      readUntil: 0,
+      incoming: 0,
+      overSince: null,
+    };
+    this.sockets.set(id, entry);
     socket.once("close", () => {
+      this.setIncoming(entry, 0);
       this.sockets.delete(id);
-      this.loggedIn.delete(id);
     });
   }
 
-  /** 로그인할 때까지 받은 양을 잰다. 메시지가 다 오기 전에 끊는다. WebSocket이 열린 뒤에 부른다. */
-  watchLogin(headers: Headers): void {
-    const id = headers.get(SOCKET_ID_HEADER) ?? "";
-    const socket = this.sockets.get(id);
-    if (socket === undefined) {
+  /** 받는 양을 재기 시작한다. 메시지가 다 오기 전에도 끊을 수 있다. WebSocket이 열린 뒤에 부른다. */
+  watchIncoming(headers: Headers): void {
+    const entry = this.find(headers);
+    if (entry === undefined) {
       return;
     }
-    const check = () => {
-      if (this.loggedIn.has(id)) {
-        socket.off("data", check);
-      } else if (socket.bytesRead > this.limits.maxBytesBeforeLogin) {
-        this.drop(socket, "too-many-bytes-before-login");
+    const { socket } = entry;
+    entry.readUntil = socket.bytesRead;
+    // WebSocket이 먼저 붙인 처리기가 메시지를 꺼낸 뒤에 불린다.
+    socket.on("data", () => {
+      if (
+        !entry.loggedIn &&
+        socket.bytesRead > this.limits.maxBytesBeforeLogin
+      ) {
+        this.drop(entry, "too-many-bytes-before-login");
+        return;
       }
-    };
-    socket.on("data", check);
+      this.setIncoming(entry, socket.bytesRead - entry.readUntil);
+      // 데이터가 올 때마다 모든 소켓을 훑지 않게 더해 둔 값으로 먼저 본다.
+      if (this.totalIncoming > this.limits.maxTotalIncomingBytes) {
+        this.dropLargest(
+          this.limits.maxTotalIncomingBytes,
+          (open) => open.incoming,
+          "too-many-bytes-arriving",
+        );
+      }
+    });
+  }
+
+  /** 이 소켓에서 메시지 하나가 다 왔다. */
+  messageArrived(headers: Headers): void {
+    const entry = this.find(headers);
+    if (entry !== undefined) {
+      entry.readUntil = entry.socket.bytesRead;
+      this.setIncoming(entry, 0);
+    }
   }
 
   /** 이 소켓이 맞는 토큰을 하나라도 보냈다. */
   markLoggedIn(headers: Headers): void {
-    const id = headers.get(SOCKET_ID_HEADER) ?? "";
-    if (this.sockets.has(id)) {
-      this.loggedIn.add(id);
+    const entry = this.find(headers);
+    if (entry !== undefined) {
+      entry.loggedIn = true;
     }
   }
 
-  /** 보낼 것이 너무 쌓였으면 끊는다. 답을 하나 만들기 전마다 부른다. 끊었으면 true다. */
-  dropIfStuckFor(headers: Headers): boolean {
-    return this.dropIfStuck(headers.get(SOCKET_ID_HEADER) ?? "");
+  /**
+   * 문서나 접속 상태를 통째로 보내도 되는가. 앞서 보낸 것도 다 받지 않고 또 달라고 하면 끊고 false다.
+   * 답을 만들기 직전에 부른다. 줄 선 요청은 한꺼번에 처리되어 `sweep`이 끼어들지 못한다.
+   */
+  canSendAll(headers: Headers): boolean {
+    const entry = this.find(headers);
+    if (entry === undefined || entry.socket.destroyed) {
+      return false;
+    }
+    if (entry.socket.writableLength > this.limits.maxBufferedBytes) {
+      this.drop(entry, "too-much-unread");
+      return false;
+    }
+    this.dropMostBuffered();
+    return !entry.socket.destroyed;
+  }
+
+  /** 남이 고친 것을 받기만 하고 읽지 않는 소켓은 아무것도 달라고 하지 않으니 때마다 본다. */
+  sweep(now: number): void {
+    for (const entry of this.sockets.values()) {
+      if (entry.socket.writableLength <= this.limits.maxBufferedBytes) {
+        entry.overSince = null;
+        continue;
+      }
+      entry.overSince ??= now;
+      if (now - entry.overSince >= this.limits.stuckAfterMs) {
+        this.drop(entry, "too-much-unread");
+      }
+    }
+    this.dropMostBuffered();
   }
 
   stop(): void {
     clearInterval(this.sweeper);
   }
 
-  private dropIfStuck(id: string): boolean {
-    const socket = this.sockets.get(id);
-    if (
-      socket === undefined ||
-      socket.destroyed ||
-      socket.writableLength <= this.limits.maxBufferedBytes
-    ) {
-      return false;
-    }
-    this.drop(socket, "too-much-unread");
-    return true;
+  private find(headers: Headers): OpenSocket | undefined {
+    return this.sockets.get(headers.get(SOCKET_ID_HEADER) ?? "");
   }
 
-  private drop(socket: Socket, reason: string): void {
+  private setIncoming(entry: OpenSocket, bytes: number): void {
+    this.totalIncoming += bytes - entry.incoming;
+    entry.incoming = bytes;
+  }
+
+  private dropMostBuffered(): void {
+    this.dropLargest(
+      this.limits.maxTotalBufferedBytes,
+      (open) => open.socket.writableLength,
+      "too-much-unread-in-total",
+    );
+  }
+
+  /** 열린 소켓의 합이 `max` 아래가 될 때까지 가장 큰 것부터 끊는다. */
+  private dropLargest(
+    max: number,
+    bytesOf: (open: OpenSocket) => number,
+    reason: string,
+  ): void {
+    const open = [...this.sockets.values()].filter(
+      ({ socket }) => !socket.destroyed,
+    );
+    let total = open.reduce((sum, entry) => sum + bytesOf(entry), 0);
+    if (total <= max) {
+      return;
+    }
+    open.sort((a, b) => bytesOf(b) - bytesOf(a));
+    for (const entry of open) {
+      if (total <= max) {
+        return;
+      }
+      total -= bytesOf(entry);
+      this.drop(entry, reason);
+    }
+  }
+
+  private drop({ socket }: OpenSocket, reason: string): void {
     if (!socket.destroyed) {
       this.warn(`상한을 넘어 소켓을 끊었다: ${reason}`);
       socket.destroy();
@@ -294,11 +414,12 @@ export function guardSockets<Context>(
   const accept = instance.handleConnection.bind(instance);
   instance.handleConnection = (socket, request, context) => {
     const client = accept(socket, request, context);
-    sockets.watchLogin(request.headers);
+    sockets.watchIncoming(request.headers);
     const handle = client.handleMessage;
     const guard = new SocketGuard(limits);
     let closed = false;
     client.handleMessage = (data) => {
+      sockets.messageArrived(request.headers);
       if (closed) {
         return;
       }

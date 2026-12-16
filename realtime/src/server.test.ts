@@ -1448,7 +1448,43 @@ async function silentSocket(port: number) {
       header.writeUInt16BE(data.byteLength, 2);
       socket.write(Buffer.concat([header, data]));
     },
+    /** `size`바이트라고 알리고 `sent`바이트만 보낸다. */
+    sendUnfinished(size: number, sent: number) {
+      const header = Buffer.alloc(14);
+      header.writeUInt16BE(0x82ff, 0);
+      header.writeBigUInt64BE(BigInt(size), 2);
+      socket.write(Buffer.concat([header, Buffer.alloc(sent)]));
+    },
+    /** 이제부터 읽는다. `bytes`만큼 받으면 true, 그 전에 끊기면 false다. */
+    readAtLeast(bytes: number) {
+      return new Promise<boolean>((resolve) => {
+        let received = 0;
+        socket.on("data", (chunk) => {
+          received += chunk.byteLength;
+          if (received >= bytes) resolve(true);
+        });
+        socket.on("close", () => {
+          resolve(false);
+        });
+        socket.resume();
+      });
+    },
   };
+}
+
+/** 글자 `bytes`개가 든 문서의 저장본 */
+function bigDocument(bytes: number): Uint8Array {
+  const document = new Y.Doc();
+  document.getText("t").insert(0, "x".repeat(bytes));
+  return Y.encodeStateAsUpdate(document);
+}
+
+/** 문서를 통째로 달라는 메시지(동기화 1단계) */
+function readAllMessage(name: string) {
+  return message(name, SYNC, (encoder) => {
+    encoding.writeVarUint(encoder, 0);
+    encoding.writeVarUint8Array(encoder, Y.encodeStateVector(new Y.Doc()));
+  });
 }
 
 /** Hocuspocus 메시지. 주소, 종류, 내용 순서다. */
@@ -1611,9 +1647,7 @@ describe("상한 (결정 0051)", () => {
     });
     const tripId = randomUUID();
     const name = pageDocumentName(tripId, randomUUID());
-    const big = new Y.Doc();
-    big.getText("t").insert(0, "x".repeat(4 * 1024 * 1024));
-    storage.saved.set(name, Y.encodeStateAsUpdate(big));
+    storage.saved.set(name, bigDocument(4 * 1024 * 1024));
     const silent = await silentSocket(server.address.port);
     silent.send(authMessage(name, await token({ tripId })));
     await eventually(() => {
@@ -1622,19 +1656,91 @@ describe("상한 (결정 0051)", () => {
 
     // 세는 상한보다 적게 보낸다.
     for (let i = 0; i < 40; i += 1) {
-      silent.send(
-        message(name, SYNC, (encoder) => {
-          encoding.writeVarUint(encoder, 0);
-          encoding.writeVarUint8Array(
-            encoder,
-            Y.encodeStateVector(new Y.Doc()),
-          );
-        }),
-      );
+      silent.send(readAllMessage(name));
     }
 
     await eventually(() => {
       expect(server.hocuspocus.getConnectionsCount()).toBe(0);
+    });
+  });
+
+  it("큰 문서를 느리게 받는 화면은 끊지 않는다", async () => {
+    const storage = new MemoryStorage();
+    const { server } = await startServer({
+      storage,
+      limits: { maxBufferedBytes: 1024 * 1024 },
+    });
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+    const bytes = 24 * 1024 * 1024;
+    storage.saved.set(name, bigDocument(bytes));
+    const slow = await silentSocket(server.address.port);
+    slow.send(authMessage(name, await token({ tripId })));
+    await eventually(() => {
+      expect(server.hocuspocus.getConnectionsCount()).toBe(1);
+    });
+
+    slow.send(readAllMessage(name));
+    // 쌓인 것을 보는 간격(1초)이 여러 번 지난다.
+    await sleep(3_500);
+
+    expect(server.hocuspocus.getConnectionsCount()).toBe(1);
+    expect(await slow.readAtLeast(bytes)).toBe(true);
+  });
+
+  it("소켓마다는 상한 아래여도 쌓인 답의 합이 크면 끊는다", async () => {
+    const storage = new MemoryStorage();
+    const { server } = await startServer({
+      storage,
+      limits: {
+        maxBufferedBytes: 64 * 1024 * 1024,
+        maxTotalBufferedBytes: 24 * 1024 * 1024,
+      },
+    });
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+    storage.saved.set(name, bigDocument(4 * 1024 * 1024));
+    const signed = await token({ tripId });
+
+    for (let i = 0; i < 6; i += 1) {
+      const silent = await silentSocket(server.address.port);
+      silent.send(authMessage(name, signed));
+      // 운영체제가 대신 들고 있는 양이 달라서 여러 번 달라고 한다.
+      for (let n = 0; n < 5; n += 1) {
+        silent.send(readAllMessage(name));
+      }
+    }
+
+    await eventually(() => {
+      expect(server.hocuspocus.getConnectionsCount()).toBeGreaterThan(0);
+      expect(server.hocuspocus.getConnectionsCount()).toBeLessThanOrEqual(3);
+    });
+  });
+
+  it("다 보내지 않은 큰 메시지의 합이 크면 끊는다", async () => {
+    const { server } = await startServer({
+      storage: new MemoryStorage(),
+      limits: { maxTotalIncomingBytes: 7 * 1024 * 1024 },
+    });
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+    const signed = await token({ tripId });
+
+    const clients: Awaited<ReturnType<typeof silentSocket>>[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      const client = await silentSocket(server.address.port);
+      client.send(authMessage(name, signed));
+      clients.push(client);
+    }
+    await eventually(() => {
+      expect(server.hocuspocus.getConnectionsCount()).toBe(4);
+    });
+    for (const client of clients) {
+      client.sendUnfinished(4 * 1024 * 1024, 3 * 1024 * 1024);
+    }
+
+    await eventually(() => {
+      expect(server.hocuspocus.getConnectionsCount()).toBe(2);
     });
   });
 
