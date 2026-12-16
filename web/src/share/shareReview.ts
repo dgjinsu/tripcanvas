@@ -9,7 +9,8 @@ import {
 import { previewText, type SharedContent } from "./sharedText";
 
 // 공유받은 링크 하나를 붙여넣기의 확인 흐름(pasteReview)으로 확인한다(결정 0039).
-// 링크는 한 번만 읽는다. 여행을 바꿔 골라도 적어 둔 이름과 카테고리, 찾은 장소를 지킨다.
+// 링크는 한 번만 읽는다. 여행을 바꿔 골라도 적어 둔 이름과 카테고리를 지킨다.
+// 지역이 달라지면 다시 찾고, 사람이 고른 장소와 하나뿐인 결과만 지킨다(결정 0040).
 
 export interface ShareAccess {
   tripId: string;

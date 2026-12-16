@@ -56,6 +56,12 @@ export function SharePlace({
               <strong>{placeName(chosen)}</strong>
               <span className="faint">{placeAddress(chosen)}</span>
             </p>
+            {row.byName && row.find.type === "found" && (
+              <p className="sub" role="status">
+                {row.find.places.length}곳 가운데 이름이 같은 곳을 골랐어요.
+                아니면 바꿔 주세요.
+              </p>
+            )}
           </>
         )}
 

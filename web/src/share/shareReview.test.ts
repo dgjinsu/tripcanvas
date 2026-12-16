@@ -164,6 +164,46 @@ describe("createShareReview", () => {
       expect(t.preview).toHaveBeenCalledTimes(1);
     });
 
+    it("찾는 중에 여행을 바꾸면 늦게 온 앞 지역의 결과를 버린다", async () => {
+      let answerBusan: () => void = () => undefined;
+      const searchPlaces = vi.fn((query: string) => {
+        const places =
+          query === "부산"
+            ? regions.부산
+            : query === "강릉"
+              ? regions.강릉
+              : markets;
+        const result = { places, isEnd: true };
+        // 부산 여행에서 부른 첫 이름 찾기만 늦게 답한다.
+        const first =
+          query === "중앙시장" &&
+          searchPlaces.mock.calls.filter(([q]) => q === query).length === 1;
+        return first
+          ? new Promise<typeof result>((resolve) => {
+              answerBusan = () => resolve(result);
+            })
+          : Promise.resolve(result);
+      });
+      const session = createShareReview(
+        { link: URL, name: null, fromMapApp: false },
+        {
+          preview: () => Promise.resolve([link({ title: "중앙시장" })]),
+          createSearch: () => ({ searchPlaces }),
+        },
+      );
+      const row = () => session.review.getState().rows[0];
+      session.use(BUSAN);
+      await settle();
+      expect(row()?.find.type).toBe("searching");
+      session.use(GANGNEUNG);
+      await settle();
+      expect(row()?.chosen?.placeId).toBe("2");
+      answerBusan();
+      await settle();
+      expect(row()?.chosen?.placeId).toBe("2");
+      expect(row()?.searched).toBe("강릉 중앙시장");
+    });
+
     it("사람이 고른 장소는 여행을 바꿔도 지킨다", async () => {
       const t = setup({}, link({ title: "중앙시장" }), {
         ...regions,
