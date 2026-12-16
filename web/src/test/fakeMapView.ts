@@ -10,6 +10,7 @@ import {
   type MapView,
   type MapViewState,
   type Point,
+  type UserMove,
 } from "../map/mapView";
 
 // 카카오 없이 지도 어댑터를 흉내 낸다. 투영은 단순한 선형이다.
@@ -42,12 +43,17 @@ export interface FakeMapView extends MapView {
   readonly height: number;
   /** 지도를 옮긴다. onViewChange를 부르고, idle이 true면(기본) onIdle도 부른다 */
   moveTo(center: LatLng, level?: number, idle?: boolean): void;
+  /** 사람이 끌기 흉내. onUserMove를 부른 뒤 옮긴다 */
+  userDrag(center: LatLng): void;
+  /** 사람이 확대 흉내. 가운데는 그대로 두거나 포인터 쪽으로 옮긴다 */
+  userZoom(level: number, center?: LatLng): void;
   fireContextMenu(latlng: LatLng): void;
   markers(): FakeMarker[];
   /** 그려 둔 선. 그린 순서다 */
   lines(): FakeLine[];
   draggable(): boolean;
   panTo: Mock<(latlng: LatLng) => void>;
+  setView: Mock<(center: LatLng, level: number) => void>;
   fitBounds: Mock<(latlngs: readonly LatLng[], padding?: number) => void>;
   setDraggable: Mock<(enabled: boolean) => void>;
 }
@@ -76,6 +82,7 @@ export function createFakeMapView(
   let draggable = true;
   const viewListeners = new Set<() => void>();
   const idleListeners = new Set<() => void>();
+  const userListeners = new Set<(kind: UserMove) => void>();
   const menuListeners = new Set<(latlng: LatLng) => void>();
   const markers = new Set<FakeMarker>();
   const lines = new Set<FakeLine>();
@@ -111,6 +118,12 @@ export function createFakeMapView(
     }
   };
 
+  const userMove = (kind: UserMove) => {
+    for (const listener of [...userListeners]) {
+      listener(kind);
+    }
+  };
+
   const subscribe =
     <T>(set: Set<T>) =>
     (listener: T) => {
@@ -134,7 +147,7 @@ export function createFakeMapView(
       toLatLng({ x: 0, y: height }),
     ],
     panTo: vi.fn((latlng: LatLng) => moveTo(latlng)),
-    setView: (center, level) => moveTo(center, level),
+    setView: vi.fn((center: LatLng, level: number) => moveTo(center, level)),
     fitBounds: vi.fn((latlngs: readonly LatLng[]) => {
       const [first] = latlngs;
       if (first) {
@@ -142,6 +155,7 @@ export function createFakeMapView(
       }
     }),
     onViewChange: subscribe(viewListeners),
+    onUserMove: subscribe(userListeners),
     onIdle: subscribe(idleListeners),
     onContextMenu: subscribe(menuListeners),
     addMarker: (element, latlng) => {
@@ -187,9 +201,18 @@ export function createFakeMapView(
     destroy: () => {
       viewListeners.clear();
       idleListeners.clear();
+      userListeners.clear();
       menuListeners.clear();
     },
     moveTo,
+    userDrag: (center) => {
+      userMove("drag");
+      moveTo(center);
+    },
+    userZoom: (level, center = view.center) => {
+      userMove("zoom");
+      moveTo(center, level);
+    },
     fireContextMenu: (latlng) => {
       for (const listener of [...menuListeners]) {
         listener(latlng);

@@ -277,6 +277,48 @@ describe("카카오 지도 어댑터", () => {
     expect(listeners).toHaveLength(0);
   });
 
+  it("onUserMove는 끌기와 사람의 확대만 알린다. 앱이 옮기면 부르지 않는다", () => {
+    const container = document.createElement("div");
+    const view = createKakaoMapView(container);
+    const onUserMove = vi.fn();
+    const off = view.onUserMove(onUserMove);
+
+    view.setView({ lat: 35.1, lng: 129.04 }, 5);
+    emit("zoom_changed");
+    emit("center_changed");
+    expect(onUserMove).not.toHaveBeenCalled();
+
+    emit("dragstart");
+    expect(onUserMove).toHaveBeenLastCalledWith("drag");
+    container.dispatchEvent(new WheelEvent("wheel"));
+    expect(onUserMove).toHaveBeenLastCalledWith("zoom");
+    container.dispatchEvent(new MouseEvent("dblclick"));
+    expect(onUserMove).toHaveBeenCalledTimes(3);
+
+    // 한 손가락은 끌기다. 두 손가락부터 확대로 본다.
+    const touch = (count: number) => {
+      const event = new Event("touchstart");
+      Object.defineProperty(event, "touches", { value: { length: count } });
+      container.dispatchEvent(event);
+    };
+    touch(1);
+    expect(onUserMove).toHaveBeenCalledTimes(3);
+    touch(2);
+    expect(onUserMove).toHaveBeenCalledTimes(4);
+
+    // 핀을 두 번 누르는 것은 지도 확대가 아니다.
+    const pin = document.createElement("button");
+    pin.setAttribute(MARKER_ATTRIBUTE, "");
+    container.append(pin);
+    pin.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(onUserMove).toHaveBeenCalledTimes(4);
+
+    off();
+    container.dispatchEvent(new WheelEvent("wheel"));
+    emit("dragstart");
+    expect(onUserMove).toHaveBeenCalledTimes(4);
+  });
+
   it("우클릭은 카카오 rightclick으로, 길게 누르기는 포인터로 받고, 브라우저 메뉴는 막는다", () => {
     vi.useFakeTimers();
     const container = document.createElement("div");

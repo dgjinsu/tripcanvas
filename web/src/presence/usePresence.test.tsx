@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe("useMapPresence", () => {
-  it("내 커서를 보내고, 치우면 커서를 비운다. 보는 영역은 보내지 않는다(결정 0019)", () => {
+  it("내 커서를 보내고, 치우면 커서를 비운다. 보는 지도는 보내지 않는다(결정 0048)", () => {
     group = createAwarenessGroup(2);
     const [mine, other] = group as [Awareness, Awareness];
     const map = createFakeMapView();
@@ -35,11 +35,11 @@ describe("useMapPresence", () => {
       new PointerEvent("pointermove", { clientX: 400, clientY: 300 }),
     );
     expect(seen()?.cursor).toMatchObject(map.getView().center);
-    expect(seen()?.viewport).toBeNull();
+    expect(seen()?.view).toBeNull();
 
     map.panTo({ lat: 35.1, lng: 129.04 });
     vi.advanceTimersByTime(1000);
-    expect(seen()?.viewport).toBeNull();
+    expect(seen()?.view).toBeNull();
 
     unmount();
     expect(seen()?.cursor).toBeNull();

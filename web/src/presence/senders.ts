@@ -1,11 +1,7 @@
-// 내 커서, 보는 영역, 끄는 핀 위치를 접속 상태로 보낸다. 문서에는 쓰지 않는다.
+// 내 커서와 끄는 핀 위치를 접속 상태로 보낸다. 문서에는 쓰지 않는다.
 import type { LatLng, MapView, Point } from "../map/mapView";
 import type { PinLayerCallbacks } from "../map/pinMarkers";
-import type {
-  PresenceCursor,
-  PresenceDrag,
-  PresenceViewport,
-} from "./awareness";
+import type { PresenceCursor, PresenceDrag } from "./awareness";
 import { throttle } from "./throttle";
 
 /** 커서와 끄는 위치를 합쳐 기기마다 초당 최대 20번 보낸다(결정 0016) */
@@ -157,19 +153,6 @@ export function startLocalPointer(options: {
       flushNow();
     },
   };
-}
-
-/**
- * 지도가 멈출 때마다 네 꼭짓점을 보낸다. 시작할 때도 한 번 보낸다. 끄는 함수를 돌려준다.
- * 따라가기(2단계)에서 쓴다. 지금은 화면에 잇지 않는다(결정 0019).
- */
-export function startViewportSender(options: {
-  map: MapView;
-  send: (viewport: PresenceViewport) => void;
-}): () => void {
-  const { map, send } = options;
-  send(map.getCorners());
-  return map.onIdle(() => send(map.getCorners()));
 }
 
 /**

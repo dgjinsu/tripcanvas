@@ -120,6 +120,38 @@ export function createKakaoMapView(
       listen(["center_changed", "zoom_changed", "bounds_changed"], () =>
         callback(),
       ),
+    onUserMove: (callback) => {
+      // 카카오의 확대 이벤트는 앱이 setLevel을 불러도 온다. 사람의 확대는 입력으로 안다.
+      const zoom = () => callback("zoom");
+      const onDoubleClick = (event: Event) => {
+        const target = event.target;
+        if (
+          !(target instanceof Element) ||
+          !target.closest(`[${MARKER_ATTRIBUTE}]`)
+        ) {
+          zoom();
+        }
+      };
+      const onTouch = (event: TouchEvent) => {
+        if (event.touches.length > 1) {
+          zoom();
+        }
+      };
+      const input = { capture: true, passive: true };
+      container.addEventListener("wheel", zoom, input);
+      container.addEventListener("dblclick", onDoubleClick, input);
+      container.addEventListener("touchstart", onTouch, input);
+      const offInput = track(() => {
+        container.removeEventListener("wheel", zoom, input);
+        container.removeEventListener("dblclick", onDoubleClick, input);
+        container.removeEventListener("touchstart", onTouch, input);
+      });
+      const offDrag = listen(["dragstart"], () => callback("drag"));
+      return () => {
+        offInput();
+        offDrag();
+      };
+    },
     onIdle: (callback) => listen(["idle"], () => callback()),
     onContextMenu: (callback) => {
       let lastLongPress = -Infinity;
