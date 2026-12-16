@@ -1039,6 +1039,10 @@
     min-height: 44px;
   }
 
+  .paste-choices .btn.link {
+    min-width: 44px;
+  }
+
   .paste-row-text a,
   .pin-facts a {
     display: inline-block;

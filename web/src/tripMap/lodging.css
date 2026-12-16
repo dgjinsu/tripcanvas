@@ -164,7 +164,7 @@
 
 /* "확정 되돌리기"가 한 줄에 들어가는 너비 */
 .lodging-table th:nth-child(5) {
-  width: 103px;
+  width: 108px;
 }
 
 .lodging-table th:nth-child(6) {
@@ -311,7 +311,7 @@
 }
 
 .lodging-votes .btn {
-  padding-inline: 8px;
+  padding-inline: 6px;
 }
 
 .lodging-field {
@@ -404,7 +404,7 @@
   }
 
   .lodging-table th:nth-child(5) {
-    width: 99px;
+    width: 104px;
   }
 
   .lodging-table th:nth-child(6) {
@@ -568,6 +568,11 @@
 
   .link-button {
     min-width: 44px;
+  }
+
+  /* 이름과 링크가 이미 44px이라 사이를 더 띄우지 않는다 */
+  .lodging-name-text {
+    gap: 0;
   }
 
   .lodging-source {

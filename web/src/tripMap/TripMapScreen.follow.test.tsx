@@ -256,7 +256,9 @@ describe("따라가기", () => {
 
     await userEvent.click(open);
     expect(
-      within(screen.getByRole("dialog")).getByText("그만 따라가기"),
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "진수 화면 그만 따라가기",
+      }),
     ).toBeTruthy();
   });
 
