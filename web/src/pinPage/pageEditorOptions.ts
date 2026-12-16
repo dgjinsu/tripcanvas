@@ -2,6 +2,7 @@ import { ko } from "@blocknote/core/locales";
 import { CollaborationExtension } from "@blocknote/core/yjs";
 import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
+import { blockDataPhotos } from "./dataPhotos";
 import { renderPageCursor } from "./pageCursor";
 import { pageSchema } from "./pageSchema";
 
@@ -9,6 +10,8 @@ import { pageSchema } from "./pageSchema";
 export interface PageEditorFiles {
   uploadFile?: (file: File) => Promise<string>;
   resolveFileUrl: (url: string) => Promise<string>;
+  /** 글에 통째로 박힌 사진(`data:` 주소)을 뺐다. 화면이 안내를 보여 준다 */
+  onDataPhotoBlocked?: () => void;
 }
 
 export interface PageEditorUser {
@@ -22,6 +25,7 @@ export interface PageEditorUser {
  * 브라우저 메뉴의 실행 취소가 history로 가서 되돌리기가 두 갈래가 된다(docs/realtime.md의 '핀 페이지').
  * 씨앗은 따로 출처를 둬서 UndoManager에 담기지 않는다(결정 0028).
  * 사진은 `files`로 올리고 본다. 보기 권한이면 `uploadFile`을 넘기지 않는다(결정 0034).
+ * 붙여 넣은 글에 박힌 `data:` 사진은 뺀다(`dataPhotos.ts`).
  */
 export function pageEditorOptions(
   fragment: Y.XmlFragment,
@@ -42,6 +46,7 @@ export function pageEditorOptions(
         ...(awareness ? { provider: { awareness } } : {}),
         renderCursor: renderPageCursor,
       }),
+      blockDataPhotos(() => files?.onDataPhotoBlocked?.()),
     ],
   };
 }

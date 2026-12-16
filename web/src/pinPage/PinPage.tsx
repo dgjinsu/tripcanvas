@@ -23,6 +23,7 @@ import { createPhotoFiles, type PhotoFiles } from "../photos/photoFiles";
 import { usePageConnection } from "../realtime/usePageConnection";
 import type { PinLocated } from "../tripMap/pinViews";
 import { undoKeyAction } from "../tripMap/undoKeys";
+import { DATA_PHOTO_BLOCKED } from "./dataPhotos";
 import {
   pageEditorOptions,
   type PageCursorExtension,
@@ -150,6 +151,7 @@ export function PinPage({
           editable={canEdit && !state.readOnly}
           canUpload={canEdit}
           photos={photos}
+          onPhotoError={setPhotoError}
           me={me}
         />
       ) : (
@@ -221,6 +223,7 @@ function PageEditor({
   editable,
   canUpload,
   photos,
+  onPhotoError,
   me,
 }: {
   connection: TripConnection;
@@ -228,6 +231,8 @@ function PageEditor({
   /** 보기 권한이면 false다. 사진 패널에 올리기 탭을 두지 않는다 */
   canUpload: boolean;
   photos: PhotoFiles;
+  /** 사진을 넣지 못했을 때의 글을 보여 준다. 렌더마다 같은 함수여야 한다 */
+  onPhotoError: (message: string) => void;
   me: Participant | null;
 }) {
   // Hocuspocus 공급자의 접속 상태는 y-protocols의 Awareness다. 연결 객체는 쓰는 것만 적은 인터페이스로 들고 있다.
@@ -241,10 +246,11 @@ function PageEditor({
       awareness,
       {
         resolveFileUrl: photos.resolveFileUrl,
+        onDataPhotoBlocked: () => onPhotoError(DATA_PHOTO_BLOCKED),
         ...(canUpload ? { uploadFile: photos.uploadFile } : {}),
       },
     ),
-    [connection, photos, canUpload],
+    [connection, photos, canUpload, onPhotoError],
   );
 
   // 편집기를 띄운 뒤에 참여자 목록이 오면 커서 이름표를 고친다.
