@@ -219,6 +219,29 @@ describe("공유로 후보 넣기", () => {
     expect(addButton().disabled).toBe(false);
   });
 
+  it("여러 곳 가운데 지역에서 이름이 같은 곳을 골랐으면 그렇게 알린다", async () => {
+    join("t-1");
+    const center = place("r", "부산");
+    const near = `${searchRoute("자갈치시장", 1)}&lat=${center.lat}&lng=${center.lng}`;
+    open({
+      ...tripRoutes("t-1", "부산"),
+      [searchRoute("부산", 1)]: page([center], true),
+      [near]: page([place("1", "자갈치시장"), place("2", "자갈치역")], true),
+    });
+    expect(
+      await screen.findByText(/2곳 가운데 이름이 같은 곳을 골랐어요/),
+    ).toBeTruthy();
+    fakeConnection.emit({ status: "synced" });
+    expect(addButton().disabled).toBe(false);
+
+    // 사람이 고르면 안내를 거둔다.
+    await userEvent.click(
+      screen.getByRole("button", { name: "다른 곳이에요" }),
+    );
+    await userEvent.click(screen.getByRole("radio", { name: /자갈치역/ }));
+    expect(screen.queryByText(/이름이 같은 곳을 골랐어요/)).toBeNull();
+  });
+
   it("넣은 뒤 끊기면 이 기기에 남았다고 알리고 다시 연결할 수 있다", async () => {
     join("t-1");
     open(tripRoutes("t-1", "부산"));

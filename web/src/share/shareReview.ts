@@ -1,5 +1,6 @@
 import type { PastedCandidate } from "../api/endpoints";
 import type { PlaceSearch } from "../places/placeSearch";
+import { createTripArea } from "../places/tripArea";
 import {
   createPasteReview,
   type PasteReview,
@@ -8,11 +9,14 @@ import {
 import { previewText, type SharedContent } from "./sharedText";
 
 // 공유받은 링크 하나를 붙여넣기의 확인 흐름(pasteReview)으로 확인한다(결정 0039).
-// 링크는 한 번만 읽는다. 여행을 바꿔 골라도 적어 둔 이름과 카테고리, 찾은 장소를 지킨다.
+// 링크는 한 번만 읽는다. 여행을 바꿔 골라도 적어 둔 이름과 카테고리를 지킨다.
+// 지역이 달라지면 다시 찾고, 사람이 고른 장소와 하나뿐인 결과만 지킨다(결정 0040).
 
 export interface ShareAccess {
   tripId: string;
   token: string;
+  /** 여행 지역. 이 지역에서 가까운 장소를 먼저 찾는다(결정 0040) */
+  region: string;
 }
 
 export interface ShareReview {
@@ -62,10 +66,29 @@ export function createShareReview(
     }
     return access;
   };
+  const search = deps.createSearch(() => current().token);
+  // 여행을 고르면 그 지역으로 바꾼다. 지역의 좌표는 메모리에만 있다(결정 0007).
+  const area = createTripArea(search, "");
   const review = createPasteReview({
     preview: (text) => deps.preview(current(), text),
-    search: deps.createSearch(() => current().token),
+    search,
+    nearby: area,
   });
+
+  /**
+   * 여행을 바꿔 지역이 달라지면 다시 찾는다. 앞 여행의 지역에서 고른 같은 이름의 장소가 남지 않게 한다.
+   * 사람이 고른 장소와 하나뿐인 결과는 지킨다.
+   */
+  function searchAgain(): void {
+    const row = review.getState().rows[0];
+    if (
+      row !== undefined &&
+      row.find.type !== "needsQuery" &&
+      (row.chosen === null || row.byName)
+    ) {
+      review.search(row.key);
+    }
+  }
 
   let hinted = false;
   review.subscribe(() => {
@@ -93,11 +116,15 @@ export function createShareReview(
     review,
     use(next) {
       const changed = access?.token !== next.token;
+      const moved = access !== null && access.region !== next.region;
       access = next;
+      area.setRegion(next.region);
       const { phase, error } = review.getState();
       // 실패한 뒤에는 토큰이 바뀌었을 때만 스스로 다시 읽는다.
       if (phase === "input" && (error === null || changed)) {
         review.submit(previewText(shared));
+      } else if (moved && phase === "review") {
+        searchAgain();
       }
     },
     retry() {
