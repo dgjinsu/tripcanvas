@@ -105,6 +105,7 @@ import {
   type SheetSize,
 } from "./mobileSheet";
 import { buildLodgingRows, routeCenter } from "./lodgingViews";
+import { FollowFrame, FollowStatus } from "./FollowStatus";
 import { InviteDialog } from "./InviteDialog";
 import { TripSettingsDialog } from "./TripSettingsDialog";
 import type { OwnerTools } from "./tripManage";
@@ -149,6 +150,7 @@ import { createVisitedStore } from "./todayVisited";
 import { todayDayNumber, type SheetMode } from "./todayViews";
 import "./tripMap.css";
 import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
+import { useFollow } from "./useFollow";
 import { useIsMobile } from "./useIsMobile";
 import { useRouteDrag } from "./useRouteDrag";
 import { useSheetDrag } from "./useSheetDrag";
@@ -356,6 +358,22 @@ export function TripMapScreen({
   const [view, setView] = useState<"map" | "board">("map");
   const board = view === "board" && !mobile;
   const dragPresence = useMapPresence(map, awareness);
+  // 따라가기(결정 0048). 앱이 지도를 옮길 때는 map을 바로 부르지 않고 follow.move를 쓴다.
+  const follow = useFollow({
+    map,
+    awareness,
+    pins,
+    places,
+    fitPadding: FIT_PADDING,
+    mapHidden: board,
+    onAppMove: dragPresence.rest,
+    onStart: () => {
+      setView("map");
+      setSheet("collapsed");
+      setPanel((current) => (current?.type === "people" ? null : current));
+    },
+  });
+  const moveMap = follow.move;
 
   const ctx: PinWriteContext = useMemo(
     () => ({ participantId: meId, origin: undo.origin }),
@@ -469,11 +487,11 @@ export function TripMapScreen({
   useEffect(() => {
     // 누르는 중이면 건너뛴다. 다음 장소를 찾았을 때 다시 본다.
     if (map && fitsEarly && !earlyView.current && !press.current.down) {
-      map.fitBounds(drawablePositions(pins, places), FIT_PADDING);
+      moveMap.fitFirst(drawablePositions(pins, places));
       earlyView.current = map.getView();
       press.current.sinceEarly = false;
     }
-  }, [map, fitsEarly, pins, places]);
+  }, [map, moveMap, fitsEarly, pins, places]);
   useEffect(() => {
     if (!map || fitted.current || !settled) {
       return;
@@ -487,7 +505,7 @@ export function TripMapScreen({
     }
     const positions = drawablePositions(pins, places);
     if (positions.length > 0) {
-      map.fitBounds(positions, FIT_PADDING);
+      moveMap.fitFirst(positions);
       return;
     }
     // 찾은 위치는 지도를 옮기는 데만 쓰고 어디에도 두지 않는다.
@@ -495,12 +513,12 @@ export function TripMapScreen({
       ({ places: found }) => {
         const first = found[0];
         if (first) {
-          map.setView({ lat: first.lat, lng: first.lng }, REGION_LEVEL);
+          moveMap.showRegion({ lat: first.lat, lng: first.lng }, REGION_LEVEL);
         }
       },
       () => undefined,
     );
-  }, [map, settled, pins, places, search, trip.region]);
+  }, [map, moveMap, settled, pins, places, search, trip.region]);
 
   // 검색 결과를 띄운 채 찍거나 옮긴 좌표는 저장할 수 없다(결정 0007). 찍거나 끌기 전에 미리보기를 지운다.
   const clearSearch = useCallback(() => {
@@ -729,15 +747,19 @@ export function TripMapScreen({
     searchBox.setInput(text);
   };
 
-  const focusPlace = (place: Place) => {
+  /** 장소로 지도를 옮긴다. 그 장소의 핀이 있으면 pinId를 넘긴다 */
+  const focusPlace = (place: Place, pinId?: string) => {
     // 휴대폰은 검색이 지도를 가린다. 고른 장소를 지도에서 보게 검색을 닫는다. 미리보기는 남긴다.
     setSearchOpen(false);
     setView("map");
     if (map) {
-      map.setView(
-        { lat: place.lat, lng: place.lng },
-        Math.min(map.getView().level, FOCUS_LEVEL),
-      );
+      const position = { lat: place.lat, lng: place.lng };
+      const level = Math.min(map.getView().level, FOCUS_LEVEL);
+      if (pinId === undefined) {
+        moveMap.toPlace(position, level);
+      } else {
+        moveMap.toPin(pinId, position, level);
+      }
     }
   };
 
@@ -750,7 +772,7 @@ export function TripMapScreen({
     resolver.remember(place);
     const id = createKakaoPin(doc, { placeId: place.placeId, query }, ctx);
     setPanel({ type: "pin", id });
-    focusPlace(place);
+    focusPlace(place, id);
   };
 
   // 체크한 줄을 한 트랜잭션에서 넣는다. 같은 장소의 핀이 있으면 "이미 있음"이다(결정 0024).
@@ -816,7 +838,7 @@ export function TripMapScreen({
     const pin = pins.find((p) => p.id === pinId);
     const position = pin ? drawablePositions([pin], places)[0] : undefined;
     if (map && position) {
-      map.panTo(position);
+      moveMap.toPin(pinId, position);
     }
   };
 
@@ -909,7 +931,13 @@ export function TripMapScreen({
                 }}
                 {...dragHandlers}
               />
-              {awareness && <CursorLayer map={view} awareness={awareness} />}
+              {awareness && (
+                <CursorLayer
+                  map={view}
+                  awareness={awareness}
+                  onGoTo={moveMap.toCursor}
+                />
+              )}
             </>
           )}
         </MapCanvas>
@@ -1054,7 +1082,10 @@ export function TripMapScreen({
         state={state}
         canEdit={canEdit}
         onReconnect={() => connection.reconnect()}
-      />
+      >
+        {!board && <FollowStatus state={follow.state} onStop={follow.stop} />}
+      </TripStatus>
+      <FollowFrame leader={follow.state.leader} />
       {shouldShowStartGuide({
         pinCount: pins.length,
         everSynced,
@@ -1092,7 +1123,13 @@ export function TripMapScreen({
       )}
 
       <div className="trip-top-right">
-        {awareness && <PresenceAvatars awareness={awareness} />}
+        {awareness && (
+          <PresenceAvatars
+            awareness={awareness}
+            followingId={follow.state.leader?.id ?? null}
+            onFollow={follow.toggle}
+          />
+        )}
         <button
           type="button"
           className="btn"
@@ -1143,6 +1180,10 @@ export function TripMapScreen({
           meId={meId}
           onlineIds={onlineIds}
           owner={owner}
+          follow={{
+            leaderId: follow.state.leader?.id ?? null,
+            onToggle: follow.toggle,
+          }}
           onClose={() => setPanel(null)}
         />
       )}

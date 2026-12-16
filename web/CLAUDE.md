@@ -195,7 +195,9 @@ perf/
 - 핀 층은 문서도 접속 상태도 쓰지 않는다. 끄는 동안은 접속 상태로만 보낸다. 손을 떼면 문서에 한 번 쓴 뒤 `drag`를 `null`로 보낸다(결정 0018).
 - 끌기는 `pinDragHandlers(useMapPresence(map, awareness), commit)`로 잇는다. `commit`은 문서에 썼으면 `true`를 돌려준다.
 - 커서와 `drag`는 `startLocalPointer`의 한 제한기로 보낸다. 따로 `setLocalStateField`로 보내지 않는다.
-- 보는 영역(`viewport`)은 보내지 않는다. 카카오 장소로 옮긴 지도의 영역에 카카오 좌표가 담기기 때문이다(결정 0019). `startViewportSender`는 따라가기(2단계)를 위해 남겨 둔다.
+- 따라가기는 `presence/followView.ts`(순수 함수), `viewTracker.ts`(움직인 이유와 보내기), `mapGlide.ts`(매 프레임 옮기기), `followSession.ts`(따라가기와 멈추기), `tripMap/useFollow.ts`(화면에 잇기)다(결정 0048).
+  - 화면에서 지도를 옮길 때는 `map.panTo`, `setView`, `fitBounds`를 바로 부르지 않고 `useFollow`의 `move`를 쓴다. 바로 부르면 카카오 좌표가 접속 상태로 나갈 수 있다.
+  - `MapView.onUserMove`는 사람이 끌거나 확대할 때만 부른다. 가짜 지도는 `userDrag`, `userZoom`으로 흉내 낸다.
 - 받은 접속 상태는 `parsePresence`로만 읽는다. 참여자 색은 `#RRGGBB`만 받는다. CSS로 바깥 주소를 부르는 값을 막는다.
 - 커서는 기기마다 그리고, 아바타는 참여자 id마다 그린다.
 - `MapCanvas`는 부모를 가득 채운다. 크기는 부모가 정한다.

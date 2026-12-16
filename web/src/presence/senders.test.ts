@@ -8,7 +8,6 @@ import { setPresenceFields } from "./awareness";
 import {
   pinDragHandlers,
   startLocalPointer,
-  startViewportSender,
   type DragPresence,
   type LocalPointer,
   type PointerFields,
@@ -283,29 +282,6 @@ describe("기기 한 대가 보내는 횟수", () => {
     expect(updates.mock.calls.length).toBeLessThanOrEqual(22);
     expect(other.getStates().get(mine.clientID)?.drag).toBeNull();
     pointer.stop();
-  });
-});
-
-describe("보는 영역 보내기", () => {
-  it("시작할 때와 지도가 멈출 때 네 꼭짓점을 보낸다. 움직이는 중에는 보내지 않는다", () => {
-    const map = createFakeMapView({ width: 800, height: 600 });
-    const send = vi.fn();
-    const stop = startViewportSender({ map, send });
-    expect(send).toHaveBeenLastCalledWith(map.getCorners());
-    const [topLeft, topRight, bottomRight, bottomLeft] = map.getCorners();
-    expect(topLeft.lat).toBeGreaterThan(bottomLeft.lat);
-    expect(topRight.lng).toBeGreaterThan(topLeft.lng);
-    expect(bottomRight).toEqual({ lat: bottomLeft.lat, lng: topRight.lng });
-
-    map.moveTo({ lat: 35, lng: 129 }, 7, false);
-    expect(send).toHaveBeenCalledTimes(1);
-    map.moveTo({ lat: 35, lng: 129 }, 7, true);
-    expect(send).toHaveBeenCalledTimes(2);
-    expect(send).toHaveBeenLastCalledWith(map.getCorners());
-
-    stop();
-    map.moveTo({ lat: 36, lng: 128 });
-    expect(send).toHaveBeenCalledTimes(2);
   });
 });
 

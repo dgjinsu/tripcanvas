@@ -14,8 +14,8 @@ import {
 import { createPeopleStore, type PeopleStore } from "./peopleStore";
 import {
   startLocalPointer,
-  type DragPresence,
   type LocalPointer,
+  type MapPresence,
 } from "./senders";
 
 /** 접속 중인 사람. 참여자 id로 묶었고 나를 맨 앞에 둔다 */
@@ -46,18 +46,18 @@ export function useOnlineIds(
  * 내 커서를 접속 상태로 보낸다. 지도나 접속 상태가 없으면 아무것도 하지 않는다.
  * 핀을 끄는 동안의 위치는 돌려주는 값으로 보낸다. 커서와 같은 제한기를 거친다.
  * 참여자(participant)는 연결할 때 따로 보낸다.
- * 보는 영역(viewport)은 따라가기(2단계)를 만들 때까지 보내지 않는다. 카카오 장소로 옮긴 지도의
- * 영역에는 카카오 좌표가 그대로 담긴다(결정 0019).
+ * 보는 지도(view)는 누가 나를 따라올 때만 followSession.ts가 보낸다(결정 0048).
  */
 export function useMapPresence(
   map: MapView | null,
   awareness: AwarenessLike | null,
-): DragPresence {
+): MapPresence {
   const pointerRef = useRef<LocalPointer | null>(null);
   // 렌더마다 같은 값을 돌려준다. 지도나 접속 상태가 바뀌어도 그대로 쓸 수 있다.
-  const [drag] = useState<DragPresence>(() => ({
+  const [presence] = useState<MapPresence>(() => ({
     move: (pinId, latlng) => pointerRef.current?.move(pinId, latlng),
     end: () => pointerRef.current?.end(),
+    rest: () => pointerRef.current?.rest(),
   }));
 
   useEffect(() => {
@@ -79,5 +79,5 @@ export function useMapPresence(
     };
   }, [map, awareness]);
 
-  return drag;
+  return presence;
 }

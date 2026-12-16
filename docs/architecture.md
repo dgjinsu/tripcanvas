@@ -79,7 +79,7 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 | 사진 정리 할 일 | 지운 여행 id, 지운 시각, 파일을 지울 시각 | PostgreSQL `trip_photo_cleanup`. 파일을 지우면 행도 지운다([결정 0042](decisions/0042-trip-photo-cleanup-and-backup.md)) | 아니오 |
 | 길찾기 호출 수 | 날짜(한국 시각), 종류, 횟수 | PostgreSQL `route_call_count`. 좌표와 걸리는 시간은 넣지 않는다([결정 0050](decisions/0050-travel-time-kakao-route-daily-cap.md)) | 아니오 |
 | 링크 미리보기 | 주소, 제목, 설명, 사진 주소, 읽은 시각 | PostgreSQL `link_preview` (하루 보관, [결정 0022](decisions/0022-link-preview-db-cache-and-separate-place-search.md)) | 아니오 |
-| 커서·보는 영역 | 위도·경도, 지도 영역, 선택한 핀 | 서버 메모리만 | 예 |
+| 커서·보는 지도 | 위도·경도, 지도가 움직인 이유, 선택한 핀 | 서버 메모리만 | 예 |
 
 - **동선 항목을 핀과 나눈 이유:** 한 장소가 여러 날에 들어갈 수 있다. 핀은 장소 하나, 동선 항목은 "그날 몇 번째로 간다"는 기록이다.
 - **동선에서 빠진 핀은 후보 목록에 남는다.** 핀을 지우면 그 핀의 동선 항목과 표도 같이 지운다.

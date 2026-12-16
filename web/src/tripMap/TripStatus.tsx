@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ConnectionState } from "../realtime/tripConnection";
 import { connectionNotice } from "./connectionNotice";
 import { EyeIcon, SpinnerIcon } from "./StateIcons";
@@ -11,17 +12,16 @@ export function TripStatus({
   state,
   canEdit,
   onReconnect,
+  children,
 }: {
   state: ConnectionState;
   canEdit: boolean;
   onReconnect: () => void;
+  /** 그 아래에 둘 띠. 따라가기가 쓴다 */
+  children?: ReactNode;
 }) {
   const notice = connectionNotice(state, canEdit);
   const banner = notice.kind === "banner" ? notice : null;
-  if (banner === null && canEdit) {
-    return null;
-  }
-
   return (
     <div className="trip-status">
       {banner && (
@@ -52,6 +52,7 @@ export function TripStatus({
           <span className="faint">고치려면 편집용 링크로 들어와요.</span>
         </div>
       )}
+      {children}
     </div>
   );
 }

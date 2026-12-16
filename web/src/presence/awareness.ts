@@ -1,6 +1,6 @@
 // 접속 상태(awareness)에 싣는 값의 모양과 읽기. 이름과 모양은 결정 0016의 '접속 상태'를 따른다.
 // 문서에는 아무것도 쓰지 않는다. 받은 값은 다른 기기가 보낸 것이라 모양을 믿지 않고 하나씩 확인한다.
-import { isLatLng, type Corners, type LatLng } from "../map/mapView";
+import { isLatLng, type LatLng } from "../map/mapView";
 
 export interface PresenceParticipant {
   id: string;
@@ -15,8 +15,17 @@ export interface PresenceCursor {
   t: number;
 }
 
-/** 보는 영역의 네 꼭짓점. 왼쪽 위부터 시계 방향이다 */
-export type PresenceViewport = Corners;
+/**
+ * 내가 보는 지도(결정 0048). 누가 나를 따라올 때만 보낸다.
+ * 카카오에서 받은 좌표를 담지 않는다. 핀으로 옮긴 지도는 좌표 대신 핀 id를 보내고, 받는 쪽이 자기가 찾은 위치로 옮긴다.
+ */
+export type PresenceView =
+  /** 사람이 지도를 끌어 가운데를 정했다 */
+  | { kind: "free"; lat: number; lng: number; level: number }
+  /** 핀으로 옮겼다 */
+  | { kind: "pin"; pinId: string; level: number }
+  /** 핀이 모두 보이게 맞췄다 */
+  | { kind: "fit" };
 
 export interface PresenceDrag {
   pinId: string;
@@ -28,7 +37,9 @@ export interface PresenceDrag {
 export interface PresenceFields {
   participant: PresenceParticipant;
   cursor: PresenceCursor | null;
-  viewport: PresenceViewport;
+  view: PresenceView | null;
+  /** 따라가는 기기의 clientId(결정 0048) */
+  following: number | null;
   selection: string | null;
   drag: PresenceDrag | null;
 }
@@ -128,18 +139,42 @@ export function parseCursor(value: unknown): PresenceCursor | null {
   return { lat: value.lat, lng: value.lng, t };
 }
 
-export function parseViewport(value: unknown): PresenceViewport | null {
-  if (!Array.isArray(value) || value.length !== 4) {
+/** 카카오 지도의 확대 단계 */
+const MIN_LEVEL = 1;
+const MAX_LEVEL = 14;
+
+function isLevel(value: unknown): value is number {
+  return (
+    Number.isInteger(value) &&
+    (value as number) >= MIN_LEVEL &&
+    (value as number) <= MAX_LEVEL
+  );
+}
+
+export function parseView(value: unknown): PresenceView | null {
+  if (!isRecord(value)) {
     return null;
   }
-  const corners: LatLng[] = [];
-  for (const corner of value as unknown[]) {
-    if (!isLatLng(corner)) {
-      return null;
-    }
-    corners.push({ lat: corner.lat, lng: corner.lng });
+  const { kind, pinId, level } = value;
+  if (kind === "fit") {
+    return { kind };
   }
-  return corners as PresenceViewport;
+  if (!isLevel(level)) {
+    return null;
+  }
+  if (kind === "pin" && isNonEmptyString(pinId)) {
+    return { kind, pinId, level };
+  }
+  if (kind === "free" && isLatLng(value)) {
+    return { kind, lat: value.lat, lng: value.lng, level };
+  }
+  return null;
+}
+
+export function parseFollowing(value: unknown): number | null {
+  return Number.isSafeInteger(value) && (value as number) >= 0
+    ? (value as number)
+    : null;
 }
 
 export function parseSelection(value: unknown): string | null {
@@ -158,7 +193,8 @@ export function parsePresence(state: unknown): Presence {
   return {
     participant: parseParticipant(record.participant),
     cursor: parseCursor(record.cursor),
-    viewport: parseViewport(record.viewport),
+    view: parseView(record.view),
+    following: parseFollowing(record.following),
     selection: parseSelection(record.selection),
     drag: parseDrag(record.drag),
   };
