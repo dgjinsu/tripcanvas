@@ -142,7 +142,7 @@ export function stopText(
   }
   return [
     `${momentText(start, arrive)} 도착`,
-    stay === null ? "머무는 시간 없음" : formatMinutes(stay),
+    stay === null ? "머무는 시간 안 적음" : formatMinutes(stay),
     // 바로 앞의 도착에 "빨라도"가 있다. 한 줄에 두 번 적지 않는다.
     depart && `${formatClock(start + depart.minutes)} 출발`,
   ]

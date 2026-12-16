@@ -1,0 +1,41 @@
+/* 하루 시간표(결정 0058). 동선 위의 시작 시각과 아래의 하루 요약 */
+.schedule-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+}
+
+.schedule-start .faint {
+  font-size: 12px;
+}
+
+.schedule-start .schedule-time {
+  width: auto;
+  height: 32px;
+  padding: 0 8px;
+}
+
+.schedule-day {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.schedule-day strong {
+  font-size: 13px;
+}
+
+.schedule-long {
+  color: var(--warn-text);
+  font-weight: 500;
+}
+
+/* 휴대폰에서는 누르는 자리가 44px 이상이다(design-rules.md). */
+@media (max-width: 767px) {
+  .schedule-start .schedule-time {
+    height: 44px;
+  }
+}

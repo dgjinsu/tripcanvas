@@ -55,7 +55,7 @@ export function dayPlan(
 }
 
 /** 끝 숙소를 선과 거리에 넣는지. 시작과 같은 숙소이고 사이에 장소가 없으면 같은 자리라 넣지 않는다 */
-function endCounts(plan: DayPlan): boolean {
+export function endCounts(plan: DayPlan): boolean {
   return (
     plan.end !== null && !(plan.stops.length === 0 && plan.end === plan.start)
   );

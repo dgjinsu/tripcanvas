@@ -39,6 +39,7 @@ import {
   type RouteDropTarget,
 } from "./routeDrag";
 import { dayPlan, planLegs } from "./routeViews";
+import { boardDayTexts } from "./scheduleViews";
 import { SCROLL_COLUMN, useEdgeScroll } from "./useEdgeScroll";
 import { CARD_MAIN, useRouteDrag } from "./useRouteDrag";
 import { VoterAvatars } from "./VoterAvatars";
@@ -59,6 +60,7 @@ export function TripBoard({
   route,
   lodging,
   lodgingStates,
+  dayStarts,
   pins,
   places,
   votes,
@@ -82,6 +84,8 @@ export function TripBoard({
   route: Route;
   lodging: Lodging;
   lodgingStates: ReadonlyMap<string, LodgingState>;
+  /** Day마다 정한 시작 시각(분) */
+  dayStarts: ReadonlyMap<number, number>;
   pins: readonly Pin[];
   places: ReadonlyMap<string, PlaceLookup>;
   votes: ReadonlyMap<string, readonly Voter[]>;
@@ -301,6 +305,7 @@ export function TripBoard({
     const plan = dayPlan(route, lodging, day.number);
     const rows = buildRowsFor(plan.stops, pins, places, votes);
     const legs = planLegs(plan, pins, places);
+    const times = boardDayTexts(plan, pins, dayStarts.get(day.number) ?? null);
     const color = dayColor(day.number);
     const sameStay = rows.length === 0 && plan.start === plan.end;
     const at =
@@ -373,8 +378,13 @@ export function TripBoard({
           )}
           {!sameStay && renderStay(plan.end, "숙소에서 묵어요")}
         </ul>
-        {hasLeg && (
-          <p className="board-foot sub">직선 거리 합 {formatKm(legs.total)}</p>
+        {(hasLeg || times.text || times.long) && (
+          <p className="board-foot sub">
+            {[hasLeg && `직선 거리 합 ${formatKm(legs.total)}`, times.text]
+              .filter(Boolean)
+              .join(" · ")}
+            {times.long && <span className="schedule-long"> {times.long}</span>}
+          </p>
         )}
       </section>
     );

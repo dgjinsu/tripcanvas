@@ -99,7 +99,7 @@ describe("하루 더하기", () => {
   it("머무는 시간을 안 적은 곳은 출발을 적지 않고, 그 뒤는 빨라도다", () => {
     const day = schedule([null, 0], [null, ok(10)]);
     expect(rows(day)).toEqual([
-      "10:00 도착 · 머무는 시간 없음",
+      "10:00 도착 · 머무는 시간 안 적음",
       "빨라도 10:10 도착 · 0분 · 10:10 출발",
     ]);
     expect(missingText(day)).toBe("머무는 시간 1곳을 빼고 셌어요.");
