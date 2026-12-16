@@ -39,6 +39,12 @@ spring:
             user-name-attribute: id
 
 server:
+  request:
+    header:
+      forwarded:
+        # 프록시가 넘긴 주소는 X-Forwarded-*에서만 읽는다(결정 0045). 읽을지는 SERVER_FORWARD_HEADERS_STRATEGY가 정한다.
+        # Nginx는 X-Forwarded-For만 덮어쓰고 Forwarded(RFC 7239)는 그대로 넘긴다. Forwarded를 읽으면 누구나 주소를 꾸민다.
+        naming: x-forwarded
   servlet:
     session:
       cookie:
@@ -82,6 +88,27 @@ tripcanvas:
     cleanup-delay: 1h
     # 지운 여행의 사진 파일을 정리하는 주기. 저장소가 실패하면 이만큼 뒤에 다시 한다.
     cleanup-interval: 10m
+  rate-limit:
+    # 호출 제한(결정 0045). 넘으면 429 TOO_MANY_REQUESTS다. person은 참여자마다, address는 접속한 주소마다 센다.
+    # capacity는 한꺼번에 부를 수 있는 횟수, refill-per-minute는 1분마다 다시 채워지는 횟수다.
+    # 하루에 많아야 capacity + refill-per-minute × 1440번이다. 값을 바꾸면 결정 0045의 계산을 다시 본다.
+    places:
+      # 카카오 하루 무료 한도가 10만 건이다. 핀 300개 여행은 한 번 여는 데 보통 340번, 많으면 1,200번 부른다.
+      # 한 사람은 하루 15,200번, 여행 하나(6명)는 91,200번까지다.
+      person: { capacity: 8000, refill-per-minute: 5 }
+      # 한 주소는 하루 44,400번까지다. 여행을 여럿 만들어 사람을 늘려도 여기서 막힌다.
+      address: { capacity: 30000, refill-per-minute: 10 }
+    preview:
+      # 한 번에 바깥 링크를 20개까지 읽는다.
+      person: { capacity: 40, refill-per-minute: 4 }
+      address: { capacity: 150, refill-per-minute: 12 }
+    photo-upload:
+      # 한 장이 5MB까지다. 앨범에서 여러 장을 한꺼번에 넣는 것은 막지 않는다.
+      person: { capacity: 120, refill-per-minute: 30 }
+      address: { capacity: 600, refill-per-minute: 60 }
+    invite:
+      # 로그인 전이라 주소로만 센다. 한 사람이 들어올 때 두세 번 부른다.
+      address: { capacity: 120, refill-per-minute: 60 }
 
 management:
   endpoints:

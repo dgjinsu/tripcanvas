@@ -133,6 +133,13 @@ describe("errorMessage", () => {
     );
   });
 
+  it("호출 제한에 걸리면(429) 어디서든 기다리라고 한다(결정 0045)", () => {
+    const wait = "요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.";
+    for (const context of ["general", "invite", "join", "photo"] as const) {
+      expect(errorMessage(e(429, "TOO_MANY_REQUESTS"), context)).toBe(wait);
+    }
+  });
+
   it("입장에서 403은 만든 사람에게 카카오 로그인을 안내한다", () => {
     expect(errorMessage(e(403, "FORBIDDEN"), "join")).toBe(
       "만든 사람은 카카오로 로그인해서 들어와요.",
