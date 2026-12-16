@@ -254,6 +254,25 @@ describe("카카오 지도 어댑터", () => {
     expect(padding).toEqual([32, 32, 32, 32]);
   });
 
+  it("fitBounds: 아래를 더 비우면 남은 자리에 맞춘다", () => {
+    const container = document.createElement("div");
+    Object.defineProperty(container, "clientWidth", { value: 800 });
+    Object.defineProperty(container, "clientHeight", { value: 600 });
+    const view = createKakaoMapView(container);
+    const padding = { top: 100, right: 40, bottom: 300, left: 40 };
+    const spot = { lat: 35, lng: 129 };
+    view.fitBounds([spot], padding);
+    // 위 100과 아래 300을 뺀 자리의 가운데는 200이다.
+    const point = view.toPoint(spot);
+    expect(point.x).toBeCloseTo(400);
+    expect(point.y).toBeCloseTo(200);
+
+    view.fitBounds([spot, { lat: 35.2, lng: 129.2 }], padding);
+    expect(FakeMap.last.setBounds.mock.calls[0]?.slice(1)).toEqual([
+      100, 40, 300, 40,
+    ]);
+  });
+
   it("onViewChange, onIdle은 끄는 함수를 돌려주고 destroy가 남은 것을 모두 뗀다", () => {
     const view = createKakaoMapView(document.createElement("div"));
     const onChange = vi.fn();

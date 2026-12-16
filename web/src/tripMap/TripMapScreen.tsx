@@ -1,6 +1,4 @@
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -103,20 +101,24 @@ import {
 import {
   daySummary,
   mobileLayer,
+  sheetFitPadding,
   toolbarHint,
   type SheetSize,
 } from "./mobileSheet";
 import { buildLodgingRows, routeCenter } from "./lodgingViews";
+import { FocusPanel } from "./FocusPanel";
 import { FollowFrame, FollowStatus } from "./FollowStatus";
 import { InviteDialog } from "./InviteDialog";
 import { TripSettingsDialog } from "./TripSettingsDialog";
 import type { OwnerTools } from "./tripManage";
+import { createPanelFocus } from "./panelFocus";
 import { PinCard } from "./PinCard";
+import { PinPageLoader } from "./PinPageLoader";
 import { SearchBox } from "./SearchBox";
 import { StartGuide } from "./StartGuide";
 import { shouldShowStartGuide } from "./emptyTrip";
 import { TripBoard } from "./TripBoard";
-import { TripStatus } from "./TripStatus";
+import { PanelStatus, TripStatus } from "./TripStatus";
 import {
   buildCandidateRows,
   buildPinViews,
@@ -170,11 +172,6 @@ type Panel =
   | { type: "paste"; category?: Category }
   | { type: "lodging" }
   | null;
-
-// 핀 페이지(BlockNote)는 처음 열 때 불러온다. 여행 화면을 여는 데 편집기 코드를 기다리지 않는다.
-const PinPage = lazy(() =>
-  import("../pinPage/PinPage").then((module) => ({ default: module.PinPage })),
-);
 
 /** 지도를 처음 맞출 때 핀 둘레에 둘 여백(px) */
 const FIT_PADDING = 80;
@@ -321,6 +318,9 @@ export function TripMapScreen({
 
   const [map, setMap] = useState<MapView | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  const [panelFocus] = useState(() =>
+    createPanelFocus(() => document.querySelector<HTMLElement>(".trip-card")),
+  );
   // 초대·설정 다이얼로그의 "접속 중"
   const onlineIds = useOnlineIds(awareness);
   // 오늘 모드(결정 0049). 여행 기간 안이면 오늘 Day로 시작한다. 휴대폰 시트는 오늘만 보여 줄 수 있다.
@@ -496,11 +496,14 @@ export function TripMapScreen({
   useEffect(() => {
     // 누르는 중이면 건너뛴다. 다음 장소를 찾았을 때 다시 본다.
     if (map && fitsEarly && !earlyView.current && !press.current.down) {
-      moveMap.fitFirst(drawablePositions(pins, places));
+      moveMap.fitFirst(
+        drawablePositions(pins, places),
+        mobile ? sheetFitPadding(sheet, window.innerHeight) : undefined,
+      );
       earlyView.current = map.getView();
       press.current.sinceEarly = false;
     }
-  }, [map, moveMap, fitsEarly, pins, places]);
+  }, [map, moveMap, fitsEarly, pins, places, mobile, sheet]);
   useEffect(() => {
     if (!map || fitted.current || !settled) {
       return;
@@ -514,7 +517,10 @@ export function TripMapScreen({
     }
     const positions = drawablePositions(pins, places);
     if (positions.length > 0) {
-      moveMap.fitFirst(positions);
+      moveMap.fitFirst(
+        positions,
+        mobile ? sheetFitPadding(sheet, window.innerHeight) : undefined,
+      );
       return;
     }
     // 찾은 위치는 지도를 옮기는 데만 쓰고 어디에도 두지 않는다.
@@ -527,7 +533,7 @@ export function TripMapScreen({
       },
       () => undefined,
     );
-  }, [map, moveMap, settled, pins, places, search, trip.region]);
+  }, [map, moveMap, settled, pins, places, search, trip.region, mobile, sheet]);
 
   // 검색 결과를 띄운 채 찍거나 옮긴 좌표는 저장할 수 없다(결정 0007). 찍거나 끌기 전에 미리보기를 지운다.
   const clearSearch = useCallback(() => {
@@ -902,6 +908,14 @@ export function TripMapScreen({
       {board ? "지도 보기" : "보드 보기"}
     </button>
   );
+  // 휴대폰에서 화면 가득 여는 패널은 지도 위 상태 띠를 덮는다. 패널 안에 같은 상태를 둔다.
+  const panelStatus = mobile && (
+    <PanelStatus
+      state={state}
+      canEdit={canEdit}
+      onReconnect={() => connection.reconnect()}
+    />
+  );
   const searchView = canEdit && (
     <SearchBox
       text={searchText}
@@ -956,6 +970,7 @@ export function TripMapScreen({
 
       <aside
         className="trip-card card"
+        tabIndex={-1}
         data-sheet={mobile ? sheet : undefined}
         aria-label={mobile ? "일정 시트" : undefined}
       >
@@ -1104,6 +1119,11 @@ export function TripMapScreen({
         canEdit={canEdit}
         onReconnect={() => connection.reconnect()}
       >
+        {mobile && (
+          <p className="map-hint" role="status">
+            {hint}
+          </p>
+        )}
         {!board && <FollowStatus state={follow.state} onStop={follow.stop} />}
       </TripStatus>
       <FollowFrame leader={follow.state.leader} />
@@ -1115,13 +1135,18 @@ export function TripMapScreen({
         dismissed: guideClosed,
       }) && (
         <StartGuide
-          onSearch={() =>
-            document
-              .querySelector<HTMLInputElement>(
-                '.trip-card input[type="search"]',
-              )
-              ?.focus()
-          }
+          mobile={mobile}
+          onSearch={() => {
+            if (mobile) {
+              setSearchOpen(true);
+            } else {
+              document
+                .querySelector<HTMLInputElement>(
+                  '.trip-card input[type="search"]',
+                )
+                ?.focus();
+            }
+          }}
           onPaste={() => {
             setPasteSummary(null);
             setPanel({ type: "paste" });
@@ -1182,16 +1207,31 @@ export function TripMapScreen({
         <MobileAddButton onClick={() => setSearchOpen(true)} />
       )}
       {mobile && searchOpen && (
-        <div className="trip-panel screen mobile-search">
+        <FocusPanel
+          focus={panelFocus}
+          label="장소 검색"
+          className="screen mobile-search"
+          initial='input[type="search"]'
+          onKeyDown={(event) => {
+            // 입력칸에 글이 있으면 Esc는 글만 지운다. 한 번 더 누르면 닫는다.
+            if (
+              event.key === "Escape" &&
+              !(isTextTarget(event.target) && searchText !== "")
+            ) {
+              setSearchOpen(false);
+            }
+          }}
+        >
           <MobileScreenHead
             title="장소 검색"
             onBack={() => setSearchOpen(false)}
           />
+          {panelStatus}
           {searchView}
           <p className="faint">
             찾는 곳이 없으면 지도를 길게 눌러 직접 찍어요.
           </p>
-        </div>
+        </FocusPanel>
       )}
 
       {panel?.type === "people" && (
@@ -1231,7 +1271,8 @@ export function TripMapScreen({
         />
       )}
       {panel?.type === "paste" && canEdit && (
-        <div className="trip-panel wide">
+        <FocusPanel focus={panelFocus} label="붙여넣기" className="wide">
+          {panelStatus}
           <PastePanel
             state={pasteState}
             review={pasteReview}
@@ -1251,10 +1292,15 @@ export function TripMapScreen({
             onClose={() => setPanel(null)}
             {...(panel.category ? { category: panel.category } : {})}
           />
-        </div>
+        </FocusPanel>
       )}
       {panel?.type === "lodging" && (
-        <div className="trip-panel lodging-wide">
+        <FocusPanel
+          focus={panelFocus}
+          label="숙소 비교"
+          className="lodging-wide"
+        >
+          {panelStatus}
           <LodgingPanel
             rows={lodgingRows}
             lodging={lodging}
@@ -1295,39 +1341,46 @@ export function TripMapScreen({
             }
             onClose={() => setPanel(null)}
           />
-        </div>
+        </FocusPanel>
       )}
       {selectedPin && panel?.type === "page" && (
-        <div className="trip-panel pin-page-panel">
-          <Suspense
-            fallback={
-              <section className="card">
-                <p className="faint">페이지를 불러오는 중이에요.</p>
-              </section>
-            }
-          >
-            <PinPage
-              key={selectedPin.id}
-              tripId={trip.id}
-              documentName={pageDocumentName(trip.id, selectedPin.id) ?? ""}
-              token={token}
-              pin={selectedPin}
-              label={pinLabel(selectedPin, places)}
-              place={foundPlace(selectedPin, places)}
-              located={pinLocated(selectedPin, places)}
+        <FocusPanel
+          key={`page:${selectedPin.id}`}
+          focus={panelFocus}
+          label="핀 페이지"
+          className="pin-page-panel"
+        >
+          {mobile && (
+            <PanelStatus
+              viewOnly
+              state={state}
               canEdit={canEdit}
-              me={me}
-              findAddress={findAddress}
-              onBack={() => setPanel({ type: "pin", id: selectedPin.id })}
-              onClose={() => setPanel(null)}
+              onReconnect={() => connection.reconnect()}
             />
-          </Suspense>
-        </div>
+          )}
+          <PinPageLoader
+            tripId={trip.id}
+            documentName={pageDocumentName(trip.id, selectedPin.id) ?? ""}
+            token={token}
+            pin={selectedPin}
+            label={pinLabel(selectedPin, places)}
+            place={foundPlace(selectedPin, places)}
+            located={pinLocated(selectedPin, places)}
+            canEdit={canEdit}
+            me={me}
+            findAddress={findAddress}
+            onBack={() => setPanel({ type: "pin", id: selectedPin.id })}
+            onClose={() => setPanel(null)}
+          />
+        </FocusPanel>
       )}
       {selectedPin && panel?.type === "pin" && (
-        <div className="trip-panel">
+        <FocusPanel
+          key={`pin:${selectedPin.id}`}
+          focus={panelFocus}
+          label="핀 카드"
+        >
           <PinCard
-            key={selectedPin.id}
             pin={selectedPin}
             label={pinLabel(selectedPin, places)}
             place={foundPlace(selectedPin, places)}
@@ -1377,7 +1430,7 @@ export function TripMapScreen({
                 }
               : {})}
           />
-        </div>
+        </FocusPanel>
       )}
 
       {!canEdit && !mobile && (
@@ -1447,9 +1500,11 @@ export function TripMapScreen({
             숙소
           </button>
           {viewToggle}
-          <span className="faint" role="status">
-            {hint}
-          </span>
+          {!mobile && (
+            <span className="faint" role="status">
+              {hint}
+            </span>
+          )}
           {mobile && pastePlacing && (
             <button
               type="button"

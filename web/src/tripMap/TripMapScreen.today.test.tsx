@@ -26,7 +26,7 @@ import type {
 } from "../realtime/tripConnection";
 import { fakeMapLoader } from "../test/fakeMapView";
 import { fakeFetch, type FakeReply } from "../test/helpers";
-import { MOBILE_QUERY } from "./mobileSheet";
+import { MOBILE_QUERY, sheetFitPadding } from "./mobileSheet";
 import { visitedKey } from "./todayVisited";
 import { TripMapScreen } from "./TripMapScreen";
 
@@ -129,7 +129,7 @@ async function setup({
   );
   await waitFor(() => expect(loader.created()).not.toBeNull());
   await act(() => Promise.resolve());
-  return { doc, clock, api };
+  return { doc, clock, api, view: loader.created()! };
 }
 
 const panel = () => screen.getByRole("region", { name: "오늘 일정" });
@@ -151,6 +151,17 @@ describe("오늘 모드: 언제 보이나", () => {
       screen.getByRole("complementary", { name: "일정 시트" }).dataset.sheet,
     ).toBe("expanded");
     expect(screen.queryByRole("tablist")).toBeNull();
+  });
+
+  it("처음 지도를 맞출 때 펼친 시트가 덮는 만큼 아래를 비운다", async () => {
+    const doc = new Y.Doc();
+    addPin(doc, "동백섬", 35.01, 2);
+    addPin(doc, "광안리", 35.03, 2);
+    const { view } = await setup({ doc });
+    expect(view.fitBounds).toHaveBeenCalledExactlyOnceWith(
+      [expect.anything(), expect.anything()],
+      sheetFitPadding("expanded", window.innerHeight),
+    );
   });
 
   it("하루 여행도 그날에는 오늘 모드다", async () => {

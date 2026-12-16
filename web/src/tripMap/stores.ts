@@ -12,6 +12,7 @@ import {
   type RemoteDrag,
 } from "../presence/awareness";
 import type { KakaoPinRef, PlaceResolver } from "../places/placeResolver";
+import { createLookupRetry } from "./lookupRetry";
 import type { PlaceLookup } from "./pinViews";
 
 /** useSyncExternalStore에 그대로 넘길 수 있게 함수 속성으로 둔다 */
@@ -117,6 +118,7 @@ export const LOOKUP_NOTIFY_MS = 100;
  * 실패(error)는 다시 시도할 수 있고, 못 찾음(missing)은 그대로 둔다.
  * 같은 장소를 다른 검색어로 넣은 핀이 있으면, 한 검색어로 못 찾았을 때 아직 안 써 본 검색어로 다시 찾는다.
  * 실패(error)하면 다른 검색어로 넘어가지 않고 "다시 찾기"를 기다린다. 실패한 검색어는 써 본 것으로 치지 않는다.
+ * 호출 제한(429)에 걸린 장소만 시간이 지난 뒤 저절로 다시 찾는다(`lookupRetry.ts`). 기다리는 동안에도 실패로 둔다.
  */
 export function createPlaceLookupStore(
   resolver: Pick<PlaceResolver, "resolveKakaoPin" | "peek">,
@@ -168,10 +170,16 @@ export function createPlaceLookupStore(
     }
   };
 
+  const autoRetry = createLookupRetry(
+    (ref) => start(ref),
+    (placeId) => lookups.get(placeId)?.status === "error",
+  );
+
   const start = (ref: KakaoPinRef) => {
     const known = resolver.peek(ref.placeId);
     if (known) {
       set(ref.placeId, { status: "found", place: known });
+      autoRetry.settled(ref.placeId);
       return;
     }
     set(ref.placeId, { status: "loading" });
@@ -181,25 +189,30 @@ export function createPlaceLookupStore(
         addTo(tried, ref);
         // 기다리는 사이 검색 결과로 이미 찾았으면 덮어쓰지 않는다.
         if (lookups.get(ref.placeId)?.status === "found") {
+          autoRetry.settled(ref.placeId);
           return;
         }
         // 그사이 다른 핀의 검색 결과에서 이 장소가 나왔을 수 있다.
         const found = place ?? resolver.peek(ref.placeId);
         if (found) {
           set(ref.placeId, { status: "found", place: found });
+          autoRetry.settled(ref.placeId);
           return;
         }
         const next = untriedQuery(ref.placeId);
         if (next === undefined) {
           set(ref.placeId, { status: "missing" });
+          autoRetry.settled(ref.placeId);
         } else {
           start({ placeId: ref.placeId, query: next });
         }
       },
-      () => {
+      (error: unknown) => {
         if (lookups.get(ref.placeId)?.status !== "found") {
           set(ref.placeId, { status: "error" });
+          autoRetry.failed(ref, error);
         }
+        autoRetry.settled(ref.placeId);
       },
     );
   };
@@ -207,7 +220,11 @@ export function createPlaceLookupStore(
   return {
     subscribe(listener) {
       listeners.add(listener);
-      return () => listeners.delete(listener);
+      autoRetry.setActive(true);
+      return () => {
+        listeners.delete(listener);
+        autoRetry.setActive(listeners.size > 0);
+      };
     },
     getSnapshot: () => lookups,
     ensure(refs) {
@@ -228,6 +245,7 @@ export function createPlaceLookupStore(
     },
     retry(ref) {
       if (lookups.get(ref.placeId)?.status === "error") {
+        autoRetry.forget(ref.placeId);
         start(ref);
       }
     },

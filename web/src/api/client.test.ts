@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeFetch, problem } from "../test/helpers";
-import { ApiError, apiRequest, buildHeaders, readCookie } from "./client";
+import {
+  ApiError,
+  apiRequest,
+  buildHeaders,
+  readCookie,
+  readRetryAfter,
+} from "./client";
 import { errorMessage } from "./errorMessages";
 
 afterEach(() => {
@@ -166,5 +172,32 @@ describe("errorMessage", () => {
     expect(errorMessage(e(418, "TEAPOT"))).toBe(
       "문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.",
     );
+  });
+});
+
+describe("Retry-After", () => {
+  const now = Date.parse("2026-12-16T00:00:00Z");
+  it.each([
+    ["12", 12],
+    [" 0 ", 0],
+    ["Wed, 16 Dec 2026 00:00:30 GMT", 30],
+    ["Tue, 15 Dec 2026 00:00:00 GMT", 0],
+    ["곧", null],
+    ["", null],
+    [null, null],
+  ])("%s를 %s초로 읽는다", (value, seconds) => {
+    expect(readRetryAfter(value, now)).toBe(seconds);
+  });
+
+  it("실패 응답의 값을 오류에 담는다", async () => {
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        new Response("{}", { status: 429, headers: { "Retry-After": "7" } }),
+      ),
+    );
+    await expect(apiRequest("GET", "/api/x")).rejects.toMatchObject({
+      status: 429,
+      retryAfter: 7,
+    });
   });
 });

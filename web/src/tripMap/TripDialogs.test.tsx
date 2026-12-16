@@ -280,6 +280,40 @@ describe("여행 설정 (W43)", () => {
     await waitFor(() => expect(owner.deleteTrip).toHaveBeenCalled());
   });
 
+  it("Tab은 대화상자 안에서만 돌고, 삭제 확인은 초점을 받는다", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <button type="button">뒤 화면</button>
+        <TripSettingsDialog
+          trip={trip}
+          participants={participants}
+          meId="p-owner"
+          onlineIds={new Set()}
+          owner={ownerTools()}
+          onClose={() => undefined}
+        />
+      </>,
+    );
+    const dialog = screen.getByRole("dialog");
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "여행 삭제" }),
+    );
+    await user.tab();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(dialog.querySelector("button, input"));
+
+    await user.click(screen.getByRole("button", { name: "여행 삭제" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("group", { name: "여행 삭제 확인" }),
+    );
+    await user.click(screen.getByRole("button", { name: "취소" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "여행 삭제" }),
+    );
+  });
+
   it("편집 권한의 손님은 기본 정보만 고친다", () => {
     render(
       <TripSettingsDialog

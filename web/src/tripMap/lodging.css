@@ -4,8 +4,6 @@
   width: 780px;
   /* 왼쪽 여행 카드(300)와 겹치지 않게 줄인다 */
   max-width: calc(100% - 348px);
-  /* 아래 가운데 툴바를 가리지 않는다 */
-  max-height: calc(100% - 152px);
   /* 표의 칸 너비와 카드 배치는 창이 아니라 패널 너비를 따른다 */
   container: lodging / inline-size;
 }
@@ -521,14 +519,6 @@
   .lodging-photo {
     width: 64px;
     height: 64px;
-  }
-}
-
-/* 연결 끊김 띠는 가운데에 떠서 넓은 패널의 제목을 덮는다. 그동안 패널을 띠 아래로 내린다 */
-@media (min-width: 768px) {
-  .trip-screen:has(.offline-banner) .trip-panel.lodging-wide {
-    top: 96px;
-    max-height: calc(100% - 184px);
   }
 }
 

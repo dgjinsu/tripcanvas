@@ -54,6 +54,11 @@ p {
   outline-offset: 2px;
 }
 
+/* 코드로만 초점을 받는 상자. 배치에는 없는 것으로 친다 */
+.contents {
+  display: contents;
+}
+
 /* 지도가 없는 화면: 얇은 머리줄 아래에 내용을 가운데로 모은다. */
 .page {
   min-height: 100vh;

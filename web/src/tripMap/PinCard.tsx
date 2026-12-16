@@ -7,6 +7,7 @@ import {
   type Pin,
 } from "../collab/pins";
 import type { LatLng } from "../geo/latLng";
+import { useFocusHandoff } from "../components/useFocusHandoff";
 import { CategoryIcon } from "../map/CategoryIcon";
 import { CATEGORY_LABELS } from "../map/pinIcons";
 import { withSubject } from "../text/korean";
@@ -79,6 +80,7 @@ export function PinCard({
   const creator = participants.find((p) => p.id === pin.createdBy);
   const position = pin.kind === "dropped" ? pin.position : null;
   const [askDelete, setAskDelete] = useState(false);
+  const [deleteBox, handoffDelete] = useFocusHandoff<HTMLDivElement>();
   // 묻는 동안 남이 표를 모두 취소하거나 확정하면 묻지 않은 상태로 돌아간다. 묻는 조건은 렌더할 때마다 다시 본다.
   const needsAsk = voters.length > 0 && pin.confirmed === undefined;
   const voterNames = voters.map(
@@ -213,35 +215,55 @@ export function PinCard({
       {canEdit && pin.kind === "dropped" && position && (
         <p className="faint">핀을 끌어서 옮길 수 있어요.</p>
       )}
-      {canEdit &&
-        (askDelete && needsAsk ? (
-          <div className="ask-box" role="alertdialog" aria-label="장소 지우기">
-            <strong>
-              {withSubject(voterNames.join(", "))} 투표한 장소예요.
-            </strong>
-            <span>지우면 표도 함께 지워져요. 그래도 지울까요?</span>
-            <div className="row">
-              <button type="button" className="btn danger" onClick={onDelete}>
-                지우기
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => setAskDelete(false)}
-              >
-                취소
-              </button>
+      {canEdit && (
+        <div ref={deleteBox} className="contents">
+          {askDelete && needsAsk ? (
+            <div
+              className="ask-box"
+              role="alertdialog"
+              aria-label="장소 지우기"
+              tabIndex={-1}
+              data-focus-next
+            >
+              <strong>
+                {withSubject(voterNames.join(", "))} 투표한 장소예요.
+              </strong>
+              <span>지우면 표도 함께 지워져요. 그래도 지울까요?</span>
+              <div className="row">
+                <button type="button" className="btn danger" onClick={onDelete}>
+                  지우기
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    handoffDelete();
+                    setAskDelete(false);
+                  }}
+                >
+                  취소
+                </button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="btn danger"
-            onClick={() => (needsAsk ? setAskDelete(true) : onDelete())}
-          >
-            장소 지우기
-          </button>
-        ))}
+          ) : (
+            <button
+              type="button"
+              className="btn danger"
+              data-focus-next
+              onClick={() => {
+                if (needsAsk) {
+                  handoffDelete();
+                  setAskDelete(true);
+                } else {
+                  onDelete();
+                }
+              }}
+            >
+              장소 지우기
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -321,41 +343,57 @@ function ConfirmSection({
   onUnconfirm: () => void;
 }) {
   const [picking, setPicking] = useState(false);
+  const [box, handoff] = useFocusHandoff<HTMLDivElement>();
   const confirmed = pin.confirmed;
 
   if (!confirmed) {
     if (!canEdit) {
       return null;
     }
-    if (!picking) {
-      return (
-        <button
-          type="button"
-          className="btn primary"
-          onClick={() => setPicking(true)}
-        >
-          확정
-        </button>
-      );
-    }
     return (
-      <div className="pin-section" role="group" aria-label="확정할 Day">
-        <span className="field-label">어느 Day에 갈까요?</span>
-        <DayPicks
-          days={days}
-          current={undefined}
-          onPick={(picked) => {
-            setPicking(false);
-            onConfirm(picked);
-          }}
-        />
-        <button
-          type="button"
-          className="btn small"
-          onClick={() => setPicking(false)}
-        >
-          취소
-        </button>
+      <div ref={box} className="contents">
+        {picking ? (
+          <div
+            className="pin-section"
+            role="group"
+            aria-label="확정할 Day"
+            tabIndex={-1}
+            data-focus-next
+          >
+            <span className="field-label">어느 Day에 갈까요?</span>
+            <DayPicks
+              days={days}
+              current={undefined}
+              onPick={(picked) => {
+                handoff();
+                setPicking(false);
+                onConfirm(picked);
+              }}
+            />
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => {
+                handoff();
+                setPicking(false);
+              }}
+            >
+              취소
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="btn primary"
+            data-focus-next
+            onClick={() => {
+              handoff();
+              setPicking(true);
+            }}
+          >
+            확정
+          </button>
+        )}
       </div>
     );
   }
@@ -363,25 +401,40 @@ function ConfirmSection({
   const by = participants.find((p) => p.id === confirmed.by);
   const who = by ? withSubject(by.nickname) : "누군가";
   return (
-    <div className="pin-section confirmed-box">
-      <strong>확정한 장소예요</strong>
-      <span className="faint">
-        {confirmed.at !== null
-          ? `${who} ${formatMoment(confirmed.at)}에 확정했어요.`
-          : `${who} 확정했어요.`}
-      </span>
-      {canEdit ? (
-        <div role="group" aria-label="Day">
-          <DayPicks days={days} current={day} onPick={onSetDay} />
-        </div>
-      ) : (
-        <span>{day === null ? "Day를 정하지 않았어요." : `Day ${day}`}</span>
-      )}
-      {canEdit && (
-        <button type="button" className="btn small" onClick={onUnconfirm}>
-          확정 되돌리기
-        </button>
-      )}
+    <div ref={box} className="contents">
+      <div
+        className="pin-section confirmed-box"
+        role="group"
+        aria-label="확정"
+        tabIndex={-1}
+        data-focus-next
+      >
+        <strong>확정한 장소예요</strong>
+        <span className="faint">
+          {confirmed.at !== null
+            ? `${who} ${formatMoment(confirmed.at)}에 확정했어요.`
+            : `${who} 확정했어요.`}
+        </span>
+        {canEdit ? (
+          <div role="group" aria-label="Day">
+            <DayPicks days={days} current={day} onPick={onSetDay} />
+          </div>
+        ) : (
+          <span>{day === null ? "Day를 정하지 않았어요." : `Day ${day}`}</span>
+        )}
+        {canEdit && (
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => {
+              handoff();
+              onUnconfirm();
+            }}
+          >
+            확정 되돌리기
+          </button>
+        )}
+      </div>
     </div>
   );
 }

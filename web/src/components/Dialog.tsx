@@ -1,9 +1,34 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import "./dialog.css";
 
+const FOCUSABLE =
+  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+/** Tab이 뒤 화면으로 나가지 않게 대화상자 안에서 돌린다 */
+function keepTabInside(event: KeyboardEvent, dialog: HTMLElement) {
+  const items = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  const first = items[0];
+  const last = items.at(-1);
+  const active = document.activeElement;
+  const outside = !dialog.contains(active);
+  if (!first || !last) {
+    event.preventDefault();
+  } else if (
+    event.shiftKey &&
+    (outside || active === first || active === dialog)
+  ) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (outside || active === last)) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 /**
  * 화면 가운데에 뜨는 대화상자. 뒤를 흐리게 덮는다.
  * Esc와 바깥 누르기, 닫기 단추로 닫는다. 열면 대화상자로 포커스를 옮기고 닫으면 돌려놓는다.
+ * 열려 있는 동안 Tab은 대화상자 안에서만 돈다.
  */
 export function Dialog({
   title,
@@ -38,6 +63,8 @@ export function Dialog({
       if (event.key === "Escape") {
         event.stopPropagation();
         close.current();
+      } else if (event.key === "Tab" && ref.current) {
+        keepTabInside(event, ref.current);
       }
     };
     window.addEventListener("keydown", onKey, true);
