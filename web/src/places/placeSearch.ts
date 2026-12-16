@@ -22,8 +22,12 @@ export const PLACE_SEARCH_DEBOUNCE_MS = 300;
 export const PLACE_SEARCH_ATTRIBUTION = "장소 검색: 카카오맵 오픈 API";
 
 export interface PlaceSearch {
-  /** `GET /api/places/search`. page는 1~3이다. */
-  searchPlaces(query: string, page: number): Promise<PlaceSearchResult>;
+  /** `GET /api/places/search`. page는 1~3이다. `center`가 있으면 그 자리에서 가까운 결과가 먼저 온다. */
+  searchPlaces(
+    query: string,
+    page: number,
+    center?: LatLng,
+  ): Promise<PlaceSearchResult>;
   /** `GET /api/places/address`. */
   addressAt(latlng: LatLng): Promise<Address>;
 }
@@ -49,7 +53,8 @@ export function normalizePlaceQuery(text: string): string | null {
  */
 export function createApiPlaceSearch(getToken: () => string): PlaceSearch {
   return {
-    searchPlaces: (query, page) => searchPlaces(getToken(), query, page),
+    searchPlaces: (query, page, center) =>
+      searchPlaces(getToken(), query, page, center),
     addressAt: (latlng) => addressAt(getToken(), latlng),
   };
 }

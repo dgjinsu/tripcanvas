@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import { fakeFetch, problem } from "../test/helpers";
 import { createApiPlaceSearch } from "./placeSearch";
+import { createTripArea } from "./tripArea";
 import { createPlaceSearchBox, IDLE_SEARCH_STATE } from "./placeSearchBox";
 import {
   controlledSearch,
@@ -48,6 +49,8 @@ describe("createPlaceSearchBox", () => {
     expect(box.getState()).toEqual({
       status: "done",
       query: "부산",
+      pinQuery: "부산",
+      area: null,
       places: [place("1"), place("2")],
       page: 1,
       isEnd: false,
@@ -246,7 +249,12 @@ describe("createPlaceSearchBox", () => {
       [searchRoute("해운대", 1)]: page([place("1")], true),
     });
     vi.stubGlobal("fetch", fetch);
-    const box = createPlaceSearchBox(createApiPlaceSearch(() => "jwt"));
+    const box = createPlaceSearchBox(
+      createTripArea(
+        createApiPlaceSearch(() => "jwt"),
+        "",
+      ),
+    );
 
     box.setInput("해운대");
     await vi.advanceTimersByTimeAsync(300);
@@ -264,7 +272,12 @@ describe("createPlaceSearchBox", () => {
         [searchRoute("해운대", 1)]: problem(502, "KAKAO_UNAVAILABLE"),
       }).fetch,
     );
-    const box = createPlaceSearchBox(createApiPlaceSearch(() => "jwt"));
+    const box = createPlaceSearchBox(
+      createTripArea(
+        createApiPlaceSearch(() => "jwt"),
+        "",
+      ),
+    );
 
     box.setInput("해운대");
     await vi.advanceTimersByTimeAsync(300);

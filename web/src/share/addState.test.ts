@@ -23,6 +23,7 @@ function row(fields: Partial<PasteRow> = {}): PasteRow {
     searched: "자갈치시장",
     find: { type: "found", places: [place("1")] },
     chosen: place("1"),
+    byName: false,
     spot: null,
     include: true,
     category: "other",

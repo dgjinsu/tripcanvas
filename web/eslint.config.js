@@ -7,7 +7,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  globalIgnores(["dist", "coverage"]),
+  globalIgnores(["dist", "coverage", "playwright-report", "test-results"]),
   {
     files: ["**/*.{ts,tsx,js}"],
     extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
@@ -26,6 +26,15 @@ export default defineConfig([
   {
     files: ["*.{ts,js}"],
     languageOptions: { globals: globals.node },
+  },
+  {
+    files: ["e2e/**/*.ts"],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    // 브라우저에 그대로 주는 가짜 카카오 지도 SDK
+    files: ["e2e/fakes/*.js"],
+    languageOptions: { globals: globals.browser },
   },
   {
     files: ["**/*.js"],

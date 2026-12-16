@@ -248,6 +248,45 @@ describe("여행 지도 화면", () => {
     expect(within(card).getByText("051-000-0000")).toBeTruthy();
   });
 
+  it("여행 지역에서 가까운 순서로 찾고, 핀에는 지역을 붙인 검색어만 남긴다. 지역을 고치면 새 지역으로 찾는다", async () => {
+    const near = (query: string, lat: number, lng: number) =>
+      `${searchUrl(query)}&lat=${lat}&lng=${lng}`;
+    const found = { status: 200, body: { places: [market], isEnd: true } };
+    const { api, doc, map, showTrip } = setup({
+      routes: {
+        [searchUrl("busan")]: found,
+        [searchUrl("jeju")]: {
+          status: 200,
+          body: {
+            places: [{ ...market, placeId: "j", lat: 33.4, lng: 126.5 }],
+            isEnd: true,
+          },
+        },
+        [near("gukje", 35.1, 129.03)]: found,
+        [near("olle", 33.4, 126.5)]: found,
+      },
+    });
+    await map();
+    const box = screen.getByRole("searchbox", { name: "장소 검색" });
+    await userEvent.type(box, "gukje");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "국제시장 추가" }),
+    );
+    expect(readPins(doc)).toMatchObject([
+      { kakao: { placeId: "k-market", query: "busan gukje" } },
+    ]);
+    expect(JSON.stringify(readPins(doc))).not.toContain("129.03");
+
+    showTrip({ ...trip, region: "jeju" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "olle");
+    await waitFor(() =>
+      expect(api.calls.at(-1)?.url).toBe(
+        near("olle", 33.4, 126.5).replace("GET ", ""),
+      ),
+    );
+  });
+
   it("남이 넣은 카카오 핀은 이 화면이 검색어로 다시 찾고, 못 찾으면 목록에만 둔다", async () => {
     const doc = new Y.Doc();
     const { api, map } = setup({
@@ -258,6 +297,11 @@ describe("여행 지도 화면", () => {
           body: { places: [market], isEnd: true },
         },
         [searchUrl("closed shop")]: {
+          status: 200,
+          body: { places: [], isEnd: true },
+        },
+        // "closed"를 지역으로 보고도 찾아 본다(결정 0040).
+        [searchUrl("closed")]: {
           status: 200,
           body: { places: [], isEnd: true },
         },

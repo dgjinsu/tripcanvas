@@ -1,15 +1,9 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { formatKm } from "../geo/distance";
 import { CategoryIcon } from "../map/CategoryIcon";
-import type { PinRow } from "./pinViews";
+import { LOCATED_TEXT, type PinRow } from "./pinViews";
 import { DROP_ATTRIBUTES, type RouteDropTarget } from "./routeDrag";
 import type { GripHandlers, RouteDrag } from "./useRouteDrag";
-
-const LOCATED_TEXT = {
-  loading: "위치를 찾는 중이에요",
-  missing: "위치를 찾지 못함",
-  error: "위치를 찾지 못했어요",
-} as const;
 
 /** 끌기 손잡이 아이콘. 점 여섯 개 */
 export function GripIcon() {

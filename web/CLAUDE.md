@@ -1,6 +1,6 @@
 # web/
 
-화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06)를 쓴다. 휴대폰의 공유하기로 받은 링크를 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
+화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06)를 쓴다. 휴대폰의 공유하기로 받은 링크를 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
 
 ## 명령
 
@@ -13,6 +13,7 @@
 | `npm run build` | 타입 검사 후 `dist/`로 빌드 |
 | `npm run preview` | 빌드 결과를 띄워 보기 |
 | `npm test` | Vitest 한 번 실행 |
+| `npm run e2e` | 숙소 고르기 E2E 한 번 실행. 아래 'E2E'를 본다 |
 | `npm run lint` | ESLint와 Prettier 검사 |
 | `npm run format` | Prettier로 고치기 |
 | `npm run typecheck` | 타입 검사만 |
@@ -70,6 +71,13 @@ src/
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
+e2e/
+  lodging.e2e.ts  숙소 고르기 장면
+  stack.ts        DB와 서버를 띄우고 치운다(Playwright globalSetup)
+  settings.ts     E2E 포트와 가짜 값
+  seed.ts         여행과 초대를 테스트 DB에 넣기
+  vite.config.ts  E2E용 화면 설정
+  fakes/          가짜 카카오 로컬 서버, 가짜 지도 SDK, 지어낸 장소
 ```
 
 - `api/`, `auth/`, `trip/`, `text/`, `geo/`, `places/`는 React를 가져오지 않는 순수 함수다. 화면에서 쓸 계산은 여기에 두고 테스트한다.
@@ -135,6 +143,7 @@ src/
   - `readRoute(doc, Day 수)`는 확정 핀만 Day마다 나눈다. 숙소 핀, 기간 밖 Day, 모양이 틀린 항목은 Day가 없는 확정 핀으로 본다.
   - 숙소 핀은 `confirmed`를 읽지 않는다. 숙소 확정은 `lodging`으로만 한다.
   - 순서 바꾸기와 Day 사이 옮기기는 `moveStop(doc, pinId, day, 앞 핀 id, 뒤 핀 id, origin)` 하나로 한다. 키가 같은 이웃이면 뒤쪽 항목의 키를 같은 트랜잭션에서 다시 짓는다(결정 0025).
+  - 보드에서 놓기는 `placePin(doc, pinId, day, 앞 핀 id, 뒤 핀 id, ctx)`다. 후보면 확정과 자리를 한 트랜잭션에서 쓰고, 이미 확정한 핀이면 자리만 옮긴다(결정 0038).
 - 숙소 확정은 `collab/lodging.ts`가 쓴다(결정 0026).
   - `confirmLodging(doc, pinId, 밤 목록, ctx)`는 고른 밤을 모두 한 트랜잭션에서 쓴다. 이미 이 숙소인 밤도 다시 쓴다. 숙소 핀이 아니면 `false`다.
   - `unconfirmLodging`은 지금도 이 숙소를 가리키는 밤만 지운다.
@@ -153,9 +162,14 @@ src/
 - 검색 입력칸은 `createPlaceSearchBox`를 `useSyncExternalStore`로 구독한다.
   - 화면을 떠날 때는 `setInput("")`으로 비운다. 기다리는 검색과 받는 중인 응답을 버린다.
   - `dispose()`는 상자를 다시 쓸 수 없게 닫는다. StrictMode가 이펙트를 두 번 돌리면 닫힌 상자를 쓰게 되니 화면에서는 부르지 않는다.
-- 결과로 카카오 핀을 만들 때 `kakao.query`는 입력칸 글이 아니라 `state.query`를 쓴다. 결과를 찾은 검색어여야 다시 찾을 때 같은 장소가 나온다.
+- 검색 입력칸과 붙여넣기는 여행 지역에서 가까운 결과를 먼저 받는다(`tripArea.ts`, 결정 0040).
+  - 여행 화면마다 `createTripArea(search, 지역)` 하나를 둔다. 지역이 바뀌면 `setRegion`을 부른다.
+  - 이어 받는 쪽은 1쪽 결과의 `area`를 넘긴다. 그사이 지역이 바뀌어도 같은 지역으로 찾는다.
+  - 지역의 중심 좌표는 이 객체의 메모리에만 둔다. 지역을 못 찾으면 좌표 없이 찾는다.
+- 결과로 카카오 핀을 만들 때 `kakao.query`는 입력칸 글이 아니라 `state.pinQuery`를 쓴다. 가까운 순서로 찾았으면 "부산 스타벅스"처럼 지역이 앞에 붙는다. 이 값이어야 다시 찾을 때 같은 장소가 나온다.
 - 핀을 만든 뒤 `resolver.remember(place)`를 부른다. 방금 만든 핀을 다시 찾지 않는다.
 - 카카오 핀은 여행 화면마다 `createPlaceResolver` 하나로 다시 찾는다. 먼저 `peek(placeId)`를 보고, 없으면 `resolveKakaoPin`을 부른다.
+  - 검색어 그대로 없으면 `splitRegionQuery`로 지역과 이름을 나눠 그 지역의 중심 좌표로 다시 찾는다. 지금 여행 지역은 보지 않는다(결정 0040).
   - `null`이면 후보 목록에 "위치를 찾지 못함"을 보여 준다.
   - 던지면 "다시 찾기"로 다시 시도할 수 있다.
   - 같은 장소를 다른 검색어로 넣은 핀이 있으면, 한 검색어로 못 찾았을 때 아직 안 써 본 검색어로 다시 찾는다.
@@ -201,7 +215,7 @@ src/
 - 상태 표시는 이렇게 한다(결정 0037).
   - 연결 표시는 `connectionNotice.ts`가 정한다. 이어져 있거나 잇는 중이면 여행 카드의 딱지(`ConnectionBadge`), 끊기거나 문서를 못 열거나 거절되면 지도 위 가운데의 띠(`TripStatus`)다. 둘을 함께 보이지 않는다.
   - 띠에는 고친 내용이 어디에 남는지 적는다. 편집 권한이고 `localLoaded`면 "이 기기에 남아 있어요", 보기 권한이면 기기에 저장하지 않는다고 쓴다. `rejected`가 아니면 `지금 연결`을 둔다.
-  - 보기 권한이면 지도 위 가운데에 "보기 전용으로 보고 있어요"를 띄우고, 아래 툴바(`보기`)에 `후보 보기`와 `숙소`만 둔다. 핀 카드의 투표·확정 자리에는 보기 전용이라 할 수 없다고 적는다.
+  - 보기 권한이면 지도 위 가운데에 "보기 전용으로 보고 있어요"를 띄우고, 아래 툴바(`보기`)에 `후보 보기`, `숙소`, `보드 보기`만 둔다. 핀 카드의 투표·확정 자리에는 보기 전용이라 할 수 없다고 적는다.
   - 빈 여행이면 시작 안내(`StartGuide`)를 띄운다. `emptyTrip.ts`의 `shouldShowStartGuide`가 정한다. 편집 권한, 핀 0개, 패널이 닫혀 있고, 이 화면에서 서버와 한 번이라도 맞췄을 때다. 기기 저장본만으로는 믿지 않는다. y-indexeddb는 저장본이 비어 있어도 다 읽었다고 알린다.
   - 상태 화면 CSS는 `tripMap/stateScreens.css`, 지도가 없는 상태 화면은 `pages/statePages.css`에 있다.
 - 저장소는 `useSyncExternalStore`로 구독한다.
@@ -243,7 +257,8 @@ src/
   - 상태는 `pasteReview.ts`에 있다. 패널을 닫아도 확인 중인 줄을 지킨다.
   - 글 길이와 후보 수는 `places/pastedText.ts`의 `pasteProblem`으로 보내기 전에 막는다. 서버와 같은 방법으로 센다.
   - 넣기는 `collab/candidates.ts`의 `addCandidates`로 한 트랜잭션에서 한다. 같은 카카오 장소의 핀이 있으면 "이미 있음"이다.
-  - 카카오 핀의 검색어는 결과를 찾은 검색어(`row.searched`)다. 입력칸 글이 아니다.
+  - 카카오 핀의 검색어는 결과를 찾은 검색어(`row.searched`)다. 입력칸 글이 아니다. 지역이 앞에 붙을 수 있다.
+  - 결과가 여럿이어도 여행 지역 안에 이름이 같은 곳이 하나면 바로 고른다(`placeByName`, `row.byName`).
   - `지도에서 직접 찍기`를 고른 동안의 우클릭은 그 줄의 자리가 된다. 지도의 미리보기를 지우고 찍는다.
   - 링크 사진은 `referrerPolicy="no-referrer"`로 그린다. 원본 링크와 사진 주소는 `isWebUrl`을 지난 값만 쓴다.
 - 날짜별 동선(F-07)은 이렇게 보여 준다.
@@ -256,6 +271,16 @@ src/
   - 놓을 때의 문서를 기준으로 쓴다. 끌기를 시작할 때의 Day는 보지 않는다(결정 0025).
   - 지도는 Day마다 Day 색 선으로 잇는다(`buildRouteLines`). 고른 Day는 두께 4, 다른 Day는 두께 3에 투명도 0.3이다. 후보 탭이면 모두 두께 3에 투명도 0.8이다.
   - 고른 Day가 아닌 동선 핀은 흐리게(`dimmed`) 그린다.
+- 보드 보기(F-07, W41)는 툴바의 `보드 보기`로 연다. 데스크톱에만 있다(결정 0038).
+  - `TripBoard`가 지도를 덮는다. `.trip-screen`의 `data-view="board"`가 지도를 `visibility: hidden`으로, 여행 카드를 `display: none`으로 숨긴다. 둘 다 DOM에는 남는다. CSS는 `board.css`다.
+  - 놓은 자리의 뜻은 `boardViews.ts`의 `boardDrop`(끌기)과 `sideStep`(키보드)이 정한다. 문서에는 `moveStop`, `placePin`, `setPinDay(null)` 가운데 하나를 한 번 부른다.
+  - 확정할지 옮길지는 `dropEffect`가 정한다. 끌기를 시작할 때 후보였던 카드만 확정한다. 확정 장소를 끄는 사이 남이 되돌렸으면 쓰지 않는다.
+  - 화면에서 Day가 없는 장소를 후보 칸에 놓으면 쓰지 않는다. `setPinDay(null)`은 기간 밖 Day의 항목도 지우기 때문이다.
+  - 끌기는 `useRouteDrag`를 같이 쓴다. `grip`은 손잡이, `card`는 카드 전체다. `card`는 마우스만 받고, 끌기로 정해진 뒤에 포인터를 잡는다. 먼저 잡으면 카드 안 단추가 click을 받지 못한다.
+  - 놓을 자리 찾기도 같다. Day 칸 전체에 `data-route-list`, 카드에 `data-route-row`, 후보 칸에 `data-drop-unscheduled`를 붙인다.
+  - 가장자리 밀기는 `useEdgeScroll`이 한다. 목록이 밀리면 `useRouteDrag`가 놓을 자리를 다시 찾는다.
+  - 숙소 카드에는 손잡이와 끌기를 두지 않는다. 시작·끝 숙소는 `dayPlan`으로 계산한다.
+  - 붙여넣기의 `지도에서 직접 찍기`와 장소 위치 보기는 지도 보기로 바꾼다.
 - 숙소 후보 비교(F-13)는 툴바의 `숙소`로 오른쪽 넓은 패널(`LodgingPanel`)을 연다(결정 0027).
   - 줄은 `lodgingViews.ts`의 `buildLodgingRows`로 만들고 `sortLodgingRows`로 득표순, 가격순, 동선 거리순으로 정렬한다. 값이 없는 줄은 맨 뒤다.
   - 동선 중심은 숙소가 아닌 확정 장소의 평균이다(`routeCenter`). 지도에 고를 수 없는 점(`CENTER_PIN_ID`)으로 그린다.
@@ -331,6 +356,20 @@ src/
   - 여행 화면 전체를 띄우는 테스트는 `vi.mock("../map/kakaoMapView")`로 `loadKakaoMap`을 바꾼다.
 - 접속 상태는 `src/test/awarenessPair.ts`의 `createAwarenessGroup(n)`으로 기기 여러 대를 흉내 낸다. 끝에 `destroyAwareness`를 부른다.
 - 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`). 사진 블록의 주소 채우기와 지우기도 여기서 본다.
+
+## E2E (`e2e/`)
+
+브라우저 E2E는 숙소 고르기 장면 하나만 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에 있다.
+
+- 처음 한 번은 `web/`과 `realtime/`에서 `npm ci`를 하고, `web/`에서 `npx playwright install --only-shell chromium`으로 브라우저를 받는다. Docker가 켜져 있고 JDK 21이 있어야 한다.
+- `npm run e2e`가 PostgreSQL 컨테이너, 가짜 카카오, API 서버, 실시간 서버, 화면을 띄우고 끝나면 치운다. 개발 DB와 루트 `.env`는 쓰지 않는다.
+- 포트는 화면 5177, API 8094, 실시간 1244, 가짜 카카오 8194, DB 5444다. 이미 쓰고 있으면 시작하지 않는다.
+- 실패하면 `npx playwright show-report`로 trace와 화면 사진을 본다. 서버 로그는 `e2e/logs/`에 있다.
+- 파일 이름은 `*.e2e.ts`다. Vitest는 `src/`의 `*.test.ts(x)`만 돌린다.
+- 요소는 역할과 이름으로 찾는다. 고정된 시간을 기다리지 않고 화면 상태를 기다린다.
+- 화면 글을 바꾸면 이 테스트의 글도 같이 바꾼다.
+- 카카오 SDK에서 새로 쓰는 것이 생기면 `kakao.d.ts`와 함께 `e2e/fakes/kakaoMapSdk.js`에도 더한다.
+- 새 바깥 주소를 부르면 테스트가 실패한다. `lodging.e2e.ts`의 `replaceOutside`에 가짜를 더한다.
 
 ## 규칙
 

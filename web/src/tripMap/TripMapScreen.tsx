@@ -38,7 +38,13 @@ import {
   type Category,
   type PinWriteContext,
 } from "../collab/pins";
-import { confirmPin, moveStop, setPinDay, unconfirmPin } from "../collab/route";
+import {
+  confirmPin,
+  moveStop,
+  placePin,
+  setPinDay,
+  unconfirmPin,
+} from "../collab/route";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
 import type { TripFormValues } from "../trip/tripForm";
@@ -56,6 +62,7 @@ import { setPresenceField } from "../presence/awareness";
 import { pinDragHandlers } from "../presence/senders";
 import { useMapPresence, useOnlineIds } from "../presence/usePresence";
 import { createPlaceResolver } from "../places/placeResolver";
+import { createTripArea } from "../places/tripArea";
 import { createApiPlaceSearch } from "../places/placeSearch";
 import {
   createPlaceSearchBox,
@@ -100,6 +107,7 @@ import { PinCard } from "./PinCard";
 import { SearchBox } from "./SearchBox";
 import { StartGuide } from "./StartGuide";
 import { shouldShowStartGuide } from "./emptyTrip";
+import { TripBoard } from "./TripBoard";
 import { TripStatus } from "./TripStatus";
 import {
   buildCandidateRows,
@@ -205,8 +213,13 @@ export function TripMapScreen({
   // 되돌리기는 따로 치우지 않는다. 연결을 닫으면 문서가 없어지고 그때 함께 없어진다.
   const [undo] = useState(() => createTripUndo(doc));
   const [search] = useState(() => createApiPlaceSearch(() => token));
-  const [resolver] = useState(() => createPlaceResolver(search));
-  const [searchBox] = useState(() => createPlaceSearchBox(search));
+  // 여행 지역에서 가까운 장소를 먼저 찾는다(결정 0040). 지역의 좌표는 이 객체의 메모리에만 있다.
+  const [area] = useState(() => createTripArea(search, trip.region));
+  useEffect(() => area.setRegion(trip.region), [area, trip.region]);
+  const [resolver] = useState(() =>
+    createPlaceResolver(search, { centers: area }),
+  );
+  const [searchBox] = useState(() => createPlaceSearchBox(area));
   const [lookupStore] = useState(() => createPlaceLookupStore(resolver));
   const [pinsStore] = useState(() => createPinsStore(doc));
   const [remoteStore] = useState(() => createRemotePinStore(awareness));
@@ -216,6 +229,7 @@ export function TripMapScreen({
     createPasteReview({
       preview: (text) => previewCandidates(trip.id, token, text),
       search,
+      nearby: area,
     }),
   );
   const days = useMemo(
@@ -307,6 +321,9 @@ export function TripMapScreen({
   const [sheet, setSheet] = useState<SheetSize>("collapsed");
   const sheetDrag = useSheetDrag(sheet, setSheet);
   const [searchOpen, setSearchOpen] = useState(false);
+  // 보드 보기(F-07). 데스크톱에만 있다. 지도는 그대로 두고 위를 덮는다(결정 0038).
+  const [view, setView] = useState<"map" | "board">("map");
+  const board = view === "board" && !mobile;
   const dragPresence = useMapPresence(map, awareness);
 
   const ctx: PinWriteContext = useMemo(
@@ -644,6 +661,7 @@ export function TripMapScreen({
   const focusPlace = (place: Place) => {
     // 휴대폰은 검색이 지도를 가린다. 고른 장소를 지도에서 보게 검색을 닫는다. 미리보기는 남긴다.
     setSearchOpen(false);
+    setView("map");
     if (map) {
       map.setView(
         { lat: place.lat, lng: place.lng },
@@ -654,7 +672,7 @@ export function TripMapScreen({
 
   const addPlace = (place: Place) => {
     // 핀의 검색어는 입력칸 글이 아니라 이 결과를 찾은 검색어다. 다시 찾을 때 같은 결과가 나와야 한다.
-    const query = searchState.query;
+    const query = searchState.pinQuery;
     if (!query) {
       return;
     }
@@ -736,7 +754,24 @@ export function TripMapScreen({
     searchOpen,
     pastePlacing,
   });
-  const hint = toolbarHint({ undoNote, pastePlacing, mobile });
+  const hint = toolbarHint({ undoNote, pastePlacing, mobile, board });
+  const tripHeader = (
+    <TripHeader
+      trip={trip}
+      {...((canEdit && onSaveTrip) || owner
+        ? { onOpenSettings: () => setPanel({ type: "settings" }) }
+        : {})}
+    />
+  );
+  const viewToggle = !mobile && (
+    <button
+      type="button"
+      className="btn"
+      onClick={() => setView(board ? "map" : "board")}
+    >
+      {board ? "지도 보기" : "보드 보기"}
+    </button>
+  );
   const searchView = canEdit && (
     <SearchBox
       text={searchText}
@@ -755,6 +790,7 @@ export function TripMapScreen({
     <div
       className="trip-screen"
       data-layer={mobile ? layer : undefined}
+      data-view={board ? "board" : undefined}
       style={
         sheetDrag.height !== null
           ? ({ "--sheet-h": `${sheetDrag.height}px` } as CSSProperties)
@@ -794,12 +830,7 @@ export function TripMapScreen({
             handlers={sheetDrag.handlers}
           />
         )}
-        <TripHeader
-          trip={trip}
-          {...((canEdit && onSaveTrip) || owner
-            ? { onOpenSettings: () => setPanel({ type: "settings" }) }
-            : {})}
-        />
+        {tripHeader}
         <ConnectionBadge state={state} />
         {!mobile && searchView}
         <TripTabs
@@ -885,6 +916,39 @@ export function TripMapScreen({
         />
       </aside>
 
+      {board && (
+        <TripBoard
+          header={
+            <>
+              {tripHeader}
+              <ConnectionBadge state={state} />
+            </>
+          }
+          days={days}
+          candidates={candidateRows}
+          unscheduled={unscheduledRows}
+          route={route}
+          lodging={lodging}
+          lodgingStates={stayStates}
+          pins={pins}
+          places={places}
+          votes={votes}
+          participants={participants}
+          selections={remote.selections}
+          selectedId={selectedId}
+          canEdit={canEdit}
+          onMove={(pinId, day, at) =>
+            moveStop(doc, pinId, day, at.before, at.after, undo.origin)
+          }
+          onConfirm={(pinId, day, at) =>
+            placePin(doc, pinId, day, at.before, at.after, ctx)
+          }
+          onClearDay={(pinId) => setPinDay(doc, pinId, null, undo.origin)}
+          onSelect={showPin}
+          onRetry={retryRow}
+        />
+      )}
+
       <TripStatus
         state={state}
         canEdit={canEdit}
@@ -894,7 +958,7 @@ export function TripMapScreen({
         pinCount: pins.length,
         everSynced,
         canEdit,
-        panelOpen: panel !== null,
+        panelOpen: panel !== null || board,
         dismissed: guideClosed,
       }) && (
         <StartGuide
@@ -1015,6 +1079,7 @@ export function TripMapScreen({
             onStartPlacing={(key) => {
               if (key !== null) {
                 clearSearch();
+                setView("map");
               }
               pasteReview.startPlacing(key);
             }}
@@ -1154,14 +1219,16 @@ export function TripMapScreen({
 
       {!canEdit && !mobile && (
         <div className="trip-toolbar" role="toolbar" aria-label="보기">
-          <button
-            type="button"
-            className="btn"
-            aria-pressed={tab === CANDIDATES_TAB}
-            onClick={() => setTab(CANDIDATES_TAB)}
-          >
-            후보 보기
-          </button>
+          {!board && (
+            <button
+              type="button"
+              className="btn"
+              aria-pressed={tab === CANDIDATES_TAB}
+              onClick={() => setTab(CANDIDATES_TAB)}
+            >
+              후보 보기
+            </button>
+          )}
           <button
             type="button"
             className="btn"
@@ -1170,6 +1237,7 @@ export function TripMapScreen({
           >
             숙소
           </button>
+          {viewToggle}
         </div>
       )}
       {(canEdit || mobile) && (
@@ -1215,6 +1283,7 @@ export function TripMapScreen({
           >
             숙소
           </button>
+          {viewToggle}
           <span className="faint" role="status">
             {hint}
           </span>
