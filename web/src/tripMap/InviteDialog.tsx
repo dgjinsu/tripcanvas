@@ -3,7 +3,7 @@ import type { Participant } from "../api/endpoints";
 import type { Role } from "../auth/participantToken";
 import { Dialog } from "../components/Dialog";
 import { Notice } from "../components/ui";
-import { InviteLinkRow, MemberList } from "./TripSharing";
+import { InviteLinkRow, MemberList, type MemberFollow } from "./TripSharing";
 import { inviteCodeOf, ROLE_LABELS, type OwnerTools } from "./tripManage";
 import { useAsyncAction } from "./useAsyncAction";
 
@@ -19,6 +19,7 @@ export function InviteDialog({
   meId,
   onlineIds,
   owner,
+  follow,
   onClose,
 }: {
   tripTitle: string;
@@ -26,6 +27,7 @@ export function InviteDialog({
   meId: string;
   onlineIds: ReadonlySet<string>;
   owner: OwnerTools | null;
+  follow?: MemberFollow;
   onClose: () => void;
 }) {
   const renew = useAsyncAction("manage");
@@ -97,6 +99,7 @@ export function InviteDialog({
           participants={participants}
           meId={meId}
           onlineIds={onlineIds}
+          {...(follow ? { follow } : {})}
           {...(owner ? { onRemove: owner.removeParticipant } : {})}
         />
       </div>

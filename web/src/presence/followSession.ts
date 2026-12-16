@@ -51,14 +51,14 @@ export interface KnownPins {
 /** 앱이 지도를 옮기는 함수. 지도를 바로 부르지 않고 이것을 쓴다 */
 export interface MapMoves {
   /** 여행을 열 때 핀이 모두 보이게 맞춘다. 따라가기를 시작한 뒤에는 하지 않는다 */
-  fitFirst(positions: readonly LatLng[]): void;
+  fitFirst: (positions: readonly LatLng[]) => void;
   /** 여행을 열 때 여행 지역을 보여 준다. 따라가기를 시작한 뒤에는 하지 않는다 */
-  showRegion(position: LatLng, level: number): void;
+  showRegion: (position: LatLng, level: number) => void;
   /** 핀이 아닌 카카오 장소로 옮긴다 */
-  toPlace(position: LatLng, level: number): void;
-  toPin(pinId: string, position: LatLng, level?: number): void;
+  toPlace: (position: LatLng, level: number) => void;
+  toPin: (pinId: string, position: LatLng, level?: number) => void;
   /** 남의 커서가 있는 곳으로 옮긴다 */
-  toCursor(position: LatLng): void;
+  toCursor: (position: LatLng) => void;
 }
 
 export interface FollowSession {

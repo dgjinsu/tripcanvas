@@ -148,6 +148,13 @@ function CopyIcon() {
   );
 }
 
+/** 참여자 목록에서 따라가기 */
+export interface MemberFollow {
+  /** 지금 따라가는 참여자 id */
+  leaderId: string | null;
+  onToggle: (participantId: string) => void;
+}
+
 /**
  * 참여자 목록. 접속 중인지와 만든 사람을 보여 준다. 내보낸 사람은 빠진다.
  * 만든 사람이 보면 다른 사람 줄에 `내보내기`가 있다. 한 번 더 물은 뒤 내보낸다.
@@ -157,12 +164,15 @@ export function MemberList({
   meId,
   onlineIds,
   onRemove,
+  follow,
 }: {
   participants: readonly Participant[];
   meId: string;
   onlineIds: ReadonlySet<string>;
   /** 만든 사람이면 있다. 실패하면 던진다 */
   onRemove?: (participantId: string) => Promise<void>;
+  /** 있으면 접속 중인 다른 사람 줄에 `따라가기`가 있다(결정 0048) */
+  follow?: MemberFollow;
 }) {
   const rows = buildMemberRows(participants, meId, onlineIds);
   const [asking, setAsking] = useState<string | null>(null);
@@ -202,6 +212,19 @@ export function MemberList({
               </span>
             </div>
             {participant.owner && <span className="sub small">만든 사람</span>}
+            {follow && online && !isMe && (
+              <button
+                type="button"
+                className="btn small"
+                aria-label={`${participant.nickname} 화면 따라가기`}
+                aria-pressed={follow.leaderId === participant.id}
+                onClick={() => follow.onToggle(participant.id)}
+              >
+                {follow.leaderId === participant.id
+                  ? "그만 따라가기"
+                  : "따라가기"}
+              </button>
+            )}
             {onRemove && canRemoveMember(true, participant) && (
               <button
                 type="button"

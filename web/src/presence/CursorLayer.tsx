@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { MapView } from "../map/mapView";
+import type { LatLng, MapView } from "../map/mapView";
 import { otherDevices, remoteCursors, type AwarenessLike } from "./awareness";
 import { createCursorRenderer } from "./cursorRenderer";
 import "./presence.css";
@@ -11,9 +11,12 @@ import "./presence.css";
 export function CursorLayer({
   map,
   awareness,
+  onGoTo,
 }: {
   map: MapView;
   awareness: AwarenessLike;
+  /** 화면 밖 커서를 눌러 그곳으로 지도를 옮긴다. 렌더마다 같은 함수여야 한다. 기본은 지도를 바로 옮긴다 */
+  onGoTo?: (position: LatLng) => void;
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
 
@@ -22,7 +25,11 @@ export function CursorLayer({
     if (!layer) {
       return;
     }
-    const renderer = createCursorRenderer({ map, layer });
+    const renderer = createCursorRenderer({
+      map,
+      layer,
+      ...(onGoTo ? { onGoTo } : {}),
+    });
     const sync = () =>
       renderer.setCursors(
         remoteCursors(otherDevices(awareness.getStates(), awareness.clientID)),
@@ -33,7 +40,7 @@ export function CursorLayer({
       awareness.off("change", sync);
       renderer.stop();
     };
-  }, [map, awareness]);
+  }, [map, awareness, onGoTo]);
 
   return (
     <div ref={layerRef} className="cursor-layer" data-testid="cursor-layer" />

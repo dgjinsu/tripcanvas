@@ -97,3 +97,22 @@
 .presence-avatars li + li {
   margin-left: -6px;
 }
+
+/* 남의 아바타를 누르면 그 사람의 지도를 따라간다 */
+.presence-follow {
+  display: flex;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.presence-follow:hover,
+.presence-follow:focus-visible,
+.presence-follow[aria-pressed="true"] {
+  position: relative;
+  outline: 2px solid var(--accent, #2563eb);
+  outline-offset: 1px;
+}

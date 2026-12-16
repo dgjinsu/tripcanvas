@@ -60,11 +60,14 @@ export function createCursorRenderer(options: {
   /** 지도 상자와 같은 자리, 같은 크기의 층 */
   layer: HTMLElement;
   insets?: EdgeInsets;
+  /** 화면 밖 커서를 눌렀을 때. 기본은 지도를 바로 옮긴다 */
+  onGoTo?: (position: LatLng) => void;
   requestFrame?: (callback: (time: number) => void) => number;
   cancelFrame?: (handle: number) => void;
 }): CursorRenderer {
   const { map, layer } = options;
   const insets = options.insets ?? EDGE_INSETS;
+  const goTo = options.onGoTo ?? ((position) => map.panTo(position));
   const requestFrame =
     options.requestFrame ?? ((cb) => window.requestAnimationFrame(cb));
   const cancelFrame =
@@ -169,7 +172,7 @@ export function createCursorRenderer(options: {
         };
         element.addEventListener("click", () => {
           if (item.edge) {
-            map.panTo(item.cursor.position);
+            goTo(item.cursor.position);
           }
         });
         layer.appendChild(element);

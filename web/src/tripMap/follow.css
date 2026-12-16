@@ -1,0 +1,72 @@
+/* 따라가기(결정 0048). 모양은 docs/mockups/DraftB.dc.html의 따라가는 중 띠를 따른다. */
+
+.follow-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 44;
+  border: 4px solid var(--follow-color);
+  pointer-events: none;
+}
+
+/* 참여자 색은 모두 흰 글자와 4.5:1을 넘는다. */
+.follow-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.follow-bar,
+.follow-note {
+  box-sizing: border-box;
+  max-width: 100%;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.follow-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 16px;
+  background: var(--follow-color);
+  color: #fff;
+}
+
+.follow-stop {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.follow-stop:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.follow-note {
+  padding: 8px 14px;
+  background: var(--card);
+  color: var(--text);
+}
+
+@media (max-width: 767px) {
+  /* 머리줄 아래에 둔다. 머리줄의 참여자 단추로 따라갈 사람을 바꾼다. */
+  .trip-status:has(.follow-status) {
+    top: calc(68px + env(safe-area-inset-top));
+    width: calc(100% - 24px);
+  }
+
+  .follow-stop {
+    height: 44px;
+  }
+}
