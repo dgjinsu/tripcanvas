@@ -86,6 +86,13 @@ function itemsToKeep(step: StackItem, doc: Y.Doc): Set<Y.Item> {
     const content = contentOf(block);
     if (content) {
       keep.add(content);
+      // 글 칸도 남긴다. 지우면 남이 새 글 칸에 쓰고, 다시 하기로 옛 글 칸이 돌아와 둘이 뒤섞인다.
+      const inside = elementOf(content);
+      for (const child of inside ? liveChildren(inside) : []) {
+        if (elementOf(child) instanceof Y.XmlText) {
+          keep.add(child);
+        }
+      }
     }
   };
 
@@ -144,7 +151,8 @@ export function protectLastStep(undo: Y.UndoManager): void {
   const mayDelete = undo.deleteFilter;
   undo.deleteFilter = (item) => {
     // Yjs는 단계를 목록에서 꺼낸 뒤 지울 항목마다 묻는다. 목록에 있으면 다른 단계를 되돌리는 중이다.
-    if (step !== null && !undo.undoStack.includes(step)) {
+    // 되돌릴 것이 없어 조용히 버려진 단계가 남아 있을 수 있으니, 다시 하기에서는 거르지 않는다.
+    if (undo.undoing && step !== null && !undo.undoStack.includes(step)) {
       // 첫 물음은 아무것도 지우기 전에 온다.
       keep ??= itemsToKeep(step, undo.doc);
       if (keep.has(item)) {

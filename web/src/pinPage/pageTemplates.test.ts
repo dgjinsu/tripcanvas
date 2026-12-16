@@ -449,4 +449,46 @@ describe("틀을 넣은 뒤의 다른 되돌리기", () => {
     expect(lines(a.editor)).toEqual([BLANK_LINE]);
     expect(a.editor.document).toEqual(b.editor.document);
   });
+
+  it("되돌릴 것이 없어 버려진 뒤 다시 하기를 눌러도 남의 글이 남는다", async () => {
+    const { a, b } = await sharedLodging();
+    const check = a.editor.document.find((x) => x.type === "checkListItem");
+    if (!check) throw new Error("틀에 체크 칸이 있다");
+    a.editor.updateBlock(check, { type: "bulletListItem" });
+    a.editor.undo();
+    sync(a.doc, b.doc);
+    b.editor.insertBlocks(
+      [{ type: "paragraph", content: "수영복" }],
+      check.id,
+      "after",
+    );
+    b.editor.setTextCursorPosition(lineOf(b.editor, "수영복"), "end");
+    b.editor.nestBlock();
+    b.editor.removeBlocks(
+      b.editor.document.slice(0, -1).filter((x) => x.id !== check.id),
+    );
+    sync(a.doc, b.doc);
+    a.editor.undo();
+    a.editor.redo();
+    sync(a.doc, b.doc);
+    expect(JSON.stringify(a.editor.document)).toContain("수영복");
+    expect(a.editor.document).toEqual(b.editor.document);
+  });
+
+  it("남은 빈 줄에 남이 쓴 뒤 다시 하고 또 되돌리면 남의 글만 남는다", async () => {
+    const { a, b } = await sharedLodging();
+    b.editor.removeBlocks(b.editor.document.slice(-1));
+    sync(a.doc, b.doc);
+    a.editor.undo();
+    sync(a.doc, b.doc);
+    write(b.editor, "메모");
+    sync(a.doc, b.doc);
+    a.editor.redo();
+    sync(a.doc, b.doc);
+    expect(textsOf(a.editor).join("|")).toContain("메모");
+    a.editor.undo();
+    sync(a.doc, b.doc);
+    expect(textsOf(a.editor)).toEqual(["메모"]);
+    expect(a.editor.document).toEqual(b.editor.document);
+  });
 });
