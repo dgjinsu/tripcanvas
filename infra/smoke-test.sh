@@ -130,6 +130,12 @@ eventually "Prometheus가 DB 지표를 긁는다" 30 \
 eventually "Loki에 API 서버 로그가 쌓인다" 45 \
   'g "$GRAFANA/api/datasources/proxy/uid/loki/loki/api/v1/query_range" --data-urlencode "query={service=\"api\"}" --data-urlencode "limit=1" | grep -q "\"values\":\[\["'
 check "대시보드가 올라가 있다" 'g "$GRAFANA/api/dashboards/uid/tripcanvas" | grep -q "트립캔버스 운영"'
+eventually "Nginx, 실시간 서버, Loki를 두드려 본 결과가 쌓인다" 45 \
+  'g "$GRAFANA/api/datasources/proxy/uid/prometheus/api/v1/query" --data-urlencode "query=sum(probe_success)" | grep -q "\"3\"\]"'
+eventually "서버 디스크를 잰다" 45 \
+  'g "$GRAFANA/api/datasources/proxy/uid/prometheus/api/v1/query" --data-urlencode "query=node_filesystem_avail_bytes{mountpoint=~\".*alloy/data\"}" | grep -q "\"value\":\["'
+rules=$(g "$GRAFANA/api/v1/provisioning/alert-rules" | grep -o '"provenance":"file"' | wc -l | tr -d ' ')
+check "경보 규칙이 올라가 있다 ($rules개)" '[ "$rules" = 8 ]'
 
 echo "== 백업"
 # MSYS_NO_PATHCONV: Git Bash가 /opt/... 인자를 Windows 경로로 바꾸지 않게 한다. Linux에서는 아무 일도 하지 않는다.

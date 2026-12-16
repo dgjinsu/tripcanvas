@@ -1,0 +1,291 @@
+# 경보 규칙(결정 0044). Grafana가 뜰 때 읽는다. 화면에서는 고치지 못한다.
+# 울리면 무엇을 할지는 infra/README.md의 '경보'에 있다. 규칙을 바꾸면 그 표도 고친다.
+#
+# 규칙마다 조회(A)의 값이 기준(C)을 넘은 채로 for만큼 이어지면 울린다.
+# Prometheus가 멈추면 '지표를 볼 수 없다'만, Loki가 멈추면 '서비스가 응답하지 않는다'만 울린다. 나머지 규칙은 마지막 상태로 둔다.
+# 여기의 $labels, $values는 Grafana가 경보를 만들 때 채운다. 환경 변수로 바뀌지 않는다.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: 서버
+    folder: 트립캔버스
+    interval: 1m
+    rules:
+      # 값이 1이면 응답한다. api는 지표를 긁었는지, postgres는 exporter가 DB에 붙었는지로 본다(exporter가 멈춰도 0이다).
+      # nginx, realtime, loki는 Alloy가 두드린다. Alloy가 멈추면 셋의 값이 끊기므로, 2분 동안 새 값이 없을 때만 alloy를 0으로 만든다.
+      # 5분은 배포를 기다리는 시간이다. 배포하면 API 서버와 실시간 서버가 1~2분 꺼진다.
+      - uid: service-down
+        title: 서비스가 응답하지 않는다
+        for: 5m
+        noDataState: KeepLast
+        execErrState: KeepLast
+        annotations:
+          summary: '{{ $labels.service }} 서비스가 5분 넘게 응답하지 않는다.'
+          todo: '서버에서 docker compose -f compose.prod.yml ps로 상태를 보고 logs --tail 100으로 이유를 찾는다.'
+          resolved: '{{ $labels.service }} 서비스가 다시 응답한다.'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: |
+                min by (service) (
+                  label_replace(up{job="api"}, "service", "api", "", "")
+                  or label_replace(pg_up or up{job="postgres"} == 0, "service", "postgres", "", "")
+                  or probe_success
+                  or label_replace(absent_over_time(probe_success[2m]) - 1, "service", "alloy", "", "")
+                )
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+
+      # Prometheus가 답하면 조회는 늘 1이라 울리지 않는다. 조회가 실패할 때만 울린다.
+      # 위 규칙에 합치면 Prometheus 하나가 멈췄을 때 모든 서비스가 멈췄다고 알리게 된다.
+      - uid: prometheus-down
+        title: 지표를 볼 수 없다
+        for: 5m
+        noDataState: Alerting
+        execErrState: Alerting
+        annotations:
+          summary: 'prometheus 서비스가 5분 넘게 응답하지 않는다. 그동안 서비스, 디스크, 오류 경보가 울리지 못한다.'
+          todo: '서버에서 docker compose -f compose.prod.yml ps로 상태를 보고 logs --tail 100 prometheus에서 이유를 찾는다.'
+          resolved: 'prometheus 서비스가 다시 응답한다.'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: vector(1)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+
+      # Alloy의 볼륨이 있는 디스크, 곧 서버의 Docker 폴더가 있는 디스크다.
+      - uid: disk-almost-full
+        title: 서버 디스크가 거의 찼다
+        for: 10m
+        noDataState: OK
+        execErrState: KeepLast
+        annotations:
+          summary: '서버 디스크를 {{ printf "%.0f" $values.A.Value }}% 썼다.'
+          todo: '서버에서 df -h와 docker system df로 무엇이 큰지 본다. 사진과 backups/가 먼저다.'
+          resolved: '서버 디스크에 자리가 생겼다.'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: |
+                100 * (1 - min(
+                  node_filesystem_avail_bytes{mountpoint="/var/lib/alloy/data"}
+                  / node_filesystem_size_bytes{mountpoint="/var/lib/alloy/data"}
+                ))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [85] }
+
+      # certbot은 만료 30일 전부터 갱신한다. 10일 남았다면 갱신이 여러 번 실패한 것이다.
+      # 첫 인증서를 받지 못하면 7일짜리 임시 인증서가 남으므로 그때도 울린다.
+      - uid: certificate-expiring
+        title: HTTPS 인증서가 곧 끝난다
+        for: 30m
+        noDataState: OK
+        execErrState: KeepLast
+        annotations:
+          summary: 'HTTPS 인증서가 {{ printf "%.0f" $values.A.Value }}일 뒤에 끝난다. 자동 갱신이 되지 않고 있다.'
+          todo: '서버에서 docker compose -f compose.prod.yml logs certbot에서 실패한 이유를 본다.'
+          resolved: 'HTTPS 인증서가 새로 바뀌었다.'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: (min(probe_ssl_earliest_cert_expiry{service="nginx"}) - time()) / 86400
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [10] }
+
+      # 카카오 실패는 아래 규칙이 따로 본다. /actuator는 헬스 체크라 뺀다.
+      # 오류 지표는 첫 오류가 나야 생긴다. increase는 처음 생긴 값을 세지 않아서, 10분 안에 생긴 지표는 값을 그대로 더한다.
+      - uid: api-5xx
+        title: API 서버 오류가 늘었다
+        for: 2m
+        noDataState: OK
+        execErrState: KeepLast
+        annotations:
+          summary: 'API 서버가 10분 동안 5xx를 {{ printf "%.0f" $values.A.Value }}번 돌려줬다.'
+          todo: 'Grafana의 Explore에서 {service="api"} 로그를 본다. 배포한 직후면 이전 커밋으로 되돌린다.'
+          resolved: 'API 서버의 5xx가 10분에 5번 아래로 줄었다.'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: |
+                sum(
+                  (
+                    http_server_requests_seconds_count{job="api",status=~"5..",uri!~"/actuator.*|/api/places/.*"}
+                    unless http_server_requests_seconds_count offset 10m
+                  )
+                  or increase(http_server_requests_seconds_count{job="api",status=~"5..",uri!~"/actuator.*|/api/places/.*"}[10m])
+                ) or vector(0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gte, params: [5] }
+
+      # 장소 API(검색, 주소, 가까운 역, 이동 시간)의 5xx는 카카오가 답하지 않거나 거절했다는 뜻이다. 실패(A)가 성공(B)보다 많을 때만 울린다.
+      - uid: kakao-failing
+        title: 카카오 호출이 계속 실패한다
+        for: 5m
+        noDataState: OK
+        execErrState: KeepLast
+        annotations:
+          summary: '카카오 장소·길찾기 호출이 10분 동안 {{ printf "%.0f" $values.A.Value }}번 실패했다. 성공보다 많다.'
+          todo: 'Explore에서 {service="api"} |= "카카오 로컬 API"로 상태 코드를 본다. 401이면 REST 키, 429면 하루 한도, 시간 초과면 카카오 장애다.'
+          resolved: '카카오가 다시 답하거나, 실패가 더 나오지 않는다.'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: |
+                sum(
+                  (
+                    http_server_requests_seconds_count{job="api",status=~"5..",uri=~"/api/places/.*"}
+                    unless http_server_requests_seconds_count offset 10m
+                  )
+                  or increase(http_server_requests_seconds_count{job="api",status=~"5..",uri=~"/api/places/.*"}[10m])
+                ) or vector(0)
+          - refId: B
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: B
+              instant: true
+              expr: sum(increase(http_server_requests_seconds_count{job="api",status="200",uri=~"/api/places/.*"}[10m])) or vector(0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              expression: $A >= 3 && $A > $B
+
+  # 백업 컨테이너의 로그로 본다. 로그 문구는 backup/backup.sh와 photos.sh에 있다. 문구를 바꾸면 여기도 고친다.
+  # 손으로 돌린 백업(exec)은 컨테이너 로그에 남지 않아 세지 않는다.
+  - orgId: 1
+    name: 백업
+    folder: 트립캔버스
+    interval: 5m
+    rules:
+      # 26시간은 하루에 여유 두 시간을 더한 값이다.
+      # 처음 띄운 서버는 아직 덤프가 없는 것이 맞다. 26시간보다 오래된 백업 로그가 있을 때만 본다.
+      - uid: backup-missing
+        title: DB 백업이 하루 넘게 없다
+        for: 10m
+        noDataState: OK
+        execErrState: KeepLast
+        annotations:
+          summary: '26시간 동안 DB 덤프를 뜬 기록이 없다.'
+          todo: '서버에서 ls -lh backups/와 docker compose -f compose.prod.yml logs backup을 본다. 먼저 손으로 한 번 백업한다.'
+          resolved: 'DB 덤프를 다시 떴다.'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              queryType: instant
+              expr: |
+                (
+                  (sum(count_over_time({service="backup"} |= "덤프를 떴다" [26h])) or vector(0)) == bool 0
+                ) * (
+                  (sum(count_over_time({service="backup"}[300h] offset 26h)) or vector(0)) > bool 0
+                )
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+
+      # 마지막 결과가 실패면 1이다. 다시 성공하면 풀린다.
+      # 사진 백업은 실패하면 10분 뒤에 다시 한다. 한 번 더 해 볼 때까지 기다리려고 15분을 둔다.
+      - uid: backup-failed
+        title: 백업이 실패했다
+        for: 15m
+        noDataState: OK
+        execErrState: KeepLast
+        annotations:
+          summary: '{{ if eq $labels.service "photo-backup" }}사진{{ else }}DB{{ end }} 백업이 실패했고 아직 다시 성공하지 못했다.'
+          todo: '서버에서 docker compose -f compose.prod.yml logs {{ $labels.service }}에서 이유를 본다. 고친 뒤 손으로 한 번 백업한다.'
+          resolved: '{{ if eq $labels.service "photo-backup" }}사진{{ else }}DB{{ end }} 백업이 다시 성공했다.'
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              queryType: instant
+              expr: |
+                last_over_time(
+                  {service=~"backup|photo-backup"}
+                  |~ "덤프를 떴다|사진을 받았다|실패했다|못했다|저장소에 없는 사진"
+                  | label_format failed=`{{ if or (contains "덤프를 떴다" __line__) (contains "사진을 받았다" __line__) }}0{{ else }}1{{ end }}`
+                  | unwrap failed [26h]
+                ) by (service)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }

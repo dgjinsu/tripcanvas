@@ -1,0 +1,49 @@
+# 경보를 어디로, 어떤 글로 보낼지 정한다(결정 0044). 화면에서는 고치지 못한다.
+# 주소는 서버 .env의 ALERT_WEBHOOK_URL이다. 비면 경보는 Grafana 화면에만 뜬다.
+# 이 파일의 ${이름}은 Grafana가 뜰 때 환경 변수로 바뀐다.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Discord
+    receivers:
+      - uid: discord
+        type: discord
+        settings:
+          url: ${ALERT_WEBHOOK_URL}
+          title: '{{ template "tripcanvas.title" . }}'
+          message: '{{ template "tripcanvas.message" . }}'
+
+policies:
+  - orgId: 1
+    receiver: Discord
+    # 이름이 같은 경보는 한 통으로 묶는다. 규칙을 1분마다 보므로, 조금 늦게 잡힌 것도 함께 담으려고 90초를 기다린다.
+    group_by: [alertname]
+    group_wait: 90s
+    group_interval: 5m
+    # 풀리지 않으면 하루에 한 번 다시 보낸다.
+    repeat_interval: 24h
+    routes:
+      # 웹훅 주소가 있으면 '.+'라서 모든 경보가 여기에 걸린다. 없으면 빈 값이라 아무 경보도 걸리지 않는다(compose.prod.yml).
+      - receiver: Discord
+        object_matchers:
+          - [alertname, "=~", "${ALERT_WEBHOOK_MATCH}"]
+      # 웹훅 주소가 없을 때 모든 경보가 여기로 온다. 화면에는 뜨고 보내지는 않는다.
+      - receiver: Discord
+        mute_time_intervals: [항상]
+
+muteTimes:
+  - orgId: 1
+    name: 항상
+    time_intervals:
+      - weekdays: ["sunday:saturday"]
+
+templates:
+  - orgId: 1
+    name: tripcanvas
+    template: |
+      {{ define "tripcanvas.title" }}{{ if .Alerts.Firing }}[경보]{{ else }}[풀림]{{ end }} 트립캔버스: {{ .CommonLabels.alertname }}{{ end }}
+      {{ define "tripcanvas.message" }}{{ range .Alerts.Firing }}**[경보]** {{ .Annotations.summary }}
+        할 일: {{ .Annotations.todo }}
+      {{ end }}{{ range .Alerts.Resolved }}**[풀림]** {{ .Annotations.resolved }}
+      {{ end }}{{ end }}
