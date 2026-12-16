@@ -211,7 +211,7 @@ describe("댓글 순서", () => {
     expect(raw(b)["p2:b2"]).toMatchObject({ at: 1_000 });
   });
 
-  it("가장 큰 시각 뒤에도 읽을 수 있는 시각으로 쓴다", () => {
+  it("가장 큰 시각 뒤에도 읽을 수 있는 시각으로 쓴다. 이때만 순서는 id로 정해진다", () => {
     const [a] = pair();
     a.doc.transact(() =>
       tripMaps(a.doc).comments.set("p1:c0", {
@@ -221,7 +221,8 @@ describe("댓글 순서", () => {
       }),
     );
     a.say("p1", "c1");
-    expect(a.ids("p1")).toEqual(["c0", "c1"]);
+    expect(raw(a)["p1:c1"]).toMatchObject({ at: 8.64e15 });
+    expect(readComments(a.doc).get("p1")).toHaveLength(2);
   });
 
   it("끊긴 채 쓴 댓글은 쓴 시각 자리에 들어간다. 시각이 같으면 id 순서다", () => {
@@ -300,6 +301,7 @@ describe("댓글 동시 편집", () => {
     a.undo.undo();
     sync(a, b);
     expect(b.ids("p1")).toEqual(["c1"]);
+    expect(raw(a)).toEqual(raw(b));
     expect(b.erase("p1", "c1")).toBe(true);
   });
 
@@ -316,6 +318,58 @@ describe("댓글 동시 편집", () => {
     a.undo.redo();
     sync(a, b);
     expect(b.ids("p2")).toEqual(["c1"]);
+    expect(raw(a)).toEqual(raw(b));
+  });
+
+  it("핀 지우기를 다시 하면 그사이 쓴 댓글도 숨고, 되돌리면 보인다(받아들인 한계)", () => {
+    const [a, b] = pair();
+    deletePin(a.doc, "p1", a.undo.origin);
+    a.undo.undo();
+    sync(a, b);
+    a.say("p1", "c1", 1);
+    b.say("p1", "c2", 2);
+    sync(a, b);
+    expect(a.undo.redo()).toBe(true);
+    sync(a, b);
+    expect(readComments(b.doc).size).toBe(0);
+    expect(a.undo.undo()).toBe(true);
+    sync(a, b);
+    expect(b.ids("p1")).toEqual(["c1", "c2"]);
+    expect(raw(a)).toEqual(raw(b));
+  });
+
+  it("댓글을 지운 뒤 남이 핀을 지웠으면, 되돌려도 보이지 않는다", () => {
+    const [a, b] = pair();
+    a.say("p1", "c1");
+    sync(a, b);
+    a.erase("p1", "c1");
+    sync(a, b);
+    deletePin(b.doc, "p1", b.undo.origin);
+    sync(a, b);
+    a.undo.undo();
+    sync(a, b);
+    expect(readComments(a.doc).size).toBe(0);
+    expect(raw(a)).toEqual(raw(b));
+  });
+
+  it("상한 근처에서 둘이 동시에 쓰면 조금 넘고, 넘은 댓글도 모두 읽는다", () => {
+    const [a, b] = pair();
+    a.doc.transact(() => {
+      for (let i = 1; i < TRIP_COMMENTS_MAX; i += 1) {
+        tripMaps(a.doc).comments.set(`p1:x${i}`, {
+          by: "u1",
+          at: i,
+          text: "말",
+        });
+      }
+    });
+    sync(a, b);
+    expect(a.say("p1", "c1")).toBe("added");
+    expect(b.say("p1", "c2")).toBe("added");
+    sync(a, b);
+    expect(b.ids("p1")).toHaveLength(TRIP_COMMENTS_MAX + 1);
+    expect(raw(a)).toEqual(raw(b));
+    expect(a.say("p1", "c3")).toBe("full");
   });
 
   it("핀을 지우면 이름이 이어지는 다른 핀의 댓글은 남는다", () => {

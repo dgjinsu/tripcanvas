@@ -1530,10 +1530,7 @@ export function TripMapScreen({
             comments={
               <PinComments
                 comments={pinComments}
-                unreadCount={
-                  pinComments.filter((c) => isUnread(c, seenComments, meId))
-                    .length
-                }
+                isUnread={(comment) => isUnread(comment, seenComments, meId)}
                 participants={participants}
                 canEdit={canEdit}
                 canDelete={(comment) =>

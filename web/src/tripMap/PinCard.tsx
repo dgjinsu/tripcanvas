@@ -92,6 +92,10 @@ export function PinCard({
   // 묻는 동안 남이 표와 댓글을 모두 지우거나 확정하면 묻지 않은 상태로 돌아간다. 조건은 렌더할 때마다 다시 본다.
   const needsAsk =
     (voters.length > 0 && pin.confirmed === undefined) || commentCount > 0;
+  // 묻지 않은 상태로 돌려놓는다. 두면 남이 다시 투표하거나 댓글을 쓸 때 누르지 않은 확인 칸이 뜬다.
+  if (askDelete && !needsAsk) {
+    setAskDelete(false);
+  }
   const voterNames = voters.map(
     (voterId) =>
       participants.find((p) => p.id === voterId)?.nickname ?? "알 수 없는 사람",
@@ -228,7 +232,7 @@ export function PinCard({
       )}
       {canEdit && (
         <div ref={deleteBox} className="contents">
-          {askDelete && needsAsk ? (
+          {askDelete ? (
             <div
               className="ask-box"
               role="alertdialog"

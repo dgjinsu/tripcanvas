@@ -58,8 +58,13 @@ const synced: ConnectionState = {
 };
 const REMOTE = Symbol("remote");
 
+// jsdom에는 scrollIntoView가 없다.
+const scrollIntoView = vi.fn();
+Element.prototype.scrollIntoView = scrollIntoView;
+
 afterEach(() => {
   cleanup();
+  scrollIntoView.mockClear();
   localStorage.clear();
   vi.unstubAllGlobals();
 });
@@ -152,6 +157,8 @@ describe("핀 댓글", () => {
     await userEvent.type(input(), "여긴 주차가 안 돼{Enter}");
     expect(textsOf(doc, ids[0]!)).toEqual(["여긴 주차가 안 돼"]);
     expect(input().value).toBe("");
+    // 쓰는 중에는 입력칸이 카드 밖으로 밀리지 않게 따라간다.
+    expect(scrollIntoView).toHaveBeenCalled();
     await userEvent.type(input(), "버스로 가자");
     await userEvent.click(card().getByRole("button", { name: "남기기" }));
     act(() => void say(doc, ids[0]!, "p-owner", "좋아"));
@@ -250,7 +257,7 @@ describe("핀 댓글", () => {
     expect(rowButton("국제시장").textContent).toContain("새 댓글 있음");
   });
 
-  it("많으면 최근 세 개만 펴고, 안 읽은 것이 더 많으면 모두 편다", async () => {
+  it("많으면 최근 세 개만 펴고, 접힌 자리에 안 읽은 것이 있으면 모두 편다", async () => {
     const { doc, ids } = docWithPins("국제시장", "해운대");
     for (let i = 1; i <= 5; i += 1) {
       say(doc, ids[0]!, "p-minji", `말${i}`);
@@ -267,6 +274,60 @@ describe("핀 댓글", () => {
 
     await openCard("해운대");
     expect(card().getByText("새말1")).toBeTruthy();
+  });
+
+  it("접힌 자리에 늦게 온 댓글이 있으면 펴서 보여 준 뒤에 읽은 것으로 적는다", async () => {
+    const { doc, ids } = docWithPins("국제시장");
+    const put = (id: string, at: number) =>
+      tripMaps(doc).comments.set(`${ids[0]!}:${id}`, {
+        by: "p-owner",
+        at,
+        text: `말 ${id}`,
+      });
+    doc.transact(() => [10, 20, 30, 40].forEach((at) => put(`c${at}`, at)));
+    localStorage.setItem(
+      commentsSeenKey("t-1"),
+      JSON.stringify(["c10", "c20", "c30", "c40"]),
+    );
+    await show(doc);
+    // 끊긴 채 쓴 댓글이 앞선 시각으로 늦게 온다.
+    act(() => void put("late", 15));
+    expect(rowButton("국제시장").textContent).toContain("새 댓글 있음");
+    await openCard("국제시장");
+    expect(card().getByText("말 late")).toBeTruthy();
+    expect(rowButton("국제시장").textContent).not.toContain("새 댓글 있음");
+  });
+
+  it("탭이 숨은 동안 온 댓글은 돌아왔을 때 모두 펴서 보여 주고 읽은 것으로 적는다", async () => {
+    const { doc, ids } = docWithPins("국제시장");
+    await show(doc);
+    await openCard("국제시장");
+    const visibility = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockReturnValue("hidden");
+    act(() => {
+      for (let i = 1; i <= 5; i += 1) {
+        say(doc, ids[0]!, "p-owner", `말${i}`);
+      }
+    });
+    expect(rowButton("국제시장").textContent).toContain("새 댓글 있음");
+    visibility.mockRestore();
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(card().getByText("말1")).toBeTruthy();
+    expect(rowButton("국제시장").textContent).not.toContain("새 댓글 있음");
+  });
+
+  it("지우기를 묻는 동안 댓글이 사라지면 묻기를 거두고, 새 댓글이 와도 다시 띄우지 않는다", async () => {
+    const { doc, ids } = docWithPins("국제시장");
+    say(doc, ids[0]!, "p-owner", "하나");
+    await show(doc);
+    await openCard("국제시장");
+    await userEvent.click(card().getByRole("button", { name: "장소 지우기" }));
+    expect(card().getByRole("alertdialog")).toBeTruthy();
+    act(() => tripMaps(doc).comments.clear());
+    expect(card().queryByRole("alertdialog")).toBeNull();
+    act(() => void say(doc, ids[0]!, "p-owner", "둘"));
+    expect(card().queryByRole("alertdialog")).toBeNull();
   });
 
   it("쓰다 만 글은 카드를 닫았다 열어도 남는다", async () => {

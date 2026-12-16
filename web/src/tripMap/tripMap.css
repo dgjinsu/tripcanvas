@@ -429,6 +429,8 @@
   display: flex;
   align-items: flex-end;
   gap: 6px;
+  /* 쓰는 중에 따라갈 때 카드 끝에 붙지 않게 한다(PinComments) */
+  scroll-margin-block: 16px;
 }
 
 .comment-form .btn {
