@@ -100,12 +100,20 @@ async function open(
   fill: (doc: Y.Doc) => void,
   {
     phone = false,
+    touch = phone,
     role = "EDIT",
     now = Date.parse("2027-01-01T12:00:00+09:00"),
-  }: { phone?: boolean; role?: "EDIT" | "VIEW"; now?: number } = {},
+  }: {
+    phone?: boolean;
+    touch?: boolean;
+    role?: "EDIT" | "VIEW";
+    now?: number;
+  } = {},
 ) {
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: phone && query === MOBILE_QUERY,
+    matches:
+      (phone && query === MOBILE_QUERY) ||
+      (touch && query === "(pointer: coarse)"),
     media: query,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
@@ -180,7 +188,7 @@ describe("하루 시간표", () => {
     fireEvent.blur(startField());
     expect(readDayStarts(doc, 3).get(1)).toBe(600);
     expect(rowOf("가")).toContain("10:00 도착 · 1시간 30분 · 11:30 출발");
-    expect(rowOf("나")).toContain("빨라도 11:30 도착 · 머무는 시간 안 적음");
+    expect(rowOf("나")).toContain("빨라도 11:30 도착 · 시간 안 적음");
     expect(screen.getByText("10:00부터 빨라도 11:30까지")).toBeTruthy();
     expect(
       screen.getByText("이동 시간 1구간, 머무는 시간 1곳을 빼고 셌어요."),
@@ -192,8 +200,32 @@ describe("하루 시간표", () => {
     expect(rowOf("가")).not.toContain("도착");
   });
 
-  it("시각을 고르고 칸에 머물러도 잠시 뒤 한 번 쓴다. 그 뒤 남이 고친 값을 덮지 않는다", async () => {
+  it("키보드로 치는 기기는 칸을 벗어나야 쓴다. 중간 값을 쓰지 않는다", async () => {
     const { doc } = await open((doc) => addPin(doc, "가", 0));
+    vi.useFakeTimers();
+    fireEvent.change(startField(), { target: { value: "10:30" } });
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(readDayStarts(doc, 3).size).toBe(0);
+    fireEvent.blur(startField());
+    expect(readDayStarts(doc, 3).get(1)).toBe(630);
+  });
+
+  it("시만 친 사이 남이 시각을 적어도 내 칸에 섞이지 않는다", async () => {
+    const { doc } = await open((doc) => addPin(doc, "가", 0));
+    // jsdom은 조각 입력을 흉내 내지 못한다. 브라우저가 주는 badInput만 바꿔 끼운다.
+    Object.defineProperty(startField(), "validity", {
+      value: { badInput: true },
+    });
+    fireEvent.keyUp(startField(), { key: "9" });
+    act(() => setDayStart(doc, 1, 660, REMOTE));
+    expect(startField().value).toBe("");
+    fireEvent.blur(startField());
+    expect(startField().value).toBe("11:00");
+    expect(readDayStarts(doc, 3).get(1)).toBe(660);
+  });
+
+  it("손가락으로 고르면 칸에 머물러도 잠시 뒤 한 번 쓴다. 그 뒤 남이 고친 값을 덮지 않는다", async () => {
+    const { doc } = await open((doc) => addPin(doc, "가", 0), { touch: true });
     vi.useFakeTimers();
     const updates = vi.fn();
     doc.on("update", updates);
@@ -273,7 +305,7 @@ describe("하루 시간표", () => {
     expect(screen.getByText("13:00부터 다음 날 01:01까지")).toBeTruthy();
   });
 
-  it("핀 카드에서 머무는 시간을 고르고, 직접 적고, 다시 눌러 지운다", async () => {
+  it("핀 카드에서 머무는 시간을 고르고, 직접 적고, 지운다", async () => {
     let id = "";
     const { doc } = await open((doc) => {
       id = addPin(doc, "가", 0);
@@ -294,7 +326,12 @@ describe("하루 시간표", () => {
     expect(within(group).getByRole("alert")).toBeTruthy();
     expect(stay()).toBe(80);
     await userEvent.click(within(group).getByRole("button", { name: "30분" }));
+    // 다시 눌러도 남는다. 남이 방금 적은 같은 값을 지우지 않게 한다.
     await userEvent.click(within(group).getByRole("button", { name: "30분" }));
+    expect(stay()).toBe(30);
+    await userEvent.click(
+      within(group).getByRole("button", { name: "머무는 시간 지우기" }),
+    );
     expect(stay()).toBeUndefined();
 
     act(() => {

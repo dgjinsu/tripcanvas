@@ -383,7 +383,7 @@ export function TripBoard({
             {[hasLeg && `직선 거리 합 ${formatKm(legs.total)}`, times.text]
               .filter(Boolean)
               .join(" · ")}
-            {times.long && <span className="schedule-long"> {times.long}</span>}
+            {times.long && <span className="schedule-long">{times.long}</span>}
           </p>
         )}
       </section>

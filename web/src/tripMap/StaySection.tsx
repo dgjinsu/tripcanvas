@@ -5,7 +5,8 @@ import "./schedule.css";
 /** 자주 쓰는 머무는 시간(분) */
 const PICKS = [30, 60, 90, 120, 180];
 
-/** 핀 카드의 머무는 시간(결정 0058). 단추를 다시 누르면 지운다. 다른 시간은 칸에 적는다 */
+/** 핀 카드의 머무는 시간(결정 0058). 다른 시간은 칸에 적는다.
+ * 단추를 다시 눌러 지우지 않는다. 남이 방금 같은 값을 적었으면 그 값을 지우게 되기 때문이다 */
 export function StaySection({
   minutes,
   canEdit,
@@ -35,11 +36,21 @@ export function StaySection({
             type="button"
             className="category-pick"
             aria-pressed={minutes === pick}
-            onClick={() => onCommit(minutes === pick ? null : pick)}
+            onClick={() => onCommit(pick)}
           >
             {formatMinutes(pick)}
           </button>
         ))}
+        {minutes !== null && (
+          <button
+            type="button"
+            className="category-pick"
+            aria-label="머무는 시간 지우기"
+            onClick={() => onCommit(null)}
+          >
+            지우기
+          </button>
+        )}
       </div>
       <StayField minutes={minutes} onCommit={onCommit} />
     </div>

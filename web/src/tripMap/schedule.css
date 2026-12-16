@@ -33,6 +33,10 @@
   font-weight: 500;
 }
 
+.board-foot .schedule-long {
+  display: block;
+}
+
 /* 휴대폰에서는 누르는 자리가 44px 이상이다(design-rules.md). */
 @media (max-width: 767px) {
   .schedule-start .schedule-time {

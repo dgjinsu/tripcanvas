@@ -142,7 +142,7 @@ export function stopText(
   }
   return [
     `${momentText(start, arrive)} 도착`,
-    stay === null ? "머무는 시간 안 적음" : formatMinutes(stay),
+    stay === null ? "시간 안 적음" : formatMinutes(stay),
     // 바로 앞의 도착에 "빨라도"가 있다. 한 줄에 두 번 적지 않는다.
     depart && `${formatClock(start + depart.minutes)} 출발`,
   ]
@@ -156,6 +156,10 @@ export function dayText(
   { end, staySum }: DaySchedule,
 ): string | null {
   if (start !== null) {
+    // 아는 시간이 하나도 없으면 "10:00부터 빨라도 10:00까지"가 된다. 시작만 적는다.
+    if (end.minutes === 0) {
+      return `${formatClock(start)} 시작`;
+    }
     return `${formatClock(start)}부터 ${momentText(start, end)}까지`;
   }
   return staySum > 0 ? `머무는 시간 합 ${formatMinutes(staySum)}` : null;
