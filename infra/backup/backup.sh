@@ -77,8 +77,11 @@ dump() {
 if [ "$(id -u)" = "0" ]; then
   # photos/ 아래는 photo-backup 컨테이너가 같은 사용자(postgres의 uid 70)로 읽고 쓴다.
   mkdir -p "$LISTS" "$DIR/photos/files"
-  chown postgres:postgres "$DIR" "$DIR/photos" "$LISTS" "$DIR/photos/files"
-  chmod 700 "$DIR"
+  chown postgres:postgres "$DIR/photos" "$LISTS" "$DIR/photos/files"
+  # 서버의 배포 사용자가 백업을 읽어 내 PC로 받게 한다. 이 스크립트 폴더의 그룹이 배포 사용자의 그룹이다.
+  # 다른 사용자는 이 폴더를 열지 못하므로 그 안의 덤프와 사진에도 닿지 못한다(결정 0043).
+  chown "postgres:$(stat -c %g "$(dirname "$0")")" "$DIR"
+  chmod 750 "$DIR"
   exec gosu postgres sh "$0" "$@"
 fi
 

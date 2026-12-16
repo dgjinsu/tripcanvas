@@ -46,7 +46,7 @@ cp .env.example .env
 
 ## 운영
 
-서버 한 대에 모두 올린다([결정 0001](../docs/decisions/0001-self-hosted-hocuspocus.md)). 구성과 정한 이유는 [결정 0030](../docs/decisions/0030-monitoring-inside-server-only.md), [0031](../docs/decisions/0031-nginx-certbot-ghcr-ssh-deploy.md), [0032](../docs/decisions/0032-daily-pg-dump-on-server.md), [0034](../docs/decisions/0034-photo-upload-through-api-rustfs.md), [0042](../docs/decisions/0042-trip-photo-cleanup-and-backup.md)에 있다.
+서버 한 대에 모두 올린다([결정 0001](../docs/decisions/0001-self-hosted-hocuspocus.md)). 구성과 정한 이유는 [결정 0030](../docs/decisions/0030-monitoring-inside-server-only.md), [0031](../docs/decisions/0031-nginx-certbot-ghcr-ssh-deploy.md), [0032](../docs/decisions/0032-daily-pg-dump-on-server.md), [0034](../docs/decisions/0034-photo-upload-through-api-rustfs.md), [0042](../docs/decisions/0042-trip-photo-cleanup-and-backup.md), [0043](../docs/decisions/0043-readable-backups-and-whole-schema-restore.md)에 있다.
 
 ```
 인터넷 ──80/443──▶ nginx ─┬─ 화면 빌드 결과 (이미지 안)
@@ -190,6 +190,8 @@ Actions 탭의 deploy에서 **Run workflow**로 손으로 돌릴 수도 있다.
   scp -r deploy@{서버}:tripcanvas/backups ./tripcanvas-backups
   ```
 
+- `backups/`는 배포 사용자의 그룹만 읽는다(권한 750, [결정 0043](../docs/decisions/0043-readable-backups-and-whole-schema-restore.md)). 서버의 다른 사용자는 열지 못한다. 배포 사용자의 기본 그룹에 다른 사람을 넣지 않는다.
+- 배포 사용자도 읽기만 한다. 파일은 컨테이너의 `postgres`(uid 70)가 쓰고 지운다.
 - **사진은 `photo-backup` 컨테이너가 받는다**([결정 0042](../docs/decisions/0042-trip-photo-cleanup-and-backup.md)). 덤프에는 사진의 크기와 주인(`photo` 테이블)만 있다.
   - `backup`이 덤프를 뜬 뒤 그 덤프의 사진 목록을 적는다. `photo-backup`이 목록을 보고 백업에 없는 사진만 받는다. 보통 20초 안에 시작한다.
   - 저장소가 꺼져 있으면 10분마다 다시 한다.
@@ -210,7 +212,7 @@ Actions 탭의 deploy에서 **Run workflow**로 손으로 돌릴 수도 있다.
 | 지금 백업 | `docker compose -f compose.prod.yml exec backup sh /opt/tripcanvas/backup.sh now` |
 | 사진도 기다리지 않고 지금 받기 (위 명령 다음에) | `docker compose -f compose.prod.yml exec photo-backup sh /opt/tripcanvas/photos.sh now` |
 | 백업 목록 | `ls -lh backups/` |
-| 덤프가 멀쩡한지 확인 (임시 DB에 되살려 보고 지운다) | `docker compose -f compose.prod.yml exec backup sh /opt/tripcanvas/restore.sh --check {파일 이름}` |
+| 덤프가 멀쩡한지, 운영 DB와 버전이 다른지 확인 (임시 DB에 되살려 보고 지운다) | `docker compose -f compose.prod.yml exec backup sh /opt/tripcanvas/restore.sh --check {파일 이름}` |
 | 덤프의 사진이 백업에 모두 있는지 확인 | `docker compose -f compose.prod.yml exec photo-backup sh /opt/tripcanvas/photos.sh check {파일 이름}` |
 
 ### 되살리기
@@ -220,6 +222,8 @@ Actions 탭의 deploy에서 **Run workflow**로 손으로 돌릴 수도 있다.
 ```bash
 cd ~/tripcanvas
 C="docker compose -f compose.prod.yml"
+export IMAGE_TAG=$(cat .deployed-tag)                           # 지금 배포한 이미지로 다시 띄운다
+$C exec backup sh /opt/tripcanvas/restore.sh --check {파일 이름}  # 덤프가 멀쩡한지, 무엇이 달라지는지 본다
 $C exec backup sh /opt/tripcanvas/backup.sh now                 # 지금 상태도 한 번 떠 둔다
 $C stop api realtime                                            # 쓰는 쪽을 멈춘다
 $C exec backup sh /opt/tripcanvas/restore.sh {파일 이름}         # 한 트랜잭션으로 바꾼다. 실패하면 그대로다
@@ -227,6 +231,10 @@ $C exec photo-backup sh /opt/tripcanvas/photos.sh restore {파일 이름}  # 저
 $C up -d --wait api realtime
 ```
 
+- `IMAGE_TAG`를 빼면 Compose가 `latest` 이미지를 찾는다. 서버에는 배포한 SHA 태그만 있어서 API 서버가 뜨지 않는다.
+- 옛 버전의 덤프도 되살아난다. 운영 DB를 비우고 덤프를 넣으므로 덤프를 뜬 뒤에 생긴 표는 사라진다. 그 뒤 API 서버가 뜨면서 빠진 마이그레이션을 이어서 적용한다. `--check`가 사라지는 표와 다시 적용할 마이그레이션을 미리 적는다.
+- 이전 커밋의 이미지로 되돌리면서 되살릴 때는 마지막 줄 대신 `sh deploy.sh {커밋 SHA}`를 돌린다.
+- 덤프를 SQL로 풀어 컨테이너의 `/tmp`에 잠깐 둔다. 서버 디스크에 압축을 푼 DB만큼의 자리가 있어야 한다. 끝나면 지운다.
 - 실시간 서버를 멈춰야 한다. 메모리에 든 문서가 되살린 저장본을 다시 덮어쓰기 때문이다.
 - 편집 권한으로 들어왔던 브라우저는 여행 문서를 IndexedDB에 들고 있다. 다시 연결하면 그 내용이 서버에 합쳐진다. 그래서 문서는 덤프 시점보다 새 내용이 다시 들어올 수 있다. 여행·참여자·초대(API 서버의 표)는 덤프 시점 그대로다.
 - 사진 되살리기는 저장소의 파일을 지우지 않는다. 이미 있는 사진은 건너뛰므로 여러 번 돌려도 된다.
@@ -235,6 +243,7 @@ $C up -d --wait api realtime
 사진 저장소만 잃었을 때는 DB를 두고 사진만 되살린다. 가장 최근 덤프의 이름을 준다.
 
 ```bash
+export IMAGE_TAG=$(cat .deployed-tag)
 $C stop api                                                     # 사진을 올리지 못하게 한다
 $C rm -sf rustfs && docker volume rm tripcanvas-prod_rustfs-data  # 망가진 볼륨을 지운다. 되돌릴 수 없다
 $C up -d --wait rustfs
@@ -306,7 +315,7 @@ sh infra/smoke-test.sh      # 바깥에서 두드려 본다
 $C down -v                  # 내리고 볼륨까지 지운다
 ```
 
-- `smoke-test.sh`는 HTTPS, HTTP→HTTPS, API 응답, 로그인 리다이렉트 주소, `/actuator` 차단, WebSocket 연결, 링크 미리보기의 내부망 차단, 사진 올리기와 받기(2MB, Nginx → API → RustFS), Prometheus·Loki 수집, 대시보드, 백업과 복구 확인을 본다. 마지막에 사진 저장소의 볼륨을 지우고 백업에서 되살려 본다.
+- `smoke-test.sh`는 HTTPS, HTTP→HTTPS, API 응답, 로그인 리다이렉트 주소, `/actuator` 차단, WebSocket 연결, 링크 미리보기의 내부망 차단, 사진 올리기와 받기(2MB, Nginx → API → RustFS), Prometheus·Loki 수집, 대시보드, 백업과 복구를 본다. 덤프를 뜬 뒤 표를 하나 더 만들고 운영 DB를 덤프로 되살려 API 서버가 다시 뜨는지도 본다. 마지막에 사진 저장소의 볼륨을 지우고 백업에서 되살려 본다.
 - 덤프와 사진 백업은 `infra/backups-local/`에 쌓인다. git에 올라가지 않는다.
 - 카카오 로그인과 지도까지 보려면 진짜 키가 든 루트 `.env`를 뒤에 하나 더 준다(`--env-file infra/local.env --env-file .env`). 카카오 콘솔에 `https://localhost:8443`도 더해야 한다.
 - PR에서 `infra/`나 Dockerfile을 바꾸면 CI(`.github/workflows/infra.yml`)가 같은 일을 한다.

@@ -1,6 +1,6 @@
 # 0032. PostgreSQL은 매일 한 번 pg_dump로 떠서 서버에 14일 둔다
 
-- 상태: 결정. 사진 백업은 [0042](0042-trip-photo-cleanup-and-backup.md)에서 더했다
+- 상태: 결정. 사진 백업은 [0042](0042-trip-photo-cleanup-and-backup.md)에서 더했다. 되살리는 방법은 [0043](0043-readable-backups-and-whole-schema-restore.md)이 바꿨다
 - 날짜: 2026-12-15
 
 ## 배경
@@ -11,7 +11,7 @@
 
 - `backup` 컨테이너(`postgres:18-alpine`)가 매일 `BACKUP_TIME`(기본 04:00, `TZ=Asia/Seoul`)에 `pg_dump -Fc`를 뜬다.
 - 덤프는 서버 배포 폴더의 `backups/`에 쌓고, `BACKUP_KEEP_DAYS`일(기본 14일)이 지나면 지운다. 다 뜬 파일만 이름을 바꿔 넣어서 반쯤 뜬 파일이 남지 않는다.
-- 되살리기는 `restore.sh`다. `--check`는 임시 DB에 되살려 표의 행 수를 보고 지운다. 운영 DB를 바꿀 때는 API·실시간 서버를 멈추고 한 트랜잭션(`--single-transaction --clean`)으로 바꾼다.
+- 되살리기는 `restore.sh`다. `--check`는 임시 DB에 되살려 표의 행 수를 보고 지운다. 운영 DB를 바꿀 때는 API·실시간 서버를 멈추고 한 트랜잭션(`--single-transaction --clean`)으로 바꾼다. (메모: `--clean` 대신 스키마를 통째로 비운다. [0043](0043-readable-backups-and-whole-schema-restore.md))
 - 백업과 되살리기는 로컬과 CI의 운영 구성에서 함께 돌려 본다(`infra/smoke-test.sh`).
 - 서버 밖으로 옮기는 일은 아직 하지 않는다. README에 손으로 받는 방법만 적는다.
 
