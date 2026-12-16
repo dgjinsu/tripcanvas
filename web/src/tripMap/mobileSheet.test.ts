@@ -9,19 +9,19 @@ import {
   toolbarHint,
 } from "./mobileSheet";
 
-const heights = { collapsed: 200, expanded: 560 };
+const heights = { collapsed: 212, expanded: 560 };
 
 describe("시트 높이", () => {
   it("펼친 높이는 560이고, 낮은 화면에서는 머리줄 아래까지만 편다", () => {
-    expect(sheetHeights(844)).toEqual({ collapsed: 200, expanded: 560 });
-    expect(sheetHeights(500)).toEqual({ collapsed: 200, expanded: 428 });
+    expect(sheetHeights(844)).toEqual({ collapsed: 212, expanded: 560 });
+    expect(sheetHeights(500)).toEqual({ collapsed: 212, expanded: 428 });
     // 아주 낮아도 접은 높이보다 작아지지 않는다
-    expect(sheetHeights(240)).toEqual({ collapsed: 200, expanded: 200 });
+    expect(sheetHeights(240)).toEqual({ collapsed: 212, expanded: 212 });
   });
 
   it("끄는 동안 높이는 끈 만큼 바뀌고 접은·펼친 높이 사이에 머문다", () => {
-    expect(dragSheetHeight(200, -100, heights)).toBe(300);
-    expect(dragSheetHeight(200, 50, heights)).toBe(200);
+    expect(dragSheetHeight(212, -100, heights)).toBe(312);
+    expect(dragSheetHeight(212, 50, heights)).toBe(212);
     expect(dragSheetHeight(560, -50, heights)).toBe(560);
     expect(dragSheetHeight(560, 200, heights)).toBe(360);
   });
@@ -137,7 +137,7 @@ describe("처음 지도를 맞출 때 비울 자리", () => {
     expect(sheetFitPadding("collapsed", 844)).toEqual({
       top: 112,
       right: 48,
-      bottom: 224,
+      bottom: 236,
       left: 48,
     });
     expect(sheetFitPadding("expanded", 844).bottom).toBe(584);

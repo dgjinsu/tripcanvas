@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { isApiError } from "../api/client";
 import { errorMessage } from "../api/errorMessages";
@@ -144,6 +144,7 @@ function JoinForm({
   const [mode, setMode] = useState<Mode>(
     expired || freeColors.length === 0 ? "rejoin" : "new",
   );
+  const nameInput = useRef<HTMLInputElement>(null);
   const [nickname, setNickname] = useState("");
   const [chosenColor, setChosenColor] = useState<string | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -185,16 +186,24 @@ function JoinForm({
     }
   };
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitted(true);
     if (mode === "rejoin") {
       if (pickedId !== null) {
         void send({ participantId: pickedId });
+      } else {
+        event.currentTarget
+          .querySelector<HTMLInputElement>('.pick input[type="radio"]')
+          ?.focus();
       }
       return;
     }
-    if (nicknameError(nickname) !== null || color === null) {
+    if (nicknameError(nickname) !== null) {
+      nameInput.current?.focus();
+      return;
+    }
+    if (color === null) {
       return;
     }
     const trimmed = nickname.trim();
@@ -273,6 +282,7 @@ function JoinForm({
           <div className="field">
             <label htmlFor={`${id}-name`}>지도에 보일 이름</label>
             <input
+              ref={nameInput}
               id={`${id}-name`}
               className="input"
               value={nickname}
@@ -382,7 +392,7 @@ function JoinForm({
                       onChange={() => setPickedId(p.id)}
                     />
                     <Avatar nickname={p.nickname} color={p.color} />
-                    {p.nickname}
+                    <span>{p.nickname}</span>
                   </label>
                 </li>
               ))}

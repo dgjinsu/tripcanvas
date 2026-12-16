@@ -125,8 +125,8 @@ export function renderPin(element: HTMLElement, pin: PinView): void {
     element.style.removeProperty("--pin-day");
   }
 
-  // 동선 중심 점은 누를 수 없는 표시라서 키보드와 화면 낭독기가 건너뛴다.
-  if (pin.kind === "center") {
+  // 동선 중심 점과 검색 미리보기는 누를 수 없는 표시라서 키보드와 화면 낭독기가 건너뛴다. 이름은 목록에 있다.
+  if (pin.kind === "center" || pin.kind === "preview") {
     element.tabIndex = -1;
     element.setAttribute("aria-hidden", "true");
   } else {

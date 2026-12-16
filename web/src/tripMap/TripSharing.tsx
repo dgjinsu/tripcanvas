@@ -216,8 +216,11 @@ export function MemberList({
               <button
                 type="button"
                 className="btn small"
-                aria-label={`${participant.nickname} 화면 따라가기`}
-                aria-pressed={follow.leaderId === participant.id}
+                aria-label={
+                  follow.leaderId === participant.id
+                    ? `${participant.nickname} 화면 그만 따라가기`
+                    : `${participant.nickname} 화면 따라가기`
+                }
                 onClick={() => follow.onToggle(participant.id)}
               >
                 {follow.leaderId === participant.id

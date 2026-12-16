@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Participant } from "../api/endpoints";
 import { CategoryIcon } from "../map/CategoryIcon";
 import { LOCATED_TEXT, type PinRow } from "./pinViews";
+import { VoteButton } from "./VoteButton";
 import { VoterAvatars } from "./VoterAvatars";
 
 /**
@@ -82,36 +83,18 @@ export function PinList({
               <button
                 type="button"
                 className="btn small"
+                aria-label={`${row.label} 다시 찾기`}
                 onClick={() => onRetry(row)}
               >
                 다시 찾기
               </button>
             )}
             {onVote && row.status === "candidate" && (
-              <button
-                type="button"
-                className={voted ? "btn small vote voted" : "btn small vote"}
-                aria-pressed={voted}
-                aria-label={`${row.label}에 ${voted ? "투표함" : "투표"}`}
-                onClick={() => onVote(row, !voted)}
-              >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M5 12.5l4.5 4.5L19 7.5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                {voted ? "투표함" : "투표"}
-              </button>
+              <VoteButton
+                voted={voted}
+                label={row.label}
+                onVote={(on) => onVote(row, on)}
+              />
             )}
           </li>
         );

@@ -267,13 +267,17 @@ function PasteRowCard({
   return (
     <li className="paste-row" aria-labelledby={`${id}-title`}>
       <div className="paste-row-head">
-        <input
-          type="checkbox"
-          aria-label={`${title} 넣기`}
-          checked={row.include && canInclude}
-          disabled={!canInclude}
-          onChange={(event) => review.setInclude(row.key, event.target.checked)}
-        />
+        <label className="paste-check">
+          <input
+            type="checkbox"
+            aria-label={`${title} 넣기`}
+            checked={row.include && canInclude}
+            disabled={!canInclude}
+            onChange={(event) =>
+              review.setInclude(row.key, event.target.checked)
+            }
+          />
+        </label>
         {image && (
           <img
             className="paste-photo"
@@ -318,6 +322,7 @@ function PasteRowCard({
             <button
               type="button"
               className="btn small"
+              aria-label={`${title} 보기`}
               onClick={() => onShowPin(shownPin)}
             >
               보기
@@ -350,6 +355,7 @@ function PasteRowCard({
               <button
                 type="button"
                 className="btn small"
+                aria-label={`${title} ${row.spot ? "다시 찍기" : "지도에서 직접 찍기"}`}
                 onClick={() => onStartPlacing(row.key)}
               >
                 {row.spot ? "다시 찍기" : "지도에서 직접 찍기"}
@@ -417,6 +423,7 @@ function RowFindStatus({
           <button
             type="button"
             className="btn small"
+            aria-label={`${rowTitle(row)} 다시 찾기`}
             onClick={() => review.search(row.key)}
           >
             다시 찾기
@@ -519,6 +526,7 @@ function QueryField({ row, review }: { row: PasteRow; review: PasteReview }) {
       <button
         type="submit"
         className="btn small"
+        aria-label={`${rowTitle(row)} 찾기`}
         disabled={row.query.trim() === "" || row.find.type === "searching"}
       >
         찾기

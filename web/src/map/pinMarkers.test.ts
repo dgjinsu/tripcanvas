@@ -140,6 +140,17 @@ describe("핀 층", () => {
       expect(element.style.getPropertyValue("--pin-ring")).toBe("");
     });
 
+    it("미리보기는 눌러도 할 일이 없어 Tab과 낭독기가 건너뛴다. 핀이 되면 돌아온다", () => {
+      layer.update([pin({ kind: "preview" })]);
+      const element = elementOf("p1");
+      expect(element.tabIndex).toBe(-1);
+      expect(element.getAttribute("aria-hidden")).toBe("true");
+
+      layer.update([pin({ kind: "candidate" })]);
+      expect(element.tabIndex).toBe(0);
+      expect(element.hasAttribute("aria-hidden")).toBe(false);
+    });
+
     it("이름표 글은 HTML로 읽지 않는다", () => {
       layer.update([pin({ label: "<img src=x onerror=alert(1)>" })]);
       expect(elementOf("p1").querySelector("img")).toBeNull();

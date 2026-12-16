@@ -22,7 +22,7 @@ export function TripCard({
   const names = participants.map((p) => p.nickname).join(", ");
   return (
     <Link className="trip-item" to={`/trips/${trip.id}`}>
-      <span className="row spread">
+      <span className="row spread head-row">
         <strong>{trip.title}</strong>
         <span
           className={`chip${timing.kind === "past" ? "" : timing.kind === "ongoing" ? " ok" : " accent"}`}

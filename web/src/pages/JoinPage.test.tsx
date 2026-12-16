@@ -135,6 +135,22 @@ describe("입장 화면", () => {
       await screen.findByRole("button", { name: "편집자로 입장하기" }),
     );
     expect(screen.getByText("이름을 넣어 주세요.")).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "지도에 보일 이름" }),
+    );
+    expect(api.calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("전에 들어왔는데 이름을 고르지 않았으면 첫 이름으로 초점을 옮긴다", async () => {
+    const api = setup({ "GET /api/invites/code-a": invite() });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "전에 들어왔어요" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "편집자로 입장하기" }),
+    );
+    expect(screen.getByText("이름을 하나 골라 주세요.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getAllByRole("radio")[0]);
     expect(api.calls.some((c) => c.method === "POST")).toBe(false);
   });
 

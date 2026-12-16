@@ -32,6 +32,14 @@
 
 body {
   margin: 0;
+  /* 띄어쓰기 없는 긴 이름과 주소가 칸 밖으로 나가지 않는다 */
+  overflow-wrap: break-word;
+}
+
+/* 브라우저 기본색은 회색 칸에서 4.5:1이 안 된다 */
+::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
 }
 
 a {
@@ -122,6 +130,13 @@ p {
   gap: 16px;
 }
 
+/* 사람이 쓴 글이 들어가는 제목. 옆의 단추를 밀어내지 않고 줄을 바꾼다 */
+.page-title,
+.section-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .page-title {
   font-size: 28px;
   font-weight: 700;
@@ -151,6 +166,27 @@ p {
 
 .row.spread {
   justify-content: space-between;
+}
+
+.row > :is(span, strong):not(.chip) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 제목과 단추 한 줄. 제목이 길면 제목만 줄을 바꾸고 단추는 첫 줄 오른쪽에 남는다 */
+.row.head-row {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.head-row > :first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.head-row > :not(:first-child) {
+  flex: none;
 }
 
 /* 버튼 */
@@ -300,6 +336,8 @@ p {
   background: var(--field);
   color: var(--text-sub);
   font-size: 12px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .chip.ok {
@@ -544,7 +582,13 @@ p {
 }
 
 .pick input {
+  flex: none;
   margin: 0;
+}
+
+.pick > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* 참여자 목록 */
@@ -605,8 +649,13 @@ p {
 /* 휴대폰(F-10). 767px은 tripMap/mobileSheet.ts의 MOBILE_QUERY와 같다.
    누르는 영역은 44px 이상이고, 입력 글자는 16px이라 iOS가 칸을 누를 때 화면을 키우지 않는다. */
 @media (max-width: 767px) {
-  .btn {
+  .btn,
+  .brand {
     min-height: 44px;
+  }
+
+  .segment button {
+    height: 44px;
   }
 
   .input {

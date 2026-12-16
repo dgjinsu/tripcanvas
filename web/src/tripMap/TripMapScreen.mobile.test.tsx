@@ -172,7 +172,7 @@ describe("휴대폰 화면 (F-10)", () => {
 
     fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientY: 600 });
     fireEvent.pointerMove(handle, { pointerId: 1, clientY: 350 });
-    expect(screenStyle()).toBe("450px");
+    expect(screenStyle()).toBe("462px");
     fireEvent.pointerUp(handle, { pointerId: 1, clientY: 350 });
 
     expect(sheet().dataset.sheet).toBe("expanded");

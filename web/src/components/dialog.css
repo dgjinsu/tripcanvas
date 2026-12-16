@@ -69,3 +69,14 @@
 .icon-button:hover {
   background: var(--field);
 }
+
+.dialog-title {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+}

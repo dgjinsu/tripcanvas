@@ -88,7 +88,9 @@ test("숙소 링크를 모아 투표하고 확정하면 두 사람의 동선에 
       await row
         .getByRole("searchbox", { name: `${host} 찾을 이름` })
         .fill(query);
-      await row.getByRole("button", { name: "찾기", exact: true }).click();
+      await row
+        .getByRole("button", { name: `${host} 찾기`, exact: true })
+        .click();
       if (name === PIER_HOTEL.name) {
         // 여러 곳이 나오면 사람이 고른다.
         await expect(row).toContainText("2곳이 나왔어요. 하나를 골라 주세요.");

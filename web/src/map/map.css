@@ -56,6 +56,11 @@
   transform: translate(-50%, -14px);
 }
 
+/* 미리보기는 누를 일이 없다. 누르고 끌면 아래 지도가 받는다 */
+.map-pin--preview {
+  pointer-events: none;
+}
+
 /* 숙소: 꼬리 끝이 그 자리다. */
 .map-pin--lodging,
 .map-pin--stay {

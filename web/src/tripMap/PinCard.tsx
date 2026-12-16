@@ -14,6 +14,7 @@ import { withSubject } from "../text/korean";
 import { formatDate, formatMoment, type TripDay } from "../trip/days";
 import type { PinLocated } from "./pinViews";
 import { LockIcon } from "./StateIcons";
+import { VoteButton } from "./VoteButton";
 import { VoterAvatars } from "./VoterAvatars";
 import { urlHost } from "./pasteReview";
 
@@ -90,7 +91,7 @@ export function PinCard({
 
   return (
     <section className="card pin-card" aria-labelledby={`${id}-title`}>
-      <div className="row spread">
+      <div className="row spread head-row">
         <h2 id={`${id}-title`} className="section-title">
           {label}
         </h2>
@@ -297,14 +298,7 @@ function VoteSection({
       <div className="row spread">
         <span className="field-label">투표 {voters.length}표</span>
         {canEdit && pin.confirmed === undefined && (
-          <button
-            type="button"
-            className={voted ? "btn small vote voted" : "btn small vote"}
-            aria-pressed={voted}
-            onClick={() => onVote(!voted)}
-          >
-            {voted ? "투표함" : "투표"}
-          </button>
+          <VoteButton voted={voted} onVote={onVote} />
         )}
       </div>
       {voters.length > 0 ? (
