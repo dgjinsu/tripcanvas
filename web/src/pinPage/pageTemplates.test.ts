@@ -79,6 +79,29 @@ function write(editor: PageEditor, text: string) {
   editor.insertInlineContent(text);
 }
 
+const textsOf = (editor: PageEditor) => lines(editor).map(([, text]) => text);
+
+function lineOf(editor: PageEditor, text: string) {
+  const block = editor.document[textsOf(editor).indexOf(text)];
+  if (!block) throw new Error(`없는 줄이다: ${text}`);
+  return block;
+}
+
+/** 그 줄 끝에 이어 쓴다 */
+function writeAt(editor: PageEditor, line: string, text: string) {
+  editor.setTextCursorPosition(lineOf(editor, line), "end");
+  editor.insertInlineContent(text);
+}
+
+/** a가 숙소 틀을 넣고 b가 받은 장면 */
+async function sharedLodging() {
+  const a = await openPage();
+  const b = await openPage();
+  insertPageTemplate(a.editor, a.doc, template("lodging"));
+  sync(a.doc, b.doc);
+  return { a, b };
+}
+
 describe("틀 고르기", () => {
   it("카테고리에 맞는 틀을 맨 앞에 두고 나머지도 모두 보인다", () => {
     const first = CATEGORIES.map((category) => {
@@ -269,5 +292,161 @@ describe("틀 되돌리기", () => {
     sync(a.doc, b.doc);
     a.editor.undo();
     expect(lines(a.editor)[1]).toEqual(["paragraph", "예약번호:  확인함"]);
+  });
+
+  it("남이 빈 줄을 지운 뒤 되돌려도 빈 줄 하나가 남고, 둘이 각자 쓴 글이 모두 남는다", async () => {
+    const a = await openPage();
+    const b = await openPage();
+    insertPageTemplate(a.editor, a.doc, template("lodging"));
+    sync(a.doc, b.doc);
+    const blank = b.editor.document.at(-1);
+    if (!blank) throw new Error("틀 아래에 빈 줄이 있다");
+    b.editor.removeBlocks([blank]);
+    sync(a.doc, b.doc);
+
+    const group = pageFragment(a.doc).get(0);
+    a.editor.undo();
+    sync(a.doc, b.doc);
+    expect(lines(a.editor)).toEqual([BLANK_LINE]);
+    expect(lines(b.editor)).toEqual([BLANK_LINE]);
+    expect(pageIsBlank(a.doc)).toBe(true);
+    // 블록이 하나도 없으면 편집기가 씨앗의 blockGroup을 지운다.
+    expect(pageFragment(a.doc).get(0)).toBe(group);
+
+    write(a.editor, "진수 메모");
+    insertPageTemplate(b.editor, b.doc, template("food"));
+    sync(a.doc, b.doc);
+    expect(lines(a.editor)).toEqual([
+      ...linesOf("food"),
+      ["paragraph", "진수 메모"],
+    ]);
+    expect(a.editor.document).toEqual(b.editor.document);
+  });
+
+  it("남이 빈 줄을 지운 뒤 되돌리고 다시 하면 틀이 그대로 돌아온다", async () => {
+    const a = await openPage();
+    const b = await openPage();
+    insertPageTemplate(a.editor, a.doc, template("sight"));
+    sync(a.doc, b.doc);
+    const blank = b.editor.document.at(-1);
+    if (!blank) throw new Error("틀 아래에 빈 줄이 있다");
+    b.editor.removeBlocks([blank]);
+    sync(a.doc, b.doc);
+    a.editor.undo();
+    expect(lines(a.editor)).toEqual([BLANK_LINE]);
+    a.editor.redo();
+    sync(a.doc, b.doc);
+    expect(lines(a.editor)).toEqual(linesOf("sight"));
+    expect(a.editor.document).toEqual(b.editor.document);
+  });
+
+  it("내가 지웠다가 되돌려 살린 남의 글도 틀을 되돌릴 때 남는다", async () => {
+    const { a, b } = await sharedLodging();
+    writeAt(b.editor, "예약번호: ", "AB12");
+    sync(a.doc, b.doc);
+    a.editor.removeBlocks([lineOf(a.editor, "예약번호: AB12")]);
+    a.editor.undo();
+    expect(textsOf(a.editor)).toContain("예약번호: AB12");
+    a.editor.undo();
+    sync(a.doc, b.doc);
+    expect(textsOf(a.editor)).toEqual(["AB12", ""]);
+    expect(a.editor.document).toEqual(b.editor.document);
+  });
+
+  it("남이 새로 쓴 줄을 틀 사이로 옮겨도 틀을 되돌릴 때 그 글이 남는다", async () => {
+    const { a, b } = await sharedLodging();
+    b.editor.insertBlocks(
+      [{ type: "paragraph", content: "바다 보이는 방" }],
+      lineOf(b.editor, "체크인: "),
+      "after",
+    );
+    b.editor.setTextCursorPosition(lineOf(b.editor, "바다 보이는 방"), "end");
+    b.editor.moveBlocksUp();
+    sync(a.doc, b.doc);
+    expect(textsOf(a.editor).indexOf("바다 보이는 방")).toBeLessThan(
+      textsOf(a.editor).indexOf("체크인: "),
+    );
+    a.editor.undo();
+    sync(a.doc, b.doc);
+    expect(textsOf(a.editor)).toContain("바다 보이는 방");
+    expect(a.editor.document).toEqual(b.editor.document);
+  });
+
+  it("남이 틀 줄 아래에 딸린 글만 써도 틀을 되돌릴 때 그 글이 남는다", async () => {
+    const { a, b } = await sharedLodging();
+    b.editor.insertBlocks(
+      [{ type: "paragraph", content: "3시 이후" }],
+      lineOf(b.editor, "체크인: "),
+      "after",
+    );
+    b.editor.setTextCursorPosition(lineOf(b.editor, "3시 이후"), "end");
+    b.editor.nestBlock();
+    sync(a.doc, b.doc);
+    a.editor.undo();
+    sync(a.doc, b.doc);
+    expect(JSON.stringify(a.editor.document)).toContain("3시 이후");
+    expect(a.editor.document).toEqual(b.editor.document);
+  });
+});
+
+describe("틀을 넣은 뒤의 다른 되돌리기", () => {
+  it("틀 줄의 종류를 바꿨다 되돌려도 그 줄과 딸린 남의 글이 남는다", async () => {
+    const { a, b } = await sharedLodging();
+    writeAt(b.editor, "체크아웃: ", "11시");
+    b.editor.nestBlock();
+    sync(a.doc, b.doc);
+    const before = a.editor.document;
+    a.editor.updateBlock(lineOf(a.editor, "체크인: "), {
+      type: "bulletListItem",
+    });
+    sync(a.doc, b.doc);
+    a.editor.undo();
+    sync(a.doc, b.doc);
+    expect(a.editor.document).toEqual(before);
+    expect(b.editor.document).toEqual(before);
+  });
+
+  it("종류를 바꾼 줄에 남이 이어 써도 되돌린 뒤 줄이 남는다", async () => {
+    const { a, b } = await sharedLodging();
+    writeAt(b.editor, "예약번호: ", "AB12");
+    sync(a.doc, b.doc);
+    a.editor.updateBlock(lineOf(a.editor, "예약번호: AB12"), {
+      type: "bulletListItem",
+    });
+    sync(a.doc, b.doc);
+    writeAt(b.editor, "예약번호: AB12", " 확인");
+    sync(a.doc, b.doc);
+    a.editor.undo();
+    sync(a.doc, b.doc);
+    expect(textsOf(a.editor)).toContain("예약번호: AB12");
+    expect(a.editor.document).toEqual(b.editor.document);
+  });
+
+  it("들여쓰기를 되돌리고 다시 하면 다시 들여쓴다", async () => {
+    const { a, b } = await sharedLodging();
+    writeAt(b.editor, "체크아웃: ", "11시");
+    sync(a.doc, b.doc);
+    a.editor.setTextCursorPosition(lineOf(a.editor, "체크아웃: 11시"), "end");
+    a.editor.nestBlock();
+    const nested = a.editor.document;
+    a.editor.undo();
+    expect(a.editor.document).not.toEqual(nested);
+    a.editor.redo();
+    sync(a.doc, b.doc);
+    expect(a.editor.document).toEqual(nested);
+    expect(b.editor.document).toEqual(nested);
+  });
+
+  it("남이 틀을 모두 지운 뒤에도 되돌리기가 다음 편집을 막지 않는다", async () => {
+    const { a, b } = await sharedLodging();
+    b.editor.removeBlocks(b.editor.document.slice(0, -1));
+    sync(a.doc, b.doc);
+    a.editor.undo();
+    expect(lines(a.editor)).toEqual([BLANK_LINE]);
+    write(a.editor, "새 메모");
+    a.editor.undo();
+    sync(a.doc, b.doc);
+    expect(lines(a.editor)).toEqual([BLANK_LINE]);
+    expect(a.editor.document).toEqual(b.editor.document);
   });
 });

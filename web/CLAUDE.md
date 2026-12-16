@@ -157,7 +157,7 @@ perf/
   - `readLodging(doc, Day 수)`는 기간 밖 밤, 숙소가 아닌 핀, 모양이 틀린 키를 걸러 낸다. 지우지 않는다.
   - 탈락과 Day의 시작·끝 숙소는 `lodgingStates`, `dayLodging`으로 계산한다. 문서에 쓰지 않는다.
 - 1박 가격은 `setPinPrice`로 쓴다. 0부터 `PRICE_MAX`(1억)까지의 정수다. 화면 글은 `trip/price.ts`의 `formatWon`·`parseWon`으로 바꾼다.
-- 핀 페이지 문서는 `collab/pinPage.ts`만 안다(결정 0028).
+- 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`만 안다(결정 0028, 0055).
   - 내용은 BlockNote가 조각 `document-store`(`pageFragment(doc)`)에 쓴다. 다른 코드는 페이지 문서에 쓰지 않는다.
   - 편집기를 붙이기 전에 `seedPage(doc)`로 씨앗을 넣는다. 빈 페이지를 둘이 따로 처음 고쳐도 글이 사라지지 않는다. 씨앗의 모양과 clientID는 바꾸지 않는다.
 - 되돌리기는 `createTripUndo`로만 한다. 한 번에 한 단계만 꺼낸다. 효과가 없어진 단계면 `undo()`가 `false`이고 아무것도 바뀌지 않는다(결정 0017).
@@ -360,7 +360,7 @@ perf/
   - 틀의 내용과 순서는 `pageTemplates.ts`에 있다. 글을 바꾸면 `docs/product.md`의 표도 고친다. 카카오에서 찾은 값은 넣지 않는다.
   - 비었는지는 편집기가 아니라 문서로 본다(`collab/pinPage.ts`의 `pageIsBlank`). 글이 있는 페이지를 열 때 단추가 잠깐 보이지 않게 한다.
   - `insertPageTemplate`은 첫 줄 **위에** 끼워 넣는다. 첫 줄을 `updateBlock`이나 `replaceBlocks`로 바꾸지 않는다. 남이 그 줄에 쓰던 글이 사라진다.
-  - 넣은 블록의 id로 `UndoManager.deleteFilter`를 감싼다(`keepBlocksWithOthersWriting`). 되돌려도 남이 글을 쓴 블록은 남는다.
+  - 넣은 뒤 `collab/pageUndo.ts`의 `protectLastStep`을 부른다. 그 단계를 되돌릴 때만 남이 글을 쓴 블록을 남기고, 블록이 하나는 남게 한다. 다른 되돌리기는 거르지 않는다.
   - 편집 권한이고 `synced`일 때만 보인다.
 - 머리에 이름, 주소, 전화(`tel:`), 카카오맵 링크를 보여 준다(`pageFacts.ts`). 카카오 핀은 다시 찾은 값, 직접 핀은 위치로 찾은 주소를 쓴다. 페이지 문서에 쓰지 않는다(결정 0007).
 - 페이지 문서의 접속 상태로 `participant`를 보낸다. BlockNote가 `user`(이름표)와 `cursor`를 보낸다.

@@ -1,6 +1,7 @@
 import type { BlockNoteEditor } from "@blocknote/core";
 import { yUndoPluginKey } from "y-prosemirror";
-import { keepBlocksWithOthersWriting, pageIsBlank } from "../collab/pinPage";
+import { protectLastStep } from "../collab/pageUndo";
+import { pageIsBlank } from "../collab/pinPage";
 import type { Category } from "../collab/pins";
 import type { pageSchema } from "./pageSchema";
 import type * as Y from "yjs";
@@ -89,6 +90,13 @@ export function templatesFor(category: Category): PageTemplate[] {
   ];
 }
 
+/** 편집기의 되돌리기. y-prosemirror가 편집기마다 하나 만든다 */
+function undoManagerOf(editor: PageEditor): Y.UndoManager | undefined {
+  const state = yUndoPluginKey.getState(editor.prosemirrorState) as
+    { undoManager: Y.UndoManager } | undefined;
+  return state?.undoManager;
+}
+
 /**
  * 빈 페이지에 틀을 넣는다. 그사이 글이 생겼으면 넣지 않고 false를 돌려준다.
  *
@@ -106,7 +114,7 @@ export function insertPageTemplate(
   if (!first || !pageIsBlank(doc)) {
     return false;
   }
-  const undo = yUndoPluginKey.getState(editor.prosemirrorState)?.undoManager;
+  const undo = undoManagerOf(editor);
   undo?.stopCapturing();
   const inserted = editor.insertBlocks(
     template.lines.map(({ type, text }) =>
@@ -120,12 +128,7 @@ export function insertPageTemplate(
   );
   if (undo) {
     undo.stopCapturing();
-    const mayDelete = undo.deleteFilter;
-    const keepsOthers = keepBlocksWithOthersWriting(
-      doc,
-      new Set(inserted.map((block) => block.id)),
-    );
-    undo.deleteFilter = (item) => mayDelete(item) && keepsOthers(item);
+    protectLastStep(undo);
   }
   // 처음 채울 줄 끝에 글자 위치를 둔다. 제목 다음 줄이다.
   const start = inserted.find((block) => block.type !== "heading");
