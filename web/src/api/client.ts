@@ -14,13 +14,21 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string | null;
   readonly detail: string | null;
+  /** 몇 초 뒤에 다시 부를 수 있는지(`Retry-After`). 서버가 알려 주지 않았으면 null이다 */
+  readonly retryAfter: number | null;
 
-  constructor(status: number, code: string | null, detail: string | null) {
+  constructor(
+    status: number,
+    code: string | null,
+    detail: string | null,
+    retryAfter: number | null = null,
+  ) {
     super(`API ${status} ${code ?? ""}`.trim());
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.detail = detail;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -72,6 +80,20 @@ export function buildHeaders(
   return headers;
 }
 
+/** `Retry-After`를 초로 읽는다. 초와 날짜를 모두 쓸 수 있는 머리글이다. 읽을 수 없으면 null이다. */
+export function readRetryAfter(
+  value: string | null,
+  now = Date.now(),
+): number | null {
+  if (value === null || value.trim() === "") {
+    return null;
+  }
+  const seconds = /^\s*\d+\s*$/.test(value)
+    ? Number(value)
+    : Math.ceil((Date.parse(value) - now) / 1000);
+  return Number.isFinite(seconds) ? Math.max(0, seconds) : null;
+}
+
 /** 실패 응답에서 ProblemDetail의 `code`와 `detail`을 읽는다. 본문이 JSON이 아니면 둘 다 null이다. */
 export async function toApiError(response: Response): Promise<ApiError> {
   let code: string | null = null;
@@ -86,7 +108,12 @@ export async function toApiError(response: Response): Promise<ApiError> {
   } catch {
     // 프록시가 돌려준 HTML이나 빈 본문이다.
   }
-  return new ApiError(response.status, code, detail);
+  return new ApiError(
+    response.status,
+    code,
+    detail,
+    readRetryAfter(response.headers.get("Retry-After")),
+  );
 }
 
 function currentCookies(): string {

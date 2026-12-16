@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
+import { ApiError } from "../api/client";
 import type { Place } from "../api/endpoints";
 import { createDroppedPin, renamePin, setPinCategory } from "../collab/pins";
 import { confirmPin } from "../collab/route";
 import { vote } from "../collab/votes";
 import type { PlaceResolver } from "../places/placeResolver";
 import { createAwarenessGroup, destroyAwareness } from "../test/awarenessPair";
+import { AUTO_RETRY_DEFAULT_MS, AUTO_RETRY_MAX } from "./lookupRetry";
 import {
   createPinsStore,
   createPlaceLookupStore,
@@ -172,6 +174,122 @@ describe("카카오 핀 다시 찾기 저장소", () => {
     pending.get("k1")?.resolve(place("k1"));
     await flush();
     expect(store.getSnapshot().get("k1")).toMatchObject({ status: "found" });
+  });
+
+  describe("호출 제한(429)", () => {
+    const limited = (retryAfter: number | null) =>
+      new ApiError(429, "TOO_MANY_REQUESTS", null, retryAfter);
+    const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+    const ref = (n: number) => ({ placeId: `k${n}`, query: "시장" });
+
+    afterEach(() => vi.useRealTimers());
+
+    function setup() {
+      vi.useFakeTimers();
+      const fake = fakeResolver();
+      const store = createPlaceLookupStore(fake.resolver);
+      const off = store.subscribe(() => undefined);
+      const calls = () =>
+        vi.mocked(fake.resolver.resolveKakaoPin).mock.calls.length;
+      const status = (n: number) => store.getSnapshot().get(`k${n}`)?.status;
+      return { ...fake, store, off, calls, status };
+    }
+
+    it("서버가 알려 준 시간이 지나면 저절로 다시 찾는다. 기다리는 동안은 실패다", async () => {
+      const { store, pending, calls, status } = setup();
+      store.ensure([ref(1)]);
+      pending.get("k1")?.reject(limited(12));
+      await tick(11_900);
+      expect(status(1)).toBe("error");
+      expect(calls()).toBe(1);
+      await tick(200);
+      expect(calls()).toBe(2);
+      pending.get("k1")?.resolve(place("k1"));
+      await tick(0);
+      expect(status(1)).toBe("found");
+    });
+
+    it("여럿이면 하나씩 이어서 찾고, 또 막히면 모두 그만큼 더 기다린다", async () => {
+      const { store, pending, calls } = setup();
+      store.ensure([ref(1), ref(2), ref(3)]);
+      for (const n of [1, 2, 3]) {
+        pending.get(`k${n}`)?.reject(limited(10));
+      }
+      await tick(10_000);
+      expect(calls()).toBe(4);
+      await tick(5_000);
+      expect(calls()).toBe(4);
+      pending.get("k1")?.resolve(place("k1"));
+      await tick(0);
+      expect(calls()).toBe(5);
+      pending.get("k2")?.reject(limited(10));
+      await tick(9_900);
+      expect(calls()).toBe(5);
+      await tick(200);
+      expect(calls()).toBe(6);
+    });
+
+    it("세 번 다시 찾아도 막히면 멈춘다. 사람이 누르면 처음부터 센다", async () => {
+      const { store, pending, calls, status } = setup();
+      store.ensure([ref(1)]);
+      for (let i = 0; i < 6; i++) {
+        pending.get("k1")?.reject(limited(null));
+        await tick(AUTO_RETRY_DEFAULT_MS);
+      }
+      expect(calls()).toBe(1 + AUTO_RETRY_MAX);
+      expect(status(1)).toBe("error");
+
+      store.retry(ref(1));
+      expect(calls()).toBe(2 + AUTO_RETRY_MAX);
+      pending.get("k1")?.reject(limited(null));
+      await tick(AUTO_RETRY_DEFAULT_MS);
+      expect(calls()).toBe(3 + AUTO_RETRY_MAX);
+    });
+
+    it("기다리는 동안 사람이 누르면 바로 찾고, 예약은 지운다", async () => {
+      const { store, pending, calls } = setup();
+      store.ensure([ref(1)]);
+      pending.get("k1")?.reject(limited(10));
+      await tick(1_000);
+      store.retry(ref(1));
+      expect(calls()).toBe(2);
+      pending.get("k1")?.resolve(place("k1"));
+      await tick(60_000);
+      expect(calls()).toBe(2);
+    });
+
+    it("기다리는 동안 검색 결과로 찾았으면 부르지 않는다", async () => {
+      const { store, pending, calls, known, status } = setup();
+      store.ensure([ref(1)]);
+      pending.get("k1")?.reject(limited(10));
+      await tick(0);
+      known.set("k1", place("k1"));
+      store.ensure([ref(1)]);
+      await tick(60_000);
+      expect(status(1)).toBe("found");
+      expect(calls()).toBe(1);
+    });
+
+    it("화면을 떠나면 부르지 않고, 다시 구독하면 이어서 찾는다", async () => {
+      const { store, off, pending, calls } = setup();
+      store.ensure([ref(1)]);
+      pending.get("k1")?.reject(limited(10));
+      await tick(0);
+      off();
+      await tick(60_000);
+      expect(calls()).toBe(1);
+      store.subscribe(() => undefined);
+      await tick(0);
+      expect(calls()).toBe(2);
+    });
+
+    it("다른 실패는 저절로 다시 찾지 않는다", async () => {
+      const { store, pending, calls } = setup();
+      store.ensure([ref(1)]);
+      pending.get("k1")?.reject(new ApiError(502, null, null));
+      await tick(3_600_000);
+      expect(calls()).toBe(1);
+    });
   });
 
   it("같은 장소를 다른 검색어로 넣은 핀이 있으면, 한 검색어로 못 찾았을 때 다른 검색어로 찾는다", async () => {
