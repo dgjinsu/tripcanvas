@@ -3,6 +3,7 @@ import type * as Y from "yjs";
 import type { FakePlace } from "../e2e/fakes/places";
 import { psql } from "../e2e/seed";
 import { JWT_SECRET } from "../e2e/settings";
+import { addComment, TRIP_COMMENTS_MAX } from "../src/collab/comments";
 import { confirmLodging } from "../src/collab/lodging";
 import {
   createPins,
@@ -32,6 +33,9 @@ export interface PerfTrip {
 }
 
 export const DAY_COUNT = 5;
+
+/** 댓글 수. 여행 하나의 상한이다. 댓글 없이 재려면 PERF_COMMENTS=0을 준다 */
+const COMMENT_COUNT = Number(process.env.PERF_COMMENTS ?? TRIP_COMMENTS_MAX);
 
 /** 정해진 씨앗의 난수. 돌릴 때마다 같은 자리와 같은 표가 나온다 */
 export function seededRandom(seed: number): () => number {
@@ -153,6 +157,7 @@ export interface FilledPins {
  * 빈 여행 문서에 핀 300개를 넣는다.
  * 직접 핀과 카카오 핀이 반반이다. 숙소 30곳, 확정 120곳(110곳은 Day 5개에, 10곳은 Day 없음), 나머지는 후보다.
  * 후보와 숙소마다 6명 가운데 절반쯤이 투표했다. 네 밤 가운데 세 밤의 숙소를 정했다.
+ * 댓글은 COMMENT_COUNT개를 핀에 고루 단다(결정 0059).
  */
 export function fillTrip(
   doc: Y.Doc,
@@ -166,6 +171,7 @@ export function fillTrip(
 
   const result: FilledPins = { stops: [], candidates: [], dropped: [] };
   const lodgings: string[] = [];
+  const pinIds: string[] = [];
   let confirmed = 0;
   for (let i = 0; i < PIN_COUNT; i += 1) {
     const lodging = i % 10 === 0;
@@ -196,6 +202,7 @@ export function fillTrip(
       now,
     });
     const id = pinId!;
+    pinIds.push(id);
     if (kakao === null) {
       result.dropped.push(id);
     }
@@ -228,5 +235,13 @@ export function fillTrip(
     now,
   });
   confirmLodging(doc, lodgings[1]!, [3], { participantId: by(1), origin, now });
+  for (let i = 0; i < COMMENT_COUNT; i += 1) {
+    addComment(
+      doc,
+      pinIds[i % pinIds.length]!,
+      `댓글 ${i}: 여기는 주차가 안 돼서 버스로 가야 해요`,
+      { participantId: by(i), now },
+    );
+  }
   return result;
 }
