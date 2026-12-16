@@ -1,6 +1,6 @@
 # web/
 
-화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06)를 쓴다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
+화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06)를 쓴다. 휴대폰의 공유하기로 받은 링크를 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
 
 ## 명령
 
@@ -52,7 +52,7 @@
 ```
 src/
   main.tsx        시작점. BrowserRouter를 둔다
-  App.tsx         화면 경로: /, /trips/:tripId, /join/:code. 나머지는 없는 페이지
+  App.tsx         화면 경로: /, /trips/:tripId, /join/:code, /share. 나머지는 없는 페이지
   pages/          화면. 상태와 API 호출을 묶는다
   components/     여러 화면이 같이 쓰는 조각(머리줄, 아바타, 알림, 카카오 버튼)
   api/            API 호출 도우미(client.ts), 엔드포인트와 응답 모양(endpoints.ts), 오류 코드 → 안내 문구
@@ -67,6 +67,7 @@ src/
   presence/       접속 상태(awareness) 보내기, 남의 커서와 아바타 그리기
   tripMap/        여행 지도 화면. 위 폴더들을 잇는다
   pinPage/        핀 페이지(F-06). BlockNote 편집기, 스키마, 페이지 머리, 남의 글 커서
+  share/          공유받기(F-11). 공유 글 읽기, 여행 고르기, 후보로 넣기
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
@@ -290,6 +291,20 @@ e2e/
   - "지도에 숙소만 보기"는 화면 상태다. 패널을 열면 켠다.
   - Day 탭은 `routeViews.ts`의 `dayPlan`·`planLegs`로 시작·끝 숙소와 구간 거리를 넣는다. 지도 선(`buildRouteLines`)도 같다. 시작과 끝이 같은 숙소이고 장소가 없는 Day는 끝을 넣지 않는다.
   - 지도에서 확정된 숙소는 검은 이름표(`stay`), 탈락한 숙소는 흐리게 줄을 그어 그린다.
+
+## 공유받기 (`src/share/`)
+
+자세한 이유는 결정 0039에 있다.
+
+- `public/manifest.webmanifest`의 `share_target`이 `/share?title=...&text=...&url=...`를 연다. 서비스 워커는 없다. 아이콘은 `public/icons/`에 있다.
+- 공유 글은 `sharedText.ts`의 `readSharedContent`로만 읽는다. 믿을 수 없는 입력이다. 링크는 `isWebUrl`을 지난 것만 쓰고, 누를 수 없게 글로만 그린다.
+- 고를 여행은 `shareTrips.ts`의 `loadShareTrips`가 모은다. 하나뿐이면 바로 고르고, 여럿이면 사람이 고른다. 내가 만든 여행에 토큰이 없으면 고를 때 받는다(`issueShareToken`). 이미 있는 쓸 수 있는 토큰은 덮지 않는다.
+- 확인 단계는 붙여넣기의 `pasteReview.ts`를 그대로 쓴다(`shareReview.ts`). 여행을 바꿔도 링크를 다시 읽지 않는다.
+- 누를 수 있는지와 넣은 뒤의 안내는 `addState.ts`가 정한다. `synced`일 때만 쓴다. 넣은 뒤에는 이 연결의 문서에 핀이 있고 `connection.hasUnsent()`가 `false`가 될 때까지 "넣었어요"라고 하지 않는다.
+- 다시 연결하면 `hasUnsent()`가 잠깐 `true`로 돌아간다. 서버가 받은 것을 한 번 보면 `delivered`로 남긴다. 넣은 결과와 `delivered`는 `ShareFlow`가 든다. 토큰을 새로 받으면 `ShareFooter`가 새로 만들어진다.
+- `hasUnsent()`를 믿으려면 `useTripConnection`의 `waitForLocal`을 켠다. 기기 저장본을 다 읽은 뒤에 연결한다. 여행 화면은 켜지 않는다.
+- `connection.hasUnsent()`와 `subscribeUnsent`는 `TrackedConnection`에 있다. 테스트는 `fakeConnection.setUnsent`로 바꾸고, `lastDoc()`으로 쓴 문서를 본다.
+- 개발 서버로 볼 때는 `/share?text=https://...`를 직접 연다. 실제 공유 목록은 HTTPS로 연 사이트를 안드로이드에 설치해야 뜬다.
 
 ## 핀 페이지 (`src/pinPage/`)
 

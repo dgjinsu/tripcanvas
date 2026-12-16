@@ -1,0 +1,109 @@
+import type { PastedCandidate } from "../api/endpoints";
+import type { PlaceSearch } from "../places/placeSearch";
+import {
+  createPasteReview,
+  type PasteReview,
+  type PasteRow,
+} from "../tripMap/pasteReview";
+import { previewText, type SharedContent } from "./sharedText";
+
+// 공유받은 링크 하나를 붙여넣기의 확인 흐름(pasteReview)으로 확인한다(결정 0039).
+// 링크는 한 번만 읽는다. 여행을 바꿔 골라도 적어 둔 이름과 카테고리, 찾은 장소를 지킨다.
+
+export interface ShareAccess {
+  tripId: string;
+  token: string;
+}
+
+export interface ShareReview {
+  review: PasteReview;
+  /** 고른 여행의 토큰을 쓴다. 처음 고르면 링크를 읽기 시작한다 */
+  use: (access: ShareAccess) => void;
+  /** 링크 읽기가 실패했을 때 다시 읽는다 */
+  retry: () => void;
+}
+
+export interface ShareReviewDeps {
+  preview: (access: ShareAccess, text: string) => Promise<PastedCandidate[]>;
+  /** 토큰은 부를 때마다 읽는다 */
+  createSearch: (getToken: () => string) => Pick<PlaceSearch, "searchPlaces">;
+}
+
+/**
+ * 링크에서 이름을 읽지 못했을 때 공유 글의 이름을 어떻게 쓸지.
+ * prefill: 입력칸에 채우기만 하고 찾기는 사람이 누른다. 글의 첫 줄이 이름이 아닐 수 있다.
+ * search: 지도 앱이 보낸 글이라 이름이 확실하다. 바로 찾는다.
+ */
+export function nameHint(
+  row: PasteRow,
+  shared: SharedContent,
+): "prefill" | "search" | null {
+  if (shared.name === null || shared.link === null) {
+    return null;
+  }
+  // 카카오맵 링크는 사람이 이름을 확인하고 찾는다(결정 0024).
+  if (row.candidate.kind === "KAKAO_MAP") {
+    return "prefill";
+  }
+  if (shared.fromMapApp) {
+    return "search";
+  }
+  return row.query.trim() === "" ? "prefill" : null;
+}
+
+export function createShareReview(
+  shared: SharedContent,
+  deps: ShareReviewDeps,
+): ShareReview {
+  let access: ShareAccess | null = null;
+  const current = (): ShareAccess => {
+    if (access === null) {
+      throw new Error("여행을 고르기 전에 불렀다");
+    }
+    return access;
+  };
+  const review = createPasteReview({
+    preview: (text) => deps.preview(current(), text),
+    search: deps.createSearch(() => current().token),
+  });
+
+  let hinted = false;
+  review.subscribe(() => {
+    const { phase, rows } = review.getState();
+    const row = rows[0];
+    const { name } = shared;
+    if (phase !== "review" || hinted || row === undefined) {
+      return;
+    }
+    hinted = true;
+    const hint = nameHint(row, shared);
+    if (hint === null || name === null) {
+      return;
+    }
+    // pasteReview가 첫 찾기를 시작한 뒤에 덮는다. 나중 찾기의 결과만 남는다.
+    queueMicrotask(() => {
+      review.setQuery(row.key, name);
+      if (hint === "search") {
+        review.search(row.key);
+      }
+    });
+  });
+
+  return {
+    review,
+    use(next) {
+      const changed = access?.token !== next.token;
+      access = next;
+      const { phase, error } = review.getState();
+      // 실패한 뒤에는 토큰이 바뀌었을 때만 스스로 다시 읽는다.
+      if (phase === "input" && (error === null || changed)) {
+        review.submit(previewText(shared));
+      }
+    },
+    retry() {
+      if (access !== null) {
+        review.submit(previewText(shared));
+      }
+    },
+  };
+}

@@ -4,7 +4,7 @@ import * as Y from "yjs";
 import type { AwarenessLike } from "../presence/awareness";
 import type {
   ConnectionState,
-  TripConnection,
+  TrackedConnection,
 } from "../realtime/tripConnection";
 
 // 실시간 서버 없이 연결 상태를 흉내 낸다. 테스트 파일에서 아래처럼 바꿔 끼운다.
@@ -23,19 +23,50 @@ let state: ConnectionState = {
 };
 
 const fakeReconnect = vi.fn();
+const unsentListeners = new Set<() => void>();
+let unsent = false;
+let docs: Y.Doc[] = [];
 
 export const fakeConnection = {
-  connectTrip: vi.fn((): TripConnection => ({
-    doc: new Y.Doc(),
-    awareness,
-    getState: () => state,
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    reconnect: fakeReconnect,
-    destroy: () => undefined,
-  })),
+  connectTrip: vi.fn((): TrackedConnection => {
+    const doc = new Y.Doc();
+    docs.push(doc);
+    return {
+      doc,
+      awareness,
+      getState: () => state,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      hasUnsent: () => unsent,
+      subscribeUnsent: (listener) => {
+        unsentListeners.add(listener);
+        return () => unsentListeners.delete(listener);
+      },
+      reconnect: fakeReconnect,
+      destroy: () => undefined,
+    };
+  }),
+
+  /** 마지막으로 연결한 여행 문서. 남의 변경을 넣거나 쓴 내용을 본다 */
+  lastDoc(): Y.Doc {
+    const doc = docs.at(-1);
+    if (doc === undefined) {
+      throw new Error("아직 연결하지 않았다");
+    }
+    return doc;
+  },
+
+  /** 서버가 아직 받지 않은 내 변경이 있는지 바꾼다 */
+  setUnsent(next: boolean) {
+    unsent = next;
+    act(() => {
+      for (const listener of unsentListeners) {
+        listener();
+      }
+    });
+  },
 
   /** 화면의 `지금 연결`이 부른다. */
   reconnect: fakeReconnect,
@@ -57,6 +88,9 @@ export const fakeConnection = {
 
   reset() {
     listeners.clear();
+    unsentListeners.clear();
+    unsent = false;
+    docs = [];
     awareness = null;
     state = { status: "connecting", readOnly: false, localLoaded: false };
     fakeConnection.connectTrip.mockClear();
