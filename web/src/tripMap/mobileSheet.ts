@@ -1,6 +1,7 @@
 // 휴대폰 화면(F-10)의 상태와 계산. 배치는 tripMap.css의 미디어 쿼리가 하고, 여기서는 고르기만 한다(결정 0035).
 
 import { formatKm } from "../geo/distance";
+import type { FitPadding } from "../map/mapView";
 
 /** 이보다 좁으면 휴대폰 배치다. tripMap.css와 index.css의 미디어 쿼리와 같은 값이다 */
 export const MOBILE_QUERY = "(max-width: 767px)";
@@ -41,6 +42,33 @@ export function dragSheetHeight(
     heights.expanded,
     Math.max(heights.collapsed, startHeight - dy),
   );
+}
+
+/** 핀은 기준점 위로 솟는다. 머리줄 아래에 핀 하나 높이를 더 비운다 */
+const FIT_TOP = SHEET_TOP_GAP + 40;
+const FIT_SIDE = 48;
+/** 시트 위에 비울 높이 */
+const FIT_ABOVE_SHEET = 24;
+/** 낮은 화면에서도 핀을 흩어 놓을 높이. 이보다 줄이면 지도가 너무 멀어진다 */
+const FIT_MIN_ROOM = 64;
+
+/** 처음 지도를 맞출 때 비울 가장자리. 핀이 시트 뒤에 숨지 않게 한다 */
+export function sheetFitPadding(
+  sheet: SheetSize,
+  viewportHeight: number,
+): FitPadding {
+  return {
+    top: FIT_TOP,
+    right: FIT_SIDE,
+    bottom: Math.max(
+      0,
+      Math.min(
+        sheetHeights(viewportHeight)[sheet] + FIT_ABOVE_SHEET,
+        viewportHeight - FIT_TOP - FIT_MIN_ROOM,
+      ),
+    ),
+    left: FIT_SIDE,
+  };
 }
 
 /**

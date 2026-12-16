@@ -101,6 +101,7 @@ import {
 import {
   daySummary,
   mobileLayer,
+  sheetFitPadding,
   toolbarHint,
   type SheetSize,
 } from "./mobileSheet";
@@ -495,11 +496,14 @@ export function TripMapScreen({
   useEffect(() => {
     // 누르는 중이면 건너뛴다. 다음 장소를 찾았을 때 다시 본다.
     if (map && fitsEarly && !earlyView.current && !press.current.down) {
-      moveMap.fitFirst(drawablePositions(pins, places));
+      moveMap.fitFirst(
+        drawablePositions(pins, places),
+        mobile ? sheetFitPadding(sheet, window.innerHeight) : undefined,
+      );
       earlyView.current = map.getView();
       press.current.sinceEarly = false;
     }
-  }, [map, moveMap, fitsEarly, pins, places]);
+  }, [map, moveMap, fitsEarly, pins, places, mobile, sheet]);
   useEffect(() => {
     if (!map || fitted.current || !settled) {
       return;
@@ -513,7 +517,10 @@ export function TripMapScreen({
     }
     const positions = drawablePositions(pins, places);
     if (positions.length > 0) {
-      moveMap.fitFirst(positions);
+      moveMap.fitFirst(
+        positions,
+        mobile ? sheetFitPadding(sheet, window.innerHeight) : undefined,
+      );
       return;
     }
     // 찾은 위치는 지도를 옮기는 데만 쓰고 어디에도 두지 않는다.
@@ -526,7 +533,7 @@ export function TripMapScreen({
       },
       () => undefined,
     );
-  }, [map, moveMap, settled, pins, places, search, trip.region]);
+  }, [map, moveMap, settled, pins, places, search, trip.region, mobile, sheet]);
 
   // 검색 결과를 띄운 채 찍거나 옮긴 좌표는 저장할 수 없다(결정 0007). 찍거나 끌기 전에 미리보기를 지운다.
   const clearSearch = useCallback(() => {

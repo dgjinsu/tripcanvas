@@ -106,15 +106,30 @@ export function createKakaoMapView(
       if (!first) {
         return;
       }
+      const { top, right, bottom, left } =
+        typeof padding === "number"
+          ? { top: padding, right: padding, bottom: padding, left: padding }
+          : padding;
       if (latlngs.length === 1) {
         map.setCenter(toKakao(first));
+        if (top !== bottom || left !== right) {
+          const { clientWidth: width, clientHeight: height } = container;
+          map.setCenter(
+            toKakao(
+              toLatLng({
+                x: (width + right - left) / 2,
+                y: (height + bottom - top) / 2,
+              }),
+            ),
+          );
+        }
         return;
       }
       const bounds = new kakao.maps.LatLngBounds();
       for (const latlng of latlngs) {
         bounds.extend(toKakao(latlng));
       }
-      map.setBounds(bounds, padding, padding, padding, padding);
+      map.setBounds(bounds, top, right, bottom, left);
     },
     onViewChange: (callback) =>
       listen(["center_changed", "zoom_changed", "bounds_changed"], () =>

@@ -54,7 +54,7 @@ export interface FakeMapView extends MapView {
   draggable(): boolean;
   panTo: Mock<(latlng: LatLng) => void>;
   setView: Mock<(center: LatLng, level: number) => void>;
-  fitBounds: Mock<(latlngs: readonly LatLng[], padding?: number) => void>;
+  fitBounds: Mock<MapView["fitBounds"]>;
   setDraggable: Mock<(enabled: boolean) => void>;
 }
 
@@ -148,7 +148,7 @@ export function createFakeMapView(
     ],
     panTo: vi.fn((latlng: LatLng) => moveTo(latlng)),
     setView: vi.fn((center: LatLng, level: number) => moveTo(center, level)),
-    fitBounds: vi.fn((latlngs: readonly LatLng[]) => {
+    fitBounds: vi.fn<MapView["fitBounds"]>((latlngs) => {
       const [first] = latlngs;
       if (first) {
         moveTo(first);

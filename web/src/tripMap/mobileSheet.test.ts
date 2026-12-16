@@ -3,6 +3,7 @@ import {
   daySummary,
   dragSheetHeight,
   mobileLayer,
+  sheetFitPadding,
   sheetHeights,
   snapSheet,
   toolbarHint,
@@ -128,5 +129,22 @@ describe("툴바 안내", () => {
     expect(toolbarHint({ undoNote: "그대로 뒀어요.", ...board })).toBe(
       "그대로 뒀어요.",
     );
+  });
+});
+
+describe("처음 지도를 맞출 때 비울 자리", () => {
+  it("시트가 덮는 만큼 아래를 비운다", () => {
+    expect(sheetFitPadding("collapsed", 844)).toEqual({
+      top: 112,
+      right: 48,
+      bottom: 224,
+      left: 48,
+    });
+    expect(sheetFitPadding("expanded", 844).bottom).toBe(584);
+  });
+
+  it("낮은 화면이면 핀을 놓을 높이를 남긴다", () => {
+    expect(sheetFitPadding("expanded", 640).bottom).toBe(464);
+    expect(sheetFitPadding("expanded", 120).bottom).toBe(0);
   });
 });

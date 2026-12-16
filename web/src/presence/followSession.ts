@@ -1,6 +1,6 @@
 // 따라가기(결정 0048). 남의 지도를 따라 내 지도를 옮기고, 나를 따라오는 사람에게 내 지도를 보낸다.
 // React를 쓰지 않는다. 화면은 subscribe와 getSnapshot으로 구독한다.
-import type { LatLng, MapView } from "../map/mapView";
+import type { FitPadding, LatLng, MapView } from "../map/mapView";
 import {
   parsePresence,
   setPresenceField,
@@ -61,7 +61,7 @@ export interface KnownPins {
 /** 앱이 지도를 옮기는 함수. 지도를 바로 부르지 않고 이것을 쓴다 */
 export interface MapMoves {
   /** 여행을 열 때 핀이 모두 보이게 맞춘다. 남을 따라 지도를 옮긴 뒤에는 하지 않는다 */
-  fitFirst: (positions: readonly LatLng[]) => void;
+  fitFirst: (positions: readonly LatLng[], padding?: FitPadding) => void;
   /** 여행을 열 때 여행 지역을 보여 준다. 남을 따라 지도를 옮긴 뒤에는 하지 않는다 */
   showRegion: (position: LatLng, level: number) => void;
   /** 핀이 아닌 카카오 장소로 옮긴다 */
@@ -432,9 +432,9 @@ export function createFollowSession(options: {
     clearStopped: () => setState({ stopped: null }),
 
     move: {
-      fitFirst(positions) {
+      fitFirst(positions, padding) {
         if (!everFollowed) {
-          tracker?.fit(positions, fitPadding);
+          tracker?.fit(positions, padding ?? fitPadding);
         }
       },
       showRegion(position, level) {

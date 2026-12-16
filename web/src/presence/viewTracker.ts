@@ -1,6 +1,6 @@
 // 내 지도가 왜 움직였는지 기억하고, 누가 따라올 때 그 이유로 만든 값을 보낸다(결정 0048).
 // 앱이 지도를 옮길 때는 지도를 바로 부르지 않고 여기를 거친다.
-import type { LatLng, MapView } from "../map/mapView";
+import type { FitPadding, LatLng, MapView } from "../map/mapView";
 import type { PresenceView } from "./awareness";
 import {
   isPublicCenter,
@@ -22,7 +22,7 @@ export const MIN_DRAG_PX = 24;
 
 export interface ViewTracker {
   /** 점들이 모두 보이게 맞춘다 */
-  fit(positions: readonly LatLng[], padding?: number): void;
+  fit(positions: readonly LatLng[], padding?: number | FitPadding): void;
   /** 핀으로 옮긴다. level이 없으면 확대는 그대로 두고 부드럽게 옮긴다 */
   toPin(pinId: string, position: LatLng, level?: number): void;
   /** 핀이 아닌 카카오 장소로 옮긴다. 이 자리는 보내지 않는다 */

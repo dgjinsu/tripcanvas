@@ -50,6 +50,14 @@ export interface MarkerHandle {
 /** 사람이 지도를 움직인 방법. 끌기는 시작과 끝을 나눠 알린다 */
 export type UserMove = "dragstart" | "dragend" | "zoom";
 
+/** 지도를 맞출 때 가장자리에 비울 너비(px). 카드나 시트가 덮는 쪽을 더 비운다 */
+export interface FitPadding {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 export interface MapView {
   /** 지도 상자. 포인터 이벤트를 받을 때 쓴다. 안쪽 DOM은 지도 라이브러리의 것이다 */
   readonly container: HTMLElement;
@@ -61,8 +69,11 @@ export interface MapView {
   getCorners(): Corners;
   panTo(latlng: LatLng): void;
   setView(center: LatLng, level: number): void;
-  /** 점들이 모두 보이게 맞춘다. 점이 하나면 그 점으로 옮기기만 한다. padding은 px다 */
-  fitBounds(latlngs: readonly LatLng[], padding?: number): void;
+  /**
+   * 점들이 모두 보이게 맞춘다. padding은 px다. 숫자 하나면 네 쪽이 같다.
+   * 점이 하나면 확대는 두고 그 점을 비우고 남은 자리의 가운데로 옮긴다
+   */
+  fitBounds(latlngs: readonly LatLng[], padding?: number | FitPadding): void;
   /** 지도가 움직이거나 확대가 바뀔 때마다 부른다. 끄는 함수를 돌려준다 */
   onViewChange(callback: () => void): () => void;
   /**
