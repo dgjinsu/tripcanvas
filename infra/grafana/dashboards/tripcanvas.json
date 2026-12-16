@@ -838,7 +838,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service=~\"backup|certbot\"}"
+          "expr": "{service=~\"backup|photo-backup|certbot\"}"
         }
       ],
       "options": {

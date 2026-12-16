@@ -78,6 +78,10 @@ tripcanvas:
     trip-quota: 500MB
     # 저장소에 연결하고 답을 받는 시간. 넘으면 502 STORAGE_UNAVAILABLE이다.
     timeout: 10s
+    # 여행을 지운 뒤 사진 파일을 지우기까지 기다리는 시간(결정 0042). 지우기와 겹친 올리기와 진행 중인 백업이 끝날 만큼 둔다.
+    cleanup-delay: 1h
+    # 지운 여행의 사진 파일을 정리하는 주기. 저장소가 실패하면 이만큼 뒤에 다시 한다.
+    cleanup-interval: 10m
 
 management:
   endpoints:

@@ -133,6 +133,27 @@ if [ -n "$file" ]; then
   out=$(MSYS_NO_PATHCONV=1 $COMPOSE exec -T backup sh /opt/tripcanvas/restore.sh --check "$file" 2>&1 || true)
   echo "$out" | sed 's/^/    /'
   check "덤프를 임시 DB에 되살린다" 'echo "$out" | grep -q "확인용 DB에 되살렸다"'
+
+  echo "== 사진 백업 (photo-backup이 받아 새 저장소에 되살린다)"
+  photos() { MSYS_NO_PATHCONV=1 $COMPOSE exec -T photo-backup sh /opt/tripcanvas/photos.sh "$@" 2>&1; }
+  out=$(photos now; photos check "$file") || true
+  echo "$out" | sed 's/^/    /'
+  check "덤프의 사진이 백업에 모두 있다" 'echo "$out" | grep -q "사진이 백업에 모두 있다"'
+  copies=$(MSYS_NO_PATHCONV=1 $COMPOSE exec -T photo-backup sh -c "cat /backups/photos/files/trips/$trip/*.jpg | wc -c" | tr -d ' \r')
+  check "백업에 올린 사진이 들어 있다 ($copies바이트)" '[ "${copies:-0}" -ge 2097152 ]'
+
+  if echo "$out" | grep -q "사진이 백업에 모두 있다"; then
+    # 사진 저장소의 볼륨을 지우고 새로 띄운다. 이름을 박아 두어 로컬 구성의 볼륨만 지운다.
+    $COMPOSE rm -sf rustfs > /dev/null 2>&1
+    docker volume rm tripcanvas-local_rustfs-data > /dev/null
+    $COMPOSE up -d --wait rustfs > /dev/null 2>&1
+    code=$(c -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $header.$payload.$sig" "$ORIGIN$url")
+    check "새 저장소에는 사진이 없다 ($code)" '[ "$code" = 404 ]'
+    out=$(photos restore "$file") || true
+    echo "$out" | sed 's/^/    /'
+    code=$(c -o "$tmp/photo.restored" -w '%{http_code}' -H "Authorization: Bearer $header.$payload.$sig" "$ORIGIN$url")
+    check "되살린 사진을 그대로 받는다 ($code)" '[ "$code" = 200 ] && cmp -s "$tmp/photo.jpg" "$tmp/photo.restored"'
+  fi
 fi
 
 echo

@@ -46,7 +46,7 @@ cp .env.example .env
 
 ## 운영
 
-서버 한 대에 모두 올린다([결정 0001](../docs/decisions/0001-self-hosted-hocuspocus.md)). 구성과 정한 이유는 [결정 0030](../docs/decisions/0030-monitoring-inside-server-only.md), [0031](../docs/decisions/0031-nginx-certbot-ghcr-ssh-deploy.md), [0032](../docs/decisions/0032-daily-pg-dump-on-server.md), [0034](../docs/decisions/0034-photo-upload-through-api-rustfs.md)에 있다.
+서버 한 대에 모두 올린다([결정 0001](../docs/decisions/0001-self-hosted-hocuspocus.md)). 구성과 정한 이유는 [결정 0030](../docs/decisions/0030-monitoring-inside-server-only.md), [0031](../docs/decisions/0031-nginx-certbot-ghcr-ssh-deploy.md), [0032](../docs/decisions/0032-daily-pg-dump-on-server.md), [0034](../docs/decisions/0034-photo-upload-through-api-rustfs.md), [0042](../docs/decisions/0042-trip-photo-cleanup-and-backup.md)에 있다.
 
 ```
 인터넷 ──80/443──▶ nginx ─┬─ 화면 빌드 결과 (이미지 안)
@@ -54,14 +54,15 @@ cp .env.example .env
                           │                                      └──▶ rustfs:9000 (사진)
                           └─ /realtime (WebSocket) ─────────▶ realtime:1234 ──▶ postgres
 certbot ── 인증서를 받아 nginx에 넣는다
-backup ── 매일 pg_dump ──▶ 서버의 backups/
+backup ── 매일 pg_dump와 사진 목록 ──▶ 서버의 backups/
+photo-backup ── 목록의 새 사진을 rustfs에서 ──▶ 서버의 backups/photos/
 prometheus ◀── api:8081 지표, postgres-exporter
 alloy ── 컨테이너 로그 ──▶ loki
 grafana (서버의 127.0.0.1:3000) ◀── prometheus, loki
 ```
 
 - 바깥에 여는 포트는 80과 443뿐이다. Grafana, Prometheus, Loki, DB는 바깥에서 닿지 않는다.
-- 컨테이너 네트워크는 넷이다. `edge`(Nginx, API, 실시간 서버, certbot)만 바깥과 통한다. `db`, `storage`(API와 사진 저장소), `monitoring`은 바깥으로 나가지 못한다.
+- 컨테이너 네트워크는 넷이다. `edge`(Nginx, API, 실시간 서버, certbot)만 바깥과 통한다. `db`, `storage`(API, 사진 저장소, 사진 백업), `monitoring`은 바깥으로 나가지 못한다.
 - Nginx는 요청 본문을 1MB까지 받는다. 사진 올리기(`/api/trips/{id}/photos`)만 6MB까지 받는다.
 - 공유받기 주소(`/share?text=...`)에는 사람이 공유한 글이 있다. Nginx는 이 주소를 접근 로그에 남기지 않고, `Referrer-Policy: strict-origin`으로 다음 요청의 Referer에도 싣지 않는다([결정 0039](../docs/decisions/0039-web-share-target-without-service-worker.md)).
 - 앱 이미지 셋은 루트가 아닌 사용자로 돈다. Nginx도 그래서 컨테이너 안에서는 8080·8443을 받는다.
@@ -75,14 +76,14 @@ grafana (서버의 127.0.0.1:3000) ◀── prometheus, loki
 | `deploy.sh` | 서버에서 새 이미지로 바꾼다. GitHub Actions가 부른다 |
 | `nginx/` | Nginx 설정 템플릿, 프록시 머리글, 시작 스크립트 |
 | `certbot/certbot.sh` | 인증서 받기·갱신. 로컬은 자체 서명 |
-| `backup/` | 백업과 되살리기 스크립트 |
+| `backup/` | 백업과 되살리기 스크립트. DB는 `backup.sh`·`restore.sh`, 사진은 `photos.sh`다 |
 | `prometheus/`, `loki/`, `alloy/`, `grafana/` | 모니터링 설정과 대시보드 |
 | `compose.local.yml`, `local.env` | 운영 구성을 내 PC나 CI에서 돌려 볼 때만 쓴다 |
 | `smoke-test.sh` | 띄운 운영 구성을 바깥에서 두드려 본다 |
 
 ## 서버 준비 (처음 한 번)
 
-1. **서버를 빌린다.** Ubuntu 24.04, 메모리 4GB 이상을 권한다. 컨테이너 메모리 한도의 합이 약 4.1GB다. 한도라서 실제로 쓰는 양은 이보다 적다. 사진이 쌓이므로 디스크도 넉넉히 둔다(여행 하나에 최대 500MB).
+1. **서버를 빌린다.** Ubuntu 24.04, 메모리 4GB 이상을 권한다. 컨테이너 메모리 한도의 합이 약 4.2GB다. 한도라서 실제로 쓰는 양은 이보다 적다. 사진이 쌓이므로 디스크도 넉넉히 둔다(여행 하나에 최대 500MB이고, 백업까지 두 벌이다).
 2. **도메인을 서버에 잇는다.** 도메인의 DNS에 서버 공인 IP로 A 레코드를 만든다. 예: `tripcanvas.example.com`.
 3. **방화벽에서 22, 80, 443만 연다.** 80은 인증서 확인과 HTTPS로 보내기에 쓴다.
 4. **Docker를 깐다.** Docker 공식 문서의 Ubuntu 설치 방법을 따른다. `docker compose version`이 2.20 이상이어야 한다.
@@ -189,34 +190,32 @@ Actions 탭의 deploy에서 **Run workflow**로 손으로 돌릴 수도 있다.
   scp -r deploy@{서버}:tripcanvas/backups ./tripcanvas-backups
   ```
 
-- **사진 파일은 덤프에 들어가지 않는다.** 사진 저장소의 `rustfs-data` 볼륨에 있다([결정 0034](../docs/decisions/0034-photo-upload-through-api-rustfs.md)). 덤프에는 사진의 크기와 주인(`photo` 테이블)만 있다.
-- 사진은 볼륨을 통째로 묶어 받는다. 사진은 바뀌지 않아서 돌아가는 중에 묶어도 된다. 그 순간 올리던 사진 하나만 빠질 수 있다.
+- **사진은 `photo-backup` 컨테이너가 받는다**([결정 0042](../docs/decisions/0042-trip-photo-cleanup-and-backup.md)). 덤프에는 사진의 크기와 주인(`photo` 테이블)만 있다.
+  - `backup`이 덤프를 뜬 뒤 그 덤프의 사진 목록을 적는다. `photo-backup`이 목록을 보고 백업에 없는 사진만 받는다. 보통 20초 안에 시작한다.
+  - 저장소가 꺼져 있으면 10분마다 다시 한다.
+  - 사진은 한 벌만 두고 모든 덤프가 나눠 쓴다. 덤프가 지워져 아무도 쓰지 않게 된 사진은 다음 백업 때 지운다.
+  - 지운 여행의 사진은 저장소에서 한 시간쯤 뒤에, 백업에서는 `BACKUP_KEEP_DAYS`일이 지난 뒤에 사라진다.
 
-  ```bash
-  # 서버에서: backups/photos-{날짜}.tar.gz를 만든다
-  docker run --rm -v tripcanvas-prod_rustfs-data:/data:ro -v ~/tripcanvas/backups:/out alpine \
-    tar czf /out/photos-$(date +%Y%m%d).tar.gz -C /data .
-  # 되살리기: rustfs를 내리고 볼륨을 새로 만들어 푼 뒤 다시 띄운다. 지금 사진은 모두 바뀐다
-  docker compose -f compose.prod.yml rm -sf rustfs
-  docker volume rm tripcanvas-prod_rustfs-data
-  docker run --rm -v tripcanvas-prod_rustfs-data:/data -v ~/tripcanvas/backups:/in alpine \
-    tar xzf /in/photos-{날짜}.tar.gz -C /data
-  docker compose -f compose.prod.yml up -d --wait rustfs
-  ```
-
-- `backups/`의 오래된 `photos-*.tar.gz`는 자동으로 지우지 않는다. 받아 둔 뒤 손으로 지운다.
+| `backups/` 안 | 내용 |
+| --- | --- |
+| `{DB}-{날짜}-{시각}.dump` | DB 덤프 |
+| `photos/files/trips/{여행 id}/` | 사진. 원본 파일 그대로다 |
+| `photos/lists/{덤프 이름}.list` | 그 덤프에 든 사진의 이름과 크기. 손으로 지우지 않는다. 지우면 그 사진이 백업에서 빠진다 |
+| `photos/lists/{덤프 이름}.done` | 그 목록의 사진을 받았다는 표시 |
 
 모두 서버의 배포 폴더(`~/tripcanvas`)에서 돌린다.
 
 | 하는 일 | 명령 |
 | --- | --- |
 | 지금 백업 | `docker compose -f compose.prod.yml exec backup sh /opt/tripcanvas/backup.sh now` |
+| 사진도 기다리지 않고 지금 받기 (위 명령 다음에) | `docker compose -f compose.prod.yml exec photo-backup sh /opt/tripcanvas/photos.sh now` |
 | 백업 목록 | `ls -lh backups/` |
 | 덤프가 멀쩡한지 확인 (임시 DB에 되살려 보고 지운다) | `docker compose -f compose.prod.yml exec backup sh /opt/tripcanvas/restore.sh --check {파일 이름}` |
+| 덤프의 사진이 백업에 모두 있는지 확인 | `docker compose -f compose.prod.yml exec photo-backup sh /opt/tripcanvas/photos.sh check {파일 이름}` |
 
 ### 되살리기
 
-운영 DB를 덤프 시점으로 되돌린다. 그 뒤에 바뀐 내용은 사라진다.
+운영 DB와 사진을 덤프 시점으로 되돌린다. 그 뒤에 바뀐 내용은 사라진다.
 
 ```bash
 cd ~/tripcanvas
@@ -224,11 +223,47 @@ C="docker compose -f compose.prod.yml"
 $C exec backup sh /opt/tripcanvas/backup.sh now                 # 지금 상태도 한 번 떠 둔다
 $C stop api realtime                                            # 쓰는 쪽을 멈춘다
 $C exec backup sh /opt/tripcanvas/restore.sh {파일 이름}         # 한 트랜잭션으로 바꾼다. 실패하면 그대로다
+$C exec photo-backup sh /opt/tripcanvas/photos.sh restore {파일 이름}  # 저장소에 없는 사진을 넣는다
 $C up -d --wait api realtime
 ```
 
 - 실시간 서버를 멈춰야 한다. 메모리에 든 문서가 되살린 저장본을 다시 덮어쓰기 때문이다.
 - 편집 권한으로 들어왔던 브라우저는 여행 문서를 IndexedDB에 들고 있다. 다시 연결하면 그 내용이 서버에 합쳐진다. 그래서 문서는 덤프 시점보다 새 내용이 다시 들어올 수 있다. 여행·참여자·초대(API 서버의 표)는 덤프 시점 그대로다.
+- 사진 되살리기는 저장소의 파일을 지우지 않는다. 이미 있는 사진은 건너뛰므로 여러 번 돌려도 된다.
+- 백업에 빠진 사진이 있으면 나머지를 넣은 뒤 빠진 이름을 적고 실패로 끝난다.
+
+사진 저장소만 잃었을 때는 DB를 두고 사진만 되살린다. 가장 최근 덤프의 이름을 준다.
+
+```bash
+$C stop api                                                     # 사진을 올리지 못하게 한다
+$C rm -sf rustfs && docker volume rm tripcanvas-prod_rustfs-data  # 망가진 볼륨을 지운다. 되돌릴 수 없다
+$C up -d --wait rustfs
+$C exec photo-backup sh /opt/tripcanvas/photos.sh restore {파일 이름}
+$C up -d --wait api
+```
+
+### 주인 없는 사진 찾기
+
+여행을 지우면 API 서버가 사진 파일도 지운다. 아래 두 경우의 파일은 자동으로 지우지 않는다.
+
+- 이 기능(결정 0042)이 들어가기 전에 지운 여행의 파일
+- DB를 덤프 시점으로 되살렸을 때, 그 뒤에 만든 여행의 파일
+
+저장소의 여행 폴더 중 DB에 없는 것을 찾는다. 저장소를 먼저 보고 DB를 본다. 거꾸로 하면 그 사이 만든 여행이 섞인다.
+
+```bash
+$C exec -T photo-backup rclone lsf --dirs-only storage:tripcanvas-photos/trips | tr -d '/' | sort > in-storage.txt
+$C exec -T postgres psql -U tripcanvas -d tripcanvas -Atc \
+  "select id from trip union select trip_id from trip_photo_cleanup" | sort > in-db.txt
+comm -23 in-storage.txt in-db.txt                               # 주인 없는 여행 id
+```
+
+- `in-db.txt`가 비었거나 이상하게 짧으면 멈춘다. DB를 잘못 본 것이다.
+- 하나씩 확인하고 지운다. 되돌릴 수 없다.
+
+  ```bash
+  $C exec photo-backup rclone purge storage:tripcanvas-photos/trips/{여행 id}
+  ```
 
 ## 모니터링 보기
 
@@ -271,7 +306,7 @@ sh infra/smoke-test.sh      # 바깥에서 두드려 본다
 $C down -v                  # 내리고 볼륨까지 지운다
 ```
 
-- `smoke-test.sh`는 HTTPS, HTTP→HTTPS, API 응답, 로그인 리다이렉트 주소, `/actuator` 차단, WebSocket 연결, 링크 미리보기의 내부망 차단, 사진 올리기와 받기(2MB, Nginx → API → RustFS), Prometheus·Loki 수집, 대시보드, 백업과 복구 확인을 본다.
-- 덤프는 `infra/backups-local/`에 쌓인다. git에 올라가지 않는다.
+- `smoke-test.sh`는 HTTPS, HTTP→HTTPS, API 응답, 로그인 리다이렉트 주소, `/actuator` 차단, WebSocket 연결, 링크 미리보기의 내부망 차단, 사진 올리기와 받기(2MB, Nginx → API → RustFS), Prometheus·Loki 수집, 대시보드, 백업과 복구 확인을 본다. 마지막에 사진 저장소의 볼륨을 지우고 백업에서 되살려 본다.
+- 덤프와 사진 백업은 `infra/backups-local/`에 쌓인다. git에 올라가지 않는다.
 - 카카오 로그인과 지도까지 보려면 진짜 키가 든 루트 `.env`를 뒤에 하나 더 준다(`--env-file infra/local.env --env-file .env`). 카카오 콘솔에 `https://localhost:8443`도 더해야 한다.
 - PR에서 `infra/`나 Dockerfile을 바꾸면 CI(`.github/workflows/infra.yml`)가 같은 일을 한다.
