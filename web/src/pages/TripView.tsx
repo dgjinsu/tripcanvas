@@ -28,6 +28,7 @@ import { useTripConnection } from "../realtime/useTripConnection";
 import type { TripFormValues } from "../trip/tripForm";
 import { createTripRefresher, type TripRefresher } from "../trip/tripRefresh";
 import { TripMapScreen } from "../tripMap/TripMapScreen";
+import { visitedKey } from "../tripMap/todayVisited";
 import type { OwnerTools } from "../tripMap/tripManage";
 import { NotFoundPage } from "./NotFoundPage";
 
@@ -234,6 +235,7 @@ export function TripView({
         // 이 기기에 남은 입장 정보도 지운다. 여행이 없어서 다시 쓸 수 없다.
         removeToken(localStorage, tripId);
         localStorage.removeItem(inviteKey(tripId));
+        localStorage.removeItem(visitedKey(tripId));
         void navigate("/", { replace: true });
       },
     };

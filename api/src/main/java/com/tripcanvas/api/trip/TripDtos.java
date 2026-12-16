@@ -3,6 +3,7 @@ package com.tripcanvas.api.trip;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import com.tripcanvas.api.participant.ParticipantResponse;
@@ -16,15 +17,20 @@ public final class TripDtos {
     /** 기간은 Day 탭 수다. 시작일과 끝 날짜를 모두 센다. */
     public static final int MAX_DAYS = 30;
 
+    /** PostgreSQL의 text는 U+0000을 담지 못한다. 그대로 두면 저장할 때 500이 난다. */
+    private static final String NO_NUL = "[^\\x00]*";
+
     private TripDtos() {
     }
 
     /** {@code POST /api/trips}와 {@code PUT /api/trips/{id}} 요청. 앞뒤 공백을 지운 뒤 길이를 본다. */
     public record TripRequest(
-            @NotBlank(message = "1~100자로 쓴다.") @Size(max = 100, message = "1~100자로 쓴다.") String title,
+            @NotBlank(message = "1~100자로 쓴다.") @Size(max = 100, message = "1~100자로 쓴다.")
+            @Pattern(regexp = NO_NUL, message = "쓸 수 없는 글자가 있다.") String title,
             @NotNull(message = "시작 날짜가 없다.") LocalDate startDate,
             @NotNull(message = "끝 날짜가 없다.") LocalDate endDate,
-            @NotBlank(message = "1~50자로 쓴다.") @Size(max = 50, message = "1~50자로 쓴다.") String region) {
+            @NotBlank(message = "1~50자로 쓴다.") @Size(max = 50, message = "1~50자로 쓴다.")
+            @Pattern(regexp = NO_NUL, message = "쓸 수 없는 글자가 있다.") String region) {
 
         public TripRequest {
             title = title == null ? null : title.strip();

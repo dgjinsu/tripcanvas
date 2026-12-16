@@ -48,7 +48,7 @@ check "한 페이지 앱의 경로도 index.html을 준다 ($code)" '[ "$code" =
 loc=$(c -o /dev/null -w '%{redirect_url}' "http://localhost:$HTTP_PORT/some/path?x=1")
 check "HTTP는 HTTPS로 보낸다 ($loc)" '[ "$loc" = "$ORIGIN/some/path?x=1" ]'
 c -D "$tmp/h" -o /dev/null "$ORIGIN/"
-check "보안 머리글을 붙인다" 'grep -qi "^x-content-type-options: nosniff" "$tmp/h"'
+check "보안 머리글을 붙이고 다른 사이트의 틀 안에 들어가지 않는다" 'grep -qi "^x-content-type-options: nosniff" "$tmp/h" && grep -qi "^content-security-policy: frame-ancestors .none." "$tmp/h"'
 type=$(c -o "$tmp/manifest" -w '%{http_code} %{content_type}' "$ORIGIN/manifest.webmanifest")
 check "매니페스트를 알맞은 종류로 내준다 ($type)" '[ "$type" = "200 application/manifest+json" ] && grep -q "\"share_target\"" "$tmp/manifest"'
 marker=smoke-share-$(date +%s)
@@ -57,15 +57,22 @@ check "공유받기 경로가 화면을 주고 Referer에 주소를 싣지 않�
 c -o /dev/null "http://localhost:$HTTP_PORT/share?text=$marker"
 # 다른 주소는 남는지도 본다. 로그를 못 읽어서 통과하는 일을 막는다.
 c -o /dev/null "$ORIGIN/?plain=$marker"
+# 초대 코드와 API 주소의 ? 뒤는 가린다(결정 0051). HTTP로 온 것도, 초대 화면이 보낸 Referer도 같다.
+for url in "$ORIGIN/api/invites/code-$marker" "$ORIGIN/join/code-$marker?x=1" "http://localhost:$HTTP_PORT/join/code-$marker" \
+  "$ORIGIN/api/places/search?query=code-$marker" "$ORIGIN/login/oauth2/code/kakao?code=code-$marker&state=1"; do
+  c -o /dev/null -e "$ORIGIN/join/code-$marker" "$url"
+done
 sleep 1
 $COMPOSE logs nginx > "$tmp/nginx.log" 2>/dev/null || true
 check "공유받은 글이 접근 로그에 남지 않는다" 'grep -q "plain=$marker" "$tmp/nginx.log" && ! grep -q "text=$marker" "$tmp/nginx.log"'
+check "초대 코드, 검색어, 로그인 코드가 로그에 남지 않는다" 'grep -q "/api/invites/\*\*\*" "$tmp/nginx.log" && ! grep -q "code-$marker" "$tmp/nginx.log"'
 issuer=$(echo | openssl s_client -connect "${ORIGIN#https://}" -servername localhost 2>/dev/null | openssl x509 -noout -subject 2>/dev/null || true)
 check "인증서를 내준다 ($issuer)" '[ -n "$issuer" ]'
 
 echo "== API 서버"
 code=$(c -D "$tmp/me" -o "$tmp/me.json" -w '%{http_code}' "$ORIGIN/api/me")
 check "/api/me가 API 서버에 닿는다 (로그인 전 401, $code)" '[ "$code" = 401 ] && grep -q "\"code\"" "$tmp/me.json"'
+check "API 응답에 보안 머리글이 한 번만 붙는다" '[ "$(grep -ci "^x-content-type-options:" "$tmp/me")" = 1 ] && [ "$(grep -ci "^x-frame-options:" "$tmp/me")" = 1 ]'
 check "XSRF-TOKEN 쿠키에 Secure가 붙는다(https로 알아본다)" 'grep -i "^set-cookie: XSRF-TOKEN" "$tmp/me" | grep -qi secure'
 loc=$(c -o /dev/null -w '%{redirect_url}' "$ORIGIN/oauth2/authorization/kakao")
 check "카카오 로그인 리다이렉트 주소가 공개 주소다" 'echo "$loc" | grep -qF "redirect_uri=$ORIGIN/login/oauth2/code/kakao&"'
@@ -84,6 +91,12 @@ c --http1.1 -i -N --max-time 3 \
   -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" \
   -H "Sec-WebSocket-Key: dHJpcGNhbnZhcy1zbW9rZQ==" "$ORIGIN/realtime" > "$tmp/ws" 2>/dev/null || true
 check "/realtime에서 WebSocket으로 바뀐다 (101)" 'head -n 1 "$tmp/ws" | grep -q " 101"'
+ws() { # $1 Origin
+  c --http1.1 -o /dev/null -w '%{http_code}' -N --max-time 3 -H "Origin: $1" \
+    -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" \
+    -H "Sec-WebSocket-Key: dHJpcGNhbnZhcy1zbW9rZQ==" "$ORIGIN/realtime" || true
+}
+check "다른 사이트의 화면은 실시간 서버에 붙지 못한다(결정 0051)" '[ "$(ws "$ORIGIN")" = 101 ] && [ "$(ws https://evil.example)" = 403 ]'
 
 echo "== 링크 미리보기의 내부망 차단 (Docker 안)"
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }

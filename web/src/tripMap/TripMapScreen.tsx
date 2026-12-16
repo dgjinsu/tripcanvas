@@ -144,11 +144,15 @@ import {
   type RouteDropTarget,
 } from "./routeDrag";
 import { buildRouteLines, dayPlan, planLegs } from "./routeViews";
+import { TodayPanel, TodaySwitch } from "./TodayPanel";
+import { createVisitedStore } from "./todayVisited";
+import { todayDayNumber, type SheetMode } from "./todayViews";
 import "./tripMap.css";
 import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
 import { useIsMobile } from "./useIsMobile";
 import { useRouteDrag } from "./useRouteDrag";
 import { useSheetDrag } from "./useSheetDrag";
+import { useToday } from "./useToday";
 
 type Panel =
   | { type: "pin"; id: string }
@@ -192,6 +196,7 @@ export function TripMapScreen({
   onUnknownParticipant,
   onSaveTrip,
   loadMap = loadKakaoMap,
+  now = Date.now,
 }: {
   trip: Trip;
   participants: Participant[];
@@ -211,6 +216,8 @@ export function TripMapScreen({
   onSaveTrip?: (values: TripFormValues) => Promise<void>;
   /** 테스트는 가짜 지도를 넘긴다 */
   loadMap?: MapLoader;
+  /** 오늘이 며칠째인지 보는 시계. 테스트가 바꿔 끼운다. 렌더마다 같은 함수여야 한다 */
+  now?: () => number;
 }) {
   const { doc, awareness } = connection;
   const canEdit = !readOnly;
@@ -305,8 +312,24 @@ export function TripMapScreen({
   const [panel, setPanel] = useState<Panel>(null);
   // 초대·설정 다이얼로그의 "접속 중"
   const onlineIds = useOnlineIds(awareness);
+  // 오늘 모드(결정 0049). 여행 기간 안이면 오늘 Day로 시작한다. 휴대폰 시트는 오늘만 보여 줄 수 있다.
+  const mobile = useIsMobile();
+  const todayNumber = todayDayNumber(
+    trip.startDate,
+    trip.endDate,
+    useToday(now),
+  );
+  const [sheetMode, setSheetMode] = useState<SheetMode>("today");
+  const showToday = mobile && sheetMode === "today" && todayNumber !== null;
+  const [visitedStore] = useState(() => createVisitedStore(trip.id));
+  const visited = useSyncExternalStore(
+    visitedStore.subscribe,
+    visitedStore.getSnapshot,
+  );
   // 고른 탭. Day 번호거나 후보 탭(CANDIDATES_TAB)이다. 고른 Day의 동선을 지도에 진하게 그린다.
-  const [pickedTab, setTab] = useState(1);
+  // 아직 고르지 않았으면(null) 오늘 Day, 여행 기간 밖이면 Day 1이다.
+  const [chosenTab, setTab] = useState<number | null>(null);
+  const pickedTab = (showToday ? null : chosenTab) ?? todayNumber ?? 1;
   // 기간을 줄여 고른 Day가 없어지면 마지막 Day를 보여 준다.
   const tab =
     pickedTab === CANDIDATES_TAB || pickedTab <= days.length
@@ -323,8 +346,10 @@ export function TripMapScreen({
     setEverSynced(true);
   }
   // 휴대폰 화면(F-10). 시트 크기와 검색 화면은 화면 상태다(결정 0035).
-  const mobile = useIsMobile();
-  const [sheet, setSheet] = useState<SheetSize>("collapsed");
+  // 오늘 모드로 열면 다음 장소 카드가 다 보이게 펼쳐 둔다.
+  const [sheet, setSheet] = useState<SheetSize>(
+    showToday ? "expanded" : "collapsed",
+  );
   const sheetDrag = useSheetDrag(sheet, setSheet);
   const [searchOpen, setSearchOpen] = useState(false);
   // 보드 보기(F-07). 데스크톱에만 있다. 지도는 그대로 두고 위를 덮는다(결정 0038).
@@ -795,6 +820,32 @@ export function TripMapScreen({
     }
   };
 
+  const renderToday = (day: TripDay) => {
+    const plan = dayPlan(route, lodging, day.number);
+    return (
+      <TodayPanel
+        day={day}
+        ready={docReady}
+        rows={dayRows(day.number)}
+        start={lodgingRow(plan.start)}
+        end={lodgingRow(plan.end)}
+        legs={planLegs(plan, pins, places)}
+        pins={pins}
+        color={dayColor(day.number)}
+        visited={visited}
+        canEdit={canEdit}
+        onVisited={visitedStore.toggle}
+        onSelect={showPin}
+        onRetry={retryRow}
+        pageOpener={(id) =>
+          pageDocumentName(trip.id, id) === null
+            ? null
+            : () => setPanel({ type: "page", id })
+        }
+      />
+    );
+  };
+
   const layer = mobileLayer({
     panel: panel?.type ?? null,
     searchOpen,
@@ -879,8 +930,12 @@ export function TripMapScreen({
         {tripHeader}
         <ConnectionBadge state={state} />
         {!mobile && searchView}
+        {mobile && todayNumber !== null && (
+          <TodaySwitch mode={sheetMode} onMode={setSheetMode} />
+        )}
         <TripTabs
           days={days}
+          today={showToday ? renderToday : null}
           selected={tab}
           onSelect={setTab}
           dropTarget={routeDrag?.target ?? null}
@@ -1418,6 +1473,7 @@ const CANDIDATES_TAB = 0;
  */
 function TripTabs({
   days,
+  today,
   selected,
   onSelect: setSelected,
   dropTarget,
@@ -1426,6 +1482,8 @@ function TripTabs({
   renderDay,
 }: {
   days: readonly TripDay[];
+  /** 오늘 모드(결정 0049). 있으면 탭을 숨기고 고른 Day(오늘)를 이것으로 그린다 */
+  today: ((day: TripDay) => ReactNode) | null;
   selected: number;
   onSelect: (tab: number) => void;
   dropTarget: RouteDropTarget | null;
@@ -1436,6 +1494,9 @@ function TripTabs({
   const id = useId();
   const day = days.find((d) => d.number === selected);
 
+  if (today && day) {
+    return today(day);
+  }
   return (
     <div className="trip-tabs">
       <div className="tabs" role="tablist" aria-label="Day와 후보">
