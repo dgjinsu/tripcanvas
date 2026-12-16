@@ -5,10 +5,11 @@ import { connect } from "node:net";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { startFakeKakaoLocal } from "./fakes/kakaoLocalServer";
+import { startFakeKakao } from "./fakes/kakaoServer";
 import type { FakePlace } from "./fakes/places";
 import {
   JWT_SECRET,
+  KAKAO_CLIENT_SECRET,
   KAKAO_JS_KEY,
   KAKAO_REST_API_KEY,
   LOOPBACK,
@@ -46,7 +47,7 @@ export interface StackSettings {
   /** 화면을 빌드하고 띄울 때 더할 환경 변수 */
   webEnv: Env;
   /** 가짜 카카오가 아는 장소와 답을 늦출 시간 */
-  kakaoLocal?: { places: readonly FakePlace[]; delayMs: number };
+  kakaoPlaces?: { places: readonly FakePlace[]; delayMs: number };
 }
 
 /** Playwright가 설정 객체를 넘기므로 인자를 받지 않는다 */
@@ -70,6 +71,16 @@ function postgresEnv({ ports, postgres }: StackSettings): Env {
   };
 }
 
+/** API 서버가 부르는 카카오 로그인 주소 셋. 이름은 application.yml의 provider.kakao를 따른다 */
+function kakaoLoginEnv(origin: string): Env {
+  const provider = "SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KAKAO";
+  return {
+    [`${provider}_AUTHORIZATIONURI`]: `${origin}/oauth/authorize`,
+    [`${provider}_TOKENURI`]: `${origin}/oauth/token`,
+    [`${provider}_USERINFOURI`]: `${origin}/v2/user/me`,
+  };
+}
+
 export async function startStack(settings: StackSettings): Promise<Cleanup> {
   const { ports, postgres, web, webEnv } = settings;
   mkdirSync(LOG_DIR, { recursive: true });
@@ -85,10 +96,15 @@ export async function startStack(settings: StackSettings): Promise<Cleanup> {
     await Promise.all(Object.entries(ports).map(assertPortFree));
 
     cleanups.push(
-      await startFakeKakaoLocal(
+      await startFakeKakao(
         LOOPBACK,
-        ports.kakaoLocal,
-        settings.kakaoLocal,
+        ports.kakao,
+        {
+          clientId: KAKAO_REST_API_KEY,
+          clientSecret: KAKAO_CLIENT_SECRET,
+          redirectUri: `http://localhost:${ports.web}/login/oauth2/code/kakao`,
+        },
+        settings.kakaoPlaces,
       ),
     );
     await allDone([
@@ -123,6 +139,7 @@ async function startServers(
   settings: StackSettings,
 ): Promise<void> {
   const { ports } = settings;
+  const fakeKakao = `http://${LOOPBACK}:${ports.kakao}`;
   await allDone([startPostgres(cleanups, settings), buildApi()]);
   await startServer(cleanups, {
     name: "api",
@@ -138,8 +155,10 @@ async function startServers(
       SERVER_PORT: String(ports.api),
       JWT_SECRET,
       KAKAO_REST_API_KEY,
-      KAKAO_CLIENT_SECRET: "e2e-fake-client-secret",
-      TRIPCANVAS_KAKAO_LOCAL_BASEURL: `http://${LOOPBACK}:${ports.kakaoLocal}`,
+      KAKAO_CLIENT_SECRET,
+      TRIPCANVAS_KAKAO_LOCAL_BASEURL: fakeKakao,
+      // 가짜 로그인 주소는 SERVER_ADDRESS가 loopback일 때만 받아 준다(결정 0052).
+      ...kakaoLoginEnv(fakeKakao),
       // 사진 저장소는 쓰지 않는다. 비어 있으면 사진 API만 502다.
       S3_ENDPOINT: "",
       S3_ACCESS_KEY_ID: "",

@@ -7,7 +7,7 @@ export const PORTS = {
   web: 5173,
   api: 8092,
   realtime: 1242,
-  kakaoLocal: 8192,
+  kakao: 8192,
   postgres: 5446,
 } as const;
 
