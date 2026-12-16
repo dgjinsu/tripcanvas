@@ -204,7 +204,9 @@ describe("하루 시간표", () => {
     const { doc } = await open((doc) => addPin(doc, "가", 0));
     vi.useFakeTimers();
     fireEvent.change(startField(), { target: { value: "10:30" } });
-    act(() => vi.advanceTimersByTime(60_000));
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
     expect(readDayStarts(doc, 3).size).toBe(0);
     fireEvent.blur(startField());
     expect(readDayStarts(doc, 3).get(1)).toBe(630);
@@ -230,11 +232,17 @@ describe("하루 시간표", () => {
     const updates = vi.fn();
     doc.on("update", updates);
     fireEvent.change(startField(), { target: { value: "01:00" } });
-    act(() => vi.advanceTimersByTime(500));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
     fireEvent.change(startField(), { target: { value: "10:00" } });
-    act(() => vi.advanceTimersByTime(999));
+    act(() => {
+      vi.advanceTimersByTime(999);
+    });
     expect(updates).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(1));
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
     expect(updates).toHaveBeenCalledTimes(1);
     expect(readDayStarts(doc, 3).get(1)).toBe(600);
 
