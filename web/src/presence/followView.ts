@@ -89,7 +89,10 @@ export function followersOf(
   return [...people.values()];
 }
 
-/** 따라가던 기기가 새로 따라가기 시작해 고리가 됐는가. 나중에 시작한 쪽을 남기고 내가 멈춘다 */
+/**
+ * 따라가던 기기가 새로 따라가기 시작해 고리가 됐는가. 나중에 시작한 쪽을 남기고 내가 멈춘다.
+ * 다시 연결하는 동안 누군가의 상태를 모르면 놓칠 수 있다. 그 고리는 followSession이 시간으로 끊는다.
+ */
 export function shouldYield(options: {
   states: States;
   myClientId: number;
@@ -158,6 +161,17 @@ export function viewToSend(
     case "held":
       return origin.last;
   }
+}
+
+/**
+ * 이때의 지도 가운데를 남이 알아도 되는가. 핀, 검색 결과, 맞추기로 옮긴 가운데에는 카카오 좌표가 들어 있다.
+ */
+export function isPublicCenter(origin: ViewOrigin): boolean {
+  return (
+    origin.kind === "dragged" ||
+    origin.kind === "point" ||
+    (origin.kind === "relay" && origin.view.kind === "free")
+  );
 }
 
 /** 따라가기를 멈춘 뒤의 자리. 지도 가운데를 읽지 않고 받은 값에서 정한다 */

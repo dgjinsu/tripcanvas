@@ -60,12 +60,6 @@
 }
 
 @media (max-width: 767px) {
-  /* 머리줄 아래에 둔다. 머리줄의 참여자 단추로 따라갈 사람을 바꾼다. */
-  .trip-status:has(.follow-status) {
-    top: calc(68px + env(safe-area-inset-top));
-    width: calc(100% - 24px);
-  }
-
   .follow-stop {
     height: 44px;
   }

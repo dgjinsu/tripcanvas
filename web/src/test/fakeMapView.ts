@@ -43,8 +43,8 @@ export interface FakeMapView extends MapView {
   readonly height: number;
   /** 지도를 옮긴다. onViewChange를 부르고, idle이 true면(기본) onIdle도 부른다 */
   moveTo(center: LatLng, level?: number, idle?: boolean): void;
-  /** 사람이 끌기 흉내. onUserMove를 부른 뒤 옮긴다 */
-  userDrag(center: LatLng): void;
+  /** 사람이 끌기 흉내. 지나는 가운데를 차례로 준다. onUserMove로 시작과 끝을 알린다 */
+  userDrag(...path: LatLng[]): void;
   /** 사람이 확대 흉내. 가운데는 그대로 두거나 포인터 쪽으로 옮긴다 */
   userZoom(level: number, center?: LatLng): void;
   fireContextMenu(latlng: LatLng): void;
@@ -205,9 +205,10 @@ export function createFakeMapView(
       menuListeners.clear();
     },
     moveTo,
-    userDrag: (center) => {
-      userMove("drag");
-      moveTo(center);
+    userDrag: (...path) => {
+      userMove("dragstart");
+      path.forEach((center) => moveTo(center));
+      userMove("dragend");
     },
     userZoom: (level, center = view.center) => {
       userMove("zoom");

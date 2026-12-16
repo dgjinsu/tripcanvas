@@ -11,12 +11,14 @@ import {
 } from "./awareness";
 import {
   followersOf,
+  followsBackTo,
   hasFollower,
   leaderFollowing,
   pickDevice,
   samePresenceView,
   shouldYield,
 } from "./followView";
+import { createMapGlide, type MapGlide } from "./mapGlide";
 import { createViewTracker, type ViewTracker } from "./viewTracker";
 
 /**
@@ -24,6 +26,12 @@ import { createViewTracker, type ViewTracker } from "./viewTracker";
  * 손을 떼는 순간 지도가 움직이면 끌던 핀과 우클릭한 자리가 다른 곳으로 써진다.
  */
 export const RELEASE_DELAY_MS = 150;
+
+/**
+ * 고리가 이만큼 남아 있으면 멈춘다(ms). 보통은 한 사람이 바로 멈춰 이 시간까지 가지 않는다.
+ * 다시 연결하는 동안 남의 상태를 몰라 고리를 놓친 때를 위한 것이다.
+ */
+export const LOOP_LIMIT_MS = 2000;
 
 /** 스스로 멈추지 않았는데 멈춘 까닭 */
 export type FollowStop =
@@ -46,13 +54,15 @@ export interface KnownPins {
   /** 아직 못 찾았거나 없는 핀이면 null */
   positionOf(pinId: string): LatLng | null;
   positions(): readonly LatLng[];
+  /** 핀을 다 찾았다. 그 전에는 핀이 모두 보이게 맞추지 않는다 */
+  settled(): boolean;
 }
 
 /** 앱이 지도를 옮기는 함수. 지도를 바로 부르지 않고 이것을 쓴다 */
 export interface MapMoves {
-  /** 여행을 열 때 핀이 모두 보이게 맞춘다. 따라가기를 시작한 뒤에는 하지 않는다 */
+  /** 여행을 열 때 핀이 모두 보이게 맞춘다. 남을 따라 지도를 옮긴 뒤에는 하지 않는다 */
   fitFirst: (positions: readonly LatLng[]) => void;
-  /** 여행을 열 때 여행 지역을 보여 준다. 따라가기를 시작한 뒤에는 하지 않는다 */
+  /** 여행을 열 때 여행 지역을 보여 준다. 남을 따라 지도를 옮긴 뒤에는 하지 않는다 */
   showRegion: (position: LatLng, level: number) => void;
   /** 핀이 아닌 카카오 장소로 옮긴다 */
   toPlace: (position: LatLng, level: number) => void;
@@ -76,18 +86,25 @@ export interface FollowSession {
   readonly move: MapMoves;
 }
 
-const NO_PINS: KnownPins = { positionOf: () => null, positions: () => [] };
+const NO_PINS: KnownPins = {
+  positionOf: () => null,
+  positions: () => [],
+  settled: () => false,
+};
 
 export function createFollowSession(options: {
   awareness: AwarenessLike | null;
   /** 핀이 모두 보이게 맞출 때의 여백(px) */
   fitPadding: number;
+  /** createViewTracker의 onAppMove와 같다 */
+  onAppMove?: () => void;
 }): FollowSession {
-  const { awareness, fitPadding } = options;
+  const { awareness, fitPadding, onAppMove } = options;
   const listeners = new Set<() => void>();
   let state: FollowState = { leader: null, followers: [], stopped: null };
   let map: MapView | null = null;
   let tracker: ViewTracker | null = null;
+  let glide: MapGlide | null = null;
   let pins = NO_PINS;
 
   let leaderId: number | null = null;
@@ -96,14 +113,17 @@ export function createFollowSession(options: {
   let leaderView: PresenceView | null = null;
   /** 아직 지도에 적용하지 못한 값 */
   let pending: PresenceView | null = null;
+  /** 남을 따라 지도를 옮긴 적이 있다 */
   let everFollowed = false;
+  let loopTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** 내 화면에 커서가 도착한 차례 */
   const cursorOrder = new Map<number, number>();
   const cursorKeys = new Map<number, string>();
   let cursorCount = 0;
 
-  let pressed = false;
+  /** 지도를 누르고 있는 포인터. 손가락 하나를 떼도 남은 손가락이 있으면 누르는 중이다 */
+  const pressed = new Set<number>();
   let releaseTimer: ReturnType<typeof setTimeout> | null = null;
 
   const setState = (patch: Partial<FollowState>) => {
@@ -121,24 +141,37 @@ export function createFollowSession(options: {
 
   /** 미뤄 둔 값을 지도에 적용한다. 누르는 중이거나 위치를 모르면 그대로 둔다 */
   const apply = () => {
-    if (!map || !tracker || !pending || pressed || releaseTimer !== null) {
+    if (
+      !map ||
+      !tracker ||
+      !glide ||
+      !pending ||
+      pressed.size > 0 ||
+      releaseTimer !== null
+    ) {
       return;
     }
     const view = pending;
     const target = map;
-    if (view.kind === "free") {
+    const smooth = glide;
+    const moved = () => {
       pending = null;
-      tracker.relay(view, () =>
-        target.setView({ lat: view.lat, lng: view.lng }, view.level),
-      );
+      everFollowed = true;
+    };
+    if (view.kind === "free") {
+      tracker.relay(view, () => {
+        moved();
+        smooth.to({ lat: view.lat, lng: view.lng }, view.level);
+      });
       return;
     }
+    smooth.cancel();
     if (view.kind === "pin") {
       const position = pins.positionOf(view.pinId);
       // 못 찾은 핀이면 그대로 있는다. 나중에 찾으면 그때 옮긴다.
       tracker.relay(view, () => {
         if (position) {
-          pending = null;
+          moved();
           target.setView(position, view.level);
         }
       });
@@ -146,8 +179,9 @@ export function createFollowSession(options: {
     }
     const positions = pins.positions();
     tracker.relay(view, () => {
-      if (positions.length > 0) {
-        pending = null;
+      // 일부만 찾았을 때 맞추면 나머지 핀이 화면 밖에 남는다.
+      if (positions.length > 0 && pins.settled()) {
+        moved();
         target.fitBounds(positions, fitPadding);
       }
     });
@@ -165,6 +199,23 @@ export function createFollowSession(options: {
     }
   };
 
+  /** 나까지 이어진 고리가 남아 있으면 시간을 잰다. 고리가 없으면 그만둔다 */
+  const watchLoop = () => {
+    const looped =
+      awareness !== null &&
+      leaderId !== null &&
+      followsBackTo(awareness.getStates(), leaderId, awareness.clientID);
+    if (!looped && loopTimer !== null) {
+      clearTimeout(loopTimer);
+      loopTimer = null;
+    } else if (looped && loopTimer === null) {
+      loopTimer = setTimeout(() => {
+        loopTimer = null;
+        end("mutual");
+      }, LOOP_LIMIT_MS);
+    }
+  };
+
   const end = (reason: FollowStop | null) => {
     if (leaderId === null) {
       return;
@@ -174,6 +225,8 @@ export function createFollowSession(options: {
     leaderView = null;
     leaderFollows = null;
     pending = null;
+    glide?.cancel();
+    watchLoop();
     tracker?.endRelay();
     setState({
       leader: null,
@@ -231,6 +284,7 @@ export function createFollowSession(options: {
         end("mutual");
       } else {
         leaderFollows = leaderFollowing(states, leaderId);
+        watchLoop();
         readLeaderView();
       }
     }
@@ -256,27 +310,32 @@ export function createFollowSession(options: {
       map = next;
       tracker = createViewTracker({
         map: next,
+        ...(onAppMove ? { onAppMove } : {}),
         send: (view) => {
           if (awareness) {
             setPresenceField(awareness, "view", view);
           }
         },
       });
+      glide = createMapGlide(next);
       const offUser = next.onUserMove(() => end(null));
 
       // 핀과 지도를 누르는 동안은 지도를 옮기지 않는다. 핀이 이벤트를 멈추므로 캡처 단계에서 받는다.
-      const onDown = () => {
-        pressed = true;
+      const onDown = (event: PointerEvent) => {
+        pressed.add(event.pointerId);
+        if (glide?.cancel()) {
+          // 옮기던 지도를 멈추고, 손을 뗀 뒤 마지막 값으로 마저 옮긴다.
+          pending ??= leaderView;
+        }
         if (releaseTimer !== null) {
           clearTimeout(releaseTimer);
           releaseTimer = null;
         }
       };
-      const onUp = () => {
-        if (!pressed) {
+      const onUp = (event: PointerEvent) => {
+        if (!pressed.delete(event.pointerId) || pressed.size > 0) {
           return;
         }
-        pressed = false;
         releaseTimer = setTimeout(() => {
           releaseTimer = null;
           apply();
@@ -285,7 +344,7 @@ export function createFollowSession(options: {
       // 창 밖에서 손을 떼면 pointerup이 오지 않는다. 누르지 않은 채 움직이면 뗀 것으로 본다.
       const onMove = (event: PointerEvent) => {
         if (event.buttons === 0) {
-          onUp();
+          onUp(event);
         }
       };
       next.container.addEventListener("pointerdown", onDown, true);
@@ -305,6 +364,7 @@ export function createFollowSession(options: {
         offUser();
         tracker?.stop();
         tracker = null;
+        glide = null;
         map = null;
         next.container.removeEventListener("pointerdown", onDown, true);
         window.removeEventListener("pointermove", onMove, true);
@@ -314,7 +374,7 @@ export function createFollowSession(options: {
           clearTimeout(releaseTimer);
           releaseTimer = null;
         }
-        pressed = false;
+        pressed.clear();
         setState({ followers: [] });
       };
     },
@@ -340,7 +400,6 @@ export function createFollowSession(options: {
       if (picked === null || !participant || picked === leaderId) {
         return;
       }
-      everFollowed = true;
       leaderId = picked;
       // 이미 나를 따라오고 있던 것은 새로 시작한 것이 아니다. 상대가 멈춘다.
       leaderFollows = leaderFollowing(states, picked);
@@ -348,6 +407,7 @@ export function createFollowSession(options: {
       pending = null;
       setState({ leader: participant, stopped: null });
       setPresenceField(awareness, "following", picked);
+      watchLoop();
       readLeaderView();
     },
 

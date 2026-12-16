@@ -14,8 +14,8 @@ import {
 import { createPeopleStore, type PeopleStore } from "./peopleStore";
 import {
   startLocalPointer,
-  type DragPresence,
   type LocalPointer,
+  type MapPresence,
 } from "./senders";
 
 /** 접속 중인 사람. 참여자 id로 묶었고 나를 맨 앞에 둔다 */
@@ -51,12 +51,13 @@ export function useOnlineIds(
 export function useMapPresence(
   map: MapView | null,
   awareness: AwarenessLike | null,
-): DragPresence {
+): MapPresence {
   const pointerRef = useRef<LocalPointer | null>(null);
   // 렌더마다 같은 값을 돌려준다. 지도나 접속 상태가 바뀌어도 그대로 쓸 수 있다.
-  const [drag] = useState<DragPresence>(() => ({
+  const [presence] = useState<MapPresence>(() => ({
     move: (pinId, latlng) => pointerRef.current?.move(pinId, latlng),
     end: () => pointerRef.current?.end(),
+    rest: () => pointerRef.current?.rest(),
   }));
 
   useEffect(() => {
@@ -78,5 +79,5 @@ export function useMapPresence(
     };
   }, [map, awareness]);
 
-  return drag;
+  return presence;
 }

@@ -49,6 +49,7 @@
 | [0043](0043-readable-backups-and-whole-schema-restore.md) | 백업 폴더는 배포 사용자의 그룹이 읽게 하고, 되살릴 때는 스키마를 통째로 비운다 | 2026-12-16 |
 | [0045](0045-api-rate-limit-in-memory.md) | API 호출은 사람과 주소마다 메모리에 세고, 넘으면 429를 준다 | 2026-12-16 |
 | [0046](0046-fit-known-pins-first-when-many-places.md) | 찾을 장소가 많은 여행은 아는 핀부터 보여 주고, 다 찾으면 지도를 다시 맞춘다 | 2026-12-16 |
+| [0048](0048-follow-sends-why-map-moved.md) | 따라가기는 지도 영역이 아니라 지도가 움직인 이유를 보낸다 | 2026-12-16 |
 
 ## 쓰는 방법
 

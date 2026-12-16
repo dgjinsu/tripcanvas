@@ -7,7 +7,7 @@ import {
   type FollowState,
   type MapMoves,
 } from "../presence/followSession";
-import { drawablePositions, type PlaceLookup } from "./pinViews";
+import { drawablePositions, placesSettled, type PlaceLookup } from "./pinViews";
 import { isTextTarget } from "./undoKeys";
 
 /** 저절로 멈췄다는 안내를 보여 주는 시간 */
@@ -31,6 +31,7 @@ export function useFollow({
   fitPadding,
   mapHidden,
   onStart,
+  onAppMove,
 }: {
   map: MapView | null;
   awareness: AwarenessLike | null;
@@ -41,9 +42,11 @@ export function useFollow({
   mapHidden: boolean;
   /** 따라가기를 시작하기 전에 부른다. 지도가 보이게 한다 */
   onStart: () => void;
+  /** createViewTracker의 onAppMove와 같다. 처음 받은 함수만 쓴다 */
+  onAppMove: () => void;
 }): Follow {
   const [session] = useState(() =>
-    createFollowSession({ awareness, fitPadding }),
+    createFollowSession({ awareness, fitPadding, onAppMove }),
   );
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot);
 
@@ -56,6 +59,7 @@ export function useFollow({
             places,
           )[0] ?? null,
         positions: () => drawablePositions(pins, places),
+        settled: () => placesSettled(pins, places),
       }),
     [session, pins, places],
   );

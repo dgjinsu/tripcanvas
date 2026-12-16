@@ -14,6 +14,14 @@
   pointer-events: none;
 }
 
+/* 휴대폰은 머리줄 아래에 둔다. 머리줄의 단추(여행 목록, 참여자)를 가리지 않는다. */
+@media (max-width: 767px) {
+  .trip-status {
+    top: calc(68px + env(safe-area-inset-top));
+    width: calc(100% - 24px);
+  }
+}
+
 .trip-status > * {
   pointer-events: auto;
 }

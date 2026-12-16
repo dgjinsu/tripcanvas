@@ -289,11 +289,14 @@ describe("카카오 지도 어댑터", () => {
     expect(onUserMove).not.toHaveBeenCalled();
 
     emit("dragstart");
-    expect(onUserMove).toHaveBeenLastCalledWith("drag");
+    expect(onUserMove).toHaveBeenLastCalledWith("dragstart");
+    emit("dragend");
+    expect(onUserMove).toHaveBeenLastCalledWith("dragend");
+    onUserMove.mockClear();
     container.dispatchEvent(new WheelEvent("wheel"));
     expect(onUserMove).toHaveBeenLastCalledWith("zoom");
     container.dispatchEvent(new MouseEvent("dblclick"));
-    expect(onUserMove).toHaveBeenCalledTimes(3);
+    expect(onUserMove).toHaveBeenCalledTimes(2);
 
     // 한 손가락은 끌기다. 두 손가락부터 확대로 본다.
     const touch = (count: number) => {
@@ -302,21 +305,22 @@ describe("카카오 지도 어댑터", () => {
       container.dispatchEvent(event);
     };
     touch(1);
-    expect(onUserMove).toHaveBeenCalledTimes(3);
+    expect(onUserMove).toHaveBeenCalledTimes(2);
     touch(2);
-    expect(onUserMove).toHaveBeenCalledTimes(4);
+    expect(onUserMove).toHaveBeenCalledTimes(3);
 
     // 핀을 두 번 누르는 것은 지도 확대가 아니다.
     const pin = document.createElement("button");
     pin.setAttribute(MARKER_ATTRIBUTE, "");
     container.append(pin);
     pin.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-    expect(onUserMove).toHaveBeenCalledTimes(4);
+    expect(onUserMove).toHaveBeenCalledTimes(3);
 
     off();
     container.dispatchEvent(new WheelEvent("wheel"));
     emit("dragstart");
-    expect(onUserMove).toHaveBeenCalledTimes(4);
+    emit("dragend");
+    expect(onUserMove).toHaveBeenCalledTimes(3);
   });
 
   it("우클릭은 카카오 rightclick으로, 길게 누르기는 포인터로 받고, 브라우저 메뉴는 막는다", () => {

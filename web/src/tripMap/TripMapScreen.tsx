@@ -341,6 +341,7 @@ export function TripMapScreen({
     places,
     fitPadding: FIT_PADDING,
     mapHidden: board,
+    onAppMove: dragPresence.rest,
     onStart: () => {
       setView("map");
       setSheet("collapsed");

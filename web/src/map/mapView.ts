@@ -47,8 +47,8 @@ export interface MarkerHandle {
   remove(): void;
 }
 
-/** 사람이 지도를 움직인 방법 */
-export type UserMove = "drag" | "zoom";
+/** 사람이 지도를 움직인 방법. 끌기는 시작과 끝을 나눠 알린다 */
+export type UserMove = "dragstart" | "dragend" | "zoom";
 
 export interface MapView {
   /** 지도 상자. 포인터 이벤트를 받을 때 쓴다. 안쪽 DOM은 지도 라이브러리의 것이다 */
@@ -66,8 +66,8 @@ export interface MapView {
   /** 지도가 움직이거나 확대가 바뀔 때마다 부른다. 끄는 함수를 돌려준다 */
   onViewChange(callback: () => void): () => void;
   /**
-   * 사람이 지도를 끌기 시작하거나(drag) 확대를 바꾸면(zoom) 부른다. 앱이 옮길 때는 부르지 않는다.
-   * 지도가 움직이기 전에 부른다. 끄는 함수를 돌려준다
+   * 사람이 지도를 끌거나 확대를 바꾸면 부른다. 앱이 옮길 때는 부르지 않는다.
+   * 끌기 시작과 확대는 지도가 움직이기 전에 부른다. 끄는 함수를 돌려준다
    */
   onUserMove(callback: (kind: UserMove) => void): () => void;
   /** 지도가 멈추면 부른다. 끄는 함수를 돌려준다 */

@@ -25,7 +25,15 @@ export interface DragPresence {
   end(): void;
 }
 
-export interface LocalPointer extends DragPresence {
+export interface MapPresence extends DragPresence {
+  /**
+   * 앱이 카카오에서 받은 자리로 지도를 옮긴다. 포인터가 다시 움직일 때까지 커서를 비운다.
+   * 멈춘 포인터의 커서가 저절로 다시 나가면, 보는 지도(view)와 견줘 카카오 좌표를 계산할 수 있다(결정 0048).
+   */
+  rest: () => void;
+}
+
+export interface LocalPointer extends MapPresence {
   /** 그만 보낸다. 보낸 커서와 drag가 있으면 바로 null로 보낸다 */
   stop(): void;
 }
@@ -33,7 +41,8 @@ export interface LocalPointer extends DragPresence {
 /**
  * 내 커서와 끄는 핀 위치를 보낸다(결정 0011, 0016).
  * - 포인터가 움직이면 커서를 위도·경도로 보낸다.
- * - 지도가 움직이고 포인터는 멈춰 있으면 포인터 아래 위도·경도를 다시 보낸다.
+ * - 사람이 지도를 움직이고 포인터는 멈춰 있으면 포인터 아래 위도·경도를 다시 보낸다.
+ *   앱이 카카오에서 받은 자리로 지도를 옮기면 커서를 비운다(rest).
  * - 포인터가 area를 떠나면 커서를 null로 보낸다. 탭이 가려지면 바로 보낸다.
  * - 커서와 drag는 한 제한기를 거쳐 바뀐 것만 한 번에 보낸다. 합쳐 초당 hz번까지다.
  *   보낼 때의 지도 상태로 위도·경도를 계산한다. 그사이 지도가 움직였어도 포인터 아래 장소가 맞다.
@@ -136,6 +145,12 @@ export function startLocalPointer(options: {
         // 앱을 바꾸다 끌기가 취소되면 가려진 뒤에 온다. 타이머가 멈추기 전에 바로 보낸다.
         flushNow();
       } else {
+        schedule();
+      }
+    },
+    rest() {
+      if (pointer) {
+        pointer = null;
         schedule();
       }
     },

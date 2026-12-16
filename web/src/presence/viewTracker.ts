@@ -3,6 +3,7 @@
 import type { LatLng, MapView } from "../map/mapView";
 import type { PresenceView } from "./awareness";
 import {
+  isPublicCenter,
   originAfterRelay,
   samePresenceView,
   viewToSend,
@@ -41,10 +42,15 @@ export interface ViewTracker {
 export function createViewTracker(options: {
   map: MapView;
   send: (view: PresenceView | null) => void;
+  /**
+   * 앱이 카카오에서 받은 자리로 지도를 옮기거나 그 자리에서 옮겨 가기 바로 전에 부른다.
+   * 멈춘 포인터의 커서가 옮기기 전과 뒤에 모두 나가면 그 차이로 카카오 좌표를 계산할 수 있다.
+   */
+  onAppMove?: () => void;
 }): ViewTracker {
-  const { map, send } = options;
+  const { map, send, onAppMove } = options;
   let origin: ViewOrigin = { kind: "held", last: null };
-  /** 끌기 시작할 때의 가운데 */
+  /** 끌기 시작할 때의 가운데. 끄는 동안만 있다 */
   let dragFrom: LatLng | null = null;
   let active = false;
   let sent: PresenceView | null = null;
@@ -67,9 +73,11 @@ export function createViewTracker(options: {
   };
 
   const offUser = map.onUserMove((kind) => {
-    if (kind === "drag" && origin.kind !== "dragged") {
-      dragFrom = map.getView().center;
-    }
+    // 끌기가 끝나거나 확대하면 지운다. 확대로 움직인 거리를 끈 거리로 세면 안 된다.
+    dragFrom =
+      kind === "dragstart" && origin.kind !== "dragged"
+        ? map.getView().center
+        : null;
   });
   const offView = map.onViewChange(() => {
     if (dragFrom && draggedFarEnough(dragFrom)) {
@@ -83,8 +91,12 @@ export function createViewTracker(options: {
 
   const moveWith = (next: ViewOrigin, move: () => void) => {
     // 이유를 먼저 바꾼다. 옮기는 동안의 가운데가 옛 이유로 나가면 안 된다.
+    const open = isPublicCenter(origin) && isPublicCenter(next);
     origin = next;
     dragFrom = null;
+    if (!open) {
+      onAppMove?.();
+    }
     move();
     if (active) {
       schedule();

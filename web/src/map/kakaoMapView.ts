@@ -146,10 +146,12 @@ export function createKakaoMapView(
         container.removeEventListener("dblclick", onDoubleClick, input);
         container.removeEventListener("touchstart", onTouch, input);
       });
-      const offDrag = listen(["dragstart"], () => callback("drag"));
+      const offStart = listen(["dragstart"], () => callback("dragstart"));
+      const offEnd = listen(["dragend"], () => callback("dragend"));
       return () => {
         offInput();
-        offDrag();
+        offStart();
+        offEnd();
       };
     },
     onIdle: (callback) => listen(["idle"], () => callback()),
