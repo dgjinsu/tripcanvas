@@ -13,21 +13,40 @@ export const DATA_PHOTO_BLOCKED =
 
 const DATA_URL = /^\s*data:/i;
 
-function isDataPhoto(node: Node): boolean {
+const NONE: ReadonlySet<string> = new Set();
+
+/** `data:` 사진이면 그 주소, 아니면 null */
+function dataPhotoUrl(node: Node): string | null {
   const url: unknown = node.attrs.url;
-  return typeof url === "string" && DATA_URL.test(url);
+  return typeof url === "string" && DATA_URL.test(url) ? url : null;
+}
+
+/** 이 문서에 이미 든 `data:` 사진의 주소. 막기 전에 쓴 페이지에 있을 수 있다 */
+function dataPhotosIn(doc: Node): ReadonlySet<string> {
+  const urls = new Set<string>();
+  doc.descendants((node) => {
+    const url = dataPhotoUrl(node);
+    if (url !== null) {
+      urls.add(url);
+    }
+  });
+  return urls;
 }
 
 /** 조각에서 `data:` 사진을 뺀다. 뺄 것이 없으면 받은 조각을 그대로 돌려준다 */
-function withoutDataPhotos(content: Fragment): Fragment {
+function withoutDataPhotos(
+  content: Fragment,
+  keep: ReadonlySet<string>,
+): Fragment {
   const kept: Node[] = [];
   let changed = false;
   content.forEach((node) => {
-    if (isDataPhoto(node)) {
+    const url = dataPhotoUrl(node);
+    if (url !== null && !keep.has(url)) {
       changed = true;
       return;
     }
-    const inner = withoutDataPhotos(node.content);
+    const inner = withoutDataPhotos(node.content, keep);
     if (inner === node.content) {
       kept.push(node);
       return;
@@ -50,9 +69,15 @@ function withoutDataPhotos(content: Fragment): Fragment {
   return changed ? Fragment.from(kept) : content;
 }
 
-/** 붙여 넣거나 끌어다 놓은 조각에서 `data:` 사진만 뺀다. 글은 그대로 둔다 */
-export function stripDataPhotos(slice: Slice): Slice {
-  const content = withoutDataPhotos(slice.content);
+/**
+ * 붙여 넣거나 끌어다 놓은 조각에서 `data:` 사진만 뺀다. 글은 그대로 둔다.
+ * `keep`에 든 주소는 빼지 않는다
+ */
+export function stripDataPhotos(
+  slice: Slice,
+  keep: ReadonlySet<string> = NONE,
+): Slice {
+  const content = withoutDataPhotos(slice.content, keep);
   if (content === slice.content) {
     return slice;
   }
@@ -65,8 +90,16 @@ export function stripDataPhotos(slice: Slice): Slice {
   );
 }
 
-/** 이 변경이 `data:` 사진을 새로 넣는가. 사진 패널에 주소를 직접 넣는 길을 막는다 */
+/**
+ * 이 변경이 문서에 없던 `data:` 사진을 넣는가. 사진 패널에 주소를 직접 넣는 길을 막는다.
+ * 이미 있던 사진을 옮기는 것은 지우고 다시 넣는 변경이라 막지 않는다
+ */
 function addsDataPhoto(transaction: Transaction): boolean {
+  let known: ReadonlySet<string> | null = null;
+  const isNew = (url: string) => {
+    known ??= dataPhotosIn(transaction.before);
+    return !known.has(url);
+  };
   return transaction.steps.some((step) => {
     const { slice, attr, value } = step as {
       slice?: unknown;
@@ -74,12 +107,13 @@ function addsDataPhoto(transaction: Transaction): boolean {
       value?: unknown;
     };
     if (attr === "url" && typeof value === "string" && DATA_URL.test(value)) {
-      return true;
+      return isNew(value);
     }
     let found = false;
     if (slice instanceof Slice) {
       slice.content.descendants((node) => {
-        found ||= isDataPhoto(node);
+        const url = dataPhotoUrl(node);
+        found ||= url !== null && isNew(url);
         return !found;
       });
     }
@@ -97,8 +131,12 @@ export function blockDataPhotos(onBlocked: () => void) {
     prosemirrorPlugins: [
       new Plugin({
         props: {
-          transformPasted: (slice) => {
-            const safe = stripDataPhotos(slice);
+          transformPasted: (slice, view) => {
+            // 편집기 안에서 블록을 끌어 옮길 때도 온다. 그때 빼면 원래 있던 사진이 모두에게서 지워진다.
+            const safe = stripDataPhotos(
+              slice,
+              view.dragging ? dataPhotosIn(view.state.doc) : NONE,
+            );
             if (safe !== slice) {
               onBlocked();
             }
