@@ -6,6 +6,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { startFakeKakaoLocal } from "./fakes/kakaoLocalServer";
+import type { FakePlace } from "./fakes/places";
 import {
   JWT_SECRET,
   KAKAO_JS_KEY,
@@ -13,10 +14,12 @@ import {
   LOOPBACK,
   PORTS,
   POSTGRES,
-  WEB_ORIGIN,
+  type Postgres,
+  type StackPorts,
 } from "./settings";
 
-// Playwright의 globalSetup. PostgreSQL, 가짜 카카오, API 서버, 실시간 서버, 화면을 띄우고 끝나면 치운다.
+// PostgreSQL, 가짜 카카오, API 서버, 실시간 서버, 화면을 띄우고 끝나면 치운다.
+// Playwright의 globalSetup이다. 성능 재기(perf/)도 포트와 컨테이너 이름만 바꿔 같이 쓴다.
 // Playwright의 webServer는 쓰지 않는다. Windows에서는 프로세스를 강제로 끝내서 `docker run` 컨테이너가 남는다.
 
 const E2E_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -24,7 +27,7 @@ const WEB_DIR = path.join(E2E_DIR, "..");
 const ROOT_DIR = path.join(WEB_DIR, "..");
 const API_DIR = path.join(ROOT_DIR, "api");
 const REALTIME_DIR = path.join(ROOT_DIR, "realtime");
-/** 명령마다 로그 파일 하나. .gitignore의 `logs/`에 걸린다 */
+/** 명령마다 로그 파일 하나. .gitignore의 `logs/`에 걸린다. 성능 재기와 함께 돌지 않으므로 같이 쓴다 */
 const LOG_DIR = path.join(E2E_DIR, "logs");
 
 const START_TIMEOUT_MS = 120_000;
@@ -33,15 +36,42 @@ const POLL_MS = 200;
 type Env = Record<string, string>;
 type Cleanup = () => Promise<void>;
 
-const POSTGRES_ENV: Env = {
-  POSTGRES_HOST: LOOPBACK,
-  POSTGRES_PORT: String(PORTS.postgres),
-  POSTGRES_DB: POSTGRES.database,
-  POSTGRES_USER: POSTGRES.user,
-  POSTGRES_PASSWORD: POSTGRES.password,
-};
+export interface StackSettings {
+  ports: StackPorts;
+  postgres: Postgres;
+  /** Vite 설정 파일. 포트와 프록시를 정한다 */
+  viteConfig: string;
+  /** `preview`는 운영처럼 빌드해서 내준다. `dev`는 개발 서버다 */
+  web: "preview" | "dev";
+  /** 화면을 빌드하고 띄울 때 더할 환경 변수 */
+  webEnv: Env;
+  /** 가짜 카카오가 아는 장소와 답을 늦출 시간 */
+  kakaoLocal?: { places: readonly FakePlace[]; delayMs: number };
+}
 
-export default async function startStack(): Promise<Cleanup> {
+/** Playwright가 설정 객체를 넘기므로 인자를 받지 않는다 */
+export default function startE2eStack(): Promise<Cleanup> {
+  return startStack({
+    ports: PORTS,
+    postgres: POSTGRES,
+    viteConfig: path.join(E2E_DIR, "vite.config.ts"),
+    web: "preview",
+    webEnv: { VITE_KAKAO_JS_KEY: KAKAO_JS_KEY },
+  });
+}
+
+function postgresEnv({ ports, postgres }: StackSettings): Env {
+  return {
+    POSTGRES_HOST: LOOPBACK,
+    POSTGRES_PORT: String(ports.postgres),
+    POSTGRES_DB: postgres.database,
+    POSTGRES_USER: postgres.user,
+    POSTGRES_PASSWORD: postgres.password,
+  };
+}
+
+export async function startStack(settings: StackSettings): Promise<Cleanup> {
+  const { ports, postgres, web, webEnv } = settings;
   mkdirSync(LOG_DIR, { recursive: true });
   const cleanups: Cleanup[] = [];
   const stop: Cleanup = async () => {
@@ -51,24 +81,34 @@ export default async function startStack(): Promise<Cleanup> {
   };
   try {
     // 지난번에 강제로 끝낸 컨테이너가 남아 있을 수 있다.
-    await removePostgres();
-    await Promise.all(Object.entries(PORTS).map(assertPortFree));
+    await removePostgres(postgres);
+    await Promise.all(Object.entries(ports).map(assertPortFree));
 
-    cleanups.push(await startFakeKakaoLocal(LOOPBACK, PORTS.kakaoLocal));
+    cleanups.push(
+      await startFakeKakaoLocal(
+        LOOPBACK,
+        ports.kakaoLocal,
+        settings.kakaoLocal,
+      ),
+    );
     await allDone([
-      startServers(cleanups),
-      run("web-build", process.execPath, viteArgs("build"), {
-        cwd: WEB_DIR,
-        env: { VITE_KAKAO_JS_KEY: KAKAO_JS_KEY },
-      }),
+      startServers(cleanups, settings),
+      ...(web === "preview"
+        ? [
+            run("web-build", process.execPath, viteArgs(settings, "build"), {
+              cwd: WEB_DIR,
+              env: webEnv,
+            }),
+          ]
+        : []),
     ]);
     await startServer(cleanups, {
       name: "web",
       command: process.execPath,
-      args: viteArgs("preview"),
+      args: viteArgs(settings, web === "preview" ? "preview" : "serve"),
       cwd: WEB_DIR,
-      env: {},
-      url: WEB_ORIGIN,
+      env: webEnv,
+      url: `http://localhost:${ports.web}`,
     });
   } catch (error) {
     await stop();
@@ -78,8 +118,12 @@ export default async function startStack(): Promise<Cleanup> {
 }
 
 /** DB → API 서버 → 실시간 서버. 테이블은 API 서버의 Flyway가 만들고, 실시간 서버는 테이블이 없으면 뜨지 않는다 */
-async function startServers(cleanups: Cleanup[]): Promise<void> {
-  await allDone([startPostgres(cleanups), buildApi()]);
+async function startServers(
+  cleanups: Cleanup[],
+  settings: StackSettings,
+): Promise<void> {
+  const { ports } = settings;
+  await allDone([startPostgres(cleanups, settings), buildApi()]);
   await startServer(cleanups, {
     name: "api",
     command: process.env.JAVA_HOME
@@ -89,19 +133,19 @@ async function startServers(cleanups: Cleanup[]): Promise<void> {
     // application.yml이 ../.env를 읽는다. 여기서 띄우면 루트 .env에 닿지 않는다.
     cwd: E2E_DIR,
     env: {
-      ...POSTGRES_ENV,
+      ...postgresEnv(settings),
       SERVER_ADDRESS: LOOPBACK,
-      SERVER_PORT: String(PORTS.api),
+      SERVER_PORT: String(ports.api),
       JWT_SECRET,
       KAKAO_REST_API_KEY,
       KAKAO_CLIENT_SECRET: "e2e-fake-client-secret",
-      TRIPCANVAS_KAKAO_LOCAL_BASEURL: `http://${LOOPBACK}:${PORTS.kakaoLocal}`,
+      TRIPCANVAS_KAKAO_LOCAL_BASEURL: `http://${LOOPBACK}:${ports.kakaoLocal}`,
       // 사진 저장소는 쓰지 않는다. 비어 있으면 사진 API만 502다.
       S3_ENDPOINT: "",
       S3_ACCESS_KEY_ID: "",
       S3_SECRET_ACCESS_KEY: "",
     },
-    url: `http://${LOOPBACK}:${PORTS.api}/actuator/health`,
+    url: `http://${LOOPBACK}:${ports.api}/actuator/health`,
   });
   await startServer(cleanups, {
     name: "realtime",
@@ -110,50 +154,53 @@ async function startServers(cleanups: Cleanup[]): Promise<void> {
     args: ["--import", "tsx", "src/index.ts"],
     cwd: REALTIME_DIR,
     env: {
-      ...POSTGRES_ENV,
+      ...postgresEnv(settings),
       JWT_SECRET,
-      REALTIME_PORT: String(PORTS.realtime),
+      REALTIME_PORT: String(ports.realtime),
     },
-    url: `http://${LOOPBACK}:${PORTS.realtime}`,
+    url: `http://${LOOPBACK}:${ports.realtime}`,
   });
 }
 
 // --- PostgreSQL ---
 
-async function startPostgres(cleanups: Cleanup[]): Promise<void> {
-  cleanups.push(removePostgres);
+async function startPostgres(
+  cleanups: Cleanup[],
+  { ports, postgres }: StackSettings,
+): Promise<void> {
+  cleanups.push(() => removePostgres(postgres));
   await run("postgres", "docker", [
     "run",
     "--detach",
-    `--name=${POSTGRES.container}`,
-    `--publish=${LOOPBACK}:${PORTS.postgres}:5432`,
-    `--env=POSTGRES_DB=${POSTGRES.database}`,
-    `--env=POSTGRES_USER=${POSTGRES.user}`,
-    `--env=POSTGRES_PASSWORD=${POSTGRES.password}`,
+    `--name=${postgres.container}`,
+    `--publish=${LOOPBACK}:${ports.postgres}:5432`,
+    `--env=POSTGRES_DB=${postgres.database}`,
+    `--env=POSTGRES_USER=${postgres.user}`,
+    `--env=POSTGRES_PASSWORD=${postgres.password}`,
     // 자료를 메모리에만 둔다. 볼륨이 남지 않는다.
     "--tmpfs=/var/lib/postgresql",
-    POSTGRES.image,
+    postgres.image,
   ]);
   // 이미지는 초기화하는 동안 소켓으로만 받는 서버를 잠깐 띄운다. TCP로 물어야 진짜 서버인지 안다.
   await waitUntil("postgres", () =>
     succeeds("docker", [
       "exec",
-      POSTGRES.container,
+      postgres.container,
       "pg_isready",
       "--host=127.0.0.1",
-      `--username=${POSTGRES.user}`,
-      `--dbname=${POSTGRES.database}`,
+      `--username=${postgres.user}`,
+      `--dbname=${postgres.database}`,
     ]),
   );
 }
 
-/** 이 테스트의 컨테이너만 지운다. 없으면 아무 일도 없다 */
-async function removePostgres(): Promise<void> {
+/** 이 설정의 컨테이너만 지운다. 없으면 아무 일도 없다 */
+async function removePostgres(postgres: Postgres): Promise<void> {
   await run("postgres-remove", "docker", [
     "rm",
     "--force",
     "--volumes",
-    POSTGRES.container,
+    postgres.container,
   ]);
 }
 
@@ -189,12 +236,15 @@ async function findApiJar(): Promise<string> {
 
 // --- 화면 ---
 
-function viteArgs(command: "build" | "preview"): string[] {
+function viteArgs(
+  { viteConfig }: StackSettings,
+  command: "build" | "preview" | "serve",
+): string[] {
   return [
     path.join(WEB_DIR, "node_modules", "vite", "bin", "vite.js"),
     command,
     "--config",
-    path.join(E2E_DIR, "vite.config.ts"),
+    viteConfig,
   ];
 }
 

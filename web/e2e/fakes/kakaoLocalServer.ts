@@ -20,13 +20,13 @@ function toDocument(place: FakePlace) {
 }
 
 /** 경로마다 정한 응답. 모르는 경로면 null이다 */
-function answer(url: URL): unknown {
+function answer(url: URL, places: readonly FakePlace[]): unknown {
   switch (url.pathname) {
     case "/v2/local/search/keyword.json": {
       const query = url.searchParams.get("query") ?? "";
       const firstPage = (url.searchParams.get("page") ?? "1") === "1";
       const found = firstPage
-        ? FAKE_PLACES.filter((place) => place.name.includes(query))
+        ? places.filter((place) => place.name.includes(query))
         : [];
       return { meta: { is_end: true }, documents: found.map(toDocument) };
     }
@@ -52,13 +52,22 @@ function answer(url: URL): unknown {
 export async function startFakeKakaoLocal(
   host: string,
   port: number,
+  {
+    places = FAKE_PLACES,
+    delayMs = 0,
+  }: { places?: readonly FakePlace[]; delayMs?: number } = {},
 ): Promise<() => Promise<void>> {
   const server = createServer((request, response) => {
-    const body = answer(new URL(request.url ?? "/", `http://${host}:${port}`));
-    response.writeHead(body === null ? 404 : 200, {
-      "Content-Type": "application/json;charset=UTF-8",
-    });
-    response.end(JSON.stringify(body ?? {}));
+    const body = answer(
+      new URL(request.url ?? "/", `http://${host}:${port}`),
+      places,
+    );
+    setTimeout(() => {
+      response.writeHead(body === null ? 404 : 200, {
+        "Content-Type": "application/json;charset=UTF-8",
+      });
+      response.end(JSON.stringify(body ?? {}));
+    }, delayMs);
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
