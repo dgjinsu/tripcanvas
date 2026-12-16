@@ -1,10 +1,20 @@
 import { type Connection, type Hocuspocus, Server } from "@hocuspocus/server";
 import { createHash } from "node:crypto";
+import type { IncomingMessage } from "node:http";
 import type { Socket } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import * as Y from "yjs";
 import type { ParticipantAccess } from "./access.js";
 import type { RealtimeConfig } from "./config.js";
+import {
+  DEFAULT_LIMITS,
+  DocumentCounter,
+  dropExtraStates,
+  guardSockets,
+  isSameOrigin,
+  type RealtimeLimits,
+  safeName,
+} from "./limits.js";
 import type { DocumentStorage, TripSummary } from "./storage.js";
 import {
   canOpenDocument,
@@ -63,6 +73,8 @@ export interface ServerOptions {
   stopOnSignals?: boolean;
   /** 저장 간격과 다시 하기 간격. 테스트에서 줄인다. */
   timing?: Partial<StoreTiming>;
+  /** 한 사람이 서버를 멈추지 못하게 두는 상한(결정 0051). 테스트에서 줄인다. */
+  limits?: Partial<RealtimeLimits>;
   /** 서버를 끝낼 때 storage를 닫기 전에 부른다. 접근 알림 듣기를 닫는다. */
   beforeClose?: () => Promise<void>;
 }
@@ -80,6 +92,7 @@ export function createRealtimeServer(
     quiet = false,
     stopOnSignals = true,
     timing = {},
+    limits: limitOverrides = {},
     beforeClose,
   }: ServerOptions = {},
 ): Server<RealtimeContext> {
@@ -90,6 +103,10 @@ export function createRealtimeServer(
     retryMaxMs,
     loadAttempts,
   } = { ...DEFAULT_TIMING, ...timing };
+  const limits = { ...DEFAULT_LIMITS, ...limitOverrides };
+  const openDocuments = new DocumentCounter(limits.maxDocumentsPerSocket);
+  // 업그레이드를 받아들인 소켓. 닫히면 뺀다.
+  const openSockets = new Set<Socket>();
   const noop = () => undefined;
   const warn = quiet ? noop : console.warn;
   const logError = quiet ? noop : console.error;
@@ -121,26 +138,38 @@ export function createRealtimeServer(
     }
   }
 
-  return new Server<RealtimeContext>({
+  const server = new Server<RealtimeContext>({
     name: "tripcanvas-realtime",
     port: config.port,
     quiet,
     stopOnSignals,
     debounce: debounceMs,
     maxDebounce: maxDebounceMs,
+    authenticationTimeout: limits.authenticationTimeoutMs,
+    websocketOptions: { maxPayload: limits.maxMessageBytes },
 
-    async onUpgrade({ request, socket }) {
-      if (requestPath(request.url) === REALTIME_PATH) {
+    async onUpgrade({ request, socket: duplex }) {
+      const socket = duplex as Socket;
+      const refusal = upgradeRefusal(request, openSockets.size, limits);
+      if (refusal === null) {
+        openSockets.add(socket);
+        socket.once("close", () => {
+          openSockets.delete(socket);
+        });
         return;
       }
-      const rejected = socket as Socket;
+      if (refusal !== NOT_FOUND) {
+        warn(`업그레이드를 거절했다: ${refusal}`);
+      }
       // 업그레이드 소켓에는 Node의 오류 처리기가 없다. 끊는 중 오류로 프로세스가 죽지 않게 한다.
-      rejected.on("error", () => {
-        rejected.destroy();
+      socket.on("error", () => {
+        socket.destroy();
       });
-      rejected.end(
-        "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+      socket.write(
+        `HTTP/1.1 ${refusal}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
       );
+      // 응답을 다 보내면 저쪽이 닫지 않아도 끊는다.
+      socket.destroySoon();
       // 값이 빈 거절은 Hocuspocus가 "업그레이드하지 않는다"로 받는다(Server.setupHttpUpgrade).
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
       return Promise.reject();
@@ -152,12 +181,14 @@ export function createRealtimeServer(
         participant = await verifyParticipantToken(token, config.jwtSecret);
       } catch (error) {
         // 키는 시작할 때 확인했으니 여기서 나는 오류는 모두 토큰 문제다.
-        warn(`토큰을 거절했다 (${documentName}): ${errorMessage(error)}`);
+        warn(
+          `토큰을 거절했다 (${safeName(documentName)}): ${errorMessage(error)}`,
+        );
         throw new ConnectionRejected(REJECT_REASON.permissionDenied);
       }
       if (!canOpenDocument(documentName, participant)) {
         warn(
-          `토큰으로 열 수 없는 문서다 (${documentName}, 참여자 ${participant.participantId})`,
+          `토큰으로 열 수 없는 문서다 (${safeName(documentName)}, 참여자 ${participant.participantId})`,
         );
         throw new ConnectionRejected(REJECT_REASON.permissionDenied);
       }
@@ -186,6 +217,12 @@ export function createRealtimeServer(
     },
 
     async connected({ context, connection, documentName }) {
+      if (!openDocuments.add(connection)) {
+        warn(
+          `소켓 하나로 문서를 너무 많이 열어 닫았다 (참여자 ${context.participantId})`,
+        );
+        return;
+      }
       // 확인한 뒤 연결이 붙기 전에 내보냈으면 그 알림은 이 연결을 보지 못했다. 붙은 뒤 한 번 더 본다.
       // 여기서부터 온 알림은 이 연결을 찾는다(recheckConnections).
       try {
@@ -203,6 +240,18 @@ export function createRealtimeServer(
         );
         connection.close(RECHECK_FAILED_CLOSE);
       }
+    },
+
+    beforeHandleAwareness({ document, connection, states }) {
+      // 서버가 스스로 바꾼 접속 상태에는 연결이 없다.
+      if (connection !== undefined) {
+        dropExtraStates(
+          document.getClients(connection),
+          states,
+          limits.maxAwarenessStates,
+        );
+      }
+      return Promise.resolve();
     },
 
     async onLoadDocument({ documentName, document }) {
@@ -281,15 +330,37 @@ export function createRealtimeServer(
       }
     },
   });
+  guardSockets(server.hocuspocus, limits, warn);
+  return server;
 }
 
-/** 내보낸 참여자의 연결을 닫을 때 보내는 이유. 화면은 문서 연결이 닫히면 다시 인증하고, 그때 거절된다. */
+const NOT_FOUND = "404 Not Found";
+
+/** 업그레이드를 거절할 상태 줄. 받아도 되면 null이다. */
+function upgradeRefusal(
+  request: IncomingMessage,
+  openSockets: number,
+  limits: RealtimeLimits,
+): string | null {
+  if (requestPath(request.url) !== REALTIME_PATH) {
+    return NOT_FOUND;
+  }
+  if (!isSameOrigin(request.headers.origin, request.headers.host)) {
+    return "403 Forbidden";
+  }
+  if (openSockets >= limits.maxSockets) {
+    return "503 Service Unavailable";
+  }
+  return null;
+}
+
 /** 참여자를 다시 확인하지 못해 닫을 때 쓴다. 화면은 토큰을 지키고 다시 들어온다. */
 export const RECHECK_FAILED_CLOSE = {
   code: 4503,
   reason: REJECT_REASON.documentUnavailable,
 };
 
+/** 내보낸 참여자의 연결을 닫을 때 보내는 이유. 화면은 문서 연결이 닫히면 다시 인증하고, 그때 거절된다. */
 export const REVOKED_CLOSE = {
   code: 4403,
   reason: REJECT_REASON.permissionDenied,
@@ -298,7 +369,7 @@ export const REVOKED_CLOSE = {
 /**
  * 열린 연결의 참여자가 아직 여행에 있는지 다시 보고, 없으면 그 사람의 연결을 모두 닫는다(결정 0036).
  * `tripId`를 주면 그 여행의 여행 문서와 핀 페이지 연결만 본다. null이면 모든 연결을 본다.
- * 참여자마다 한 번만 묻는다. 묻다 실패하면 닫지 않고 다음 알림이나 다시 연결할 때 본다.
+ * 참여자마다 한 번만 묻는다. 묻다 실패하면 닫는다. 다시 연결할 때 본다.
  * 닫은 연결 수를 돌려준다.
  */
 export async function recheckConnections(
