@@ -1,0 +1,162 @@
+/* 준비물 목록(결정 0060). 휴대폰에서 화면 가득 여는 것은 tripMap.css의 .trip-panel.wide가 한다. */
+
+.packing-panel {
+  gap: 12px;
+}
+
+.packing-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.packing-add-line {
+  display: flex;
+  gap: 8px;
+}
+
+.packing-add-line .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.packing-add-line .btn {
+  height: 40px;
+}
+
+.packing-removed {
+  justify-content: space-between;
+}
+
+.packing-removed span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.packing-group h3 {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.packing-group ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.packing-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* 체크 칸은 작게 그리고 누르는 자리를 넓힌다. 왼쪽 여백을 당겨 칸을 글줄에 맞춘다 */
+.packing-check {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -12px;
+  cursor: pointer;
+}
+
+.packing-check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: inherit;
+}
+
+.packing-check:has(input:disabled) {
+  cursor: default;
+}
+
+.packing-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+button.packing-text {
+  cursor: pointer;
+}
+
+.packing-name {
+  font-size: 14px;
+}
+
+.packing-row.done .packing-name {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+
+.packing-note {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.packing-assign {
+  flex: none;
+  width: 112px;
+  height: 36px;
+  padding: 0 6px;
+  border: 1px solid var(--line-input);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.packing-edit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 0;
+}
+
+.packing-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.packing-edit-actions .danger {
+  margin-left: auto;
+}
+
+@media (max-width: 767px) {
+  .packing-name {
+    font-size: 15px;
+  }
+
+  .packing-check input {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* 입력 글자가 16px보다 작으면 iOS가 칸을 누를 때 화면을 키운다 */
+  .packing-assign {
+    width: 124px;
+    height: 44px;
+    font-size: 16px;
+  }
+}

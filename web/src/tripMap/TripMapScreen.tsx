@@ -27,6 +27,14 @@ import {
   type LodgingState,
 } from "../collab/lodging";
 import {
+  addPackingItem,
+  deletePackingItem,
+  observeLocalChanges,
+  renamePackingItem,
+  setPacked,
+  setPackingAssignee,
+} from "../collab/packing";
+import {
   createDroppedPin,
   createKakaoPin,
   deletePin,
@@ -89,6 +97,8 @@ import {
 } from "../trip/days";
 import { CandidatesTab } from "./CandidatesTab";
 import { ConnectionBadge } from "./ConnectionBadge";
+import { PackingPanel, type PackingActions } from "./PackingPanel";
+import { packingPeople } from "./packingViews";
 import { PastePanel } from "./PastePanel";
 import {
   createPasteReview,
@@ -145,6 +155,7 @@ import {
 } from "./pinViews";
 import {
   createLodgingStore,
+  createPackingStore,
   createPinsStore,
   createPlaceLookupStore,
   createRemotePinStore,
@@ -181,6 +192,8 @@ type Panel =
   /** 숙소 비교에서 열면 줄마다 처음 고를 카테고리가 숙소다 */
   | { type: "paste"; category?: Category }
   | { type: "lodging" }
+  /** 준비물 목록(결정 0060) */
+  | { type: "packing" }
   | null;
 
 /** 지도를 처음 맞출 때 핀 둘레에 둘 여백(px) */
@@ -249,6 +262,7 @@ export function TripMapScreen({
   const [pinsStore] = useState(() => createPinsStore(doc));
   const [remoteStore] = useState(() => createRemotePinStore(awareness));
   const [votesStore] = useState(() => createVotesStore(doc));
+  const [packingStore] = useState(() => createPackingStore(doc));
   // 붙여넣기(F-11). 패널을 닫아도 확인 중인 줄을 지킨다.
   const [pasteReview] = useState(() =>
     createPasteReview({
@@ -278,6 +292,10 @@ export function TripMapScreen({
   const votes = useSyncExternalStore(
     votesStore.subscribe,
     votesStore.getSnapshot,
+  );
+  const packing = useSyncExternalStore(
+    packingStore.subscribe,
+    packingStore.getSnapshot,
   );
   const route = useSyncExternalStore(
     routeStore.subscribe,
@@ -443,6 +461,7 @@ export function TripMapScreen({
       ...[...votes.values()].flatMap((voters) =>
         voters.map((v) => v.participantId),
       ),
+      ...packingPeople(packing),
       ...remote.participantIds,
     ].filter(
       (id): id is string =>
@@ -454,7 +473,7 @@ export function TripMapScreen({
       }
       reportUnknown(fresh);
     }
-  }, [pins, votes, lodging, remote.participantIds, participants]);
+  }, [pins, votes, lodging, packing, remote.participantIds, participants]);
   const selectedPin =
     panel?.type === "pin" || panel?.type === "page"
       ? (pins.find((p) => p.id === panel.id) ?? null)
@@ -884,6 +903,39 @@ export function TripMapScreen({
       current?.type === "lodging" ? null : { type: "lodging" },
     );
   };
+
+  const packingActions: PackingActions = useMemo(
+    () => ({
+      add: (text, each) => addPackingItem(doc, { text, each }, ctx),
+      rename: (id, text) => renamePackingItem(doc, id, text, ctx.origin),
+      assign: (id, assignee) =>
+        setPackingAssignee(
+          doc,
+          id,
+          assignee === "" ? null : assignee,
+          ctx.origin,
+        ),
+      check: (id, on) => setPacked(doc, id, on, ctx),
+      remove: (id) => deletePackingItem(doc, id, ctx.origin),
+      undo: () => runUndo("undo"),
+      onLocalChange: (listener) => observeLocalChanges(doc, listener),
+    }),
+    [doc, ctx, runUndo],
+  );
+  const packingButton = (
+    <button
+      type="button"
+      className="btn"
+      aria-expanded={panel?.type === "packing"}
+      onClick={() =>
+        setPanel((current) =>
+          current?.type === "packing" ? null : { type: "packing" },
+        )
+      }
+    >
+      준비물
+    </button>
+  );
 
   const showPin = (pinId: string) => {
     setSearchOpen(false);
@@ -1398,6 +1450,20 @@ export function TripMapScreen({
           />
         </FocusPanel>
       )}
+      {panel?.type === "packing" && (
+        <FocusPanel focus={panelFocus} label="준비물 목록" className="wide">
+          {panelStatus}
+          <PackingPanel
+            items={packing}
+            ready={docReady}
+            participants={participants}
+            meId={meId}
+            canEdit={canEdit}
+            actions={packingActions}
+            onClose={() => setPanel(null)}
+          />
+        </FocusPanel>
+      )}
       {selectedPin && panel?.type === "page" && (
         <FocusPanel
           key={`page:${selectedPin.id}`}
@@ -1508,11 +1574,14 @@ export function TripMapScreen({
           >
             숙소
           </button>
+          {packingButton}
           {viewToggle}
         </div>
       )}
       {(canEdit || mobile) && (
         <div className="trip-toolbar" role="toolbar" aria-label="편집">
+          {/* 휴대폰은 단추 줄이 넘쳐 옆으로 민다. 짐을 쌀 때 바로 보이게 맨 앞에 둔다 */}
+          {mobile && packingButton}
           {canEdit && (
             <>
               <button
@@ -1551,6 +1620,7 @@ export function TripMapScreen({
           >
             숙소
           </button>
+          {!mobile && packingButton}
           {viewToggle}
           {!mobile && (
             <span className="faint" role="status">
