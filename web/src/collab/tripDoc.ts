@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 
-// 여행 문서 `trip:{여행 id}`의 네 맵이다(docs/realtime.md의 '문서 구성').
+// 여행 문서 `trip:{여행 id}`의 맵들이다(docs/realtime.md의 '문서 구성').
 // 맵 이름은 이 파일에만 적는다. 다른 파일은 tripMaps()로 꺼낸다.
 
 export interface TripMaps {
@@ -12,6 +12,8 @@ export interface TripMaps {
   votes: Y.Map<unknown>;
   /** 밤 번호("1", "2") → `{ pinId, ... }` 한 값 */
   lodging: Y.Map<unknown>;
+  /** Day 번호("1", "2") → 시작 시각(자정부터 센 분, 결정 0058) */
+  dayStarts: Y.Map<unknown>;
 }
 
 /** 최상위 맵은 이름으로 꺼낼 때 생기고 모든 문서에서 같은 맵으로 합쳐진다. 중첩 맵과 달리 동시에 만들어도 사라지지 않는다. */
@@ -21,6 +23,7 @@ export function tripMaps(doc: Y.Doc): TripMaps {
     stops: doc.getMap<unknown>("stops"),
     votes: doc.getMap<unknown>("votes"),
     lodging: doc.getMap<unknown>("lodging"),
+    dayStarts: doc.getMap<unknown>("dayStarts"),
   };
 }
 
