@@ -80,3 +80,96 @@ export function pageHasContent(doc: Y.Doc): boolean {
   }
   return false;
 }
+
+/** 빈 페이지에도 있을 수 있는 노드. 이것만 있고 글자가 없으면 빈 페이지다 */
+const BLANK_NODES: ReadonlySet<string> = new Set([
+  "blockGroup",
+  "blockContainer",
+  "paragraph",
+]);
+
+function isBlankNode(node: unknown): boolean {
+  if (node instanceof Y.XmlText) {
+    return node.length === 0;
+  }
+  return (
+    node instanceof Y.XmlElement &&
+    BLANK_NODES.has(node.nodeName) &&
+    node.toArray().every(isBlankNode)
+  );
+}
+
+/**
+ * 페이지에 글도, 글이 아닌 블록도 없다. 빈 줄은 여럿이어도 빈 페이지다.
+ * 제목이나 체크 칸은 비어 있어도 누가 쓰기 시작한 것으로 본다.
+ * 편집기가 아니라 문서를 본다. 편집기는 붙인 다음 차례에 처음 그려서, 그 전에는 글이 있는 페이지도 비어 보인다.
+ */
+export function pageIsBlank(doc: Y.Doc): boolean {
+  return pageFragment(doc).toArray().every(isBlankNode);
+}
+
+/** 페이지 내용이 바뀔 때마다 부른다. 돌려준 함수를 부르면 멈춘다 */
+export function observePage(doc: Y.Doc, listener: () => void): () => void {
+  const fragment = pageFragment(doc);
+  fragment.observeDeep(listener);
+  return () => fragment.unobserveDeep(listener);
+}
+
+/** `first`부터 이어진 항목과 그 아래에 남이 쓴 글이나 블록이 살아 있다. 글이 비워진 글 칸은 세지 않는다 */
+function hasOthersWriting(first: Y.Item | null, me: number): boolean {
+  for (let item = first; item !== null; item = item.right) {
+    if (item.deleted) {
+      continue;
+    }
+    if (item.content instanceof Y.ContentType) {
+      const inner = item.content.type;
+      const empty = inner instanceof Y.XmlText && inner.length === 0;
+      if (
+        (item.id.client !== me && !empty) ||
+        hasOthersWriting(inner._start, me)
+      ) {
+        return true;
+      }
+    } else if (item.countable && item.id.client !== me) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** 이 항목이 든 가장 가까운 블록. 블록 자신이면 그 블록이다 */
+function blockOf(item: Y.Item): Y.XmlElement | null {
+  let type: unknown =
+    item.content instanceof Y.ContentType ? item.content.type : item.parent;
+  while (type instanceof Y.AbstractType) {
+    if (type instanceof Y.XmlElement && type.nodeName === "blockContainer") {
+      return type;
+    }
+    type = type._item?.parent;
+  }
+  return null;
+}
+
+/**
+ * 되돌리기가 `blockIds`의 블록을 지워도 되는지 정하는 거르개(`UndoManager.deleteFilter`).
+ * 한 번에 여러 블록을 넣은 사람이 되돌릴 때, 그 안에 남이 쓴 글이 있는 블록은 남긴다. 블록을 지우면 글도 사라진다.
+ * 남기는 것은 블록의 틀과 속성이다. 되돌리는 사람이 넣은 글자는 그 블록에서도 빠진다.
+ */
+export function keepBlocksWithOthersWriting(
+  doc: Y.Doc,
+  blockIds: ReadonlySet<string>,
+): (item: Y.Item) => boolean {
+  return (item) => {
+    if (!(item.content instanceof Y.ContentType) && item.parentSub === null) {
+      return true;
+    }
+    const block = blockOf(item);
+    const id: unknown = block?.getAttribute("id");
+    return !(
+      block !== null &&
+      typeof id === "string" &&
+      blockIds.has(id) &&
+      hasOthersWriting(block._start, doc.clientID)
+    );
+  };
+}
