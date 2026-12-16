@@ -675,10 +675,9 @@
     --sheet-h: min(560px, calc(100dvh - 72px));
   }
 
-  /* 휴대폰은 카드가 지도를 넓게 덮는다. 남의 커서가 시트와 머리줄 위에 그려지지 않게 그 아래에 둔다.
-     가장자리 이름표는 mobileSheet.ts의 sheetEdgeInsets가 비켜 놓는다. */
-  .trip-map .cursor-layer {
-    z-index: 39;
+  /* 빈 여행의 시작 안내는 화면 가운데를 넓게 쓴다. 화면 밖 커서의 이름표가 안내의 단추를 가로채지 않게 한다 */
+  .trip-screen:has(.start-guide) .remote-cursor--edge {
+    pointer-events: none;
   }
 
   /* 지도 위 머리줄: 뒤로 가기, 여행 제목, 접속 중인 사람 */

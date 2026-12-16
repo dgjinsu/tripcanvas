@@ -10,8 +10,8 @@ export interface StartGuideInput {
   canEdit: boolean;
   /** 오른쪽 패널(핀 카드, 붙여넣기, 숙소, 참여자)이 열려 있다. */
   panelOpen: boolean;
-  /** 지도에 검색 결과를 미리보기 핀으로 그리고 있다. */
-  previewing: boolean;
+  /** 장소를 찾는 중이거나 찾은 결과가 검색칸에 남아 있다. */
+  searching: boolean;
   /** 이번 화면에서 안내를 닫았다. */
   dismissed: boolean;
 }
@@ -28,7 +28,7 @@ export function shouldShowStartGuide({
   everSynced,
   canEdit,
   panelOpen,
-  previewing,
+  searching,
   dismissed,
 }: StartGuideInput): boolean {
   return (
@@ -36,7 +36,7 @@ export function shouldShowStartGuide({
     canEdit &&
     !dismissed &&
     !panelOpen &&
-    !previewing &&
+    !searching &&
     pinCount === 0
   );
 }
