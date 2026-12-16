@@ -4,6 +4,8 @@ import com.tripcanvas.api.auth.ParticipantToken;
 import com.tripcanvas.api.error.ApiException;
 import com.tripcanvas.api.error.ErrorCode;
 import com.tripcanvas.api.invite.InviteRole;
+import com.tripcanvas.api.limit.RateLimitGroup;
+import com.tripcanvas.api.limit.RateLimited;
 import com.tripcanvas.api.preview.CandidateDtos.PreviewRequest;
 import com.tripcanvas.api.preview.CandidateDtos.PreviewResponse;
 import java.util.List;
@@ -34,6 +36,7 @@ class CandidatePreviewController {
     }
 
     @PostMapping("/api/trips/{id}/candidates/preview")
+    @RateLimited(RateLimitGroup.PREVIEW)
     PreviewResponse preview(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
             @RequestBody PreviewRequest request) {
         if (jwt == null) {

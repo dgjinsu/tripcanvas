@@ -2,7 +2,7 @@ package com.tripcanvas.api.error;
 
 import org.springframework.http.HttpStatus;
 
-/** 오류 응답의 {@code code}. docs/architecture.md 'API'의 M2 ~ M5 오류 표와 같다. */
+/** 오류 응답의 {@code code}. docs/architecture.md 'API'의 오류 표와 같다. */
 public enum ErrorCode {
     VALIDATION(HttpStatus.BAD_REQUEST),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED),
@@ -20,7 +20,9 @@ public enum ErrorCode {
     /** 여행의 사진 용량 상한(기본 500MB)을 넘는다. */
     PHOTO_QUOTA_EXCEEDED(HttpStatus.CONFLICT),
     /** 파일 저장소가 실패했거나 설정되지 않았다. */
-    STORAGE_UNAVAILABLE(HttpStatus.BAD_GATEWAY);
+    STORAGE_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
+    /** 호출 제한에 걸렸다. {@code Retry-After}초 뒤에 다시 부를 수 있다(결정 0045). */
+    TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS);
 
     private final HttpStatus status;
 

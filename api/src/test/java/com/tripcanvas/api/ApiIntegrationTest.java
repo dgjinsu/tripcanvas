@@ -33,6 +33,13 @@ import org.springframework.context.annotation.Import;
                 "tripcanvas.photos.trip-quota=" + ApiIntegrationTest.PHOTO_TRIP_QUOTA,
                 // 주기 작업이 테스트 중간에 끼어들지 않게 한다. 테스트가 직접 부른다(photo/PhotoCleanupTest).
                 "tripcanvas.photos.cleanup-interval=1d",
+                // 호출 제한을 작게 둬서 막히고 풀리는 것을 시험한다(limit/RateLimitApiTest). 1초에 한 번씩 풀린다.
+                // 사람마다의 제한은 테스트마다 참여자가 달라 섞이지 않는다.
+                "tripcanvas.rate-limit.places.person.capacity=" + ApiIntegrationTest.PLACES_PER_PERSON,
+                "tripcanvas.rate-limit.places.person.refill-per-minute=60",
+                // 테스트는 모두 같은 주소(127.0.0.1)로 부른다. 주소 제한은 다른 테스트가 걸리지 않게 넉넉히 둔다.
+                "tripcanvas.rate-limit.preview.address.capacity=10000",
+                "tripcanvas.rate-limit.invite.address.capacity=" + ApiIntegrationTest.INVITES_PER_ADDRESS,
         })
 @AutoConfigureMockMvc
 // 테스트는 지표 내보내기를 꺼 두는데, /actuator/prometheus를 확인하려고 켠다.
@@ -51,4 +58,10 @@ public @interface ApiIntegrationTest {
 
     /** 여행 하나의 사진 용량. 운영은 500MB다. */
     String PHOTO_TRIP_QUOTA = "150KB";
+
+    /** 한 사람이 한꺼번에 부르는 장소 API 횟수. 운영은 8,000번이다. */
+    int PLACES_PER_PERSON = 60;
+
+    /** 한 주소가 한꺼번에 부르는 초대 API 횟수. 운영은 120번이다. */
+    int INVITES_PER_ADDRESS = 500;
 }

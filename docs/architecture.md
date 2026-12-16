@@ -102,6 +102,27 @@ API 서버는 바깥과 통하는 일만 맡는다.
 - 날짜는 `2027-01-10`, 시각은 ISO 8601, id는 UUID 문자열이다.
 - 인증은 두 가지다. **세션**은 카카오로 로그인한 만든 사람의 쿠키다. **참여자 토큰**은 `Authorization: Bearer {토큰}`으로 보낸다([결정 0014](decisions/0014-session-cookie-and-participant-jwt.md)).
 
+### 호출 제한
+
+카카오 한도를 쓰거나, 바깥 페이지를 읽거나, 로그인 없이 부르는 요청은 횟수를 센다. 값을 정한 이유는 [결정 0045](decisions/0045-api-rate-limit-in-memory.md)에 있다.
+
+| 묶음 | 요청 | 사람마다 | 주소마다 |
+| --- | --- | --- | --- |
+| `places` | `GET /api/places/search`, `/address`, `/nearest-station` | 8,000번, 1분에 5번씩 다시 참 | 30,000번, 1분에 10번씩 |
+| `preview` | `POST /api/trips/{id}/candidates/preview` | 40번, 1분에 4번씩 | 150번, 1분에 12번씩 |
+| `photo-upload` | `POST /api/trips/{id}/photos` | 120번, 1분에 30번씩 | 600번, 1분에 60번씩 |
+| `invite` | `GET /api/invites/{code}`, `POST /api/invites/{code}/join` | 세지 않는다 | 120번, 1분에 60번씩 |
+
+- 앞의 수는 한꺼번에 부를 수 있는 횟수다. 쓰면 줄고, 시간이 지나면 다시 찬다.
+- 사람은 참여자 토큰의 참여자다. 주소는 접속한 IP다. IPv6는 앞 64비트로 센다.
+- 둘 다 있으면 둘 다 지켜야 한다. 넘으면 429 `TOO_MANY_REQUESTS`이고, `Retry-After`에 다시 부를 수 있을 때까지의 초가 있다.
+- 막힌 요청은 세지 않는다. 카카오나 바깥 페이지도 부르지 않는다.
+- 횟수는 API 서버의 메모리에만 둔다. 서버가 다시 뜨면 처음부터 센다.
+
+| 상태 | `code` | 언제 |
+| --- | --- | --- |
+| 429 | `TOO_MANY_REQUESTS` | 위 표의 요청을 정한 횟수보다 많이 불렀을 때 |
+
 ### M2: 로그인, 여행, 초대
 
 | 요청 | 인증 | 하는 일 |
@@ -341,6 +362,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 맨 앞 | 화면 이미지의 Nginx 하나가 80·443을 받는다. 빌드 결과를 내주고 위 '주소' 표대로 넘긴다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
 | HTTPS | certbot이 Let's Encrypt에서 webroot로 받고 12시간마다 갱신을 시도한다. 로컬과 CI는 자체 서명이다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
 | 프록시 뒤 주소 | Nginx가 `Host`, `X-Forwarded-Host`, `X-Forwarded-Proto`를 넘기고 API 서버가 `forward-headers-strategy=framework`로 읽는다. 로그인 Redirect URI가 `https://{도메인}/...`이 된다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
+| 접속한 주소 | Nginx가 `X-Forwarded-For`를 접속한 IP로 덮어쓰고, API 서버가 그것으로 호출을 센다. `Forwarded` 머리글은 읽지 않는다 | [0045](decisions/0045-api-rate-limit-in-memory.md) |
 | 빌드·배포 | `main`에 들어오면 GitHub Actions가 이미지 셋을 GHCR에 올리고 SSH로 서버의 `deploy.sh`를 부른다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
 | 지표·로그 | Prometheus(Actuator, postgres-exporter), Loki(Alloy가 컨테이너 로그를 모음), Grafana. 서버 안에만 열고 SSH 터널로 본다 | [0030](decisions/0030-monitoring-inside-server-only.md) |
 | 백업 | 매일 `pg_dump`를 뜨고, 그 덤프에 든 사진 중 새것만 S3 API로 받는다. 서버에 14일 둔다 | [0032](decisions/0032-daily-pg-dump-on-server.md), [0042](decisions/0042-trip-photo-cleanup-and-backup.md) |

@@ -71,6 +71,13 @@ loc=$(c -o /dev/null -w '%{redirect_url}' "$ORIGIN/oauth2/authorization/kakao")
 check "카카오 로그인 리다이렉트 주소가 공개 주소다" 'echo "$loc" | grep -qF "redirect_uri=$ORIGIN/login/oauth2/code/kakao&"'
 c -o "$tmp/actuator" "$ORIGIN/actuator/prometheus"
 check "/actuator는 바깥에서 닿지 않는다" '! grep -q "jvm_memory" "$tmp/actuator"'
+# 주소를 꾸민 머리글로 호출 제한을 피하지 못한다(결정 0045). 한 주소는 초대 확인을 한꺼번에 120번까지 부른다.
+code=$(c -o /dev/null -w '%{http_code}\n' -H "X-Forwarded-For: 198.51.100.1" -H "Forwarded: for=198.51.100.1" \
+  "$ORIGIN/api/invites/smoke?n=[1-200]" | sort | uniq -c | tr -s ' \n' ' ')
+check "초대 확인을 200번 부르면 막힌다 ($code)" 'echo "$code" | grep -q " 404" && echo "$code" | grep -q " 429"'
+code=$(c -D "$tmp/limited" -o /dev/null -w '%{http_code}' -H "X-Forwarded-For: 198.51.100.2" \
+  -H "X-Real-IP: 198.51.100.2" -H "Forwarded: for=198.51.100.2" "$ORIGIN/api/invites/smoke")
+check "머리글로 주소를 바꿔 적어도 막힌다 ($code)" '[ "$code" = 429 ] && grep -qi "^retry-after: [0-9]" "$tmp/limited"'
 
 echo "== 실시간 서버"
 c --http1.1 -i -N --max-time 3 \
@@ -89,7 +96,8 @@ sig=$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -hmac "$JWT_SEC
 # 토큰의 참여자가 DB에 있어야 API가 받는다(결정 0036). 여행과 참여자 행을 바로 넣는다.
 pg_user=$(val POSTGRES_USER)
 pg_db=$(val POSTGRES_DB)
-$COMPOSE exec -T postgres psql -q -v ON_ERROR_STOP=1 -U "${pg_user:-tripcanvas}" -d "${pg_db:-tripcanvas}" -c \
+sql() { $COMPOSE exec -T postgres psql -q -At -v ON_ERROR_STOP=1 -U "${pg_user:-tripcanvas}" -d "${pg_db:-tripcanvas}" -c "$1"; }
+sql \
   "insert into trip (id, title, start_date, end_date, region) values ('$trip', '스모크', '2027-01-01', '2027-01-02', '부산') on conflict do nothing;
    insert into participant (id, trip_id, nickname, color) values ('$participant', '$trip', '스모크', '#2563EB') on conflict do nothing;" > /dev/null
 links='http://postgres:5432/\nhttp://api:8081/actuator/prometheus\nhttp://prometheus:9090/\nhttp://realtime:1234/\nhttp://nginx:8080/\nhttp://172.17.0.1/\nhttp://169.254.169.254/latest/meta-data/'
@@ -130,9 +138,27 @@ echo "$out" | sed 's/^/    /'
 file=$(echo "$out" | sed -n 's/.*덤프를 떴다: \([^ ]*\).*/\1/p')
 check "덤프를 뜬다" '[ -n "$file" ]'
 if [ -n "$file" ]; then
+  # 덤프를 뜬 뒤 새 마이그레이션이 돈 것처럼 trip을 참조하는 표를 만든다(결정 0043).
+  sql "set client_min_messages = warning;
+       drop table if exists smoke_later;
+       create table smoke_later (trip_id uuid primary key references trip (id));
+       insert into smoke_later values ('$trip');
+       update trip set title = '덤프 뒤에 바꿈' where id = '$trip';"
   out=$(MSYS_NO_PATHCONV=1 $COMPOSE exec -T backup sh /opt/tripcanvas/restore.sh --check "$file" 2>&1 || true)
   echo "$out" | sed 's/^/    /'
   check "덤프를 임시 DB에 되살린다" 'echo "$out" | grep -q "확인용 DB에 되살렸다"'
+  check "되살리면 사라지는 표를 미리 알린다" 'echo "$out" | grep -q "사라지는 표: smoke_later$"'
+
+  echo "== 되살리기 (운영 DB를 덤프의 내용으로 바꾼다)"
+  $COMPOSE stop api realtime > /dev/null 2>&1
+  out=$(MSYS_NO_PATHCONV=1 $COMPOSE exec -T backup sh /opt/tripcanvas/restore.sh "$file" 2>&1 || true)
+  echo "$out" | sed 's/^/    /'
+  check "운영 DB를 되살린다" 'echo "$out" | grep -q "끝났다"'
+  left=$(sql "select title, to_regclass('smoke_later') is null from trip where id = '$trip'" | tr -d '\r')
+  check "덤프 시점의 내용만 남는다 ($left)" '[ "$left" = "스모크|t" ]'
+  $COMPOSE up -d --wait api realtime > /dev/null 2>&1 || true
+  eventually "되살린 DB로 API 서버가 뜬다" 15 \
+    '[ "$(c -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $header.$payload.$sig" "$ORIGIN$url")" = 200 ]'
 
   echo "== 사진 백업 (photo-backup이 받아 새 저장소에 되살린다)"
   photos() { MSYS_NO_PATHCONV=1 $COMPOSE exec -T photo-backup sh /opt/tripcanvas/photos.sh "$@" 2>&1; }
@@ -141,6 +167,14 @@ if [ -n "$file" ]; then
   check "덤프의 사진이 백업에 모두 있다" 'echo "$out" | grep -q "사진이 백업에 모두 있다"'
   copies=$(MSYS_NO_PATHCONV=1 $COMPOSE exec -T photo-backup sh -c "cat /backups/photos/files/trips/$trip/*.jpg | wc -c" | tr -d ' \r')
   check "백업에 올린 사진이 들어 있다 ($copies바이트)" '[ "${copies:-0}" -ge 2097152 ]'
+
+  # 서버의 배포 사용자처럼 컨테이너 밖에서 읽는다. Windows와 macOS의 Docker Desktop은 권한을 흉내만 내므로 Linux에서만 뜻이 있다.
+  backups=$(val BACKUP_DIR)
+  case "$backups" in /*) ;; *) backups=infra/$backups ;; esac
+  check "덤프와 사진을 서버의 배포 사용자가 읽는다" '[ -f "$backups/$file" ] && find "$backups" -type f -exec cat {} + > /dev/null'
+  if [ "$(uname -s)" = Linux ]; then
+    check "백업 폴더를 다른 사용자가 열지 못한다" '! $COMPOSE exec -T -u nobody backup ls /backups > /dev/null 2>&1'
+  fi
 
   if echo "$out" | grep -q "사진이 백업에 모두 있다"; then
     # 사진 저장소의 볼륨을 지우고 새로 띄운다. 이름을 박아 두어 로컬 구성의 볼륨만 지운다.

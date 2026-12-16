@@ -4,6 +4,8 @@ import com.tripcanvas.api.auth.ParticipantToken;
 import com.tripcanvas.api.error.ApiException;
 import com.tripcanvas.api.error.ErrorCode;
 import com.tripcanvas.api.invite.InviteRole;
+import com.tripcanvas.api.limit.RateLimitGroup;
+import com.tripcanvas.api.limit.RateLimited;
 import com.tripcanvas.api.photo.PhotoDtos.UploadedPhoto;
 import com.tripcanvas.api.photo.PhotoService.StoredPhoto;
 import jakarta.servlet.http.HttpServletRequest;
@@ -46,6 +48,7 @@ class PhotoController {
     }
 
     @PostMapping("/api/trips/{id}/photos")
+    @RateLimited(RateLimitGroup.PHOTO_UPLOAD)
     ResponseEntity<UploadedPhoto> upload(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
             HttpServletRequest request) throws IOException {
         ParticipantToken token = sameTrip(jwt, id);
