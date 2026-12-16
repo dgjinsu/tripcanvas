@@ -24,7 +24,8 @@ export interface TripUndo {
 }
 
 /**
- * 여행 문서 하나에 되돌리기 하나를 만든다. 범위는 pins, stops, votes, lodging 네 맵이다.
+ * 여행 문서 하나에 되돌리기 하나를 만든다. 범위는 pins, stops, votes, lodging, comments 다섯 맵이다.
+ * 댓글은 지우기만 되돌린다. 쓰기는 이 기기의 출처로 쓰지 않아서 들어가지 않는다(결정 0059).
  *
  * - 사용자 동작 하나(트랜잭션 하나)가 한 단계다. 연달아 한 동작을 묶지 않는다.
  * - 다른 사람이 더 나중에 쓴 값은 덮지 않는다.
@@ -33,8 +34,8 @@ export interface TripUndo {
  */
 export function createTripUndo(doc: Y.Doc): TripUndo {
   const origin = Symbol("tripcanvas.device");
-  const { pins, stops, votes, lodging } = tripMaps(doc);
-  const manager = new Y.UndoManager([pins, stops, votes, lodging], {
+  const { pins, stops, votes, lodging, comments } = tripMaps(doc);
+  const manager = new Y.UndoManager([pins, stops, votes, lodging, comments], {
     trackedOrigins: new Set([origin]),
     captureTimeout: 0,
     // 기본값이지만 적어 둔다. true면 되돌릴 때 다른 사람이 나중에 쓴 맵 값을 덮는다.
