@@ -370,6 +370,125 @@
   font-size: 13px;
 }
 
+/* 핀 댓글(결정 0059) */
+.comments {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comment {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.comment > .av {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+
+.comment-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+}
+
+.comment-head strong,
+.comment-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.comment-delete {
+  margin-left: auto;
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.comments-more {
+  align-self: flex-start;
+}
+
+.comment-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.comment-form .btn {
+  flex: none;
+}
+
+/* 뒤에 그린 같은 글이 입력칸의 높이를 정한다 */
+.comment-input {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.comment-input > .input,
+.comment-input::after {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--line-input);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-input > .input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  overflow: hidden;
+  resize: none;
+}
+
+.comment-input::after {
+  visibility: hidden;
+  content: attr(data-text) " ";
+}
+
+.comment-problem {
+  color: var(--danger-text);
+  font-size: 12px;
+}
+
+.comment-count {
+  white-space: nowrap;
+}
+
+.comment-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  vertical-align: 1px;
+}
+
 /* 붙여넣기로 후보 모으기(F-11). 오른쪽 패널을 후보 목록 너비(380)로 연다 */
 .trip-panel.wide {
   width: 380px;
@@ -1057,6 +1176,23 @@
 
   .pin-facts:has(a) {
     align-items: center;
+  }
+
+  .comments-more {
+    height: 44px;
+  }
+
+  .comment-input > .input,
+  .comment-input::after {
+    min-height: 44px;
+    padding-block: 9px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .comment-delete {
+    justify-content: center;
+    margin-block: -8px;
   }
 
   .mobile-search .input {

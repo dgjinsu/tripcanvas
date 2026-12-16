@@ -7,6 +7,7 @@ import type { LatLng } from "../geo/latLng";
 import { hasFinalConsonant, withSubject } from "../text/korean";
 import { formatDate, formatDateRange, type TripDay } from "../trip/days";
 import { formatWon, parseWon } from "../trip/price";
+import { CommentCountText } from "./CommentCountText";
 import {
   LODGING_SORTS,
   lodgingPick,
@@ -543,6 +544,17 @@ function LodgingTableRow({
             )}
           </div>
           <VoterAvatars ids={row.voters} participants={participants} max={3} />
+          {row.comments.count > 0 && (
+            <button
+              type="button"
+              className="link-button lodging-comments"
+              onClick={() => onSelect(row.id)}
+            >
+              {/* 띄어쓰기를 span 밖에 둬야 낭독기가 이름과 개수를 붙여 읽지 않는다 */}
+              <span className="visually-hidden">{row.label}</span>{" "}
+              <CommentCountText comments={row.comments} />
+            </button>
+          )}
           {canEdit && canConfirm && (
             <span className="lodging-decide">
               <button

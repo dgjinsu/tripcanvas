@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Participant } from "../api/endpoints";
 import { CategoryIcon } from "../map/CategoryIcon";
+import { CommentCountText } from "./CommentCountText";
 import { LOCATED_TEXT, type PinRow } from "./pinViews";
 import { VoteButton } from "./VoteButton";
 import { VoterAvatars } from "./VoterAvatars";
@@ -41,6 +42,7 @@ export function PinList({
     <ul className="pin-list" aria-label={label}>
       {rows.map((row, index) => {
         const voted = row.voters.includes(meId);
+        const votes = row.status === "candidate" && row.voters.length > 0;
         return (
           <li key={row.id} className="pin-row">
             {grip?.(row)}
@@ -73,8 +75,14 @@ export function PinList({
                 {row.located !== "ok" && (
                   <span className="faint">{LOCATED_TEXT[row.located]}</span>
                 )}
-                {row.status === "candidate" && row.voters.length > 0 && (
-                  <span className="faint">{row.voters.length}표</span>
+                {(votes || row.comments.count > 0) && (
+                  <span className="faint">
+                    {votes && `${row.voters.length}표`}
+                    {votes && row.comments.count > 0 && " · "}
+                    {row.comments.count > 0 && (
+                      <CommentCountText comments={row.comments} />
+                    )}
+                  </span>
                 )}
               </span>
               <VoterAvatars ids={row.voters} participants={participants} />

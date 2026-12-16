@@ -1,5 +1,10 @@
 // 여행 지도 화면이 useSyncExternalStore로 구독하는 저장소들. React 없이 쓰고 테스트한다.
 import type * as Y from "yjs";
+import {
+  observeComments,
+  readComments,
+  type PinComment,
+} from "../collab/comments";
 import { observeLodging, readLodging, type Lodging } from "../collab/lodging";
 import { observePins, readPins, type Pin } from "../collab/pins";
 import { observeRoute, readRoute, type Route } from "../collab/route";
@@ -71,6 +76,17 @@ export function createVotesStore(
     (listener) => observeVotes(doc, listener),
     () => readVotes(doc),
     (votes) => JSON.stringify([...votes.entries()]),
+  );
+}
+
+/** 핀 id → 댓글. 먼저 쓴 것부터다. 지워진 핀의 댓글은 뺀다(결정 0059) */
+export function createCommentsStore(
+  doc: Y.Doc,
+): Store<ReadonlyMap<string, readonly PinComment[]>> {
+  return createDocStore<ReadonlyMap<string, readonly PinComment[]>>(
+    (listener) => observeComments(doc, listener),
+    () => readComments(doc),
+    (comments) => JSON.stringify([...comments.entries()]),
   );
 }
 

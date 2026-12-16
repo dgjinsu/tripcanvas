@@ -10,6 +10,7 @@ import type { PinView } from "../map/pinView";
 import type { RemoteDrag } from "../presence/awareness";
 import { dayColor } from "../trip/dayColors";
 import { formatWon } from "../trip/price";
+import { NO_COMMENTS, type CommentCount } from "./commentsSeen";
 
 /** 카카오 핀을 다시 찾은 결과. 화면 메모리에만 둔다 */
 export type PlaceLookup =
@@ -296,6 +297,8 @@ export interface PinRow {
   status: PinStatus;
   /** 투표한 참여자 id. 먼저 투표한 사람부터 */
   voters: string[];
+  /** 댓글 수와 안 읽음(결정 0059) */
+  comments: CommentCount;
 }
 
 function toRow(
@@ -303,6 +306,7 @@ function toRow(
   places: ReadonlyMap<string, PlaceLookup>,
   votes: ReadonlyMap<string, readonly Voter[]>,
   lodgingStates?: ReadonlyMap<string, LodgingState>,
+  comments?: ReadonlyMap<string, CommentCount>,
 ): PinRow {
   return {
     id: pin.id,
@@ -312,6 +316,7 @@ function toRow(
     placeId: pin.kind === "kakao" ? pin.kakao.placeId : null,
     status: pinStatus(pin, lodgingStates),
     voters: (votes.get(pin.id) ?? []).map((v) => v.participantId),
+    comments: comments?.get(pin.id) ?? NO_COMMENTS,
   };
 }
 
@@ -333,10 +338,11 @@ export function buildCandidateRows(
   places: ReadonlyMap<string, PlaceLookup>,
   votes: ReadonlyMap<string, readonly Voter[]>,
   lodgingStates?: ReadonlyMap<string, LodgingState>,
+  comments?: ReadonlyMap<string, CommentCount>,
 ): PinRow[] {
   const rows = pins
     .filter((pin) => pinStatus(pin, lodgingStates) === "candidate")
-    .map((pin) => toRow(pin, places, votes, lodgingStates));
+    .map((pin) => toRow(pin, places, votes, lodgingStates, comments));
   // Array.prototype.sort는 안정 정렬이라 표가 같으면 문서 순서가 남는다.
   return rows.sort((a, b) => b.voters.length - a.voters.length);
 }
@@ -348,11 +354,12 @@ export function buildRowsFor(
   places: ReadonlyMap<string, PlaceLookup>,
   votes: ReadonlyMap<string, readonly Voter[]>,
   lodgingStates?: ReadonlyMap<string, LodgingState>,
+  comments?: ReadonlyMap<string, CommentCount>,
 ): PinRow[] {
   const byId = new Map(pins.map((pin) => [pin.id, pin]));
   return ids.flatMap((id) => {
     const pin = byId.get(id);
-    return pin ? [toRow(pin, places, votes, lodgingStates)] : [];
+    return pin ? [toRow(pin, places, votes, lodgingStates, comments)] : [];
   });
 }
 
