@@ -203,7 +203,7 @@ perf/
 - 커서 채팅은 `presence/chatText.ts`(글 규칙), `chatSession.ts`(여닫기와 시간), `chatCursors.ts`(마지막 자리), `chatExpiry.ts`(받은 글의 만료), `chatAnnouncer.ts`(낭독기), `CursorChat.tsx`(내 입력칸), `tripMap/useCursorChat.ts`(화면에 잇기)다(결정 0056).
   - 글도 `startLocalPointer`의 제한기로 보낸다(`say`). 글자를 칠 때 `TripMapScreen`을 다시 그리지 않는다. `CursorChat`만 구독한다.
   - 한글을 조합하는 중의 Enter는 조합이 끝난 뒤에 닫는다. 닫은 뒤에 늦게 온 입력은 버린다.
-- 글자 하나짜리 키는 `TripMapScreen`의 `onKey` 한 곳에서 듣는다. 들을 때인지는 `tripMap/shortcutKeys.ts`의 `isShortcutPress`가 정한다. 새 키도 여기에 더한다.
+- 한 글자 키를 들을 때인지는 `tripMap/shortcutKeys.ts`의 `hearsSingleKey`가 정한다. 커서 채팅의 `/`는 `isChatKey`로 알아본다.
 - 받은 접속 상태는 `parsePresence`로만 읽는다. 참여자 색은 `#RRGGBB`만 받는다. CSS로 바깥 주소를 부르는 값을 막는다.
 - 커서는 기기마다 그리고, 아바타는 참여자 id마다 그린다.
 - `MapCanvas`는 부모를 가득 채운다. 크기는 부모가 정한다.

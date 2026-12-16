@@ -1,12 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  isChatKey,
-  isShortcutPress,
-  type ShortcutKeyLike,
-} from "./shortcutKeys";
+import { isChatKey, hearsSingleKey } from "./shortcutKeys";
 
-const key = (fields: Partial<ShortcutKeyLike> = {}): ShortcutKeyLike => ({
+type ChatKeyEvent = Parameters<typeof isChatKey>[0];
+
+const key = (fields: Partial<ChatKeyEvent> = {}): ChatKeyEvent => ({
   key: "/",
   code: "Slash",
   ctrlKey: false,
@@ -32,12 +30,10 @@ afterEach(() => {
 
 describe("글자 하나짜리 단축키", () => {
   it("지도, 단추, 창에서 누르면 듣는다", () => {
-    expect(isShortcutPress(key())).toBe(true);
-    expect(isShortcutPress(key({ target: window }))).toBe(true);
+    expect(hearsSingleKey(key())).toBe(true);
+    expect(hearsSingleKey(key({ target: window }))).toBe(true);
     expect(
-      isShortcutPress(
-        key({ target: put("<button data-target>숙소</button>") }),
-      ),
+      hearsSingleKey(key({ target: put("<button data-target>숙소</button>") })),
     ).toBe(true);
   });
 
@@ -45,15 +41,13 @@ describe("글자 하나짜리 단축키", () => {
     "<input data-target>",
     "<textarea data-target></textarea>",
     "<select data-target></select>",
-    '<section class="pin-page-panel"><button data-target></button></section>',
-    '<div role="dialog"><button data-target></button></div>',
   ])("%s에서는 듣지 않는다", (html) => {
-    expect(isShortcutPress(key({ target: put(html) }))).toBe(false);
+    expect(hearsSingleKey(key({ target: put(html) }))).toBe(false);
   });
 
   it("대화상자가 떠 있으면 초점이 어디 있든 듣지 않는다", () => {
     put('<div role="dialog" aria-modal="true"></div>');
-    expect(isShortcutPress(key())).toBe(false);
+    expect(hearsSingleKey(key())).toBe(false);
   });
 
   it.each([
@@ -64,7 +58,7 @@ describe("글자 하나짜리 단축키", () => {
     "isComposing",
     "defaultPrevented",
   ] as const)("%s이면 듣지 않는다", (field) => {
-    expect(isShortcutPress(key({ [field]: true }))).toBe(false);
+    expect(hearsSingleKey(key({ [field]: true }))).toBe(false);
   });
 });
 
@@ -79,6 +73,13 @@ describe("커서 채팅을 여는 키", () => {
     expect(isChatKey(key({ key: "Process" }))).toBe(true);
     expect(isChatKey(key({ key: "Process", shiftKey: true }))).toBe(false);
     expect(isChatKey(key({ key: "Process", code: "KeyR" }))).toBe(false);
+  });
+
+  it.each([
+    '<section class="pin-page-panel"><button data-target></button></section>',
+    '<div role="dialog"><button data-target></button></div>',
+  ])("%s에서는 열지 않는다", (html) => {
+    expect(isChatKey(key({ target: put(html) }))).toBe(false);
   });
 
   it("다른 글자와 ?는 아니다", () => {
