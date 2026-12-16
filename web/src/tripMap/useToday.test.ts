@@ -17,11 +17,17 @@ it("켜 둔 채 한국 자정이 지날 때마다 날짜가 바뀐다", () => {
   vi.setSystemTime(Date.parse("2027-03-15T23:59:59+09:00"));
   const { result } = renderHook(() => useToday(now));
   expect(result.current).toBe("2027-03-15");
-  act(() => vi.advanceTimersByTime(999));
+  act(() => {
+    vi.advanceTimersByTime(999);
+  });
   expect(result.current).toBe("2027-03-15");
-  act(() => vi.advanceTimersByTime(1));
+  act(() => {
+    vi.advanceTimersByTime(1);
+  });
   expect(result.current).toBe("2027-03-16");
-  act(() => vi.advanceTimersByTime(86_400_000));
+  act(() => {
+    vi.advanceTimersByTime(86_400_000);
+  });
   expect(result.current).toBe("2027-03-17");
 });
 
