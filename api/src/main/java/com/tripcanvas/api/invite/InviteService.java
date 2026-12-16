@@ -82,6 +82,10 @@ public class InviteService {
         if (nickname.isEmpty() || nickname.length() > NICKNAME_MAX) {
             throw validation("nickname: 1~30자로 쓴다.");
         }
+        // PostgreSQL의 text는 U+0000을 담지 못한다. 그대로 두면 저장 오류가 "이미 쓰는 색"으로 나간다.
+        if (nickname.indexOf('\0') >= 0) {
+            throw validation("nickname: 쓸 수 없는 글자가 있다.");
+        }
         String color = ParticipantColor.normalize(request.color())
                 .orElseThrow(() -> validation("color: 참여자 색 6개 중 하나다."));
         // 내보낸 사람도 색을 차지하므로 함께 센다.
