@@ -151,3 +151,12 @@
   flex: none;
   min-width: 84px;
 }
+
+/*
+ * 오늘 모드에서는 시트를 펼쳐도 여행 정보와 "연결됐어요"를 숨긴다. 제목과 기간은 지도 위 머리줄에 있다.
+ * 손잡이 바로 뒤가 여행 정보다(tripMap.css의 접은 시트와 같은 규칙). 전체 일정으로 바꾸면 보인다.
+ */
+.trip-card:has(> .today-panel) > .sheet-handle + *,
+.trip-card:has(> .today-panel) .connection:has(.chip.ok) {
+  display: none;
+}
