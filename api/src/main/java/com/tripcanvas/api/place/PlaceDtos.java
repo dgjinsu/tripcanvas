@@ -38,4 +38,36 @@ public final class PlaceDtos {
      */
     public record NearestStationResponse(String name, Integer distance, Integer walkMinutes) {
     }
+
+    /** 이동 시간을 구한 결과. */
+    public enum TravelTimeStatus {
+        /** 길이 있다. */
+        OK,
+        /** 길이 없다. 너무 멀거나, 근처에 길이나 정류장이 없다. */
+        NO_ROUTE,
+        /** 두 자리가 같다. */
+        SAME_PLACE
+    }
+
+    /**
+     * {@code GET /api/places/travel-time} 응답. {@code OK}가 아니면 나머지가 모두 {@code null}이다.
+     *
+     * @param seconds 걸리는 시간(초)
+     * @param meters 가는 거리(m). 직선 거리가 아니라 길을 따라간 거리다
+     * @param transfers 갈아타는 횟수. 걷기면 {@code null}이다
+     */
+    public record TravelTimeResponse(TravelTimeStatus status, Integer seconds, Integer meters, Integer transfers) {
+
+        static TravelTimeResponse ok(int seconds, int meters, Integer transfers) {
+            return new TravelTimeResponse(TravelTimeStatus.OK, seconds, meters, transfers);
+        }
+
+        static TravelTimeResponse noRoute() {
+            return new TravelTimeResponse(TravelTimeStatus.NO_ROUTE, null, null, null);
+        }
+
+        static TravelTimeResponse samePlace() {
+            return new TravelTimeResponse(TravelTimeStatus.SAME_PLACE, null, null, null);
+        }
+    }
 }

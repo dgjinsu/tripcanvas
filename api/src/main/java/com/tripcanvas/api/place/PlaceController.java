@@ -49,33 +49,20 @@ class PlaceController {
         if (lat == null || lng == null) {
             throw new ApiException(ErrorCode.VALIDATION, "lat, lng: 둘 다 보내거나 둘 다 뺀다.");
         }
-        checkCoordinate(lat, lng);
+        Coordinates.check("lat", lat, "lng", lng);
         return kakao.searchKeywordNear(trimmed, page, lat, lng);
     }
 
     @GetMapping("/address")
     AddressResponse address(@RequestParam double lat, @RequestParam double lng) {
-        checkCoordinate(lat, lng);
+        Coordinates.check("lat", lat, "lng", lng);
         return kakao.coordToAddress(lat, lng);
     }
 
     /** 숙소 비교표의 '가까운 역'(F-13). 카카오 카테고리 검색(지하철역)이다. */
     @GetMapping("/nearest-station")
     NearestStationResponse nearestStation(@RequestParam double lat, @RequestParam double lng) {
-        checkCoordinate(lat, lng);
+        Coordinates.check("lat", lat, "lng", lng);
         return kakao.nearestStation(lat, lng);
-    }
-
-    private static void checkCoordinate(double lat, double lng) {
-        if (!within(lat, 90)) {
-            throw new ApiException(ErrorCode.VALIDATION, "lat: -90~90 사이의 숫자다.");
-        }
-        if (!within(lng, 180)) {
-            throw new ApiException(ErrorCode.VALIDATION, "lng: -180~180 사이의 숫자다.");
-        }
-    }
-
-    private static boolean within(double value, double limit) {
-        return Double.isFinite(value) && value >= -limit && value <= limit;
     }
 }

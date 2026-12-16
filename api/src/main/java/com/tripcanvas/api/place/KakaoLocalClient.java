@@ -8,8 +8,10 @@ import com.tripcanvas.api.place.PlaceDtos.AddressResponse;
 import com.tripcanvas.api.place.PlaceDtos.NearestStationResponse;
 import com.tripcanvas.api.place.PlaceDtos.Place;
 import com.tripcanvas.api.place.PlaceDtos.PlaceSearchResponse;
+import com.tripcanvas.api.place.PlaceDtos.TravelTimeResponse;
 import java.math.BigDecimal;
 import java.net.http.HttpClient;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -25,7 +27,7 @@ import org.springframework.web.util.DefaultUriBuilderFactory;
 import org.springframework.web.util.DefaultUriBuilderFactory.EncodingMode;
 
 /**
- * 카카오 로컬 API를 대신 부른다(결정 0007, 0016).
+ * 카카오 로컬 API와 길찾기를 대신 부른다(결정 0007, 0016, 0050). 주소와 키가 같다.
  *
  * <ul>
  *   <li>응답을 캐시하거나 저장하지 않는다. 부를 때마다 카카오에 묻는다.
@@ -46,6 +48,11 @@ class KakaoLocalClient {
     static final String SUBWAY_STATION = "SW8";
     /** 가까운 역을 찾는 반경(m). 이 안에 역이 없으면 역이 없다고 답한다(결정 0023). */
     static final int STATION_RADIUS_METERS = 5000;
+
+    static final String WALK_PATH = "/v2/routing/walk";
+    static final String TRANSIT_PATH = "/v2/routing/publictraffic";
+    private static final String ROUTE_PARAMS =
+            "?start_x={startX}&start_y={startY}&end_x={endX}&end_y={endY}";
 
     private static final Logger log = LoggerFactory.getLogger(KakaoLocalClient.class);
 
@@ -141,6 +148,83 @@ class KakaoLocalClient {
         });
     }
 
+    /** 걸어가는 길(결정 0050). 부르기 전에 {@link RouteCallLimit#spend}로 하루 몫을 쓴다. */
+    TravelTimeResponse walk(double fromLat, double fromLng, double toLat, double toLng) {
+        return call("walk", () -> {
+            WalkBody body = route(WALK_PATH, WalkBody.class, fromLat, fromLng, toLat, toLng);
+            if (body == null) {
+                throw new MalformedResponse();
+            }
+            return switch (body.status()) {
+                case "OK" -> {
+                    if (body.route() == null) {
+                        throw new MalformedResponse();
+                    }
+                    RouteSummary summary = checked(body.route().properties());
+                    yield TravelTimeResponse.ok(summary.totalTime(), summary.totalDistance(), null);
+                }
+                case "SAME_POINT" -> TravelTimeResponse.samePlace();
+                case "START_LINK_NOT_FOUND", "END_LINK_NOT_FOUND", "TOO_MANY_SEARCH_LINK", "TOO_FAR_AWAY",
+                        "ROUTE_RESULT_NOT_FOUND" -> TravelTimeResponse.noRoute();
+                case null, default -> throw new MalformedResponse();
+            };
+        });
+    }
+
+    /**
+     * 대중교통으로 가는 길 가운데 가장 빠른 것(결정 0050). 걸리는 시간이 같으면 덜 갈아타는 것이다.
+     * 부르기 전에 {@link RouteCallLimit#spend}로 하루 몫을 쓴다.
+     */
+    TravelTimeResponse transit(double fromLat, double fromLng, double toLat, double toLng) {
+        return call("publictraffic", () -> {
+            TransitBody body = route(TRANSIT_PATH, TransitBody.class, fromLat, fromLng, toLat, toLng);
+            if (body == null) {
+                throw new MalformedResponse();
+            }
+            return switch (body.status()) {
+                case "OK" -> {
+                    if (body.routes() == null) {
+                        throw new MalformedResponse();
+                    }
+                    RouteSummary fastest = body.routes().stream()
+                            .map(candidate -> checkedTransit(candidate.properties()))
+                            .min(Comparator.comparing(RouteSummary::totalTime)
+                                    .thenComparing(RouteSummary::transfers))
+                            .orElseThrow(MalformedResponse::new);
+                    yield TravelTimeResponse.ok(
+                            fastest.totalTime(), fastest.totalDistance(), fastest.transfers());
+                }
+                case "EQUAL_POINTS" -> TravelTimeResponse.samePlace();
+                // 국내 밖의 좌표도 여기로 온다. 근처에 정류장이 없다(ENDNODES_NULL).
+                case "STARTNODES_NULL", "ENDNODES_NULL", "INVALID_REQUEST", "NO_RESULTS" ->
+                        TravelTimeResponse.noRoute();
+                case null, default -> throw new MalformedResponse();
+            };
+        });
+    }
+
+    private <T> T route(String path, Class<T> type, double fromLat, double fromLng, double toLat, double toLng) {
+        return rest.get()
+                .uri(path + ROUTE_PARAMS, plain(fromLng), plain(fromLat), plain(toLng), plain(toLat))
+                .retrieve()
+                .body(type);
+    }
+
+    private static RouteSummary checked(RouteSummary summary) {
+        if (summary == null || summary.totalTime() == null || summary.totalTime() < 0
+                || summary.totalDistance() == null || summary.totalDistance() < 0) {
+            throw new MalformedResponse();
+        }
+        return summary;
+    }
+
+    private static RouteSummary checkedTransit(RouteSummary summary) {
+        if (checked(summary).transfers() == null || summary.transfers() < 0) {
+            throw new MalformedResponse();
+        }
+        return summary;
+    }
+
     private static int distance(KeywordDocument station, double lat, double lng) {
         String given = blankToNull(station.distance());
         if (given != null) {
@@ -172,7 +256,7 @@ class KakaoLocalClient {
     }
 
     private static ApiException unavailable() {
-        return new ApiException(ErrorCode.KAKAO_UNAVAILABLE, "카카오 장소 API가 답하지 않는다. 잠시 뒤 다시 부른다.");
+        return new ApiException(ErrorCode.KAKAO_UNAVAILABLE, "카카오 API가 답하지 않는다. 잠시 뒤 다시 부른다.");
     }
 
     private static Place toPlace(KeywordDocument document) {
@@ -260,5 +344,24 @@ class KakaoLocalClient {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Named(@JsonProperty("address_name") String addressName) {
+    }
+
+    // 길찾기. 경로 모양(geometry)과 요금은 읽지 않는다.
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record WalkBody(String status, Route route) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record TransitBody(String status, List<Route> routes) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Route(RouteSummary properties) {
+    }
+
+    /** {@code totalTime}은 초, {@code totalDistance}는 미터다. {@code transfers}는 대중교통에만 온다. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record RouteSummary(Integer totalTime, Integer totalDistance, Integer transfers) {
     }
 }
