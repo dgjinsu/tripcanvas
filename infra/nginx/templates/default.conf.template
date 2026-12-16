@@ -16,6 +16,35 @@ map $request_uri $referrer_policy {
     ~^/share(\?|$) "strict-origin";
 }
 
+# 접근 로그에 남길 주소(결정 0051). 로그는 Loki에 14일 남는다.
+# 초대 코드는 그것만으로 여행에 들어오는 열쇠라 가린다. API 주소의 ? 뒤에는 검색어, 좌표, 카카오 로그인 코드가 있어 가린다.
+map $request_uri $logged_uri {
+    default                                                  $request_uri;
+    ~*^/+share([/?].*)?$                                     "/share";
+    ~*^(?<invite_path>/+(?:api/+invites|join)/+)[^/?]+(?<invite_action>/join)?
+                                                             "$invite_path***$invite_action";
+    ~*^(?<api_path>/+(?:api|oauth2|login)(?:/[^?]*)?)\?      "$api_path?***";
+}
+
+# 초대 화면(/join/{코드})에서 나간 요청의 Referer에도 코드가 있다.
+map $http_referer $logged_referer {
+    default                                                  $http_referer;
+    ""                                                       "-";
+    ~*^(?<invite_page>https?://[^/]+/+join/+)[^/?]+          "$invite_page***";
+    ~*^(?<shared_page>https?://[^/]+/+share)[/?]             "$shared_page";
+}
+
+# nginx의 combined와 같은 모양이다. 주소와 Referer만 가린 값으로 쓴다.
+log_format masked '$remote_addr - $remote_user [$time_local] '
+                  '"$request_method $logged_uri $server_protocol" $status $body_bytes_sent '
+                  '"$logged_referer" "$http_user_agent"';
+
+# 한 주소에서 여는 실시간 연결 수(결정 0051). 문서마다 하나씩 열고, 한 공유기 뒤에 여러 명이 있을 수 있어 넉넉히 둔다.
+limit_conn_zone $binary_remote_addr zone=realtime:1m;
+
+# 버전을 응답에 적지 않는다.
+server_tokens off;
+
 # 상태 확인. 컨테이너 안에서만 받는다(Compose healthcheck).
 server {
     listen 127.0.0.1:8081;
@@ -37,6 +66,7 @@ server {
 server {
     listen 8080;
     server_name ${DOMAIN};
+    access_log /var/log/nginx/access.log masked;
 
     location /.well-known/acme-challenge/ {
         root /var/www/certbot;
@@ -57,7 +87,7 @@ server {
     listen 8443 ssl;
     http2 on;
     server_name ${DOMAIN};
-    server_tokens off;
+    access_log /var/log/nginx/access.log masked;
 
     # certbot 컨테이너가 이 두 파일을 넣고 바꾼다. 바뀌면 nginx-start.sh가 설정을 다시 읽는다.
     ssl_certificate /certs/fullchain.pem;
@@ -72,6 +102,8 @@ server {
     add_header Strict-Transport-Security "${HSTS_VALUE}" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
+    # 다른 사이트가 이 화면을 틀 안에 넣지 못하게 한다. 스크립트를 막는 CSP는 카카오 지도를 운영 주소에서 본 뒤에 넣는다.
+    add_header Content-Security-Policy "frame-ancestors 'none'" always;
     add_header Referrer-Policy $referrer_policy always;
 
     # 업스트림 이름을 요청 때마다 Docker DNS로 푼다. API가 다시 뜨는 중이어도 Nginx는 뜬다.
@@ -137,6 +169,8 @@ server {
 
     location = /realtime {
         include /etc/nginx/snippets/proxy.conf;
+        limit_conn realtime 200;
+        limit_conn_status 429;
         # WebSocket은 오래 열려 있다. Hocuspocus가 주고받는 ping보다 넉넉히 둔다.
         proxy_read_timeout 1h;
         proxy_send_timeout 1h;
