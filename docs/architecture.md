@@ -166,7 +166,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 
 | 요청 | 인증 | 하는 일 |
 | --- | --- | --- |
-| `GET /api/places/search?query={검색어}&page={1~3}` | 참여자 토큰 | 카카오 키워드 검색. 한 쪽에 15개 |
+| `GET /api/places/search?query={검색어}&page={1~3}&lat={위도}&lng={경도}` | 참여자 토큰 | 카카오 키워드 검색. 한 쪽에 15개. `lat`과 `lng`은 선택이고, 있으면 그 자리에서 가까운 결과가 먼저 온다([결정 0040](decisions/0040-nearby-search-region-in-pin-query.md)) |
 | `GET /api/places/address?lat={위도}&lng={경도}` | 참여자 토큰 | 카카오 좌표→주소 변환 |
 
 | 응답 | 모양 |
@@ -175,7 +175,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 장소 | `{ "placeId", "name", "category", "address", "roadAddress", "phone", "lat", "lng", "placeUrl" }` |
 | 주소 찾기 | `{ "address", "roadAddress" }`. 주소가 없는 좌표면 둘 다 `null`이다 |
 
-- **입력 규칙:** `query`는 앞뒤 공백을 지우고 1~100자다. `page`는 1~3이고 없으면 1이다. 위도와 경도는 범위 안의 숫자다.
+- **입력 규칙:** `query`는 앞뒤 공백을 지우고 1~100자다. `page`는 1~3이고 없으면 1이다. 위도와 경도는 범위 안의 숫자다. 장소 검색의 `lat`과 `lng`은 둘 다 보내거나 둘 다 뺀다.
 - 빈 문자열은 `null`로 바꾼다. `lat`과 `lng`은 숫자다.
 - 편집과 보기 권한 모두 부를 수 있다. 토큰의 여행은 보지 않는다.
 
@@ -291,7 +291,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `/api`, `/oauth2`, `/login/oauth2` | API 서버(8080) | Vite 프록시 | Nginx |
 | `/realtime` | 실시간 서버(1234), WebSocket | Vite 프록시 | Nginx |
 
-화면의 경로는 `/`(첫 화면과 내 여행 목록), `/trips/{여행 id}`(여행), `/join/{초대 코드}`(입장)다. 다른 경로와 없는 여행은 없는 페이지를 보여 준다.
+화면의 경로는 `/`(첫 화면과 내 여행 목록), `/trips/{여행 id}`(여행), `/join/{초대 코드}`(입장), `/share`(휴대폰의 공유하기로 받은 링크를 후보로 넣기)다. `/share`는 설치한 앱이 공유 목록에서 `/share?title=...&text=...&url=...`로 연다. 주소에 공유한 글이 들어 있어서 Nginx가 접근 로그에 남기지 않는다([결정 0039](decisions/0039-web-share-target-without-service-worker.md)). 다른 경로와 없는 여행은 없는 페이지를 보여 준다.
 
 ## 링크 미리보기
 

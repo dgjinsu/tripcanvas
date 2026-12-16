@@ -64,6 +64,7 @@ grafana (서버의 127.0.0.1:3000) ◀── prometheus, loki
 - 바깥에 여는 포트는 80과 443뿐이다. Grafana, Prometheus, Loki, DB는 바깥에서 닿지 않는다.
 - 컨테이너 네트워크는 넷이다. `edge`(Nginx, API, 실시간 서버, certbot)만 바깥과 통한다. `db`, `storage`(API, 사진 저장소, 사진 백업), `monitoring`은 바깥으로 나가지 못한다.
 - Nginx는 요청 본문을 1MB까지 받는다. 사진 올리기(`/api/trips/{id}/photos`)만 6MB까지 받는다.
+- 공유받기 주소(`/share?text=...`)에는 사람이 공유한 글이 있다. Nginx는 이 주소를 접근 로그에 남기지 않고, `Referrer-Policy: strict-origin`으로 다음 요청의 Referer에도 싣지 않는다([결정 0039](../docs/decisions/0039-web-share-target-without-service-worker.md)).
 - 앱 이미지 셋은 루트가 아닌 사용자로 돈다. Nginx도 그래서 컨테이너 안에서는 8080·8443을 받는다.
 - 운영 값은 서버의 `.env` 하나에 둔다. 루트 `.env.example`의 모든 구역을 채운다. 맨 아래 '운영 서버' 구역이 운영에만 쓰는 값이다.
 

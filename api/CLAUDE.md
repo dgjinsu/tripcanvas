@@ -100,7 +100,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 - **카카오 응답을 캐시하거나 저장하지 않는다.** 요청마다 카카오를 부른다. 서버에 잠깐 들고 있는 것도 약관 위반이다.
 - **카카오 응답 본문과 REST 키를 로그와 오류 메시지에 담지 않는다.** `RestClientResponseException`의 메시지에는 응답 본문이 들어 있다. 로그에는 상태 코드나 예외 종류만 남긴다.
-- 검색은 `GET /v2/local/search/keyword.json`을 `size=15`, `sort=accuracy`로 부른다. 주소 찾기는 `GET /v2/local/geo/coord2address.json?x={경도}&y={위도}`다.
+- 검색은 `GET /v2/local/search/keyword.json`을 `size=15`, `sort=accuracy`로 부른다. 중심 좌표를 받으면 `x`, `y`를 더 보낸다. `radius`는 보내지 않는다. 반경 밖의 장소가 빠진다([결정 0040](../docs/decisions/0040-nearby-search-region-in-pin-query.md)). 주소 찾기는 `GET /v2/local/geo/coord2address.json?x={경도}&y={위도}`다.
 - 가까운 역은 `GET /v2/local/search/category.json`을 `category_group_code=SW8`, `radius=5000`, `sort=distance`, `size=1`로 부른다. 걷는 시간은 `WalkingTime`의 식이다([결정 0023](../docs/decisions/0023-nearest-station-radius-and-walk-time.md)).
 - 검색어는 URI 변수로 넘겨 값을 모두 인코딩한다. 검색어의 `&`, `+`, `=`가 다른 파라미터로 새지 않는다. 좌표는 지수 표기 없이 보낸다.
 - 빈 문자열은 `null`로 바꾼다. 좌표가 숫자가 아니거나 장소 id가 없으면 약속과 다른 응답으로 보고 502다.

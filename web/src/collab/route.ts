@@ -317,6 +317,35 @@ export function moveStop(
 }
 
 /**
+ * 핀을 `day`의 `before`와 `after` 사이에 놓는다(보드 보기, 결정 0038). 후보면 확정까지 한 트랜잭션에서 쓴다.
+ * 이미 확정한 핀이면 자리만 옮기고 확정한 사람과 시각은 그대로 둔다. 끄는 사이 남이 확정했을 때도 같다.
+ * 이웃을 고르는 규칙은 moveStop과 같다. 핀이 없거나 숙소 핀이면 false고 아무것도 쓰지 않는다.
+ */
+export function placePin(
+  doc: Y.Doc,
+  pinId: string,
+  day: number,
+  before: string | null,
+  after: string | null,
+  ctx: ConfirmContext,
+): boolean {
+  checkDay(day);
+  const pin = readPin(doc, pinId);
+  if (pin === null || pin.category === "lodging") {
+    return false;
+  }
+  if (pin.confirmed !== undefined) {
+    return moveStop(doc, pinId, day, before, after, ctx.origin);
+  }
+  // 안쪽 트랜잭션은 바깥 것에 합쳐진다. 되돌리기 한 번에 후보로 돌아간다.
+  doc.transact(() => {
+    confirmPin(doc, pinId, day, ctx);
+    moveStop(doc, pinId, day, before, after, ctx.origin);
+  }, ctx.origin);
+  return true;
+}
+
+/**
  * 확정을 되돌려 후보로 만든다. 한 트랜잭션에서 확정과 동선 항목을 지운다.
  * 핀이 없으면 false다. 확정이 아니어도 남은 동선 항목이 있으면 지운다.
  */

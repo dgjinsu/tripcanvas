@@ -9,11 +9,18 @@ import {
   type PlaceSearch,
 } from "../places/placeSearch";
 import { pasteProblem } from "../places/pastedText";
+import {
+  placeByName,
+  type Area,
+  type NearbyResult,
+  type NearbySearch,
+} from "../places/tripArea";
 
 // 붙여넣기로 후보 모으기(F-11)의 확인 단계. React 없이 쓰고 화면은 useSyncExternalStore로 구독한다.
 //
 // 1. 붙여 넣은 글을 서버에 보내 줄마다 후보를 받는다(링크는 제목·사진을 읽어 온다).
-// 2. 줄마다 장소 이름이나 링크 제목으로 장소를 찾는다. 하나면 바로 고르고, 여럿이면 사람이 고르고,
+// 2. 줄마다 장소 이름이나 링크 제목으로 장소를 찾는다. 여행 지역에서 가까운 결과가 먼저 온다(결정 0040).
+//    하나거나 여행 지역 안에 이름이 같은 곳이 하나면 바로 고르고, 여럿이면 사람이 고르고,
 //    없으면 다른 말로 찾거나 지도에서 직접 찍는다.
 // 3. 고른 줄을 핀으로 넣는다. 핀에는 장소 id와 찾은 검색어, 원본 링크, 사진 주소만 남는다(결정 0007, 0024).
 //
@@ -35,11 +42,16 @@ export interface PasteRow {
   candidate: PastedCandidate;
   /** 찾기 입력칸의 글. 사람이 고칠 수 있다 */
   query: string;
-  /** 지금 `find`를 낸 검색어. 카카오 핀의 `kakao.query`가 된다. 다시 찾을 때 같은 장소가 나와야 해서다 */
+  /**
+   * 지금 `find`를 낸 검색어. 카카오 핀의 `kakao.query`가 된다. 다시 찾을 때 같은 장소가 나와야 해서다.
+   * 여행 지역에서 가까운 순서로 찾았으면 앞에 지역이 붙는다(결정 0040).
+   */
   searched: string | null;
   find: RowFind;
   /** 고른 카카오 장소 */
   chosen: Place | null;
+  /** 여럿 가운데 이름이 같아서 화면이 골랐다. 사람이 바꿀 수 있다 */
+  byName: boolean;
   /** 지도에서 직접 찍은 자리. 있으면 직접 핀으로 넣는다 */
   spot: LatLng | null;
   /** 넣을 줄로 체크했다 */
@@ -95,6 +107,17 @@ export interface PasteReview {
 export interface PasteReviewDeps {
   preview(text: string): Promise<PastedCandidate[]>;
   search: Pick<PlaceSearch, "searchPlaces">;
+  /** 여행 지역에서 가까운 결과를 먼저 주는 검색. 없으면 `search`로 찾는다 */
+  nearby?: NearbySearch;
+}
+
+/** 줄 하나를 찾은 결과 */
+interface Found {
+  places: Place[];
+  /** 핀에 남길 검색어 */
+  searched: string;
+  chosen: Place | null;
+  byName: boolean;
 }
 
 /** 넣을 수 있는 줄: 아직 넣지 않았고 장소를 골랐거나 자리를 찍었다 */
@@ -167,6 +190,10 @@ export function createPasteReview(deps: PasteReviewDeps): PasteReview {
   const latest = new Map<string, number>();
   let requests = 0;
   const limit = createLimiter(SEARCH_CONCURRENCY);
+  const plain: NearbySearch = {
+    searchPlaces: (query, page) => deps.search.searchPlaces(query, page),
+  };
+  const nearby = deps.nearby ?? plain;
 
   function emit(next: PasteState): void {
     state = next;
@@ -214,27 +241,28 @@ export function createPasteReview(deps: PasteReviewDeps): PasteReview {
       searched: null,
       find: { type: "searching" },
       chosen: null,
+      byName: false,
       include: r.spot !== null && r.include,
     }));
     const { kakaoPlaceId } = row.candidate;
     const kakaoLink = row.candidate.kind === "KAKAO_MAP" && kakaoPlaceId;
-    const pending: Promise<Place[]> = kakaoLink
-      ? findById(kakaoPlaceId, query).then((place) => (place ? [place] : []))
-      : limit(() => deps.search.searchPlaces(query, 1)).then((r) => r.places);
+    const pending = kakaoLink
+      ? findById(kakaoPlaceId, query)
+      : findByName(query);
     pending.then(
-      (places) => {
+      ({ places, searched, chosen, byName }) => {
         if (gen !== generation || latest.get(key) !== request) {
           return;
         }
-        const only = places.length === 1 ? (places[0] ?? null) : null;
         updateRow(key, (r) => ({
           ...r,
-          searched: query,
+          searched,
           find:
             places.length > 0 ? { type: "found", places } : { type: "none" },
-          // 하나뿐이면 바로 그 장소로 정한다. 이미 직접 찍었으면 사람이 고른 것을 둔다.
-          chosen: r.spot === null ? only : null,
-          include: r.spot !== null ? r.include : only !== null,
+          // 이미 직접 찍었으면 사람이 고른 것을 둔다.
+          chosen: r.spot === null ? chosen : null,
+          byName: r.spot === null && byName,
+          include: r.spot !== null ? r.include : chosen !== null,
         }));
       },
       (error: unknown) => {
@@ -246,22 +274,50 @@ export function createPasteReview(deps: PasteReviewDeps): PasteReview {
     );
   }
 
+  /** 결과가 하나거나 여행 지역 안에 이름이 같은 곳이 하나면 바로 고른다. 고른 곳을 맨 앞에 둔다. */
+  async function findByName(query: string): Promise<Found> {
+    const result: NearbyResult = await limit(() =>
+      nearby.searchPlaces(query, 1),
+    );
+    const searched = result.pinQuery ?? query;
+    const { places } = result;
+    if (places.length === 1) {
+      return { places, searched, chosen: places[0] ?? null, byName: false };
+    }
+    const same = placeByName(places, query, result.area);
+    return {
+      places: same ? [same, ...places.filter((p) => p !== same)] : places,
+      searched,
+      chosen: same,
+      byName: same !== null,
+    };
+  }
+
   /**
    * 카카오맵 링크는 장소 id로 정한다. 적은 이름으로 1~3쪽을 찾아 같은 id가 나올 때만 받는다.
+   * 좌표 없이 먼저 찾고, 없으면 여행 지역에서 가까운 순서로 찾는다.
    * 다시 찾기의 메모리(resolver)를 보지 않는다. 그 검색어로 실제로 나와야 다른 사람 화면에서도 다시 찾는다.
    */
-  async function findById(placeId: string, query: string) {
-    for (let page = 1; page <= PLACE_SEARCH_MAX_PAGE; page++) {
-      const result = await limit(() => deps.search.searchPlaces(query, page));
-      const found = result.places.find((p) => p.placeId === placeId);
-      if (found !== undefined) {
-        return found;
-      }
-      if (result.isEnd) {
-        return null;
+  async function findById(placeId: string, query: string): Promise<Found> {
+    const searches = deps.nearby ? [plain, deps.nearby] : [plain];
+    for (const search of searches) {
+      let area: Area | null | undefined;
+      for (let page = 1; page <= PLACE_SEARCH_MAX_PAGE; page++) {
+        const result: NearbyResult = await limit(() =>
+          search.searchPlaces(query, page, area),
+        );
+        area = result.area ?? null;
+        const chosen = result.places.find((p) => p.placeId === placeId);
+        if (chosen !== undefined) {
+          const searched = result.pinQuery ?? query;
+          return { places: [chosen], searched, chosen, byName: false };
+        }
+        if (result.isEnd) {
+          break;
+        }
       }
     }
-    return null;
+    return { places: [], searched: query, chosen: null, byName: false };
   }
 
   return {
@@ -291,6 +347,7 @@ export function createPasteReview(deps: PasteReviewDeps): PasteReview {
             searched: null,
             find: { type: "needsQuery" },
             chosen: null,
+            byName: false,
             spot: null,
             include: false,
             category,
@@ -332,7 +389,9 @@ export function createPasteReview(deps: PasteReviewDeps): PasteReview {
           return r;
         }
         const place = r.find.places.find((p) => p.placeId === placeId);
-        return place ? { ...r, chosen: place, spot: null, include: true } : r;
+        return place
+          ? { ...r, chosen: place, byName: false, spot: null, include: true }
+          : r;
       });
     },
 

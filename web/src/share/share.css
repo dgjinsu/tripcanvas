@@ -1,0 +1,216 @@
+/* 공유로 후보 넣기(시안 M09-Share). 휴대폰 화면이 기준이고 넓은 화면에서는 가운데에 좁게 둔다. */
+
+.share-screen {
+  height: 100vh;
+  height: 100dvh;
+  max-width: 480px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+}
+
+.share-head {
+  flex: none;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.share-head h1 {
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.share-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--text-sub);
+}
+
+.share-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 세로로 쌓은 칸이 화면이 낮을 때 찌그러지지 않게 한다. */
+.share-body > * {
+  flex: none;
+}
+
+.share-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-sub);
+}
+
+.share-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.share-card img {
+  flex: none;
+  width: 84px;
+  height: 84px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--field);
+}
+
+.share-card-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.share-card-text strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.share-link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share-trips {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.share-trips .pick input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.share-trip-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.share-trips .pick:has(input:checked) .share-trip-title {
+  font-weight: 700;
+}
+
+.share-trips .pick > .faint {
+  flex: none;
+}
+
+.share-place {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-map {
+  position: relative;
+  height: 144px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.share-found {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.share-warn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--warn-text);
+}
+
+.share-query {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.share-query-row {
+  display: flex;
+  gap: 8px;
+}
+
+.share-query-row .input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+}
+
+.share-query-row .btn {
+  height: 44px;
+}
+
+.share-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.share-categories button {
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text-sub);
+  font: inherit;
+  cursor: pointer;
+}
+
+.share-categories button[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--text);
+  color: #fff;
+  font-weight: 500;
+}
+
+.share-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+
+.share-foot .btn.large {
+  height: 52px;
+  font-size: 16px;
+}

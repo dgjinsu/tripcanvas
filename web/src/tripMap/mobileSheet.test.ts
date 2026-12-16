@@ -119,4 +119,14 @@ describe("툴바 안내", () => {
       toolbarHint({ undoNote: null, pastePlacing: false, mobile: false }),
     ).toBe("지도를 우클릭하거나 길게 누르면 그 자리에 장소를 넣어요.");
   });
+
+  it("보드 보기에서는 카드 끄는 방법을 알린다. 되돌리기 안내가 먼저다", () => {
+    const board = { pastePlacing: false, mobile: false, board: true };
+    expect(toolbarHint({ undoNote: null, ...board })).toBe(
+      "카드를 끌어 Day와 순서를 정해요.",
+    );
+    expect(toolbarHint({ undoNote: "그대로 뒀어요.", ...board })).toBe(
+      "그대로 뒀어요.",
+    );
+  });
 });

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   connectPage,
   connectTrip,
+  LOCAL_WAIT_MS,
   retryDelay,
   type ConnectionState,
   type ProviderOptions,
@@ -96,6 +97,74 @@ describe("connectTrip", () => {
     await vi.waitFor(() =>
       expect(t.connection.getState().localLoaded).toBe(true),
     );
+  });
+
+  it("waitForLocal이면 기기 저장본을 다 읽은 뒤에 서버에 연결한다", async () => {
+    let loaded!: () => void;
+    const createProvider = vi.fn(() => ({
+      isSynced: false,
+      authenticate: () => Promise.resolve(),
+      connect: () => Promise.resolve(),
+      destroy: vi.fn(),
+    }));
+    const options = {
+      tripId: "t-1",
+      token: "jwt",
+      url: "ws://localhost/realtime",
+      persistLocally: true,
+      waitForLocal: true,
+      createProvider,
+      createLocalStore: () => ({
+        whenSynced: new Promise<void>((resolve) => (loaded = resolve)),
+        destroy: () => Promise.resolve(),
+      }),
+    };
+    const first = connectTrip(options);
+    expect(createProvider).not.toHaveBeenCalled();
+    expect(first.awareness).toBeNull();
+    first.reconnect();
+    loaded();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(createProvider).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(LOCAL_WAIT_MS);
+    expect(createProvider).toHaveBeenCalledTimes(1);
+
+    // IndexedDB가 답하지 않으면 정한 시간만 기다린다.
+    const second = connectTrip(options);
+    await vi.advanceTimersByTimeAsync(LOCAL_WAIT_MS - 1);
+    expect(createProvider).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(createProvider).toHaveBeenCalledTimes(2);
+
+    // 기다리는 사이 닫으면 연결하지 않는다.
+    const third = connectTrip(options);
+    third.destroy();
+    loaded();
+    await vi.advanceTimersByTimeAsync(LOCAL_WAIT_MS);
+    expect(createProvider).toHaveBeenCalledTimes(2);
+    first.destroy();
+    second.destroy();
+  });
+
+  it("서버가 받지 않은 내 변경이 있는지 알린다", () => {
+    const t = setup();
+    const seen: boolean[] = [];
+    const off = t.connection.subscribeUnsent(() =>
+      seen.push(t.connection.hasUnsent()),
+    );
+    // 맞추기 전에는 기기에만 남은 변경이 있을 수 있다.
+    expect(t.connection.hasUnsent()).toBe(true);
+    t.events.onUnsyncedChanges({ number: 1 });
+    t.events.onUnsyncedChanges({ number: 0 });
+    t.events.onUnsyncedChanges({ number: 1 });
+    t.events.onUnsyncedChanges({ number: 2 });
+    t.events.onUnsyncedChanges({ number: 1 });
+    t.events.onUnsyncedChanges({ number: 0 });
+    expect(seen).toEqual([false, true, false]);
+    off();
+    t.events.onUnsyncedChanges({ number: 1 });
+    expect(seen).toHaveLength(3);
+    expect(t.connection.hasUnsent()).toBe(true);
   });
 
   it("permission-denied만 토큰 거절로 보고 다시 시도하지 않는다", () => {

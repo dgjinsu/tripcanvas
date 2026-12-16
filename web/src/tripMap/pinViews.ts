@@ -32,6 +32,13 @@ export function isPreviewPinId(id: string): boolean {
 /** 위치를 못 찾았거나 아직 찾는 중인 핀의 상태 */
 export type PinLocated = "ok" | "loading" | "missing" | "error";
 
+/** 목록에 적는 위치 상태. 찾았으면 적지 않는다 */
+export const LOCATED_TEXT: Record<Exclude<PinLocated, "ok">, string> = {
+  loading: "위치를 찾는 중이에요",
+  missing: "위치를 찾지 못함",
+  error: "위치를 찾지 못했어요",
+};
+
 /** 핀의 지금 위치. 직접 핀은 문서의 위치, 카카오 핀은 찾은 위치다 */
 export function pinPosition(
   pin: Pin,

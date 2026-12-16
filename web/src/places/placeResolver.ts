@@ -1,9 +1,10 @@
-import type { Place, PlaceSearchResult } from "../api/endpoints";
+import type { LatLng, Place, PlaceSearchResult } from "../api/endpoints";
 import {
   normalizePlaceQuery,
   PLACE_SEARCH_MAX_PAGE,
   type PlaceSearch,
 } from "./placeSearch";
+import { splitRegionQuery, type RegionCenters } from "./tripArea";
 
 // 카카오 핀 다시 찾기(결정 0007, 0016).
 // 핀에는 장소 id와 검색어만 있다. 이름·위치·주소는 화면이 검색어로 다시 찾아 메모리에만 둔다.
@@ -18,7 +19,8 @@ export interface KakaoPinRef {
 export interface PlaceResolver {
   /**
    * 검색어로 1~3쪽을 차례로 찾아 같은 장소 id의 장소를 돌려준다.
-   * 찾거나 마지막 쪽이면 멈춘다. 3쪽까지 없으면 null이다.
+   * 찾거나 마지막 쪽이면 멈춘다. 없으면 검색어를 "지역 이름"으로 나눠, 그 지역에서 가까운 순서로
+   * 다시 1~3쪽을 본다(결정 0040). 그래도 없으면 null이다. 지금 여행 지역은 보지 않는다.
    * 실패하면 던진다. 실패는 기억하지 않으므로 다시 부르면 다시 찾는다.
    */
   resolveKakaoPin(ref: KakaoPinRef): Promise<Place | null>;
@@ -31,27 +33,40 @@ export interface PlaceResolver {
 export interface PlaceResolverOptions {
   /** 동시에 보내는 검색 수. */
   concurrency?: number;
+  /** 지역 이름의 중심 좌표. 없으면 검색어 그대로만 찾는다. */
+  centers?: RegionCenters;
 }
 
 export const DEFAULT_RESOLVE_CONCURRENCY = 4;
 
 export function createPlaceResolver(
   search: Pick<PlaceSearch, "searchPlaces">,
-  { concurrency = DEFAULT_RESOLVE_CONCURRENCY }: PlaceResolverOptions = {},
+  {
+    concurrency = DEFAULT_RESOLVE_CONCURRENCY,
+    centers,
+  }: PlaceResolverOptions = {},
 ): PlaceResolver {
   /** 찾은 장소. 장소 id가 키다. */
   const places = new Map<string, Place>();
-  /** 검색어와 쪽마다 한 번만 부른다. 진행 중인 요청도 나눠 쓴다. 실패하면 지운다. */
+  /** 검색어, 쪽, 중심 좌표마다 한 번만 부른다. 진행 중인 요청도 나눠 쓴다. 실패하면 지운다. */
   const pages = new Map<string, Promise<PlaceSearchResult>>();
   const limit = createLimiter(Math.max(1, Math.floor(concurrency)));
 
-  function fetchPage(query: string, page: number): Promise<PlaceSearchResult> {
-    const key = `${page}\n${query}`;
+  function fetchPage(
+    query: string,
+    page: number,
+    center?: LatLng,
+  ): Promise<PlaceSearchResult> {
+    const key = `${page}\n${center ? `${center.lat},${center.lng}` : ""}\n${query}`;
     const known = pages.get(key);
     if (known !== undefined) {
       return known;
     }
-    const pending = limit(() => search.searchPlaces(query, page)).then(
+    const pending = limit(() =>
+      center
+        ? search.searchPlaces(query, page, center)
+        : search.searchPlaces(query, page),
+    ).then(
       (result) => {
         for (const place of result.places) {
           places.set(place.placeId, place);
@@ -69,6 +84,25 @@ export function createPlaceResolver(
     return pending;
   }
 
+  /** 1~3쪽에서 같은 장소 id를 찾는다. 없으면 null이다. */
+  async function findIn(
+    placeId: string,
+    query: string,
+    center?: LatLng,
+  ): Promise<Place | null> {
+    for (let page = 1; page <= PLACE_SEARCH_MAX_PAGE; page++) {
+      const result = await fetchPage(query, page, center);
+      const found = result.places.find((place) => place.placeId === placeId);
+      if (found !== undefined) {
+        return found;
+      }
+      if (result.isEnd) {
+        return null;
+      }
+    }
+    return null;
+  }
+
   return {
     async resolveKakaoPin({ placeId, query }) {
       const known = places.get(placeId);
@@ -79,14 +113,20 @@ export function createPlaceResolver(
       if (placeId === "" || normalized === null) {
         return null;
       }
-      for (let page = 1; page <= PLACE_SEARCH_MAX_PAGE; page++) {
-        const result = await fetchPage(normalized, page);
-        const found = result.places.find((place) => place.placeId === placeId);
-        if (found !== undefined) {
-          return found;
+      const whole = await findIn(placeId, normalized);
+      if (whole !== null || !centers) {
+        return whole;
+      }
+      for (const { region, name } of splitRegionQuery(normalized)) {
+        // 그사이 다른 핀의 검색 결과에서 나왔을 수 있다.
+        const seen = places.get(placeId);
+        if (seen !== undefined) {
+          return seen;
         }
-        if (result.isEnd) {
-          return null;
+        const center = await limit(() => centers.centerOf(region));
+        const near = center && (await findIn(placeId, name, center));
+        if (near) {
+          return near;
         }
       }
       return null;
