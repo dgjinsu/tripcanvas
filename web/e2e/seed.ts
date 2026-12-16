@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { POSTGRES } from "./settings";
+import { POSTGRES, type Postgres } from "./settings";
 
 // 여행과 편집용 초대를 테스트 DB에 바로 넣는다. 여행 만들기는 카카오 로그인이 필요해서 화면으로 하지 않는다.
 // 컨테이너 안의 psql을 쓴다. 이 테스트 하나 때문에 화면에 DB 드라이버를 들이지 않는다.
@@ -17,6 +17,7 @@ export function seedTrip(): SeededTrip {
     inviteCode: randomUUID(),
   };
   psql(
+    POSTGRES,
     `
     insert into trip (id, title, start_date, end_date, region)
       values (:'trip', :'title', '2030-05-03', '2030-05-05', '부산');
@@ -37,20 +38,25 @@ export function seedTrip(): SeededTrip {
   return trip;
 }
 
-function psql(sql: string, variables: Record<string, string>): void {
+/** 이 컨테이너의 DB에 SQL을 한 트랜잭션으로 돌린다. `:'이름'`에 값이 들어간다 */
+export function psql(
+  postgres: Postgres,
+  sql: string,
+  variables: Record<string, string>,
+): void {
   const result = spawnSync(
     "docker",
     [
       "exec",
       "--interactive",
-      POSTGRES.container,
+      postgres.container,
       "psql",
       "--no-psqlrc",
       "--quiet",
       "--single-transaction",
       "--set=ON_ERROR_STOP=1",
-      `--username=${POSTGRES.user}`,
-      `--dbname=${POSTGRES.database}`,
+      `--username=${postgres.user}`,
+      `--dbname=${postgres.database}`,
       ...Object.entries(variables).map(([name, v]) => `--set=${name}=${v}`),
     ],
     { input: sql, encoding: "utf8", windowsHide: true },

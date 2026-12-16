@@ -13,6 +13,7 @@ import {
   drawablePositions,
   findTie,
   pinLabel,
+  canFitEarly,
   placesSettled,
   previewPinId,
   type PlaceLookup,
@@ -179,6 +180,30 @@ describe("후보 목록과 처음 지도 맞추기", () => {
     const done = new Map<string, PlaceLookup>([["k1", { status: "missing" }]]);
     expect(placesSettled(pins, done)).toBe(true);
     expect(drawablePositions(pins, done)).toEqual([{ lat: 35, lng: 129 }]);
+  });
+
+  it("찾을 카카오 핀이 많고 절반 넘게 자리를 알면 다 찾기 전에 먼저 맞춘다", () => {
+    const kakao = Array.from({ length: 60 }, (_, i) =>
+      kakaoPin(`k${i}`, `${i}`),
+    );
+    const found = (count: number) =>
+      new Map<string, PlaceLookup>(
+        kakao
+          .slice(0, count)
+          .map((_, i) => [`${i}`, { status: "found", place: place(`${i}`) }]),
+      );
+    expect(canFitEarly(kakao, found(29))).toBe(false);
+    expect(canFitEarly(kakao, found(30))).toBe(true);
+    // 20개보다 적게 남으면 금방 끝나니 기다린다. 작은 여행은 지도가 한 번만 움직인다.
+    expect(canFitEarly(kakao, found(41))).toBe(false);
+    expect(canFitEarly(kakao.slice(0, 19), new Map())).toBe(false);
+
+    const dropped = Array.from({ length: 20 }, (_, i) =>
+      droppedPin(`d${i}`, { lat: 35, lng: 129 }),
+    );
+    expect(canFitEarly([...dropped, ...kakao.slice(0, 20)], new Map())).toBe(
+      true,
+    );
   });
 });
 

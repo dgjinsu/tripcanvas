@@ -28,7 +28,7 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
   {
-    files: ["e2e/**/*.ts"],
+    files: ["e2e/**/*.ts", "perf/**/*.ts"],
     languageOptions: { globals: globals.node },
   },
   {

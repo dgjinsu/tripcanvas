@@ -37,7 +37,8 @@ export interface PlaceResolverOptions {
   centers?: RegionCenters;
 }
 
-export const DEFAULT_RESOLVE_CONCURRENCY = 4;
+/** HTTP/1.1에서 브라우저가 한 서버에 여는 연결 수와 같다. 더 늘려도 개발 서버에서는 줄을 선다(결정 0046). */
+export const DEFAULT_RESOLVE_CONCURRENCY = 6;
 
 export function createPlaceResolver(
   search: Pick<PlaceSearch, "searchPlaces">,

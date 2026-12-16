@@ -388,3 +388,23 @@ export function placesSettled(
 ): boolean {
   return pins.every((pin) => pinLocated(pin, places) !== "loading");
 }
+
+/** 남은 카카오 핀이 이보다 적으면 금방 끝나니 다 찾고 한 번만 맞춘다 */
+const FIRST_FIT_MIN_LOADING = 20;
+
+/**
+ * 카카오 핀을 다 찾기 전에 지도를 먼저 맞춰도 되는지(결정 0046).
+ * 찾을 핀이 많이 남았고, 자리를 아는 핀이 절반을 넘었을 때다. 몇 개만 보고 맞추면 지도가 크게 두 번 움직인다.
+ */
+export function canFitEarly(
+  pins: readonly Pin[],
+  places: ReadonlyMap<string, PlaceLookup>,
+): boolean {
+  const loading = pins.filter(
+    (pin) => pinLocated(pin, places) === "loading",
+  ).length;
+  return (
+    loading >= FIRST_FIT_MIN_LOADING &&
+    drawablePositions(pins, places).length * 2 >= pins.length
+  );
+}
