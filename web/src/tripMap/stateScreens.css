@@ -14,6 +14,45 @@
   pointer-events: none;
 }
 
+/*
+ * 띠가 오른쪽 패널의 제목을 덮지 않게 그동안 패널을 내린다(.trip-panel의 --panel-top).
+ * 띠는 화면 가운데에 떠 있고, 왼쪽 여행 카드(너비 300)와 부딪히는 너비에서는 카드와 오른쪽 위 단추를 피해 둔다.
+ */
+@media (min-width: 768px) {
+  .trip-screen:has(.offline-banner) {
+    --push-banner: 32px;
+  }
+
+  .trip-screen:has(.trip-status > * + *) {
+    --push-bar: 48px;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1240px) {
+  .trip-screen:not([data-view="board"]) .trip-status {
+    top: 64px;
+    left: 332px;
+    width: calc(100% - 348px);
+    transform: none;
+  }
+
+  .trip-screen:not([data-view="board"]):has(.offline-banner) {
+    --push-banner: 96px;
+  }
+
+  .trip-screen:not([data-view="board"]):has(
+      .trip-status > :not(.offline-banner)
+    ) {
+    --push-bar: 48px;
+  }
+
+  .trip-screen:not([data-view="board"]):has(
+      .trip-status > :not(.offline-banner) + *
+    ) {
+    --push-bar: 96px;
+  }
+}
+
 /* 휴대폰은 머리줄 아래에 둔다. 머리줄의 단추(여행 목록, 참여자)를 가리지 않는다. */
 @media (max-width: 767px) {
   .trip-status {

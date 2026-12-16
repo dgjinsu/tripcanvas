@@ -10,7 +10,7 @@ export interface PanelFocus {
 /**
  * 패널에서 다른 패널로 넘어가면(핀 카드 → 핀 페이지) 처음 연 단추를 지킨다.
  * 초점이 패널 밖에 있으면 건드리지 않는다. 남이 핀을 지워 카드가 닫혀도 쓰던 칸에서 초점을 뺏지 않는다.
- * @param fallback 연 단추가 사라졌을 때 초점을 둘 곳
+ * @param fallback 연 단추가 없거나 사라졌을 때 초점을 둘 곳. 사파리는 누른 단추에 초점을 주지 않는다
  */
 export function createPanelFocus(
   fallback: () => HTMLElement | null,
@@ -24,11 +24,8 @@ export function createPanelFocus(
       return;
     }
     returning = false;
-    if (opener === null) {
-      return;
-    }
     // 지도의 핀은 다시 그리면 새 요소가 된다. 같은 핀을 찾는다.
-    const { pinId } = opener.dataset;
+    const pinId = opener?.dataset.pinId;
     const same =
       pinId === undefined
         ? null

@@ -32,7 +32,8 @@
   left: 16px;
   z-index: 40;
   width: 300px;
-  max-height: calc(100% - 32px);
+  /* 아래 가운데 툴바(높이 52, 아래 여백 24)에 끝이 가리지 않는다 */
+  max-height: calc(100% - 104px);
   overflow-y: auto;
 }
 
@@ -60,15 +61,17 @@
 }
 
 .trip-panel {
+  --panel-top: calc(64px + var(--push-banner, 0px) + var(--push-bar, 0px));
   position: absolute;
-  top: 64px;
+  top: var(--panel-top);
   right: 16px;
   z-index: 40;
   display: flex;
   flex-direction: column;
   gap: 12px;
   width: 360px;
-  max-height: calc(100% - 80px);
+  /* 아래 가운데 툴바에 끝이 가리지 않는다 */
+  max-height: calc(100% - 88px - var(--panel-top));
   overflow-y: auto;
   border-radius: 14px;
 }
@@ -369,8 +372,6 @@
 /* 붙여넣기로 후보 모으기(F-11). 오른쪽 패널을 후보 목록 너비(380)로 연다 */
 .trip-panel.wide {
   width: 380px;
-  /* 아래 가운데 툴바를 가리지 않는다 */
-  max-height: calc(100% - 152px);
 }
 
 .paste-panel {
