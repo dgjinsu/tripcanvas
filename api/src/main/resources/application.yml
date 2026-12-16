@@ -58,12 +58,16 @@ tripcanvas:
     secret: ${JWT_SECRET:}
   kakao:
     local:
-      # 장소 검색과 좌표로 주소 찾기(M3)가 부르는 카카오 로컬 API. 테스트는 가짜 서버 주소로 바꾼다.
+      # 장소 검색과 좌표로 주소 찾기(M3), 이동 시간(결정 0050)이 부르는 카카오 API. 테스트는 가짜 서버 주소로 바꾼다.
       base-url: https://dapi.kakao.com
       # 이 안에 연결하고 답을 받지 못하면 502 KAKAO_UNAVAILABLE이다(결정 0016).
       timeout: 3s
       # Authorization: KakaoAK {키}. 카카오 로그인의 client id와 같은 REST API 키다.
       rest-api-key: ${KAKAO_REST_API_KEY:}
+  routes:
+    # 이동 시간(결정 0050). 카카오 길찾기를 종류(걷기, 대중교통)마다 하루에 부르는 횟수다. 넘으면 429 ROUTE_QUOTA_EXCEEDED다.
+    # 무료는 종류마다 하루 1,000건이다. 유료 설정을 켠 앱이면 그 뒤로 건당 10원이 든다.
+    daily-limit: 900
   link-preview:
     # 링크 하나를 읽는 전체 시간. DNS, 연결, 리다이렉트, 본문을 모두 포함한다. 넘으면 링크만 남긴다(F-11).
     timeout: 3s
@@ -98,6 +102,11 @@ tripcanvas:
       person: { capacity: 8000, refill-per-minute: 5 }
       # 한 주소는 하루 44,400번까지다. 여행을 여럿 만들어 사람을 늘려도 여기서 막힌다.
       address: { capacity: 30000, refill-per-minute: 10 }
+    routes:
+      # 카카오 길찾기는 하루 상한(tripcanvas.routes.daily-limit)이 따로 있다. 여기서는 한 사람이 한꺼번에 다 쓰지 못하게 한다.
+      # 10일 여행의 구간 100개를 한 번에 볼 수 있다.
+      person: { capacity: 120, refill-per-minute: 1 }
+      address: { capacity: 300, refill-per-minute: 2 }
     preview:
       # 한 번에 바깥 링크를 20개까지 읽는다.
       person: { capacity: 40, refill-per-minute: 4 }
