@@ -1,0 +1,66 @@
+/* 구간 이동 시간(결정 0050). 종류 고르기와 단추가 동선 위 한 줄에 선다. */
+.travel-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.travel-bar .segment {
+  padding: 3px;
+}
+
+.travel-bar .segment button {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.travel-leg-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.travel-notice,
+.travel-source {
+  margin: 0;
+  font-size: 12px;
+}
+
+.travel-notice {
+  color: var(--warn-text);
+}
+
+.travel-source {
+  color: var(--text-faint);
+}
+
+.travel-next {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* 오늘 모드의 카드는 바탕이 노랗다. 흐린 글이 묻히지 않게 한다. */
+.travel-next .travel-source {
+  color: var(--warn-text);
+}
+
+/* 휴대폰에서는 누르는 자리가 44px 이상이다(design-rules.md). */
+@media (max-width: 767px) {
+  .travel-bar .segment button,
+  .travel-bar .btn {
+    height: 44px;
+  }
+
+  .travel-leg-button {
+    min-height: 44px;
+    padding: 0 8px 0 0;
+  }
+}

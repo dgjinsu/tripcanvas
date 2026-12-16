@@ -86,6 +86,9 @@ export function errorMessage(
     // 호출 제한에 걸렸다(결정 0045). 얼마나 기다릴지는 Retry-After에 있지만 화면은 초를 보여 주지 않는다.
     case "TOO_MANY_REQUESTS":
       return "요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.";
+    // 이동 시간의 하루 몫을 다 썼다(결정 0050). 자정이 지나면 풀린다.
+    case "ROUTE_QUOTA_EXCEEDED":
+      return "오늘은 이동 시간을 더 볼 수 없어요. 내일 다시 볼 수 있어요.";
     case "NO_COLOR_LEFT":
       return "자리가 다 찼어요. 전에 들어왔다면 내 이름을 골라 주세요.";
     default:

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { formatKm } from "../geo/distance";
 import { CategoryIcon } from "../map/CategoryIcon";
+import type { RouteTravel } from "./DayTravel";
 import { LOCATED_TEXT, type PinRow } from "./pinViews";
 import { DROP_ATTRIBUTES, type RouteDropTarget } from "./routeDrag";
 import type { GripHandlers, RouteDrag } from "./useRouteDrag";
@@ -63,6 +64,7 @@ function LodgingStop({
 /**
  * 한 Day의 동선(F-07). 줄 사이에 구간 직선 거리, 맨 아래에 합을 적는다(design-rules.md의 '데스크톱 배치').
  * 숙소가 정해진 밤이면 맨 앞에 전날 밤 숙소, 맨 뒤에 그날 밤 숙소를 둔다(F-13). 거리도 숙소까지 센다.
+ * `travel`이 있으면 거리 뒤에 이동 시간을 붙인다(결정 0050).
  * 편집 권한이면 손잡이를 끌거나 손잡이에서 위·아래 화살표를 눌러 순서를 바꾼다.
  * 끄는 동안은 화면 상태로만 두고, 손을 뗄 때 부르는 쪽이 문서에 한 번 쓴다.
  */
@@ -72,6 +74,7 @@ export function DayRoute({
   start = null,
   end = null,
   legs,
+  travel = null,
   color,
   selectedId,
   canEdit,
@@ -88,6 +91,7 @@ export function DayRoute({
   /** 그날 밤 숙소. 마지막 Day나 정하지 않았으면 null이다 */
   end?: PinRow | null;
   legs: DayRouteLegs;
+  travel?: RouteTravel | null;
   color: string;
   selectedId: string | null;
   canEdit: boolean;
@@ -158,7 +162,10 @@ export function DayRoute({
           Day를 정하지 않은 확정 장소를 이 탭으로 끌어 넣어요.
         </li>
         {endLeg !== null && (
-          <li className="route-gap">직선 {formatKm(endLeg)}</li>
+          <li className="route-gap">
+            직선 {formatKm(endLeg)}
+            {end && travel?.gap("end", end.label)}
+          </li>
         )}
         {endRow}
       </ul>
@@ -182,7 +189,10 @@ export function DayRoute({
             <Fragment key={row.id}>
               {shownIndex >= 0 && lineAt(shownIndex)}
               {leg !== null && (
-                <li className="route-gap">직선 {formatKm(leg)}</li>
+                <li className="route-gap">
+                  직선 {formatKm(leg)}
+                  {travel?.gap(index, row.label)}
+                </li>
               )}
               <li
                 className={
@@ -255,7 +265,10 @@ export function DayRoute({
         })}
         {lineAt(shown.length)}
         {endLeg !== null && (
-          <li className="route-gap">직선 {formatKm(endLeg)}</li>
+          <li className="route-gap">
+            직선 {formatKm(endLeg)}
+            {end && travel?.gap("end", end.label)}
+          </li>
         )}
         {endRow}
       </ul>
@@ -263,6 +276,7 @@ export function DayRoute({
         {[
           (endLeg !== null || legs.legs.some((leg) => leg !== null)) &&
             `직선 거리 합 ${formatKm(legs.total)}`,
+          travel?.total,
           canEdit && rows.length > 1 && "끌어서 순서를 바꿔요",
         ]
           .filter(Boolean)

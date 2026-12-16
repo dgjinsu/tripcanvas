@@ -25,7 +25,7 @@ import type {
   TripConnection,
 } from "../realtime/tripConnection";
 import { fakeMapLoader } from "../test/fakeMapView";
-import { fakeFetch } from "../test/helpers";
+import { fakeFetch, type FakeReply } from "../test/helpers";
 import { MOBILE_QUERY } from "./mobileSheet";
 import { visitedKey } from "./todayVisited";
 import { TripMapScreen } from "./TripMapScreen";
@@ -80,6 +80,7 @@ async function setup({
   role = "EDIT",
   dates = {},
   state = synced,
+  routes = {},
 }: {
   doc?: Y.Doc;
   now?: number;
@@ -87,6 +88,7 @@ async function setup({
   role?: "EDIT" | "VIEW";
   dates?: Partial<Trip>;
   state?: ConnectionState;
+  routes?: Record<string, FakeReply>;
 } = {}) {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: phone && query === MOBILE_QUERY,
@@ -94,7 +96,8 @@ async function setup({
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   }));
-  vi.stubGlobal("fetch", fakeFetch({}).fetch);
+  const api = fakeFetch(routes);
+  vi.stubGlobal("fetch", api.fetch);
   const connection: TripConnection = {
     doc,
     awareness: null,
@@ -126,7 +129,7 @@ async function setup({
   );
   await waitFor(() => expect(loader.created()).not.toBeNull());
   await act(() => Promise.resolve());
-  return { doc, clock };
+  return { doc, clock, api };
 }
 
 const panel = () => screen.getByRole("region", { name: "오늘 일정" });
@@ -357,5 +360,77 @@ describe("오늘 모드: 핀 페이지", () => {
         .map((b) => b.textContent)
         .slice(1),
     ).toEqual(["다녀왔어요", "페이지 보기"]);
+  });
+});
+
+describe("오늘 모드: 다음 장소까지 이동 시간", () => {
+  const url = (from: number, to: number) =>
+    `GET /api/places/travel-time?${new URLSearchParams({
+      mode: "transit",
+      fromLat: String(from),
+      fromLng: "129",
+      toLat: String(to),
+      toLng: "129",
+    })}`;
+  const minutes = (n: number) => ({
+    status: 200,
+    body: { status: "OK", seconds: n * 60, meters: 100, transfers: 0 },
+  });
+
+  it("누르면 다음 장소까지 한 구간만 부르고, 다녀오면 다음 구간으로 넘어간다", async () => {
+    const doc = new Y.Doc();
+    addLodging(doc, [1, 2]);
+    addPin(doc, "동백섬", 35.01, 2);
+    addPin(doc, "광안리", 35.03, 2);
+    const { api } = await setup({
+      doc,
+      routes: {
+        [url(35, 35.01)]: minutes(16),
+        [url(35.01, 35.03)]: minutes(70),
+        [url(35.03, 35)]: minutes(25),
+      },
+    });
+    const asked = () =>
+      api.calls.filter((call) => call.url.includes("travel-time")).length;
+    expect(asked()).toBe(0);
+    const show = () =>
+      within(panel()).getByRole("button", { name: "이동 시간 보기" });
+
+    await userEvent.click(show());
+    expect(await within(nextCard()).findByText("대중교통 16분")).toBeTruthy();
+    expect(within(nextCard()).getByText("이동 시간: 카카오맵")).toBeTruthy();
+    expect(asked()).toBe(1);
+
+    await userEvent.click(
+      within(nextCard()).getByRole("button", { name: "다녀왔어요" }),
+    );
+    expect(within(nextCard()).queryByText(/대중교통 \d/)).toBeNull();
+    expect(asked()).toBe(1);
+    await userEvent.click(show());
+    expect(
+      await within(nextCard()).findByText("대중교통 1시간 10분"),
+    ).toBeTruthy();
+
+    // 모두 다녀오면 숙소로 돌아가는 구간을 볼 수 있다.
+    await userEvent.click(
+      within(nextCard()).getByRole("button", { name: "다녀왔어요" }),
+    );
+    await userEvent.click(show());
+    expect(await within(panel()).findByText("대중교통 25분")).toBeTruthy();
+    expect(asked()).toBe(3);
+
+    // 전체 일정은 같은 값을 다시 부르지 않고 쓴다.
+    await userEvent.click(screen.getByRole("button", { name: "전체 일정" }));
+    expect(screen.getByText(/이동 약 1시간 51분/)).toBeTruthy();
+    expect(asked()).toBe(3);
+  });
+
+  it("앞자리가 없는 첫 장소에는 단추가 없다", async () => {
+    const doc = new Y.Doc();
+    addPin(doc, "동백섬", 35.01, 2);
+    await setup({ doc });
+    expect(
+      within(panel()).queryByRole("button", { name: "이동 시간 보기" }),
+    ).toBeNull();
   });
 });
