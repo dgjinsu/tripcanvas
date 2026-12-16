@@ -12,6 +12,7 @@ import {
   dropExtraStates,
   guardSockets,
   isSameOrigin,
+  OpenSockets,
   type RealtimeLimits,
   safeName,
 } from "./limits.js";
@@ -105,11 +106,10 @@ export function createRealtimeServer(
   } = { ...DEFAULT_TIMING, ...timing };
   const limits = { ...DEFAULT_LIMITS, ...limitOverrides };
   const openDocuments = new DocumentCounter(limits.maxDocumentsPerSocket);
-  // 업그레이드를 받아들인 소켓. 닫히면 뺀다.
-  const openSockets = new Set<Socket>();
   const noop = () => undefined;
   const warn = quiet ? noop : console.warn;
   const logError = quiet ? noop : console.error;
+  const openSockets = new OpenSockets(limits, warn);
   const retryDelay = (attempt: number) =>
     Math.min(retryInitialMs * 2 ** (attempt - 1), retryMaxMs);
   // 문서마다 마지막으로 저장에 성공한 내용의 지문. DB가 끊긴 동안 쌓인 저장이 같은 내용을 거듭 쓰지 않게 한다.
@@ -152,10 +152,7 @@ export function createRealtimeServer(
       const socket = duplex as Socket;
       const refusal = upgradeRefusal(request, openSockets.size, limits);
       if (refusal === null) {
-        openSockets.add(socket);
-        socket.once("close", () => {
-          openSockets.delete(socket);
-        });
+        openSockets.add(request, socket);
         return;
       }
       if (refusal !== NOT_FOUND) {
@@ -175,7 +172,12 @@ export function createRealtimeServer(
       return Promise.reject();
     },
 
-    async onAuthenticate({ token, documentName, connectionConfig }) {
+    async onAuthenticate({
+      token,
+      documentName,
+      connectionConfig,
+      requestHeaders,
+    }) {
       let participant: Participant;
       try {
         participant = await verifyParticipantToken(token, config.jwtSecret);
@@ -211,6 +213,7 @@ export function createRealtimeServer(
         );
         throw new ConnectionRejected(REJECT_REASON.permissionDenied);
       }
+      openSockets.markLoggedIn(requestHeaders);
       connectionConfig.readOnly = participant.role === "VIEW";
       // 돌려준 값은 이 연결의 context에 들어간다.
       return participant;
@@ -240,6 +243,14 @@ export function createRealtimeServer(
         );
         connection.close(RECHECK_FAILED_CLOSE);
       }
+    },
+
+    beforeHandleMessage({ connection, requestHeaders }) {
+      if (openSockets.dropIfStuckFor(requestHeaders)) {
+        // 남은 메시지의 답을 더 만들지 않게 문서 연결도 바로 닫는다.
+        connection.close();
+      }
+      return Promise.resolve();
     },
 
     beforeHandleAwareness({ document, connection, states }) {
@@ -323,6 +334,7 @@ export function createRealtimeServer(
     },
 
     async onDestroy() {
+      openSockets.stop();
       try {
         await beforeClose?.();
       } finally {
@@ -330,7 +342,7 @@ export function createRealtimeServer(
       }
     },
   });
-  guardSockets(server.hocuspocus, limits, warn);
+  guardSockets(server.hocuspocus, limits, openSockets, warn);
   return server;
 }
 

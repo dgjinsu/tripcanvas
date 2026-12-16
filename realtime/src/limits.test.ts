@@ -14,12 +14,12 @@ const SYNC = 0;
 const AWARENESS = 1;
 const AUTH = 2;
 
-/** 주소와 종류 뒤에 빈 바이트를 `bytes`만큼 붙인 메시지. */
-function message(type: number, bytes = 0, address = "trip:1"): Uint8Array {
+/** 주소와 종류 뒤에 1을 `bytes`만큼 붙인 메시지. 동기화 메시지면 변경(1)이 된다. */
+function message(type: number, bytes = 1, address = "trip:1"): Uint8Array {
   const encoder = encoding.createEncoder();
   encoding.writeVarString(encoder, address);
   encoding.writeVarUint(encoder, type);
-  encoding.writeUint8Array(encoder, new Uint8Array(bytes));
+  encoding.writeUint8Array(encoder, new Uint8Array(bytes).fill(1));
   return encoding.toUint8Array(encoder);
 }
 
@@ -58,6 +58,14 @@ describe("RateBucket", () => {
 
     expect(bucket.spend(4)).toBe(false);
     expect(bucket.spend(3)).toBe(true);
+  });
+});
+
+describe("DEFAULT_LIMITS", () => {
+  it("받아도 되는 가장 큰 메시지가 바이트 수 상한에 걸리지 않는다", () => {
+    expect(DEFAULT_LIMITS.bytes.burst).toBeGreaterThan(
+      DEFAULT_LIMITS.maxMessageBytes,
+    );
   });
 });
 
@@ -102,6 +110,26 @@ describe("SocketGuard", () => {
     ).toBe("awareness-too-large");
   });
 
+  it("문서 전체를 달라는 요청만 따로 센다. 변경은 세지 않는다", () => {
+    const time = clock();
+    const guard = new SocketGuard(
+      { ...DEFAULT_LIMITS, reads: { burst: 1, perSecond: 1 } },
+      time.now,
+    );
+    const step = (type: number, kind: number) => {
+      const encoder = encoding.createEncoder();
+      encoding.writeVarString(encoder, "trip:1");
+      encoding.writeVarUint(encoder, type);
+      encoding.writeVarUint(encoder, kind);
+      return encoding.toUint8Array(encoder);
+    };
+
+    expect(guard.check(step(SYNC, 0))).toBeNull();
+    expect(guard.check(step(SYNC, 2))).toBeNull();
+    expect(guard.check(step(SYNC, 1))).toBeNull();
+    expect(guard.check(step(4, 0))).toBe("too-many-reads");
+  });
+
   it("토큰 수는 다른 메시지와 따로 센다", () => {
     const time = clock();
     const guard = new SocketGuard(
@@ -119,10 +147,10 @@ describe("SocketGuard", () => {
     const guard = new SocketGuard(DEFAULT_LIMITS);
 
     expect(
-      guard.check(message(SYNC, 0, `page:${uuid}:${uuid}\0${uuid}`)),
+      guard.check(message(SYNC, 1, `page:${uuid}:${uuid}\0${uuid}`)),
     ).toBeNull();
     expect(
-      guard.check(message(SYNC, 0, "x".repeat(MAX_ADDRESS_BYTES + 1))),
+      guard.check(message(SYNC, 1, "x".repeat(MAX_ADDRESS_BYTES + 1))),
     ).toBe("address-too-long");
   });
 

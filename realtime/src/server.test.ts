@@ -1416,6 +1416,41 @@ async function rawSocket(url: string) {
   return { socket, closed };
 }
 
+/** 보내기만 하고 서버의 답을 읽지 않는 소켓. WebSocket은 늘 읽어서 TCP로 흉내 낸다. */
+async function silentSocket(port: number) {
+  const socket = connectTcp(port, "127.0.0.1");
+  socket.on("error", () => undefined);
+  onTestFinished(() => {
+    socket.destroy();
+  });
+  socket.write(
+    [
+      "GET /realtime HTTP/1.1",
+      "Host: localhost",
+      "Connection: Upgrade",
+      "Upgrade: websocket",
+      "Sec-WebSocket-Version: 13",
+      "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+      "",
+      "",
+    ].join("\r\n"),
+  );
+  await new Promise<void>((resolve) => {
+    socket.once("data", () => {
+      socket.pause();
+      resolve();
+    });
+  });
+  return {
+    /** 마지막 조각인 이진 프레임 하나. 가림 값은 0이라 내용이 그대로 간다. */
+    send(data: Uint8Array) {
+      const header = Buffer.from([0x82, 0xfe, 0, 0, 0, 0, 0, 0]);
+      header.writeUInt16BE(data.byteLength, 2);
+      socket.write(Buffer.concat([header, data]));
+    },
+  };
+}
+
 /** Hocuspocus 메시지. 주소, 종류, 내용 순서다. */
 function message(
   address: string,
@@ -1429,9 +1464,11 @@ function message(
   return new Uint8Array(encoding.toUint8Array(encoder));
 }
 
+const SYNC = 0;
 const AWARENESS = 1;
 const AUTH = 2;
 const QUERY_AWARENESS = 3;
+const PING = 9;
 
 function authMessage(name: string, token: string) {
   return message(name, AUTH, (encoder) => {
@@ -1488,23 +1525,137 @@ describe("상한 (결정 0051)", () => {
     });
   });
 
-  it("로그인 전이라도 너무 큰 메시지를 보내면 소켓을 닫는다", async () => {
+  it("로그인 전에 많이 보내면 메시지가 다 오기 전에 끊는다", async () => {
     const { url } = await startServer({ storage: new MemoryStorage() });
     const { socket, closed } = await rawSocket(url);
 
-    socket.send(new Uint8Array(DEFAULT_LIMITS.maxMessageBytes + 1));
+    socket.send(new Uint8Array(DEFAULT_LIMITS.maxBytesBeforeLogin * 4));
+
+    // 닫기 인사 없이 끊는다.
+    expect((await closed).code).toBe(1006);
+  });
+
+  it("로그인한 뒤에도 메시지 하나가 상한을 넘으면 소켓을 닫는다", async () => {
+    const { url } = await startServer({
+      storage: new MemoryStorage(),
+      limits: { maxMessageBytes: 1024 * 1024 },
+    });
+    const { socket, closed } = await rawSocket(url);
+    const tripId = randomUUID();
+    const authenticated = new Promise<void>((resolve) => {
+      socket.addEventListener("message", () => {
+        resolve();
+      });
+    });
+    socket.send(authMessage(tripDocumentName(tripId), await token({ tripId })));
+    await authenticated;
+
+    socket.send(new Uint8Array(1024 * 1024 + 1));
 
     expect((await closed).code).toBe(1009);
+  });
+
+  it("큰 사진을 글에 붙여 넣은 것 같은 6MiB 변경도 끊기지 않고 퍼진다", async () => {
+    const { url } = await startServer({ storage: new MemoryStorage() });
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+    const writer = connect(url, name, await token({ tripId }));
+    const reader = connect(url, name, await token({ tripId }));
+    await Promise.all([writer.synced, reader.synced]);
+    const disconnected = vi.fn();
+    writer.provider.on("disconnect", disconnected);
+
+    writer.document.getText("t").insert(0, "x".repeat(6 * 1024 * 1024));
+    writer.document.getText("t").insert(0, "뒤에 쓴 글");
+
+    await eventually(() => {
+      expect(reader.document.getText("t").toJSON()).toMatch(/^뒤에 쓴 글x/);
+    });
+    expect(disconnected).not.toHaveBeenCalled();
+  });
+
+  it("끊긴 동안 6MiB를 고쳐도 다시 연결하면 맞춘다", async () => {
+    const { url } = await startServer({ storage: new MemoryStorage() });
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+    const socket = new HocuspocusProviderWebsocket({ url });
+    sockets.push(socket);
+    const writer = connect(url, name, await token({ tripId }), socket);
+    const reader = connect(url, name, await token({ tripId }));
+    await Promise.all([writer.synced, reader.synced]);
+
+    const disconnected = new Promise<void>((resolve) => {
+      socket.on("disconnect", () => {
+        resolve();
+      });
+    });
+    socket.disconnect();
+    await disconnected;
+    writer.document.getText("t").insert(0, "x".repeat(6 * 1024 * 1024));
+    writer.document.getText("t").insert(0, "끊긴 동안 쓴 글");
+    void socket.connect();
+
+    await eventually(() => {
+      expect(reader.document.getText("t").toJSON()).toMatch(
+        /^끊긴 동안 쓴 글x/,
+      );
+      expect(writer.provider.hasUnsyncedChanges).toBe(false);
+    });
+  });
+
+  it("문서 전체를 거듭 달라고 하면서 받지 않으면 답을 쌓지 않고 끊는다", async () => {
+    const storage = new MemoryStorage();
+    const { server } = await startServer({
+      storage,
+      limits: { maxBufferedBytes: 8 * 1024 * 1024 },
+    });
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+    const big = new Y.Doc();
+    big.getText("t").insert(0, "x".repeat(4 * 1024 * 1024));
+    storage.saved.set(name, Y.encodeStateAsUpdate(big));
+    const silent = await silentSocket(server.address.port);
+    silent.send(authMessage(name, await token({ tripId })));
+    await eventually(() => {
+      expect(server.hocuspocus.getConnectionsCount()).toBe(1);
+    });
+
+    // 세는 상한보다 적게 보낸다.
+    for (let i = 0; i < 40; i += 1) {
+      silent.send(
+        message(name, SYNC, (encoder) => {
+          encoding.writeVarUint(encoder, 0);
+          encoding.writeVarUint8Array(
+            encoder,
+            Y.encodeStateVector(new Y.Doc()),
+          );
+        }),
+      );
+    }
+
+    await eventually(() => {
+      expect(server.hocuspocus.getConnectionsCount()).toBe(0);
+    });
+  });
+
+  it("문서 전체나 접속 상태 전체를 너무 자주 달라고 하면 소켓을 닫는다", async () => {
+    const { url } = await startServer({ storage: new MemoryStorage() });
+    const { socket, closed } = await rawSocket(url);
+
+    for (let i = 0; i < DEFAULT_LIMITS.reads.burst + 1; i += 1) {
+      socket.send(message(tripDocumentName(randomUUID()), QUERY_AWARENESS));
+    }
+
+    expect((await closed).reason).toBe("too-many-reads");
   });
 
   it("메시지를 쏟아 내면 소켓을 닫는다", async () => {
     const { url } = await startServer({ storage: new MemoryStorage() });
     const { socket, closed } = await rawSocket(url);
-    const name = tripDocumentName(randomUUID());
 
     // 기본값으로 한꺼번에 보낼 수 있는 양의 세 배다.
     for (let i = 0; i < DEFAULT_LIMITS.messages.burst * 3; i += 1) {
-      socket.send(message(name, QUERY_AWARENESS));
+      socket.send(message("x", PING));
     }
 
     expect(await closed).toEqual({

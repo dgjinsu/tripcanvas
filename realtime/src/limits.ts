@@ -1,5 +1,8 @@
 import type { Connection, Hocuspocus } from "@hocuspocus/server";
 import * as decoding from "lib0/decoding";
+import { randomUUID } from "node:crypto";
+import type { IncomingMessage } from "node:http";
+import type { Socket } from "node:net";
 
 /**
  * 한 사람이 서버를 멈추지 못하게 두는 상한(결정 0051).
@@ -8,8 +11,18 @@ import * as decoding from "lib0/decoding";
 export interface RealtimeLimits {
   /** 서버가 한꺼번에 여는 소켓 수. 넘으면 업그레이드를 503으로 거절한다. */
   maxSockets: number;
-  /** 메시지 하나의 크기(바이트). 넘으면 소켓을 닫는다. 로그인 전에도 본다. */
+  /**
+   * 토큰을 확인받기 전에 소켓 하나가 보내는 바이트 수. 넘으면 소켓을 끊는다.
+   * 끊긴 동안 쌓인 변경이 이보다 많으면 한 번 더 끊긴다. 그다음 연결은 쌓인 것 없이 시작해 동기화로 맞춘다.
+   */
+  maxBytesBeforeLogin: number;
+  /**
+   * 메시지 하나의 크기(바이트). 넘으면 소켓을 닫는다.
+   * 화면은 다시 연결하면 같은 변경을 또 보내서, 넘는 변경이 있는 문서는 다시 맞출 수 없다. 그래서 아주 넉넉히 둔다.
+   */
   maxMessageBytes: number;
+  /** 소켓 하나에 보내려고 쌓아 둔 바이트 수. 넘으면 소켓을 끊는다. 받지 않는 상대가 메모리를 채우지 못하게 한다. */
+  maxBufferedBytes: number;
   /** 소켓을 열고 이 안에 토큰을 확인받지 못하면 닫는다(ms). */
   authenticationTimeoutMs: number;
   /** 소켓 하나로 한꺼번에 여는 문서 수. 화면은 문서마다 소켓을 따로 쓴다. */
@@ -24,6 +37,8 @@ export interface RealtimeLimits {
   bytes: RateLimit;
   /** 소켓 하나가 보내는 토큰 수. 토큰마다 DB를 읽는다. */
   tokens: RateLimit;
+  /** 소켓 하나가 문서 전체나 접속 상태 전체를 달라고 하는 수. 작은 요청에 큰 답이 나간다. 화면은 연결할 때 한 번 보낸다. */
+  reads: RateLimit;
 }
 
 /** `burst`까지 한꺼번에 쓰고, 쓴 만큼 1초에 `perSecond`씩 다시 찬다. */
@@ -36,15 +51,18 @@ const MIB = 1024 * 1024;
 
 export const DEFAULT_LIMITS: RealtimeLimits = {
   maxSockets: 1_000,
-  // Hocuspocus가 문서를 여는 동안 쌓아 두는 양(maxUnauthenticatedQueueSize)과 같다.
-  maxMessageBytes: 5 * MIB,
+  maxBytesBeforeLogin: 256 * 1024,
+  maxMessageBytes: 32 * MIB,
+  maxBufferedBytes: 32 * MIB,
   authenticationTimeoutMs: 20_000,
   maxDocumentsPerSocket: 20,
   maxAwarenessBytes: 16 * 1024,
   maxAwarenessStates: 10,
   messages: { burst: 1_000, perSecond: 200 },
-  bytes: { burst: 20 * MIB, perSecond: MIB },
+  // maxMessageBytes보다 커야 한다. 작으면 받아도 되는 메시지에서 끊긴다.
+  bytes: { burst: 64 * MIB, perSecond: 2 * MIB },
   tokens: { burst: 60, perSecond: 1 },
+  reads: { burst: 60, perSecond: 1 },
 };
 
 /** 상한을 넘어 소켓을 닫을 때 보내는 코드. 화면은 끊김으로 보고 잠시 뒤 다시 연결한다. */
@@ -57,8 +75,13 @@ export const LIMIT_CLOSE_CODE = 4429;
 export const MAX_ADDRESS_BYTES = 256;
 
 // Hocuspocus의 메시지 종류(MessageType). 패키지가 값을 내보내지 않는다.
+const SYNC_MESSAGE = 0;
 const AWARENESS_MESSAGE = 1;
 const AUTH_MESSAGE = 2;
+const QUERY_AWARENESS_MESSAGE = 3;
+const SYNC_REPLY_MESSAGE = 4;
+// y-protocols의 동기화 단계. 1은 "내게 없는 것을 달라"다.
+const SYNC_STEP_1 = 0;
 
 /** 닫기를 보내고 이만큼 기다려도 안 닫히면 끊는다(ms). 닫기를 무시하고 계속 보내는 쪽을 막는다. */
 const TERMINATE_AFTER_MS = 2_000;
@@ -97,6 +120,7 @@ export class SocketGuard {
   private readonly messages: RateBucket;
   private readonly bytes: RateBucket;
   private readonly tokens: RateBucket;
+  private readonly reads: RateBucket;
 
   constructor(
     private readonly limits: RealtimeLimits,
@@ -105,6 +129,7 @@ export class SocketGuard {
     this.messages = new RateBucket(limits.messages, now);
     this.bytes = new RateBucket(limits.bytes, now);
     this.tokens = new RateBucket(limits.tokens, now);
+    this.reads = new RateBucket(limits.reads, now);
   }
 
   /** 받아도 되면 null, 상한을 넘었으면 그 이유다. 이유에는 보낸 내용을 담지 않는다. */
@@ -117,6 +142,7 @@ export class SocketGuard {
     }
     let addressBytes: number;
     let type: number;
+    let asksForAll: boolean;
     try {
       const decoder = decoding.createDecoder(data);
       addressBytes = decoding.readVarUint(decoder);
@@ -125,6 +151,10 @@ export class SocketGuard {
       }
       decoding.readUint8Array(decoder, addressBytes);
       type = decoding.readVarUint(decoder);
+      asksForAll =
+        type === QUERY_AWARENESS_MESSAGE ||
+        ((type === SYNC_MESSAGE || type === SYNC_REPLY_MESSAGE) &&
+          decoding.readVarUint(decoder) === SYNC_STEP_1);
     } catch {
       return "malformed-message";
     }
@@ -137,7 +167,107 @@ export class SocketGuard {
     if (type === AUTH_MESSAGE && !this.tokens.spend(1)) {
       return "too-many-tokens";
     }
+    if (asksForAll && !this.reads.spend(1)) {
+      return "too-many-reads";
+    }
     return null;
+  }
+}
+
+/** 업그레이드 요청에 붙이는 번호. 연결이 생긴 뒤 어느 소켓이었는지 이것으로 찾는다. 보낸 값은 덮어쓴다. */
+const SOCKET_ID_HEADER = "x-tripcanvas-socket";
+
+/** 막힌 소켓을 찾는 간격(ms). */
+const SWEEP_INTERVAL_MS = 1_000;
+
+/**
+ * 열린 TCP 소켓. 다 오지 않은 메시지와 다 보내지 못한 답은 WebSocket 쪽에서 보이지 않아 여기서 잰다.
+ */
+export class OpenSockets {
+  private readonly sockets = new Map<string, Socket>();
+  private readonly loggedIn = new Set<string>();
+  private readonly sweeper: NodeJS.Timeout;
+
+  constructor(
+    private readonly limits: RealtimeLimits,
+    private readonly warn: (message: string) => void,
+  ) {
+    // 남이 고친 것을 받기만 하고 읽지 않는 소켓은 메시지를 보내지 않으니 때마다 본다.
+    this.sweeper = setInterval(() => {
+      for (const id of this.sockets.keys()) {
+        this.dropIfStuck(id);
+      }
+    }, SWEEP_INTERVAL_MS);
+    this.sweeper.unref();
+  }
+
+  get size(): number {
+    return this.sockets.size;
+  }
+
+  /** 업그레이드를 받아들인 소켓을 센다. 닫히면 저절로 뺀다. */
+  add(request: IncomingMessage, socket: Socket): void {
+    const id = randomUUID();
+    request.headers[SOCKET_ID_HEADER] = id;
+    this.sockets.set(id, socket);
+    socket.once("close", () => {
+      this.sockets.delete(id);
+      this.loggedIn.delete(id);
+    });
+  }
+
+  /** 로그인할 때까지 받은 양을 잰다. 메시지가 다 오기 전에 끊는다. WebSocket이 열린 뒤에 부른다. */
+  watchLogin(headers: Headers): void {
+    const id = headers.get(SOCKET_ID_HEADER) ?? "";
+    const socket = this.sockets.get(id);
+    if (socket === undefined) {
+      return;
+    }
+    const check = () => {
+      if (this.loggedIn.has(id)) {
+        socket.off("data", check);
+      } else if (socket.bytesRead > this.limits.maxBytesBeforeLogin) {
+        this.drop(socket, "too-many-bytes-before-login");
+      }
+    };
+    socket.on("data", check);
+  }
+
+  /** 이 소켓이 맞는 토큰을 하나라도 보냈다. */
+  markLoggedIn(headers: Headers): void {
+    const id = headers.get(SOCKET_ID_HEADER) ?? "";
+    if (this.sockets.has(id)) {
+      this.loggedIn.add(id);
+    }
+  }
+
+  /** 보낼 것이 너무 쌓였으면 끊는다. 답을 하나 만들기 전마다 부른다. 끊었으면 true다. */
+  dropIfStuckFor(headers: Headers): boolean {
+    return this.dropIfStuck(headers.get(SOCKET_ID_HEADER) ?? "");
+  }
+
+  stop(): void {
+    clearInterval(this.sweeper);
+  }
+
+  private dropIfStuck(id: string): boolean {
+    const socket = this.sockets.get(id);
+    if (
+      socket === undefined ||
+      socket.destroyed ||
+      socket.writableLength <= this.limits.maxBufferedBytes
+    ) {
+      return false;
+    }
+    this.drop(socket, "too-much-unread");
+    return true;
+  }
+
+  private drop(socket: Socket, reason: string): void {
+    if (!socket.destroyed) {
+      this.warn(`상한을 넘어 소켓을 끊었다: ${reason}`);
+      socket.destroy();
+    }
   }
 }
 
@@ -158,11 +288,13 @@ function closeSocket(socket: ClosableSocket, reason: string): void {
 export function guardSockets<Context>(
   instance: Hocuspocus<Context>,
   limits: RealtimeLimits,
+  sockets: OpenSockets,
   warn: (message: string) => void,
 ): void {
   const accept = instance.handleConnection.bind(instance);
   instance.handleConnection = (socket, request, context) => {
     const client = accept(socket, request, context);
+    sockets.watchLogin(request.headers);
     const handle = client.handleMessage;
     const guard = new SocketGuard(limits);
     let closed = false;
