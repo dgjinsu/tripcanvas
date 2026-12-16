@@ -35,7 +35,7 @@ services:
       - acme-webroot:/var/www/certbot:ro
     depends_on:
       - certbot
-    networks: [edge]
+    networks: [edge, probe]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
       interval: 10s
@@ -122,7 +122,7 @@ services:
       # 테이블은 API 서버의 Flyway가 만든다. 실시간 서버는 테이블이 없으면 뜨지 않는다.
       api:
         condition: service_healthy
-    networks: [edge, db]
+    networks: [edge, db, probe]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:1234/"]
       interval: 10s
@@ -250,6 +250,8 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=15d
+      # Alloy가 잰 디스크와 두드려 본 결과를 받는다. 내부망(monitoring)에서만 닿는다.
+      - --web.enable-remote-write-receiver
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -294,6 +296,9 @@ services:
       - run
       - --storage.path=/var/lib/alloy/data
       - /etc/alloy/config.alloy
+    environment:
+      # Nginx를 두드릴 때 쓰는 이름. Nginx는 모르는 이름이면 끊는다.
+      DOMAIN: ${DOMAIN}
     volumes:
       - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
       # 컨테이너 로그를 읽으려고 Docker에 붙는다. 읽기만 한다.
@@ -301,7 +306,7 @@ services:
       - alloy-data:/var/lib/alloy/data
     depends_on:
       - loki
-    networks: [monitoring]
+    networks: [monitoring, probe]
     logging: *logging
     mem_limit: 256m
     restart: unless-stopped
@@ -318,6 +323,11 @@ services:
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/tripcanvas.json
+      # 경보를 보낼 Discord 웹훅 주소(결정 0044). 비면 경보가 화면에만 뜬다.
+      # Grafana는 빈 주소로 뜨지 않아서 쓰이지 않는 주소를 대신 넣는다.
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-http://127.0.0.1/webhook-not-set}
+      # Discord로 보낼 경보 이름(정규식). 웹훅 주소가 있으면 모두이고, 없으면 아무것도 고르지 않는다.
+      ALERT_WEBHOOK_MATCH: ${ALERT_WEBHOOK_URL:+.+}
     ports:
       # 서버 안에서만 붙는다. 내 PC에서는 ssh -L 3000:127.0.0.1:3000으로 본다.
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
@@ -336,7 +346,7 @@ services:
       retries: 3
       start_period: 30s
     logging: *logging
-    mem_limit: 256m
+    mem_limit: 384m
     restart: unless-stopped
 
 networks:
@@ -350,6 +360,9 @@ networks:
     internal: true
   # 지표와 로그. 바깥으로 나가지 못한다.
   monitoring:
+    internal: true
+  # Alloy가 Nginx와 실시간 서버를 두드린다. 둘이 Prometheus·Loki에는 닿지 않게 따로 둔다. 바깥으로 나가지 못한다.
+  probe:
     internal: true
   # Grafana의 127.0.0.1 포트를 열려고만 둔다. 내부망(internal)에는 포트를 열 수 없다.
   grafana: {}

@@ -57,12 +57,14 @@ certbot ── 인증서를 받아 nginx에 넣는다
 backup ── 매일 pg_dump와 사진 목록 ──▶ 서버의 backups/
 photo-backup ── 목록의 새 사진을 rustfs에서 ──▶ 서버의 backups/photos/
 prometheus ◀── api:8081 지표, postgres-exporter
-alloy ── 컨테이너 로그 ──▶ loki
+alloy ─┬─ 컨테이너 로그 ──▶ loki
+       └─ 서버 디스크, nginx·realtime·loki 두드려 보기 ──▶ prometheus
 grafana (서버의 127.0.0.1:3000) ◀── prometheus, loki
+        └─ 경보 ──▶ Discord 웹훅 (주소를 넣었을 때만)
 ```
 
 - 바깥에 여는 포트는 80과 443뿐이다. Grafana, Prometheus, Loki, DB는 바깥에서 닿지 않는다.
-- 컨테이너 네트워크는 넷이다. `edge`(Nginx, API, 실시간 서버, certbot)만 바깥과 통한다. `db`, `storage`(API, 사진 저장소, 사진 백업), `monitoring`은 바깥으로 나가지 못한다.
+- 컨테이너 네트워크는 여섯이다. `edge`(Nginx, API, 실시간 서버, certbot)와 `grafana`(Grafana만)가 바깥과 통한다. `db`, `storage`(API, 사진 저장소, 사진 백업), `monitoring`, `probe`(Alloy가 Nginx와 실시간 서버를 두드리는 곳)는 바깥으로 나가지 못한다.
 - Nginx는 요청 본문을 1MB까지 받는다. 사진 올리기(`/api/trips/{id}/photos`)만 6MB까지 받는다.
 - 공유받기 주소(`/share?text=...`)에는 사람이 공유한 글이 있다. Nginx는 이 주소를 접근 로그에 남기지 않고, `Referrer-Policy: strict-origin`으로 다음 요청의 Referer에도 싣지 않는다([결정 0039](../docs/decisions/0039-web-share-target-without-service-worker.md)).
 - 초대 코드와 API 주소의 `?` 뒤는 접근 로그에 `***`로 남는다. `/api`와 `/realtime`의 오류 로그는 `crit`부터만 남는다. 뒤 서버가 죽은 것은 접근 로그의 502로 본다([결정 0051](../docs/decisions/0051-realtime-limits-origin-and-log-masking.md)).
@@ -79,13 +81,13 @@ grafana (서버의 127.0.0.1:3000) ◀── prometheus, loki
 | `nginx/` | Nginx 설정 템플릿, 프록시 머리글, 시작 스크립트 |
 | `certbot/certbot.sh` | 인증서 받기·갱신. 로컬은 자체 서명 |
 | `backup/` | 백업과 되살리기 스크립트. DB는 `backup.sh`·`restore.sh`, 사진은 `photos.sh`다 |
-| `prometheus/`, `loki/`, `alloy/`, `grafana/` | 모니터링 설정과 대시보드 |
+| `prometheus/`, `loki/`, `alloy/`, `grafana/` | 모니터링 설정, 대시보드, 경보 규칙 |
 | `compose.local.yml`, `local.env` | 운영 구성을 내 PC나 CI에서 돌려 볼 때만 쓴다 |
 | `smoke-test.sh` | 띄운 운영 구성을 바깥에서 두드려 본다 |
 
 ## 서버 준비 (처음 한 번)
 
-1. **서버를 빌린다.** Ubuntu 24.04, 메모리 4GB 이상을 권한다. 컨테이너 메모리 한도의 합이 약 4.2GB다. 한도라서 실제로 쓰는 양은 이보다 적다. 사진이 쌓이므로 디스크도 넉넉히 둔다(여행 하나에 최대 500MB이고, 백업까지 두 벌이다).
+1. **서버를 빌린다.** Ubuntu 24.04, 메모리 4GB 이상을 권한다. 컨테이너 메모리 한도의 합이 약 4.3GB다. 한도라서 실제로 쓰는 양은 이보다 적다. 사진이 쌓이므로 디스크도 넉넉히 둔다(여행 하나에 최대 500MB이고, 백업까지 두 벌이다).
 2. **도메인을 서버에 잇는다.** 도메인의 DNS에 서버 공인 IP로 A 레코드를 만든다. 예: `tripcanvas.example.com`.
 3. **방화벽에서 22, 80, 443만 연다.** 80은 인증서 확인과 HTTPS로 보내기에 쓴다.
 4. **Docker를 깐다.** Docker 공식 문서의 Ubuntu 설치 방법을 따른다. `docker compose version`이 2.20 이상이어야 한다.
@@ -108,6 +110,7 @@ grafana (서버의 127.0.0.1:3000) ◀── prometheus, loki
    - `JWT_SECRET`, `POSTGRES_PASSWORD`, `GRAFANA_ADMIN_PASSWORD`, `S3_SECRET_ACCESS_KEY`는 새로 만든다. 예: `openssl rand -base64 48`. `S3_ACCESS_KEY_ID`는 아무 이름이나 된다.
    - `S3_ENDPOINT`는 읽지 않는다. Compose가 `http://rustfs:9000`으로 정한다.
    - `DOMAIN=tripcanvas.example.com`, `PUBLIC_ORIGIN=https://tripcanvas.example.com`, `CERT_MODE=letsencrypt`, `LETSENCRYPT_EMAIL=내 메일`.
+   - `ALERT_WEBHOOK_URL`은 경보를 받을 Discord 웹훅 주소다. 비워 둬도 된다. 만드는 방법은 아래 '경보'에 있다.
    - `VITE_KAKAO_JS_KEY`는 서버 `.env`에 넣어도 쓰이지 않는다. 화면 이미지를 빌드할 때 박히므로 GitHub 저장소 변수에 넣는다.
 
 7. **카카오 개발자 콘솔에 운영 주소를 더한다.**
@@ -295,8 +298,34 @@ ssh -L 3000:127.0.0.1:3000 deploy@{서버}
 
 - 다른 로그는 왼쪽 메뉴 Explore에서 Loki를 고르고 `{service="realtime"} |= "거절"`처럼 찾는다. `service`는 Compose 서비스 이름이다.
 - 지표는 15일, 로그는 14일 둔다.
-- 실시간 서버는 아직 지표를 내지 않는다. 로그와 Nginx 접속 기록으로 본다.
+- 실시간 서버는 아직 지표를 내지 않는다. 로그와 Nginx 접속 기록으로 본다. 켜져 있는지는 Alloy가 30초마다 두드려 본다(`probe_success`).
 - 대시보드는 `grafana/dashboards/tripcanvas.json`에서 온다. 화면에서 고친 것은 저장되지 않는다. 고치려면 화면에서 JSON을 내보내 이 파일을 바꾼다.
+
+### 경보
+
+문제가 생기면 Grafana가 Discord로 알린다([결정 0044](../docs/decisions/0044-grafana-alerts-to-discord-webhook.md)). 화면에서는 왼쪽 메뉴 Alerting에서 본다.
+
+| 경보 | 무엇을 보나 | 울리면 할 일 |
+| --- | --- | --- |
+| 서비스가 응답하지 않는다 | `api`, `postgres`, `nginx`, `realtime`, `loki`, `alloy` 중 하나가 5분 동안 답하지 않는다 | `docker compose -f compose.prod.yml ps`로 상태를 보고 `logs --tail 100 {서비스}`로 이유를 찾는다. 배포 직후면 이전 커밋으로 되돌린다 |
+| 지표를 볼 수 없다 | `prometheus`가 5분 동안 답하지 않는다. 그동안 서비스·디스크·인증서·오류 경보가 울리지 못한다 | `logs --tail 100 prometheus`로 이유를 찾는다 |
+| 서버 디스크가 거의 찼다 | 디스크를 85% 넘게 쓴 채로 10분이 지났다 | `df -h`와 `docker system df`로 큰 것을 찾는다. 사진과 `backups/`를 먼저 본다 |
+| HTTPS 인증서가 곧 끝난다 | 만료까지 10일이 남지 않은 채로 30분이 지났다 | `logs certbot`으로 갱신이 실패한 이유를 본다. DNS와 80번 포트를 확인한다 |
+| API 서버 오류가 늘었다 | 10분에 5xx가 5번 이상인 상태가 2분 이어진다. 카카오 실패는 빼고 센다 | Explore에서 `{service="api"}` 로그를 본다. 502면 사진 저장소(`rustfs`)를 먼저 본다 |
+| 카카오 호출이 계속 실패한다 | 10분에 장소 API(검색, 주소, 가까운 역, 이동 시간)가 3번 이상 실패하고 성공보다 많은 상태가 5분 이어진다 | `{service="api"} \|= "카카오 로컬 API"` 로그의 상태 코드를 본다. 401이면 REST 키, 429면 하루 한도, 시간 초과면 카카오 장애다 |
+| DB 백업이 하루 넘게 없다 | 26시간 동안 '덤프를 떴다' 로그가 없다 | `ls -lh backups/`와 `logs backup`을 본다. 바로 손으로 한 번 백업한다 |
+| 백업이 실패했다 | DB나 사진 백업의 마지막 결과가 실패인 채로 15분이 지났다 | `logs backup photo-backup`으로 이유를 본다. 고친 뒤 손으로 한 번 백업한다 |
+
+- **받는 곳 만들기:** Discord에서 내 서버의 채널 설정 > 연동 > 웹후크에서 새로 만들고 주소를 복사한다. 서버 `.env`의 `ALERT_WEBHOOK_URL`에 넣고 배포 폴더에서 `docker compose -f compose.prod.yml up -d grafana`를 돌린다. 이 주소를 아는 사람은 누구나 그 채널에 글을 쓸 수 있다.
+- **잘 가는지 보기:** Grafana의 Alerting > Notification configuration > Contact points에서 Discord의 View를 열고 Test를 누른다.
+- 주소를 비우면 경보가 화면에만 뜬다.
+- 같은 경보는 한 통으로 묶는다. 풀리면 풀렸다고 알리고, 풀리지 않으면 하루에 한 번 다시 알린다.
+- 배포하는 1~2분 동안 서버가 꺼져도 울리지 않는다.
+- 손으로 돌린 백업(`exec ... backup.sh now`)은 컨테이너 로그에 남지 않는다. 그래서 백업 경보는 손으로 백업해도 다음 자동 백업이 성공할 때까지 남는다.
+- 처음 띄운 서버는 26시간이 지나야 'DB 백업이 하루 넘게 없다'를 본다.
+- 서버가 통째로 멈추면 알리지 못한다. 바깥에서 두드리는 감시(UptimeRobot 등)를 따로 붙인다.
+- 규칙은 `grafana/provisioning/alerting/rules.yml`, 보내는 곳과 글은 `contact-points.yml`에 있다. 화면에서는 고치지 못한다.
+- 모니터링 설정 파일만 바꿔 배포하면 컨테이너가 다시 뜨지 않는다. 서버에서 `docker compose -f compose.prod.yml restart prometheus loki alloy grafana`를 돌린다.
 
 ## 운영 구성을 로컬에서 돌려 보기
 
@@ -317,7 +346,7 @@ sh infra/smoke-test.sh      # 바깥에서 두드려 본다
 $C down -v                  # 내리고 볼륨까지 지운다
 ```
 
-- `smoke-test.sh`는 HTTPS, HTTP→HTTPS, API 응답, 로그인 리다이렉트 주소, `/actuator` 차단, WebSocket 연결, 링크 미리보기의 내부망 차단, 사진 올리기와 받기(2MB, Nginx → API → RustFS), Prometheus·Loki 수집, 대시보드, 백업과 복구를 본다. 덤프를 뜬 뒤 표를 하나 더 만들고 운영 DB를 덤프로 되살려 API 서버가 다시 뜨는지도 본다. 마지막에 사진 저장소의 볼륨을 지우고 백업에서 되살려 본다.
+- `smoke-test.sh`는 HTTPS, HTTP→HTTPS, API 응답, 로그인 리다이렉트 주소, `/actuator` 차단, WebSocket 연결, 링크 미리보기의 내부망 차단, 사진 올리기와 받기(2MB, Nginx → API → RustFS), Prometheus·Loki 수집, 대시보드, 경보 규칙, 백업과 복구를 본다. 덤프를 뜬 뒤 표를 하나 더 만들고 운영 DB를 덤프로 되살려 API 서버가 다시 뜨는지도 본다. 마지막에 사진 저장소의 볼륨을 지우고 백업에서 되살려 본다.
 - 덤프와 사진 백업은 `infra/backups-local/`에 쌓인다. git에 올라가지 않는다.
 - 카카오 로그인과 지도까지 보려면 진짜 키가 든 루트 `.env`를 뒤에 하나 더 준다(`--env-file infra/local.env --env-file .env`). 카카오 콘솔에 `https://localhost:8443`도 더해야 한다.
 - PR에서 `infra/`나 Dockerfile을 바꾸면 CI(`.github/workflows/infra.yml`)가 같은 일을 한다.
