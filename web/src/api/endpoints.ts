@@ -333,6 +333,42 @@ export function nearestStation(
   );
 }
 
+// --- 2단계: 구간 이동 시간(결정 0050) ---
+
+/** 이동 방법. 걷기나 대중교통이다 */
+export type TravelMode = "walk" | "transit";
+
+/** 두 자리 사이의 이동 시간. `status`가 `OK`가 아니면 나머지는 null이다 */
+export interface TravelTime {
+  status: "OK" | "NO_ROUTE" | "SAME_PLACE";
+  seconds: number | null;
+  meters: number | null;
+  /** 갈아타는 횟수. 걷기는 null이다 */
+  transfers: number | null;
+}
+
+/**
+ * 지금 출발하면 걸리는 시간. 하루에 부를 수 있는 횟수를 서비스 전체가 나눠 쓴다.
+ * 카카오 응답이라 화면도 저장하거나 캐시하지 않는다(결정 0007).
+ */
+export function travelTime(
+  token: string,
+  mode: TravelMode,
+  from: LatLng,
+  to: LatLng,
+): Promise<TravelTime> {
+  const params = new URLSearchParams({
+    mode,
+    fromLat: String(from.lat),
+    fromLng: String(from.lng),
+    toLat: String(to.lat),
+    toLng: String(to.lng),
+  });
+  return apiRequest<TravelTime>("GET", `/api/places/travel-time?${params}`, {
+    auth: participant(token),
+  });
+}
+
 // --- M5: 사진 올리기(#21, 결정 0034) ---
 // 사진은 API 서버를 거쳐 파일 저장소에 넣는다. 핀 페이지에는 돌려받은 `url`만 들어간다.
 

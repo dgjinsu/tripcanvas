@@ -14,6 +14,7 @@ import {
 } from "react";
 import {
   nearestStation,
+  travelTime,
   previewCandidates,
   type Participant,
   type Place,
@@ -91,6 +92,7 @@ import { ConnectionBadge } from "./ConnectionBadge";
 import { PastePanel } from "./PastePanel";
 import { createPasteReview, isRowReady, rowToPin } from "./pasteReview";
 import { DayRoute, GripIcon } from "./DayRoute";
+import { DayTravel } from "./DayTravel";
 import { LodgingPanel } from "./LodgingPanel";
 import {
   MobileAddButton,
@@ -144,9 +146,10 @@ import {
   stepNeighbors,
   type RouteDropTarget,
 } from "./routeDrag";
-import { buildRouteLines, dayPlan, planLegs } from "./routeViews";
+import { buildRouteLines, dayPlan, planLegs, planSegments } from "./routeViews";
 import { TodayPanel, TodaySwitch } from "./TodayPanel";
 import { createVisitedStore } from "./todayVisited";
+import { createTravelTimeStore } from "./travelTimeStore";
 import { todayDayNumber, type SheetMode } from "./todayViews";
 import "./tripMap.css";
 import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
@@ -246,6 +249,12 @@ export function TripMapScreen({
       search,
       nearby: area,
     }),
+  );
+  // 구간 이동 시간(결정 0050). 받은 값은 이 화면의 메모리에만 있다. 구독은 그리는 쪽이 한다.
+  const [travelTimes] = useState(() =>
+    createTravelTimeStore((mode, from, to) =>
+      travelTime(token, mode, from, to),
+    ),
   );
   const days = useMemo(
     () => tripDays(trip.startDate, trip.endDate),
@@ -852,6 +861,8 @@ export function TripMapScreen({
         start={lodgingRow(plan.start)}
         end={lodgingRow(plan.end)}
         legs={planLegs(plan, pins, places)}
+        segments={planSegments(plan, pins, places)}
+        travelTimes={travelTimes}
         pins={pins}
         color={dayColor(day.number)}
         visited={visited}
@@ -1018,21 +1029,31 @@ export function TripMapScreen({
                     })}
                   </p>
                 )}
-                <DayRoute
-                  day={day.number}
-                  rows={rows}
-                  start={lodgingRow(plan.start)}
-                  end={lodgingRow(plan.end)}
-                  legs={legs}
-                  color={dayColor(day.number)}
-                  selectedId={selectedId}
-                  canEdit={canReorder}
-                  drag={routeDrag}
-                  grip={grip}
-                  onStep={(pinId, delta) => stepStop(day.number, pinId, delta)}
-                  onSelect={showPin}
-                  onRetry={retryRow}
-                />
+                <DayTravel
+                  store={travelTimes}
+                  segments={planSegments(plan, pins, places)}
+                >
+                  {(travel) => (
+                    <DayRoute
+                      day={day.number}
+                      rows={rows}
+                      start={lodgingRow(plan.start)}
+                      end={lodgingRow(plan.end)}
+                      legs={legs}
+                      travel={travel}
+                      color={dayColor(day.number)}
+                      selectedId={selectedId}
+                      canEdit={canReorder}
+                      drag={routeDrag}
+                      grip={grip}
+                      onStep={(pinId, delta) =>
+                        stepStop(day.number, pinId, delta)
+                      }
+                      onSelect={showPin}
+                      onRetry={retryRow}
+                    />
+                  )}
+                </DayTravel>
                 {mobile && canEdit && rows.length > 1 && (
                   <p className="faint">
                     휴대폰에서는 순서를 보기만 해요. 순서는 넓은 화면에서

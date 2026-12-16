@@ -23,7 +23,7 @@ import {
   renamePin,
   setPinMemo,
 } from "../collab/pins";
-import { confirmPin } from "../collab/route";
+import { confirmPin, moveStop } from "../collab/route";
 import { tripMaps } from "../collab/tripDoc";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
@@ -1516,5 +1516,240 @@ describe("여행 설정의 기본 정보 고치기 (결정 0033, 0036)", () => {
   it("보기 권한이면 설정 단추가 없다", () => {
     setup({ role: "VIEW", onSaveTrip: () => Promise.resolve() });
     expect(screen.queryByRole("button", { name: "설정" })).toBeNull();
+  });
+});
+
+describe("구간 이동 시간", () => {
+  // 위도 0.01도는 약 1.1km다. 두 자리 사이의 위도 차이로 시간을 정한다(0.01도마다 10분).
+  const at = (n: number) => ({ lat: 35 + n / 100, lng: 129 });
+  type Point = ReturnType<typeof at>;
+  const url = (mode: "walk" | "transit", from: Point, to: Point) =>
+    `GET /api/places/travel-time?${new URLSearchParams({
+      mode,
+      fromLat: String(from.lat),
+      fromLng: String(from.lng),
+      toLat: String(to.lat),
+      toLng: String(to.lng),
+    })}`;
+  const reply = (seconds: number | null) => ({
+    status: 200,
+    body: {
+      status: seconds === null ? "NO_ROUTE" : "OK",
+      seconds,
+      meters: seconds === null ? null : 100,
+      transfers: null,
+    },
+  });
+  const routesFor = (count: number) => {
+    const routes: Record<string, FakeReply> = {};
+    for (let from = 0; from < count; from++) {
+      for (let to = 0; to < count; to++) {
+        if (from !== to) {
+          const seconds = Math.abs(from - to) * 600;
+          routes[url("transit", at(from), at(to))] = reply(seconds);
+          routes[url("walk", at(from), at(to))] = reply(seconds * 2);
+        }
+      }
+    }
+    return routes;
+  };
+
+  function addStop(doc: Y.Doc, name: string, n: number, day = 1): string {
+    let id = "";
+    act(() => {
+      const ctx = { participantId: "p-owner", origin: "remote", now: () => n };
+      id = createDroppedPin(doc, { position: at(n), name }, ctx);
+      confirmPin(doc, id, day, ctx);
+    });
+    return id;
+  }
+
+  async function openTrip(
+    routes: Record<string, FakeReply> = routesFor(4),
+    role: "EDIT" | "VIEW" = "EDIT",
+  ) {
+    const { api, doc, map } = setup({ routes, role });
+    await map();
+    const ids = ["가", "나", "다", "라"].map((name, n) =>
+      addStop(doc, name, n),
+    );
+    const asked = () =>
+      api.calls
+        .map((call) => `${call.method} ${call.url}`)
+        .filter((call) => call.includes("travel-time"));
+    const gaps = () =>
+      [...document.querySelectorAll(".trip-card .route-gap")].map(
+        (gap) => gap.textContent,
+      );
+    return { doc, ids, asked, gaps };
+  }
+  const showAll = () =>
+    screen.queryByRole("button", { name: "이동 시간 보기" });
+
+  it("누르기 전에는 부르지 않고 화면 글도 그대로다", async () => {
+    const { asked, gaps } = await openTrip();
+    expect(gaps()).toEqual(["직선 1.1km", "직선 1.1km", "직선 1.1km"]);
+    await userEvent.click(screen.getByRole("button", { name: "걷기" }));
+    await userEvent.click(screen.getByRole("button", { name: "대중교통" }));
+    expect(asked()).toEqual([]);
+    expect(screen.queryByText("이동 시간: 카카오맵")).toBeNull();
+  });
+
+  it("누르면 이 Day의 구간만 부르고, 구간 시간과 합, 출처를 적는다. 문서는 그대로다", async () => {
+    const { doc, asked, gaps } = await openTrip();
+    addStop(doc, "내일 1", 0, 2);
+    addStop(doc, "내일 2", 2, 2);
+    const updates = vi.fn();
+    doc.on("update", updates);
+
+    await userEvent.click(showAll()!);
+    await screen.findByText(/이동 약 30분/);
+    expect(gaps()).toEqual([
+      "직선 1.1km · 대중교통 10분",
+      "직선 1.1km · 대중교통 10분",
+      "직선 1.1km · 대중교통 10분",
+    ]);
+    expect(
+      screen.getByText(
+        "직선 거리 합 3.3km · 이동 약 30분 · 끌어서 순서를 바꿔요",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("이동 시간: 카카오맵")).toBeTruthy();
+    expect(showAll()).toBeNull();
+    expect(asked()).toEqual([
+      url("transit", at(0), at(1)),
+      url("transit", at(1), at(2)),
+      url("transit", at(2), at(3)),
+    ]);
+    expect(updates).not.toHaveBeenCalled();
+
+    // 걷기로 바꾸면 다시 눌러야 부른다.
+    await userEvent.click(screen.getByRole("button", { name: "걷기" }));
+    expect(gaps()[0]).toBe("직선 1.1km");
+    expect(asked()).toHaveLength(3);
+    await userEvent.click(showAll()!);
+    await screen.findByText(/이동 약 1시간/);
+    // 이미 본 종류로 돌아오면 부르지 않고 보여 준다.
+    await userEvent.click(screen.getByRole("button", { name: "대중교통" }));
+    expect(gaps()[0]).toBe("직선 1.1km · 대중교통 10분");
+    expect(asked()).toHaveLength(6);
+  });
+
+  it("남이 순서를 바꾸면 바뀐 구간만 단추로 돌아가고 저절로 부르지 않는다", async () => {
+    const { doc, ids, asked, gaps } = await openTrip();
+    await userEvent.click(showAll()!);
+    await screen.findByText(/이동 약 30분/);
+
+    // 가 나 다 라 → 가 나 라 다
+    act(() => {
+      moveStop(doc, ids[2]!, 1, ids[3]!, null, "remote");
+    });
+    expect(gaps()).toEqual([
+      "직선 1.1km · 대중교통 10분",
+      "직선 2.2km · 이동 시간 보기",
+      "직선 1.1km · 이동 시간 보기",
+    ]);
+    expect(screen.queryByText(/이동 약/)).toBeNull();
+    expect(asked()).toHaveLength(3);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "라까지 이동 시간 보기" }),
+    );
+    await screen.findByText("직선 2.2km · 대중교통 20분");
+    expect(asked().slice(3)).toEqual([url("transit", at(1), at(3))]);
+
+    // 원래대로 돌리면 이미 아는 값을 쓴다.
+    act(() => {
+      moveStop(doc, ids[2]!, 1, ids[1]!, ids[3]!, "remote");
+    });
+    expect(screen.getByText(/이동 약 30분/)).toBeTruthy();
+    expect(asked()).toHaveLength(4);
+  });
+
+  it("경로가 없는 구간은 그렇게 적고 하루 합을 적지 않는다", async () => {
+    const { gaps } = await openTrip({
+      ...routesFor(4),
+      [url("transit", at(1), at(2))]: reply(null),
+    });
+    await userEvent.click(showAll()!);
+    await waitFor(() =>
+      expect(gaps()).toEqual([
+        "직선 1.1km · 대중교통 10분",
+        "직선 1.1km · 대중교통 경로 없음",
+        "직선 1.1km · 대중교통 10분",
+      ]),
+    );
+    expect(screen.queryByText(/이동 약/)).toBeNull();
+    expect(showAll()).toBeNull();
+  });
+
+  it("실패한 구간만 다시 부른다", async () => {
+    let broken = true;
+    const { asked } = await openTrip({
+      ...routesFor(4),
+      [url("transit", at(1), at(2))]: () =>
+        broken
+          ? {
+              status: 502,
+              body: { status: 502, code: "KAKAO_UNAVAILABLE", title: "" },
+            }
+          : reply(600),
+    });
+    await userEvent.click(showAll()!);
+    const retry = await screen.findByRole("button", {
+      name: "다까지 이동 시간 다시 보기",
+    });
+    expect(asked()).toHaveLength(3);
+    broken = false;
+    await userEvent.click(retry);
+    expect(await screen.findByText(/이동 약 30분/)).toBeTruthy();
+    expect(asked()).toHaveLength(4);
+  });
+
+  it("하루 한도를 다 썼으면 알리고, 걷기는 따로 볼 수 있다", async () => {
+    const full = {
+      status: 429,
+      body: { status: 429, code: "ROUTE_QUOTA_EXCEEDED", title: "" },
+    };
+    const { gaps } = await openTrip({
+      ...routesFor(4),
+      [url("transit", at(0), at(1))]: full,
+      [url("transit", at(1), at(2))]: full,
+      [url("transit", at(2), at(3))]: full,
+    });
+    await userEvent.click(showAll()!);
+    expect(
+      await screen.findByText(
+        "오늘은 이동 시간을 더 볼 수 없어요. 내일 다시 볼 수 있어요.",
+      ),
+    ).toBeTruthy();
+    expect(gaps()).toEqual(["직선 1.1km", "직선 1.1km", "직선 1.1km"]);
+    await userEvent.click(screen.getByRole("button", { name: "걷기" }));
+    expect(screen.queryByText(/오늘은 이동 시간을/)).toBeNull();
+    await userEvent.click(showAll()!);
+    expect(await screen.findByText(/이동 약 1시간/)).toBeTruthy();
+  });
+
+  it("보기 권한도 볼 수 있다", async () => {
+    await openTrip(routesFor(4), "VIEW");
+    await userEvent.click(showAll()!);
+    expect(
+      await screen.findByText("직선 거리 합 3.3km · 이동 약 30분"),
+    ).toBeTruthy();
+  });
+
+  it("장소가 하나뿐인 Day에는 단추가 없고, 보드에는 직선 거리만 있다", async () => {
+    const { doc } = await openTrip();
+    addStop(doc, "혼자", 0, 2);
+    await userEvent.click(showAll()!);
+    await screen.findByText(/이동 약 30분/);
+    await userEvent.click(screen.getByRole("tab", { name: "Day 2" }));
+    expect(showAll()).toBeNull();
+    expect(screen.queryByRole("group", { name: "이동 방법" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: /보드 보기/ }));
+    const board = screen.getByRole("region", { name: "보드" });
+    expect(within(board).queryByText(/대중교통|이동/)).toBeNull();
+    expect(within(board).getAllByText(/직선/).length).toBeGreaterThan(0);
   });
 });

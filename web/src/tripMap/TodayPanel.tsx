@@ -3,14 +3,16 @@ import type { Pin } from "../collab/pins";
 import { formatKm } from "../geo/distance";
 import { CategoryIcon } from "../map/CategoryIcon";
 import { formatDate, type TripDay } from "../trip/days";
+import { NextTravel } from "./DayTravel";
 import { LOCATED_TEXT, type PinRow } from "./pinViews";
-import type { PlanLegs } from "./routeViews";
+import type { PlanLegs, PlanSegments } from "./routeViews";
 import {
   kakaoRouteLink,
   naverSearchLink,
   nextStopId,
   type SheetMode,
 } from "./todayViews";
+import type { TravelTimeStore } from "./travelTimeStore";
 import "./today.css";
 
 // 휴대폰 시트의 오늘 모드(결정 0049). 시안은 MobileToday.dc.html이다.
@@ -46,7 +48,8 @@ export function TodaySwitch({
 
 /**
  * 오늘 갈 곳. 다음 장소 카드와 그날 동선을 보여 준다.
- * 거리는 동선의 앞 장소에서 잰 직선 거리다. 내 위치는 쓰지 않는다.
+ * 거리와 이동 시간은 동선의 앞 장소에서 잰 것이다. 내 위치는 쓰지 않는다.
+ * 이동 시간은 다음 장소까지만 보여 준다. 나머지는 전체 일정에서 본다.
  * 숙소는 여러 날에 나와서 다녀왔다고 표시하지 않는다.
  */
 export function TodayPanel({
@@ -56,6 +59,8 @@ export function TodayPanel({
   start,
   end,
   legs,
+  segments,
+  travelTimes,
   pins,
   color,
   visited,
@@ -74,6 +79,8 @@ export function TodayPanel({
   /** 그날 밤 숙소 */
   end: PinRow | null;
   legs: PlanLegs;
+  segments: PlanSegments;
+  travelTimes: TravelTimeStore;
   pins: readonly Pin[];
   color: string;
   visited: ReadonlySet<string>;
@@ -93,6 +100,7 @@ export function TodayPanel({
   const next = rows[nextIndex] ?? null;
   const openPage = next && pageOpener(next.id);
   const nextLeg = legs.legs[nextIndex] ?? null;
+  const nextSegment = segments.legs[nextIndex] ?? null;
   const left = rows.filter((row) => !visited.has(row.id)).length;
   const measured = legs.end !== null || legs.legs.some((leg) => leg !== null);
   const pinOf = (row: PinRow) => pins.find((pin) => pin.id === row.id) ?? null;
@@ -139,6 +147,7 @@ export function TodayPanel({
             onSelect={onSelect}
             onRetry={onRetry}
           />
+          {nextSegment && <NextTravel store={travelTimes} leg={nextSegment} />}
           <RouteLinks pin={pinOf(next)} label={next.label} />
           <div className="today-actions">
             <button type="button" className="btn" onClick={() => toggle(next)}>
@@ -177,6 +186,9 @@ export function TodayPanel({
                 onSelect={onSelect}
                 onRetry={onRetry}
               />
+              {segments.end && (
+                <NextTravel store={travelTimes} leg={segments.end} />
+              )}
               <RouteLinks pin={pinOf(end)} label={end.label} />
             </>
           )}

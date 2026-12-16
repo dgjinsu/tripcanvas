@@ -9,6 +9,7 @@ import type { LineStyle } from "../map/mapView";
 import type { LineView } from "../map/mapLines";
 import type { RemoteDrag } from "../presence/awareness";
 import { dayColor } from "../trip/dayColors";
+import type { TravelLeg } from "../trip/travelTime";
 import { pinPosition, type PlaceLookup } from "./pinViews";
 
 /** 고른 Day의 선. 다른 Day는 흐리게 그린다(design-rules.md의 '핀') */
@@ -154,5 +155,37 @@ export function planLegs(
     legs: legs.slice(offset, offset + plan.stops.length),
     end: endCounts(plan) ? (legs[legs.length - 1] ?? null) : null,
     total,
+  };
+}
+
+/** 이동 시간을 물어볼 한 Day의 구간. 자리는 `PlanLegs`와 같다 */
+export interface PlanSegments {
+  /** 장소마다 앞(시작 숙소나 앞 장소)에서 오는 구간 */
+  legs: (TravelLeg | null)[];
+  /** 마지막 장소에서 끝 숙소까지 */
+  end: TravelLeg | null;
+  /** 시작부터 끝까지 빠진 구간이 없는지. 빠진 구간이 있으면 하루 합을 적지 않는다 */
+  complete: boolean;
+}
+
+/**
+ * 바로 이웃한 두 자리를 모두 알 때만 구간이 있다. `planLegs`처럼 모르는 핀을 건너뛰어 잇지 않는다.
+ * 실제로 가는 길이 아닌 시간을 보여 주지 않고, 하루 한도도 쓰지 않는다.
+ */
+export function planSegments(
+  plan: DayPlan,
+  pins: readonly Pin[],
+  places: ReadonlyMap<string, PlaceLookup>,
+): PlanSegments {
+  const positions = positionsOf(planSequence(plan), pins, places);
+  const segments = positions.map((to, index): TravelLeg | null => {
+    const from = positions[index - 1];
+    return from && to ? { from, to } : null;
+  });
+  const offset = plan.start !== null ? 1 : 0;
+  return {
+    legs: segments.slice(offset, offset + plan.stops.length),
+    end: endCounts(plan) ? (segments[segments.length - 1] ?? null) : null,
+    complete: positions.length > 1 && !positions.includes(null),
   };
 }
