@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   daySummary,
   dragSheetHeight,
+  isPinClear,
   mobileEdgeInsets,
+  mobilePinPadding,
   mobileLayer,
   sheetFitPadding,
   sheetHeights,
@@ -141,19 +143,57 @@ describe("화면 밖 커서를 붙일 가장자리", () => {
       bottom: 302,
       left: 18,
     });
-    expect(mobileEdgeInsets("sheet", "expanded", 844).bottom).toBe(650);
+    expect(mobileEdgeInsets("sheet", "expanded", 844)?.bottom).toBe(650);
   });
 
   it("핀 카드가 떠 있으면 가장 큰 카드 위에, 자리를 찍는 동안에는 취소 위에 둔다", () => {
-    expect(mobileEdgeInsets("card", "collapsed", 800).bottom).toBe(498);
-    expect(mobileEdgeInsets("placing", "expanded", 800).bottom).toBe(86);
+    expect(mobileEdgeInsets("card", "collapsed", 800)?.bottom).toBe(498);
+    expect(mobileEdgeInsets("placing", "expanded", 800)?.bottom).toBe(86);
   });
 
-  it("남는 높이가 없으면 머리줄 바로 아래에 붙인다", () => {
-    expect(mobileEdgeInsets("sheet", "expanded", 640)).toMatchObject({
-      top: 90,
-      bottom: 550,
+  it("상태 띠가 있으면 그 아래에 둔다", () => {
+    expect(mobileEdgeInsets("sheet", "collapsed", 640, 128)?.top).toBe(154);
+    // 머리줄보다 위에서 끝나면 머리줄 아래 그대로다.
+    expect(mobileEdgeInsets("sheet", "collapsed", 640, 50)?.top).toBe(90);
+  });
+
+  it("이름표를 둘 높이가 남지 않으면 감춘다", () => {
+    expect(mobileEdgeInsets("sheet", "expanded", 640)).toBeNull();
+    expect(mobileEdgeInsets("sheet", "expanded", 740)).toBeNull();
+    expect(mobileEdgeInsets("card", "collapsed", 640, 210)).toBeNull();
+    expect(mobileEdgeInsets("sheet", "collapsed", 640)).not.toBeNull();
+  });
+});
+
+describe("핀으로 옮길 때 비울 자리", () => {
+  it("핀 카드나 시트와 툴바가 덮는 만큼 비운다", () => {
+    expect(mobilePinPadding("card", "collapsed", 640)).toEqual({
+      top: 72,
+      right: 0,
+      bottom: 384,
+      left: 0,
     });
+    expect(mobilePinPadding("sheet", "collapsed", 844).bottom).toBe(284);
+    expect(mobilePinPadding("sheet", "expanded", 844, 128)).toMatchObject({
+      top: 136,
+      bottom: 632,
+    });
+  });
+
+  it("툴바까지 비우면 자리가 없을 때는 시트만 비운다", () => {
+    expect(mobilePinPadding("sheet", "expanded", 640).bottom).toBe(560);
+    expect(mobilePinPadding("card", "collapsed", 640, 300).bottom).toBe(332);
+  });
+
+  it("카드 뒤나 머리줄 아래, 화면 밖의 핀만 가려졌다고 본다", () => {
+    const size = { width: 360, height: 640 };
+    const padding = mobilePinPadding("card", "collapsed", 640);
+    const clear = (x: number, y: number) => isPinClear({ x, y }, size, padding);
+    expect(clear(180, 164)).toBe(true);
+    expect(clear(180, 240)).toBe(false);
+    expect(clear(180, 60)).toBe(false);
+    expect(clear(-20, 164)).toBe(false);
+    expect(clear(350, 164)).toBe(false);
   });
 });
 

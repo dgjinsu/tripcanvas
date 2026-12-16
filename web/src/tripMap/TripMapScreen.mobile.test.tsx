@@ -189,7 +189,7 @@ describe("휴대폰 화면 (F-10)", () => {
         },
       },
     });
-    await map();
+    const view = await map();
 
     // 넓은 화면의 검색칸은 시트에 없다.
     expect(screen.queryByRole("searchbox", { name: "장소 검색" })).toBeNull();
@@ -210,6 +210,98 @@ describe("휴대폰 화면 (F-10)", () => {
     expect(screen.queryByRole("list", { name: "검색 결과" })).toBeNull();
     expect(layer()).toBe("card");
     expect(screen.getByRole("heading", { name: "국제시장" })).toBeTruthy();
+    // 머리줄(72)과 카드(600의 60%) 사이의 가운데다.
+    expect(view.toPoint(market)).toEqual({
+      x: expect.closeTo(400, 3) as number,
+      y: expect.closeTo((72 + 240) / 2, 3) as number,
+    });
+  });
+
+  it("지도의 핀을 누르면 카드에 가려질 때만 지도를 옮긴다. 따라가는 중이면 옮기지 않는다", async () => {
+    const doc = new Y.Doc();
+    const id = createDroppedPin(
+      doc,
+      { position: { lat: 35.1, lng: 129.03 } },
+      { participantId: "p-minji", origin: "test" },
+    );
+    const { map, peer } = setup({ doc });
+    const view = await map();
+    const pin = { lat: 35.1, lng: 129.03 };
+    const tap = async () => {
+      await userEvent.click(
+        document.querySelector<HTMLElement>(`[data-pin-id="${id}"]`)!,
+      );
+      expect(layer()).toBe("card");
+    };
+    const putPinAt = (y: number) =>
+      act(() => {
+        const { center } = view.getView();
+        const at = view.toPoint(pin);
+        const moved = view.toLatLng({ x: at.x, y: at.y - y + 300 });
+        view.moveTo({ lat: moved.lat, lng: center.lng });
+      });
+
+    putPinAt(400);
+    await tap();
+    expect(view.toPoint(pin).y).toBeCloseTo(156, 3);
+    await userEvent.click(screen.getByRole("button", { name: "닫기" }));
+
+    putPinAt(120);
+    await tap();
+    expect(view.toPoint(pin).y).toBeCloseTo(120, 3);
+
+    const topbar = document.querySelector<HTMLElement>(".mobile-topbar")!;
+    act(() =>
+      setPresenceField(peer, "participant", {
+        id: "p-owner",
+        nickname: "진수",
+        color: "#2563EB",
+      }),
+    );
+    await userEvent.click(
+      within(topbar).getByRole("button", { name: /참여자/ }),
+    );
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "진수 화면 따라가기",
+      }),
+    );
+    putPinAt(400);
+    await tap();
+    expect(view.toPoint(pin).y).toBeCloseTo(400, 3);
+    expect(screen.getByRole("status", { name: "따라가기" })).toBeTruthy();
+  });
+
+  it("핀을 보고 있는 사람을 따라가면 닫힌 카드가 아니라 접은 시트에 맞춰 비켜 둔다", async () => {
+    const doc = new Y.Doc();
+    const pin = { lat: 35.1, lng: 129.03 };
+    const id = createDroppedPin(
+      doc,
+      { position: pin },
+      { participantId: "p-minji", origin: "test" },
+    );
+    const { map, peer } = setup({ doc });
+    const view = await map();
+    act(() => {
+      setPresenceField(peer, "participant", {
+        id: "p-owner",
+        nickname: "진수",
+        color: "#2563EB",
+      });
+      setPresenceField(peer, "view", { kind: "pin", pinId: id, level: 4 });
+    });
+    const topbar = document.querySelector<HTMLElement>(".mobile-topbar")!;
+    await userEvent.click(
+      within(topbar).getByRole("button", { name: /참여자/ }),
+    );
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "진수 화면 따라가기",
+      }),
+    );
+    expect(layer()).toBe("sheet");
+    // 머리줄(72)과 시트·툴바(212 + 72) 사이의 가운데다.
+    expect(view.toPoint(pin).y).toBeCloseTo((72 + 600 - 284) / 2, 3);
   });
 
   it("검색에서 지도로 돌아가면 시트가 다시 보인다", async () => {

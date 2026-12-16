@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { ConnectionState } from "../realtime/tripConnection";
 import { connectionNotice, type ConnectionNotice } from "./connectionNotice";
 import { EyeIcon, SpinnerIcon } from "./StateIcons";
@@ -46,18 +46,39 @@ export function TripStatus({
   state,
   canEdit,
   onReconnect,
+  onBottom,
   children,
 }: {
   state: ConnectionState;
   canEdit: boolean;
   onReconnect: () => void;
+  /** 띠들의 아래 끝(화면 위에서 px)이 바뀌면 부른다. 띠가 없으면 0이다. 렌더마다 같은 함수여야 한다 */
+  onBottom?: (bottom: number) => void;
   /** 그 아래에 둘 띠. 따라가기가 쓴다 */
   children?: ReactNode;
 }) {
   const notice = connectionNotice(state, canEdit);
   const banner = notice.kind === "banner" ? notice : null;
+  const ref = useRef<HTMLDivElement>(null);
+  // 글이 줄을 바꾸면 띠 높이가 달라져서 재어 알린다. jsdom에는 ResizeObserver가 없다.
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || !onBottom || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      // 화면 가득 연 패널이 띠를 숨긴 동안에는 앞의 값을 지킨다. 패널을 닫으며 지도를 옮길 때 쓴다.
+      if (element.getClientRects().length === 0) {
+        return;
+      }
+      const { offsetTop, offsetHeight } = element;
+      onBottom(offsetHeight === 0 ? 0 : offsetTop + offsetHeight);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [onBottom]);
   return (
-    <div className="trip-status">
+    <div ref={ref} className="trip-status">
       {banner && <ConnectionBanner banner={banner} onReconnect={onReconnect} />}
       {!canEdit && (
         <div className="view-only-bar" role="status" aria-label="권한">

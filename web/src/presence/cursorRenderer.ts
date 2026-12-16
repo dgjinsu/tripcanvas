@@ -60,8 +60,11 @@ export function createCursorRenderer(options: {
   map: MapView;
   /** 지도 상자와 같은 자리, 같은 크기의 층 */
   layer: HTMLElement;
-  /** 지도 크기로 가장자리 여백을 정한다. 지도 위에 뜬 것을 화면 밖 커서가 가리지 않게 한다 */
-  insets?: (size: Size) => EdgeInsets;
+  /**
+   * 지도 크기로 가장자리 여백을 정한다. 지도 위에 뜬 것을 화면 밖 커서가 가리지 않게 한다.
+   * 이름표를 둘 자리가 없으면 null이다. 그동안 화면 밖 커서를 감춘다
+   */
+  insets?: (size: Size) => EdgeInsets | null;
   /** 화면 밖 커서를 눌렀을 때. 기본은 지도를 바로 옮긴다 */
   onGoTo?: (position: LatLng) => void;
   requestFrame?: (callback: (time: number) => void) => number;
@@ -84,8 +87,15 @@ export function createCursorRenderer(options: {
   };
 
   const place = (item: Drawn, size: Size) => {
-    const placement = placeCursor(map.toPoint(item.shown), size, insets(size));
+    const room = insets(size);
+    const placement = placeCursor(
+      map.toPoint(item.shown),
+      size,
+      room ?? EDGE_INSETS,
+    );
     const { element } = item;
+    // visibility로 감추면 키보드와 낭독기도 건너뛴다.
+    element.style.visibility = !placement.inside && !room ? "hidden" : "";
     element.style.transform = `translate(${placement.x}px, ${placement.y}px)`;
     const edge = !placement.inside;
     if (item.edge !== edge) {

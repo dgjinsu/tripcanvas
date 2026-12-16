@@ -125,6 +125,24 @@ export function isRowReady(row: PasteRow): boolean {
   return row.result === null && (row.chosen !== null || row.spot !== null);
 }
 
+/**
+ * 더 할 일이 없는 결과인지. 모든 줄을 넣었거나, 고른 장소의 핀이 이미 있다.
+ * 패널을 다시 열 때 이 결과 대신 입력칸을 보여 준다.
+ */
+export function isPasteDone(
+  state: PasteState,
+  isPinned: (placeId: string) => boolean,
+): boolean {
+  return (
+    state.phase === "review" &&
+    state.rows.every(
+      (row) =>
+        row.result !== null ||
+        (row.chosen !== null && isPinned(row.chosen.placeId)),
+    )
+  );
+}
+
 /** 처음 찾을 말. 이름 줄은 이름, 읽은 링크는 제목이다. 없으면 빈 글이다 */
 function initialQuery(candidate: PastedCandidate): string {
   if (candidate.kind === "NAME") {

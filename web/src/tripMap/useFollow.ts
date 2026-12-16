@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Pin } from "../collab/pins";
-import type { MapView } from "../map/mapView";
+import type { FitPadding, MapView } from "../map/mapView";
 import type { AwarenessLike } from "../presence/awareness";
 import {
   createFollowSession,
@@ -29,6 +29,7 @@ export function useFollow({
   pins,
   places,
   fitPadding,
+  pinPadding,
   mapHidden,
   onStart,
   onAppMove,
@@ -38,10 +39,15 @@ export function useFollow({
   pins: readonly Pin[];
   places: ReadonlyMap<string, PlaceLookup>;
   fitPadding: number;
+  /** 남을 따라 핀으로 옮길 때 비울 자리. 렌더마다 같은 함수여야 한다. 없으면 가운데에 둔다 */
+  pinPadding: ((height: number) => FitPadding) | null;
   /** 지도를 덮는 화면(보드)이 열렸다. 따라가기를 멈춘다 */
   mapHidden: boolean;
-  /** 따라가기를 시작하기 전에 부른다. 지도가 보이게 한다 */
-  onStart: () => void;
+  /**
+   * 따라가기를 시작하기 전에 부른다. 지도가 보이게 한다.
+   * 그 뒤의 화면에 맞는 pinPadding을 돌려준다. 다시 그리기 전에 지도를 옮길 수 있어서다
+   */
+  onStart: () => ((height: number) => FitPadding) | null;
   /** createViewTracker의 onAppMove와 같다. 처음 받은 함수만 쓴다 */
   onAppMove: () => void;
 }): Follow {
@@ -50,6 +56,8 @@ export function useFollow({
   );
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot);
 
+  // setPins가 바로 지도를 옮길 수 있어 먼저 넣는다.
+  useEffect(() => session.setPinPadding(pinPadding), [session, pinPadding]);
   useEffect(
     () =>
       session.setPins({
@@ -99,7 +107,7 @@ export function useFollow({
       session.stop();
       return;
     }
-    onStart();
+    session.setPinPadding(onStart());
     session.start(participantId);
   };
   return { state, move: session.move, toggle, stop };
