@@ -71,6 +71,13 @@ loc=$(c -o /dev/null -w '%{redirect_url}' "$ORIGIN/oauth2/authorization/kakao")
 check "카카오 로그인 리다이렉트 주소가 공개 주소다" 'echo "$loc" | grep -qF "redirect_uri=$ORIGIN/login/oauth2/code/kakao&"'
 c -o "$tmp/actuator" "$ORIGIN/actuator/prometheus"
 check "/actuator는 바깥에서 닿지 않는다" '! grep -q "jvm_memory" "$tmp/actuator"'
+# 주소를 꾸민 머리글로 호출 제한을 피하지 못한다(결정 0045). 한 주소는 초대 확인을 한꺼번에 120번까지 부른다.
+code=$(c -o /dev/null -w '%{http_code}\n' -H "X-Forwarded-For: 198.51.100.1" -H "Forwarded: for=198.51.100.1" \
+  "$ORIGIN/api/invites/smoke?n=[1-200]" | sort | uniq -c | tr -s ' \n' ' ')
+check "초대 확인을 200번 부르면 막힌다 ($code)" 'echo "$code" | grep -q " 404" && echo "$code" | grep -q " 429"'
+code=$(c -D "$tmp/limited" -o /dev/null -w '%{http_code}' -H "X-Forwarded-For: 198.51.100.2" \
+  -H "X-Real-IP: 198.51.100.2" -H "Forwarded: for=198.51.100.2" "$ORIGIN/api/invites/smoke")
+check "머리글로 주소를 바꿔 적어도 막힌다 ($code)" '[ "$code" = 429 ] && grep -qi "^retry-after: [0-9]" "$tmp/limited"'
 
 echo "== 실시간 서버"
 c --http1.1 -i -N --max-time 3 \

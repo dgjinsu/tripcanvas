@@ -167,16 +167,37 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 저장소 안의 이름은 `PhotoStorage.tripPrefix(...)`로 시작한다. 다른 곳에 두면 정리에서 빠진다.
 - 할 일 테이블(`trip_photo_cleanup`)은 엔티티 없이 SQL로 다룬다.
 
+## 호출 제한 (`limit`)
+
+[결정 0045](../docs/decisions/0045-api-rate-limit-in-memory.md)와 `docs/architecture.md`의 '호출 제한'을 옮긴다.
+
+- **카카오나 바깥 페이지를 부르는 API, 로그인 없이 부르는 API를 더하면 `@RateLimited(묶음)`을 붙인다.** 빠뜨리면 세지 않는다.
+- `RateLimitInterceptor`가 인증 뒤, 본문을 읽기 전에 센다. 경로가 아니라 부를 메서드의 애너테이션을 본다.
+- `RateLimiter`는 키마다 시각 하나만 메모리에 둔다. 다 채워진 기록은 1분마다 지운다.
+- 주소는 `request.getRemoteAddr()`로만 읽는다. **`X-Forwarded-For`, `X-Real-IP`를 직접 읽지 않는다.** 개발 서버에서는 누구나 꾸밀 수 있다.
+- `server.request.header.forwarded.naming`은 `x-forwarded` 그대로 둔다. Nginx가 `Forwarded` 머리글은 지우지 않는다.
+- 막은 횟수는 지표 `tripcanvas_rate_limit_rejected_total{limit, scope}`다. `limit`은 묶음, `scope`는 `person`이나 `address`다. 주소와 참여자 id는 지표와 로그에 남기지 않는다.
+
+설정은 `application.yml`의 `tripcanvas.rate-limit.{묶음}.{person|address}`다. 기본값은 `docs/architecture.md`의 표와 같다. `person`이나 `address`를 빼면 그쪽은 세지 않는다.
+
+| 설정 | 뜻 |
+| --- | --- |
+| `capacity` | 쉬었다가 한꺼번에 부를 수 있는 횟수 |
+| `refill-per-minute` | 1분마다 다시 채워지는 횟수. 하루에 많아야 `capacity + refill-per-minute × 1440`번이다 |
+
+- 환경 변수로도 바꾼다. 예: `TRIPCANVAS_RATELIMIT_PLACES_PERSON_CAPACITY=100000`.
+- 기본값을 바꾸면 결정 0045의 계산과 `docs/architecture.md`의 표를 함께 본다.
+
 ## 오류
 
 - 오류는 `ApiException(ErrorCode, 설명)`으로 던진다. `error/ApiExceptionHandler`가 ProblemDetail(`application/problem+json`)에 `code`를 붙여 돌려준다.
 - 보안 필터의 401·403도 `auth/ProblemSupport`가 같은 처리기로 넘긴다.
-- `code`는 `docs/architecture.md` 'API'의 M2 ~ M5 오류 표에 있는 것만 쓴다. 새 코드가 필요하면 문서부터 고친다.
+- `code`는 `docs/architecture.md` 'API'의 오류 표에 있는 것만 쓴다. 새 코드가 필요하면 문서부터 고친다.
 - `KAKAO_UNAVAILABLE`(502)은 카카오 로컬 API가 실패했을 때다. 카카오의 4xx·5xx, 3초 시간 초과, 연결 실패, 한도 초과, 약속과 다른 응답을 모두 이것으로 바꾼다. 우리 입력 오류는 카카오를 부르기 전에 400 `VALIDATION`으로 막는다.
 
 ## 코드 구조
 
-- 기능별 패키지로 나눈다: `auth`, `error`, `trip`, `participant`, `invite`, `place`, `preview`, `photo`.
+- 기능별 패키지로 나눈다: `auth`, `error`, `limit`, `trip`, `participant`, `invite`, `place`, `preview`, `photo`.
 - `place`는 카카오 로컬 API를 대신 부른다. `PlaceController`가 입력을 확인하고, `KakaoLocalClient`가 카카오를 불러 응답 모양(`PlaceDtos`)으로 옮긴다. 카카오 응답의 모양은 `KakaoLocalClient` 밖으로 내보내지 않는다.
 - 요청·응답 모양은 패키지마다 `…Dtos`의 record로 둔다. 이름과 모양은 `docs/architecture.md`의 'API'를 그대로 따른다.
 - 엔티티는 기본 생성자를 `protected`로 두고, 바꿀 수 있는 필드에만 setter를 둔다.
@@ -193,6 +214,9 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 참여자 토큰은 DB에 그 참여자가 있어야 받는다. 여행 내용과 상관없는 테스트는 `TestTrips`로 여행과 참여자 행을 넣고 토큰을 받는다(`token(권한)`, `newMember(권한)`, `join(여행 id, 권한)`).
 - 사진 저장소는 `TestcontainersConfiguration`의 RustFS 컨테이너(`rustfs/rustfs:1.0.7`)다. 테스트는 사진 한 장 64KB, 여행 하나 150KB로 상한을 줄인다(`ApiIntegrationTest`). 서버는 앞 바이트만 보므로 앞머리만 맞춘 작은 파일로 시험한다.
 - 사진 정리의 주기 작업은 테스트에서 돌지 않는다(`cleanup-interval=1d`). `PhotoCleanupTest`가 `run()`을 직접 부르고, `run_after`를 앞당겨 기다리는 시간을 건너뛴다.
+- 호출 제한은 테스트에서 장소 API를 사람마다 60번, 초대 API를 주소마다 500번으로 바꾼다(`ApiIntegrationTest`). 한 토큰으로 장소 API를 60번 넘게 부르는 테스트를 쓰지 않는다.
+  - 주소로 막히는 것은 MockMvc의 `setRemoteAddr`로 다른 주소를 써서 시험한다. 다른 테스트가 쓰는 127.0.0.1을 다 쓰지 않는다.
+  - Nginx 뒤의 주소는 `limit/ForwardedAddressTest`가 본다. 운영 설정이 달라 DB 없이 작은 컨텍스트를 따로 띄운다.
 - 링크 미리보기가 읽는 사이트는 `FakeSitesConfiguration`이 흉내 낸다. 실제 DNS와 인터넷을 쓰지 않는다.
   - 공용 사이트는 127.0.0.2의 `FakeSiteServer`이고 `*.site.test` 이름으로 부른다. 테스트의 `AddressGuard`는 운영 규칙에서 이 주소 하나만 통과시킨다.
   - 내부망 서버는 127.0.0.1의 `FakeSiteServer`다. 차단 테스트는 여기에 요청이 하나도 오지 않았는지 본다.
