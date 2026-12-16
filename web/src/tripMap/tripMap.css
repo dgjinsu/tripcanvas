@@ -39,6 +39,7 @@
 
 .trip-title {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 15px;
   font-weight: 700;
 }
@@ -430,8 +431,12 @@
   gap: 10px;
 }
 
-.paste-row-head input[type="checkbox"] {
-  flex: 0 0 18px;
+.paste-check {
+  display: flex;
+  flex: none;
+}
+
+.paste-check input {
   width: 18px;
   height: 18px;
   margin: 2px 0 0;
@@ -662,7 +667,7 @@
  */
 @media (max-width: 767px) {
   .trip-screen {
-    --sheet-h: 200px;
+    --sheet-h: 212px;
     --float-shadow: 0 2px 8px rgba(16, 24, 40, 0.18);
   }
 
@@ -783,7 +788,7 @@
     flex: none;
     align-items: center;
     justify-content: center;
-    height: 32px;
+    height: 44px;
     margin: 0 -16px -12px;
     padding: 0;
     border: 0;
@@ -812,7 +817,7 @@
   /* Day 탭은 시트 위에 붙어 스크롤해도 남는다 */
   .trip-card .tabs {
     position: sticky;
-    top: 32px;
+    top: 44px;
     z-index: 1;
     flex-wrap: nowrap;
     gap: 4px;
@@ -1000,6 +1005,49 @@
     background: transparent;
     color: var(--text);
     cursor: pointer;
+  }
+
+  .category-pick,
+  .paste-category {
+    height: 44px;
+  }
+
+  .category-pick {
+    padding: 0 14px;
+  }
+
+  /* 입력 글자가 16px보다 작으면 iOS가 칸을 누를 때 화면을 키운다 */
+  .input.small,
+  .paste-category {
+    font-size: 16px;
+  }
+
+  /* 체크 칸은 그대로 두고 누르는 자리만 넓힌다 */
+  .paste-check {
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: -10px -13px -10px -13px;
+  }
+
+  .paste-check input {
+    margin: 0;
+  }
+
+  .paste-choice {
+    min-height: 44px;
+  }
+
+  .paste-row-text a,
+  .pin-facts a {
+    display: inline-block;
+    min-height: 44px;
+    line-height: 44px;
+  }
+
+  .pin-facts:has(a) {
+    align-items: center;
   }
 
   .mobile-search .input {

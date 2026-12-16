@@ -15,6 +15,7 @@
 .pin-page-people {
   display: flex;
   flex: 1;
+  min-width: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px 10px;
@@ -25,12 +26,15 @@
 }
 
 .pin-page-people li {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
 .pin-page-people i {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -38,6 +42,7 @@
 
 .pin-page-title {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 22px;
   font-weight: 700;
 }

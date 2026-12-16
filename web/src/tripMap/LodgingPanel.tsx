@@ -15,6 +15,7 @@ import {
   type LodgingSort,
 } from "./lodgingViews";
 import { urlHost } from "./pasteReview";
+import { VoteButton } from "./VoteButton";
 import { VoterAvatars } from "./VoterAvatars";
 import "./lodging.css";
 
@@ -129,7 +130,7 @@ export function LodgingPanel({
       className="card lodging-panel"
       aria-labelledby={`${id}-title`}
     >
-      <div className="row spread">
+      <div className="row spread head-row">
         <div>
           <h2 id={`${id}-title`} className="lodging-title">
             숙소 후보 {rows.length}곳
@@ -257,19 +258,36 @@ export function LodgingPanel({
             " 숙소 링크를 붙여 넣거나 장소의 카테고리를 숙소로 바꿔 보세요."}
         </p>
       ) : (
-        <table className="lodging-table" aria-labelledby={`${id}-title`}>
-          <thead>
-            <tr>
+        // 좁으면 표를 카드로 펼친다(display: block). 그때도 낭독기가 표로 읽게 역할을 적는다.
+        <table
+          role="table"
+          className="lodging-table"
+          aria-labelledby={`${id}-title`}
+        >
+          <thead role="rowgroup">
+            <tr role="row">
               {/* 너비는 lodging.css가 정한다 */}
-              <th scope="col">숙소</th>
-              <th scope="col">1박 가격</th>
-              <th scope="col">동선 중심까지</th>
-              <th scope="col">가까운 역</th>
-              <th scope="col">투표</th>
-              <th scope="col">메모</th>
+              <th role="columnheader" scope="col">
+                숙소
+              </th>
+              <th role="columnheader" scope="col">
+                1박 가격
+              </th>
+              <th role="columnheader" scope="col">
+                동선 중심까지
+              </th>
+              <th role="columnheader" scope="col">
+                가까운 역
+              </th>
+              <th role="columnheader" scope="col">
+                투표·확정
+              </th>
+              <th role="columnheader" scope="col">
+                메모
+              </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {sorted.map((row) => (
               <LodgingTableRow
                 key={row.id}
@@ -431,8 +449,8 @@ function LodgingTableRow({
   const rejected = state.status === "rejected";
   const confirmText = state.status === "confirmed" ? "밤 더 고르기" : "확정";
   return (
-    <tr className={rejected ? "lodging-rejected" : undefined}>
-      <th scope="row">
+    <tr role="row" className={rejected ? "lodging-rejected" : undefined}>
+      <th role="rowheader" scope="row">
         <div className="lodging-name">
           <LodgingPhoto key={row.imageUrl} url={row.imageUrl} />
           <div className="lodging-name-text">
@@ -480,37 +498,10 @@ function LodgingTableRow({
                 )}
               </span>
             )}
-            {canEdit && canConfirm && (
-              <span className="row">
-                <button
-                  type="button"
-                  className={
-                    state.status === "candidate"
-                      ? "btn small dark"
-                      : "btn small"
-                  }
-                  data-nights-opener={row.id}
-                  aria-label={`${row.label} ${confirmText}`}
-                  onClick={onConfirm}
-                >
-                  {confirmText}
-                </button>
-                {state.status === "confirmed" && (
-                  <button
-                    type="button"
-                    className="btn small"
-                    aria-label={`${row.label} 확정 되돌리기`}
-                    onClick={() => onUnconfirm(row.id, state.nights)}
-                  >
-                    확정 되돌리기
-                  </button>
-                )}
-              </span>
-            )}
           </div>
         </div>
       </th>
-      <td>
+      <td role="cell">
         {canEdit ? (
           <PriceField
             label={`${row.label} 1박 가격`}
@@ -523,7 +514,7 @@ function LodgingTableRow({
           <span className="faint">적지 않았어요</span>
         )}
       </td>
-      <td>
+      <td role="cell">
         {row.centerDistance !== null ? (
           <span>직선 {formatKm(row.centerDistance)}</span>
         ) : (
@@ -532,33 +523,54 @@ function LodgingTableRow({
           </span>
         )}
       </td>
-      <td>
+      <td role="cell">
         <StationCell
           label={row.label}
           station={station}
           onRetry={onRetryStation}
         />
       </td>
-      <td>
+      <td role="cell">
         <div className="lodging-votes">
           <div className="lodging-vote">
             <strong>{row.voters.length}표</strong>
             {canEdit && state.status !== "confirmed" && (
-              <button
-                type="button"
-                className={voted ? "btn small vote voted" : "btn small vote"}
-                aria-pressed={voted}
-                aria-label={`${row.label}에 ${voted ? "투표함" : "투표"}`}
-                onClick={() => onVote(row.id, !voted)}
-              >
-                {voted ? "투표함" : "투표"}
-              </button>
+              <VoteButton
+                voted={voted}
+                label={row.label}
+                onVote={(on) => onVote(row.id, on)}
+              />
             )}
           </div>
           <VoterAvatars ids={row.voters} participants={participants} max={3} />
+          {canEdit && canConfirm && (
+            <span className="lodging-decide">
+              <button
+                type="button"
+                className={
+                  state.status === "candidate" ? "btn small dark" : "btn small"
+                }
+                data-nights-opener={row.id}
+                aria-label={`${row.label} ${confirmText}`}
+                onClick={onConfirm}
+              >
+                {confirmText}
+              </button>
+              {state.status === "confirmed" && (
+                <button
+                  type="button"
+                  className="btn small"
+                  aria-label={`${row.label} 확정 되돌리기`}
+                  onClick={() => onUnconfirm(row.id, state.nights)}
+                >
+                  확정 되돌리기
+                </button>
+              )}
+            </span>
+          )}
         </div>
       </td>
-      <td>
+      <td role="cell">
         {canEdit ? (
           <MemoField
             label={`${row.label} 한 줄 메모`}

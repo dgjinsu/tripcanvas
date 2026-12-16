@@ -36,6 +36,12 @@
   color: #fff;
 }
 
+.follow-bar > span,
+.follow-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .follow-stop {
   flex: none;
   height: 28px;

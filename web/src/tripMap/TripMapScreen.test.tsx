@@ -553,6 +553,24 @@ describe("여행 지도 화면", () => {
     expect(onUnknownParticipant).toHaveBeenCalledTimes(1);
   });
 
+  it("Day와 후보 탭은 화살표와 Home, End로 옮기고 Tab은 고른 탭에만 멈춘다", async () => {
+    setup();
+    const tab = (name: RegExp) => screen.getByRole("tab", { name });
+    act(() => tab(/^Day 1$/).focus());
+    await userEvent.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(tab(/^Day 2$/));
+    expect(tab(/^Day 2$/).getAttribute("aria-selected")).toBe("true");
+    expect(tab(/^Day 2$/).tabIndex).toBe(0);
+    expect(tab(/^Day 1$/).tabIndex).toBe(-1);
+
+    await userEvent.keyboard("{End}");
+    expect(document.activeElement).toBe(tab(/^후보/));
+    await userEvent.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(tab(/^Day 1$/));
+    await userEvent.keyboard("{ArrowLeft}{Home}");
+    expect(tab(/^Day 1$/).getAttribute("aria-selected")).toBe("true");
+  });
+
   it("보기 권한이어도 Esc로 카드를 닫는다", async () => {
     const { doc, map } = setup({ role: "VIEW" });
     await map();
@@ -567,7 +585,7 @@ describe("여행 지도 화면", () => {
     await userEvent.click(
       within(screen.getByRole("list", { name: "후보 목록" })).getByRole(
         "button",
-        { name: /gukje/ },
+        { name: /^gukje(?!.*다시 찾기)/ },
       ),
     );
     expect(screen.getByRole("button", { name: "닫기" })).toBeTruthy();
@@ -1201,7 +1219,7 @@ describe("붙여넣기로 후보 모으기(F-11)", () => {
     expect(within(panel).getByRole<HTMLInputElement>("checkbox").disabled).toBe(
       true,
     );
-    await userEvent.click(within(panel).getByRole("button", { name: "보기" }));
+    await userEvent.click(within(panel).getByRole("button", { name: /보기$/ }));
     expect(screen.getByRole("region", { name: /국제시장/ })).toBeTruthy();
     expect(readPins(doc).map((p) => p.id)).toEqual([existing]);
   });
@@ -1231,7 +1249,7 @@ describe("붙여넣기로 후보 모으기(F-11)", () => {
     await within(panel).findByText(/찾은 장소가 없어요/);
 
     await userEvent.click(
-      within(panel).getByRole("button", { name: "지도에서 직접 찍기" }),
+      within(panel).getByRole("button", { name: /지도에서 직접 찍기$/ }),
     );
     // 찍는 동안의 우클릭은 바로 핀을 만들지 않고 이 줄의 자리가 된다.
     act(() => view.fireContextMenu({ lat: 35.2, lng: 129.1 }));

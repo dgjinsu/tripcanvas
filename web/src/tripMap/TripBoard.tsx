@@ -267,6 +267,7 @@ export function TripBoard({
           <button
             type="button"
             className="btn small"
+            aria-label={`${row.label} 다시 찾기`}
             onClick={() => onRetry(row)}
           >
             다시 찾기

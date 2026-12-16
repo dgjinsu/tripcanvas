@@ -320,7 +320,12 @@ function PlaceHead({
         </span>
       </button>
       {row.located === "error" && (
-        <button type="button" className="btn" onClick={() => onRetry(row)}>
+        <button
+          type="button"
+          className="btn"
+          aria-label={`${row.label} 다시 찾기`}
+          onClick={() => onRetry(row)}
+        >
           다시 찾기
         </button>
       )}

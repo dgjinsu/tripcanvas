@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
 import {
@@ -49,6 +50,7 @@ import { unvote, vote } from "../collab/votes";
 import type { TripFormValues } from "../trip/tripForm";
 import { Link } from "react-router";
 import { periodImpact } from "./periodEdit";
+import { nextTabIndex } from "./tabKeys";
 import { isLatLng, type LatLng } from "../geo/latLng";
 import { LineLayer } from "../map/LineLayer";
 import { MapCanvas } from "../map/MapCanvas";
@@ -1565,7 +1567,7 @@ function TripHeader({
       <Link className="back-link" to="/">
         ← 내 여행
       </Link>
-      <div className="row spread">
+      <div className="row spread head-row">
         <h1 className="trip-title">{trip.title}</h1>
         {onOpenSettings && (
           <button type="button" className="btn small" onClick={onOpenSettings}>
@@ -1609,14 +1611,40 @@ function TripTabs({
   renderDay: (day: TripDay) => ReactNode;
 }) {
   const id = useId();
+  const list = useRef<HTMLDivElement>(null);
   const day = days.find((d) => d.number === selected);
+
+  // 탭 목록은 Tab 한 번으로 지나가고, 안에서는 화살표와 Home, End로 옮긴다.
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
+      return;
+    }
+    const tabs = [...days.map((d) => d.number), CANDIDATES_TAB];
+    const next = nextTabIndex(event.key, tabs.indexOf(selected), tabs.length);
+    const number = next === null ? undefined : tabs[next];
+    if (next === null || number === undefined) {
+      return;
+    }
+    event.preventDefault();
+    setSelected(number);
+    list.current
+      ?.querySelectorAll<HTMLElement>('[role="tab"]')
+      .item(next)
+      .focus();
+  };
 
   if (today && day) {
     return today(day);
   }
   return (
     <div className="trip-tabs">
-      <div className="tabs" role="tablist" aria-label="Day와 후보">
+      <div
+        ref={list}
+        className="tabs"
+        role="tablist"
+        aria-label="Day와 후보"
+        onKeyDown={onKeyDown}
+      >
         {days.map((d) => (
           <button
             key={d.number}
@@ -1624,6 +1652,7 @@ function TripTabs({
             role="tab"
             id={`${id}-tab-${d.number}`}
             aria-selected={d.number === selected}
+            tabIndex={d.number === selected ? 0 : -1}
             aria-controls={`${id}-panel`}
             className={
               dropTarget?.kind === "day" && dropTarget.day === d.number
@@ -1641,6 +1670,7 @@ function TripTabs({
           role="tab"
           id={`${id}-tab-${CANDIDATES_TAB}`}
           aria-selected={selected === CANDIDATES_TAB}
+          tabIndex={selected === CANDIDATES_TAB ? 0 : -1}
           aria-controls={`${id}-panel`}
           className={
             dropTarget?.kind === "unscheduled" ? "tab drop-over" : "tab"

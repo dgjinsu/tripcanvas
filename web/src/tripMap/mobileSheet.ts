@@ -10,7 +10,7 @@ export const MOBILE_QUERY = "(max-width: 767px)";
 export type SheetSize = "collapsed" | "expanded";
 
 /** 접은 시트 높이(px). design-rules.md의 '휴대폰 배치' */
-export const SHEET_COLLAPSED = 200;
+export const SHEET_COLLAPSED = 212;
 /** 펼친 시트 높이(px). 화면이 낮으면 위 머리줄 아래까지만 편다 */
 export const SHEET_EXPANDED = 560;
 /** 지도 위 머리줄(위 여백 12 + 높이 44 + 아래 여백 16)이 차지하는 높이 */

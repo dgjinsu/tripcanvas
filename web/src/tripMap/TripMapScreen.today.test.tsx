@@ -337,7 +337,7 @@ describe("오늘 모드: 다음 장소와 다녀왔어요", () => {
 
     const card = nextCard();
     expect(
-      await within(card).findByRole("button", { name: "다시 찾기" }),
+      await within(card).findByRole("button", { name: /다시 찾기$/ }),
     ).toBeTruthy();
     const href = (name: RegExp) =>
       within(card).getByRole("link", { name }).getAttribute("href");

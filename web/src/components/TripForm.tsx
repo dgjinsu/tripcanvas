@@ -54,11 +54,16 @@ export function TripForm({
   const set = (name: keyof TripFormValues) => (value: string) =>
     setValues((v) => ({ ...v, [name]: value }));
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitted(true);
     setServerError(null);
     if (!result.ok) {
+      // 고칠 첫 칸으로 간다. 화면에 놓인 순서로 찾는다.
+      const { errors: found } = result;
+      [...event.currentTarget.querySelectorAll("input")]
+        .find((input) => input.name in found)
+        ?.focus();
       return;
     }
     setSending(true);
