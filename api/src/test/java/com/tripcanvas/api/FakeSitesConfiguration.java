@@ -4,10 +4,12 @@ import com.tripcanvas.api.preview.AddressGuard;
 import com.tripcanvas.api.preview.HostResolver;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -67,9 +69,20 @@ public class FakeSitesConfiguration {
         private static final Pattern LITERAL = Pattern.compile("[0-9.]+|\\[?[0-9a-fA-F:.]*:[0-9a-fA-F:.]*]?");
 
         private final Map<String, InetAddress[]> names = new ConcurrentHashMap<>();
+        private final Map<String, Deque<InetAddress[]>> onceAnswers = new ConcurrentHashMap<>();
         private final List<String> lookups = new CopyOnWriteArrayList<>();
 
+        /** 다음 한 번만 이 주소로 답한다. 그다음부터는 {@link #put}으로 정한 주소다. 답이 바뀌는 DNS를 흉내 낸다. */
+        public void answerOnce(String host, String... addresses) {
+            onceAnswers.computeIfAbsent(host.toLowerCase(Locale.ROOT), key -> new ConcurrentLinkedDeque<>())
+                    .add(parse(addresses));
+        }
+
         public void put(String host, String... addresses) {
+            names.put(host.toLowerCase(Locale.ROOT), parse(addresses));
+        }
+
+        private static InetAddress[] parse(String... addresses) {
             InetAddress[] resolved = new InetAddress[addresses.length];
             for (int i = 0; i < addresses.length; i++) {
                 try {
@@ -78,7 +91,7 @@ public class FakeSitesConfiguration {
                     throw new IllegalArgumentException(addresses[i], e);
                 }
             }
-            names.put(host.toLowerCase(Locale.ROOT), resolved);
+            return resolved;
         }
 
         public List<String> lookups() {
@@ -93,6 +106,11 @@ public class FakeSitesConfiguration {
         public InetAddress[] resolve(String host) throws UnknownHostException {
             String name = host.toLowerCase(Locale.ROOT);
             lookups.add(name);
+            Deque<InetAddress[]> once = onceAnswers.get(name);
+            InetAddress[] next = once == null ? null : once.poll();
+            if (next != null) {
+                return next;
+            }
             InetAddress[] known = names.get(name);
             if (known != null) {
                 return known.clone();
