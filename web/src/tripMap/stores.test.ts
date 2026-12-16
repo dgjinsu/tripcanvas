@@ -12,6 +12,7 @@ import {
   createRemotePinStore,
   createRouteStore,
   createVotesStore,
+  LOOKUP_NOTIFY_MS,
 } from "./stores";
 
 const place = (placeId: string): Place => ({
@@ -123,6 +124,38 @@ describe("카카오 핀 다시 찾기 저장소", () => {
     store.ensure(refs);
     store.retry(refs[1]!);
     expect(resolver.resolveKakaoPin).toHaveBeenCalledTimes(2);
+  });
+
+  it("잇달아 찾으면 알림을 모은다. 값은 바로 바뀌고 마지막 알림은 빠지지 않는다", () => {
+    vi.useFakeTimers();
+    try {
+      const { resolver, known } = fakeResolver();
+      const store = createPlaceLookupStore(resolver);
+      const listener = vi.fn();
+      store.subscribe(listener);
+      const refs = Array.from({ length: 30 }, (_, i) => ({
+        placeId: `k${i}`,
+        query: "시장",
+      }));
+      for (const { placeId } of refs) {
+        known.set(placeId, place(placeId));
+      }
+      store.ensure(refs);
+      expect(store.getSnapshot().size).toBe(30);
+      expect(listener).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(LOOKUP_NOTIFY_MS);
+      expect(listener).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(LOOKUP_NOTIFY_MS * 5);
+      expect(listener).toHaveBeenCalledTimes(2);
+
+      // 한참 뒤의 변경은 기다리지 않고 알린다.
+      known.set("late", place("late"));
+      store.ensure([{ placeId: "late", query: "시장" }]);
+      expect(listener).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("실패는 다시 찾을 수 있다", async () => {

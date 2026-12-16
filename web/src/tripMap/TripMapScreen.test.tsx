@@ -287,6 +287,83 @@ describe("여행 지도 화면", () => {
     );
   });
 
+  describe("카카오 핀이 많은 여행을 열 때", () => {
+    /** 직접 핀 20개와 카카오 핀 20개. 카카오 검색은 release를 부를 때까지 답하지 않는다 */
+    function openBigTrip() {
+      const doc = new Y.Doc();
+      const by = { participantId: "p-owner", origin: "remote" };
+      for (let i = 0; i < 20; i += 1) {
+        createDroppedPin(doc, { position: { lat: 35.2, lng: 129.1 } }, by);
+        createKakaoPin(doc, { placeId: `k${i}`, query: `place${i}` }, by);
+      }
+      const screen = setup({ doc });
+      const release: (() => void)[] = [];
+      vi.stubGlobal("fetch", (url: string) => {
+        const query = new URL(url, "http://x").searchParams.get("query") ?? "";
+        const placeId = query.replace("place", "k");
+        return new Promise<Response>((resolve) =>
+          release.push(() =>
+            resolve(
+              Response.json({ places: [{ ...market, placeId }], isEnd: true }),
+            ),
+          ),
+        );
+      });
+      const answerAll = async () => {
+        await waitFor(() => {
+          release.splice(0).forEach((answer) => answer());
+          expect(
+            document.querySelectorAll('[aria-label="국제시장"][data-pin-id]'),
+          ).toHaveLength(20);
+        });
+      };
+      return { ...screen, answerAll };
+    }
+
+    it("아는 자리로 먼저 맞추고, 다 찾으면 모두 보이게 다시 맞춘다", async () => {
+      const { map, answerAll } = openBigTrip();
+      const view = await map();
+      expect(view.fitBounds).toHaveBeenCalledTimes(1);
+      expect(view.fitBounds.mock.lastCall?.[0]).toHaveLength(20);
+
+      await answerAll();
+      await waitFor(() => expect(view.fitBounds).toHaveBeenCalledTimes(2));
+      expect(view.fitBounds.mock.lastCall?.[0]).toHaveLength(40);
+    });
+
+    it("그사이 지도를 움직였으면 다시 맞추지 않는다", async () => {
+      const { map, answerAll } = openBigTrip();
+      const view = await map();
+      act(() => view.moveTo({ lat: 35.25, lng: 129.2 }));
+      await answerAll();
+      expect(view.fitBounds).toHaveBeenCalledTimes(1);
+    });
+
+    it("핀을 끄는 중에 다 찾아도 지도를 옮기지 않아 놓은 자리가 그대로 써진다", async () => {
+      const { map, doc, answerAll } = openBigTrip();
+      const view = await map();
+      const pin = readPins(doc).find((p) => p.kind === "dropped")!;
+      const from = view.toPoint({ lat: 35.2, lng: 129.1 });
+      const button = pinElement(pin.id)!;
+      act(() => {
+        firePointer(button, "pointerdown", from.x, from.y);
+        firePointer(button, "pointermove", from.x + 50, from.y);
+      });
+      const expected = view.toLatLng({ x: from.x + 60, y: from.y });
+
+      await answerAll();
+      expect(view.fitBounds).toHaveBeenCalledTimes(1);
+      act(() => {
+        firePointer(button, "pointermove", from.x + 60, from.y);
+        firePointer(button, "pointerup", from.x + 60, from.y);
+      });
+      const moved = readPins(doc).find((p) => p.id === pin.id);
+      expect(moved?.kind === "dropped" && moved.position?.lng).toBeCloseTo(
+        expected.lng,
+      );
+    });
+  });
+
   it("남이 넣은 카카오 핀은 이 화면이 검색어로 다시 찾고, 못 찾으면 목록에만 둔다", async () => {
     const doc = new Y.Doc();
     const { api, map } = setup({
