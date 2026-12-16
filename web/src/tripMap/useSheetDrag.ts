@@ -33,6 +33,8 @@ export interface SheetDrag {
 export function useSheetDrag(
   size: SheetSize,
   onSize: (size: SheetSize) => void,
+  /** 지도 위 상태 띠의 아래 끝(px). 띠가 없으면 0이다 */
+  statusBottom: number,
 ): SheetDrag {
   const gesture = useRef<Gesture | null>(null);
   const [height, setHeight] = useState<number | null>(null);
@@ -50,7 +52,7 @@ export function useSheetDrag(
           size,
           event.clientY - g.startY,
           g.velocity,
-          sheetHeights(window.innerHeight),
+          sheetHeights(window.innerHeight, statusBottom),
         ),
       );
     }
@@ -64,7 +66,7 @@ export function useSheetDrag(
           return;
         }
         const sheet = event.currentTarget.closest<HTMLElement>("[data-sheet]");
-        const heights = sheetHeights(window.innerHeight);
+        const heights = sheetHeights(window.innerHeight, statusBottom);
         gesture.current = {
           pointerId: event.pointerId,
           startY: event.clientY,
@@ -90,7 +92,7 @@ export function useSheetDrag(
           dragSheetHeight(
             g.startHeight,
             event.clientY - g.startY,
-            sheetHeights(window.innerHeight),
+            sheetHeights(window.innerHeight, statusBottom),
           ),
         );
       },
