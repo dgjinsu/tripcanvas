@@ -363,6 +363,19 @@ perf/
 - 휴대폰 화면 테스트는 `TripMapScreen.mobile.test.tsx`다. `matchMedia`를 바꿔 끼운다. jsdom은 CSS를 모르니 숨긴 요소도 DOM에 있다.
 - 실제 배치는 브라우저 도구의 `resize_window`(mobile 프리셋)로 본다.
 
+## 오늘 모드 (결정 0049)
+
+휴대폰 시트에서 오늘 갈 곳만 본다. 코드는 `tripMap/today*`, `TodayPanel.tsx`, `useToday.ts`에 있다.
+
+- 오늘은 한국 시각의 날짜다(`seoulDate`). 여행 목록의 `todayDate`는 기기 시간대라서 쓰지 않는다. `useToday`가 자정과 `visibilitychange`에 다시 센다.
+- 시각은 `TripMapScreen`의 `now`로 바꿔 끼운다. 렌더마다 같은 함수를 넘긴다.
+- 사람이 탭을 고르지 않았으면 고른 탭은 `null`이다. 그때는 오늘 Day, 여행 기간 밖이면 Day 1을 보여 준다. 데스크톱도 같다.
+- `오늘`과 `전체 일정`은 화면 상태다(`SheetMode`). `오늘`이면 `TripTabs`가 탭 대신 `TodayPanel`을 그린다. 고른 Day가 오늘이라 지도의 선과 핀도 오늘을 진하게 그린다.
+- 다녀왔어요는 `createVisitedStore`가 `tripcanvas.visited.{여행 id}`에 핀 id만 적는다. 문서와 접속 상태에 쓰지 않는다. 여행을 지우면 키도 지운다.
+- 숙소에는 다녀왔어요가 없다. 여러 날에 나오는 핀이라 핀 id로는 날을 나눌 수 없다.
+- 네이버 지도에는 `naverSearchLink`로 사람이 쓴 이름이나 검색어만 넘긴다. `pinLabel`을 넘기지 않는다. 카카오에서 찾은 이름이 섞인다(결정 0007).
+- `TodaySwitch`는 시트 손잡이 바로 뒤에 두지 않는다. 손잡이 다음 요소는 접은 시트와 오늘 모드에서 숨긴다.
+
 ## 테스트
 
 - 순수 함수 테스트는 Node 환경에서 돈다(`vite.config.ts`의 `test.environment`).

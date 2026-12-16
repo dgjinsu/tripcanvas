@@ -398,8 +398,10 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | HTTPS | certbot이 Let's Encrypt에서 webroot로 받고 12시간마다 갱신을 시도한다. 로컬과 CI는 자체 서명이다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
 | 프록시 뒤 주소 | Nginx가 `Host`, `X-Forwarded-Host`, `X-Forwarded-Proto`를 넘기고 API 서버가 `forward-headers-strategy=framework`로 읽는다. 로그인 Redirect URI가 `https://{도메인}/...`이 된다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
 | 접속한 주소 | Nginx가 `X-Forwarded-For`를 접속한 IP로 덮어쓰고, API 서버가 그것으로 호출을 센다. `Forwarded` 머리글은 읽지 않는다 | [0045](decisions/0045-api-rate-limit-in-memory.md) |
+| 실시간 연결 | 다른 사이트의 화면(`Origin`)은 403으로 거절한다. 소켓 수, 메시지 크기와 속도, 접속 상태의 크기와 수에 상한이 있다. 한 주소는 200개까지 연다 | [0051](decisions/0051-realtime-limits-origin-and-log-masking.md) |
 | 빌드·배포 | `main`에 들어오면 GitHub Actions가 이미지 셋을 GHCR에 올리고 SSH로 서버의 `deploy.sh`를 부른다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
 | 지표·로그 | Prometheus(Actuator, postgres-exporter), Loki(Alloy가 컨테이너 로그를 모음), Grafana. 서버 안에만 열고 SSH 터널로 본다 | [0030](decisions/0030-monitoring-inside-server-only.md) |
+| 로그에 남기지 않는 것 | 초대 코드, API 주소의 `?` 뒤(검색어, 좌표, 로그인 코드), 공유받은 글. Nginx가 가리거나 남기지 않는다 | [0051](decisions/0051-realtime-limits-origin-and-log-masking.md) |
 | 백업 | 매일 `pg_dump`를 뜨고, 그 덤프에 든 사진 중 새것만 S3 API로 받는다. 서버에 14일 둔다 | [0032](decisions/0032-daily-pg-dump-on-server.md), [0042](decisions/0042-trip-photo-cleanup-and-backup.md) |
 
 - 바깥에 여는 포트는 80과 443뿐이다. API 서버의 Actuator는 관리 포트(8081)로 떼고 Nginx가 넘기지 않는다.

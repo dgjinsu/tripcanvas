@@ -30,7 +30,7 @@ dependencies {
     // 링크 미리보기(F-11). 연결할 주소를 직접 확인하려고 DNS 해석기를 바꿔 끼운다.
     implementation("org.apache.httpcomponents.client5:httpclient5")
     // 링크 미리보기(F-11). 받은 HTML에서 Open Graph를 읽는다.
-    implementation("org.jsoup:jsoup:1.21.2")
+    implementation("org.jsoup:jsoup:1.23.2")
     // 사진 올리기(#21). S3 호환 저장소(개발·운영은 RustFS)에 사진을 넣고 꺼낸다(결정 0034).
     implementation(platform("software.amazon.awssdk:bom:2.61.0"))
     implementation("software.amazon.awssdk:s3") {
