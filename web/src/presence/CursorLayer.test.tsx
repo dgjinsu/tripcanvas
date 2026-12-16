@@ -141,6 +141,25 @@ describe("CursorLayer", () => {
     expect(cursor.classList).not.toContain("remote-cursor--edge");
   });
 
+  it("가장자리 여백을 지도 크기로 정해 떠 있는 것을 비켜 붙인다", () => {
+    cleanup();
+    const insets = vi.fn(({ height }: { height: number }) => ({
+      top: 90,
+      right: 18,
+      bottom: height - 200,
+      left: 18,
+    }));
+    render(<CursorLayer map={map} awareness={mine} insets={insets} />);
+    sendCursor(map.toLatLng({ x: 400, y: -500 }));
+    frames();
+    expect(positionOf(only())).toEqual({ x: 400, y: 90 });
+
+    sendCursor(map.toLatLng({ x: 400, y: 2000 }));
+    frames(60);
+    expect(positionOf(only())).toEqual({ x: 400, y: 200 });
+    expect(insets).toHaveBeenCalledWith({ width: 800, height: 600 });
+  });
+
   it("화면 안 커서는 눌러도 지도를 옮기지 않는다", () => {
     sendCursor(SEOUL_CITY_HALL);
     act(() => only().click());

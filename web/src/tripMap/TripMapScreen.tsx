@@ -103,6 +103,7 @@ import {
 import {
   daySummary,
   mobileLayer,
+  sheetEdgeInsets,
   sheetFitPadding,
   toolbarHint,
   type SheetSize,
@@ -364,6 +365,10 @@ export function TripMapScreen({
     showToday ? "expanded" : "collapsed",
   );
   const sheetDrag = useSheetDrag(sheet, setSheet);
+  const cursorInsets = useCallback(
+    (size: { height: number }) => sheetEdgeInsets(sheet, size.height),
+    [sheet],
+  );
   const [searchOpen, setSearchOpen] = useState(false);
   // 보드 보기(F-07). 데스크톱에만 있다. 지도는 그대로 두고 위를 덮는다(결정 0038).
   const [view, setView] = useState<"map" | "board">("map");
@@ -963,6 +968,7 @@ export function TripMapScreen({
                   map={view}
                   awareness={awareness}
                   onGoTo={moveMap.toCursor}
+                  insets={mobile ? cursorInsets : undefined}
                 />
               )}
             </>
@@ -1134,6 +1140,7 @@ export function TripMapScreen({
         everSynced,
         canEdit,
         panelOpen: panel !== null || board,
+        previewing: searchState.places.length > 0,
         dismissed: guideClosed,
       }) && (
         <StartGuide

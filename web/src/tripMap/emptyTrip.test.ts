@@ -6,6 +6,7 @@ const empty: StartGuideInput = {
   everSynced: true,
   canEdit: true,
   panelOpen: false,
+  previewing: false,
   dismissed: false,
 };
 
@@ -26,5 +27,9 @@ describe("shouldShowStartGuide", () => {
     expect(shouldShowStartGuide({ ...empty, canEdit: false })).toBe(false);
     expect(shouldShowStartGuide({ ...empty, dismissed: true })).toBe(false);
     expect(shouldShowStartGuide({ ...empty, panelOpen: true })).toBe(false);
+  });
+
+  it("검색 결과를 지도에 그리는 동안에는 숨긴다", () => {
+    expect(shouldShowStartGuide({ ...empty, previewing: true })).toBe(false);
   });
 });

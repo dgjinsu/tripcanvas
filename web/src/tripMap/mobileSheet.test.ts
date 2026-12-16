@@ -3,6 +3,7 @@ import {
   daySummary,
   dragSheetHeight,
   mobileLayer,
+  sheetEdgeInsets,
   sheetFitPadding,
   sheetHeights,
   snapSheet,
@@ -129,6 +130,25 @@ describe("툴바 안내", () => {
     expect(toolbarHint({ undoNote: "그대로 뒀어요.", ...board })).toBe(
       "그대로 뒀어요.",
     );
+  });
+});
+
+describe("화면 밖 커서를 붙일 가장자리", () => {
+  it("머리줄 아래와 시트·툴바 위 사이에 둔다", () => {
+    expect(sheetEdgeInsets("collapsed", 844)).toEqual({
+      top: 90,
+      right: 18,
+      bottom: 302,
+      left: 18,
+    });
+    expect(sheetEdgeInsets("expanded", 844).bottom).toBe(650);
+  });
+
+  it("남는 높이가 없으면 머리줄 바로 아래에 붙인다", () => {
+    expect(sheetEdgeInsets("expanded", 640)).toMatchObject({
+      top: 90,
+      bottom: 550,
+    });
   });
 });
 

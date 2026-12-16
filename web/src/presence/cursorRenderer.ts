@@ -8,6 +8,7 @@ import {
   followStep,
   placeCursor,
   type EdgeInsets,
+  type Size,
 } from "./edge";
 
 export interface CursorRenderer {
@@ -59,14 +60,15 @@ export function createCursorRenderer(options: {
   map: MapView;
   /** 지도 상자와 같은 자리, 같은 크기의 층 */
   layer: HTMLElement;
-  insets?: EdgeInsets;
+  /** 지도 크기로 가장자리 여백을 정한다. 지도 위에 뜬 것을 화면 밖 커서가 가리지 않게 한다 */
+  insets?: (size: Size) => EdgeInsets;
   /** 화면 밖 커서를 눌렀을 때. 기본은 지도를 바로 옮긴다 */
   onGoTo?: (position: LatLng) => void;
   requestFrame?: (callback: (time: number) => void) => number;
   cancelFrame?: (handle: number) => void;
 }): CursorRenderer {
   const { map, layer } = options;
-  const insets = options.insets ?? EDGE_INSETS;
+  const insets = options.insets ?? (() => EDGE_INSETS);
   const goTo = options.onGoTo ?? ((position) => map.panTo(position));
   const requestFrame =
     options.requestFrame ?? ((cb) => window.requestAnimationFrame(cb));
@@ -81,8 +83,8 @@ export function createCursorRenderer(options: {
     drawn.delete(clientId);
   };
 
-  const place = (item: Drawn, size: { width: number; height: number }) => {
-    const placement = placeCursor(map.toPoint(item.shown), size, insets);
+  const place = (item: Drawn, size: Size) => {
+    const placement = placeCursor(map.toPoint(item.shown), size, insets(size));
     const { element } = item;
     element.style.transform = `translate(${placement.x}px, ${placement.y}px)`;
     const edge = !placement.inside;
