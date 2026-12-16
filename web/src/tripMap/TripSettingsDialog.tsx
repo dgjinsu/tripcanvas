@@ -1,3 +1,4 @@
+import { useFocusHandoff } from "../components/useFocusHandoff";
 import { useState } from "react";
 import type { Participant, Trip } from "../api/endpoints";
 import type { Role } from "../auth/participantToken";
@@ -209,8 +210,13 @@ function DangerSection({
 }) {
   const [asking, setAsking] = useState(false);
   const action = useAsyncAction("manage");
+  const [zone, handoff] = useFocusHandoff<HTMLElement>();
   return (
-    <section className="dialog-section danger-zone" aria-label="위험 구역">
+    <section
+      ref={zone}
+      className="dialog-section danger-zone"
+      aria-label="위험 구역"
+    >
       <h3 className="section-title danger-title">위험 구역</h3>
       <div className="row spread">
         <span>여행을 지우면 모든 참여자에게서 사라져요. 되돌릴 수 없어요.</span>
@@ -218,14 +224,24 @@ function DangerSection({
           <button
             type="button"
             className="btn danger"
-            onClick={() => setAsking(true)}
+            data-focus-next
+            onClick={() => {
+              handoff();
+              setAsking(true);
+            }}
           >
             여행 삭제
           </button>
         )}
       </div>
       {asking && (
-        <div className="confirm-box" role="group" aria-label="여행 삭제 확인">
+        <div
+          className="confirm-box"
+          role="group"
+          aria-label="여행 삭제 확인"
+          tabIndex={-1}
+          data-focus-next
+        >
           <strong>
             ‘{tripTitle}’{hasFinalConsonant(tripTitle) ? "을" : "를"} 지울까요?
           </strong>
@@ -244,7 +260,10 @@ function DangerSection({
               type="button"
               className="btn"
               disabled={action.busy}
-              onClick={() => setAsking(false)}
+              onClick={() => {
+                handoff();
+                setAsking(false);
+              }}
             >
               취소
             </button>

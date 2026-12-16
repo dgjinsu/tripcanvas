@@ -82,7 +82,9 @@ function setup({
   role = "EDIT",
   routes = {},
   doc = new Y.Doc(),
+  state = synced,
 }: {
+  state?: ConnectionState;
   role?: "EDIT" | "VIEW";
   routes?: Record<string, FakeReply>;
   doc?: Y.Doc;
@@ -98,11 +100,12 @@ function setup({
   const group = createAwarenessGroup(2);
   awarenessGroups.push(group);
   const [mine] = group as [Awareness, Awareness];
+  const reconnect = vi.fn();
   const connection: TripConnection = {
     doc,
     awareness: mine,
-    getState: () => synced,
-    reconnect: () => undefined,
+    getState: () => state,
+    reconnect,
     subscribe: () => () => undefined,
     destroy: () => undefined,
   };
@@ -116,7 +119,7 @@ function setup({
         token="token-a"
         readOnly={role === "VIEW"}
         connection={connection}
-        state={synced}
+        state={state}
         owner={null}
         loadMap={loader}
       />
@@ -127,7 +130,7 @@ function setup({
     await act(() => Promise.resolve());
     return loader.created()!;
   };
-  return { doc, map };
+  return { doc, map, reconnect };
 }
 
 const layer = () =>
@@ -284,5 +287,91 @@ describe("휴대폰 화면 (F-10)", () => {
     expect(people.getAttribute("aria-expanded")).toBe("true");
     await userEvent.click(people);
     expect(layer()).toBe("sheet");
+  });
+
+  it("빈 여행 안내의 검색하기는 검색 화면을 열고, 휴대폰에 맞는 말로 안내한다", async () => {
+    const { map } = setup();
+    await map();
+    const guide = screen.getByRole("region", { name: "시작 안내" });
+    expect(within(guide).queryByText(/왼쪽 위|우클릭/)).toBeNull();
+    expect(within(guide).getByText("지도를 길게 눌러 찍기")).toBeTruthy();
+
+    await userEvent.click(
+      within(guide).getByRole("button", { name: "검색하기" }),
+    );
+    expect(layer()).toBe("screen");
+    expect(document.activeElement).toBe(
+      screen.getByRole("searchbox", { name: "장소 검색" }),
+    );
+  });
+
+  it("검색은 Esc로 닫고 연 단추로 초점을 돌려준다. 글이 있으면 글부터 지운다", async () => {
+    const { map } = setup();
+    await map();
+    const add = screen.getByRole("button", { name: "장소 검색해서 추가" });
+    await userEvent.click(add);
+    const input = screen.getByRole<HTMLInputElement>("searchbox", {
+      name: "장소 검색",
+    });
+    await userEvent.type(input, "a");
+    await userEvent.keyboard("{Escape}");
+    expect(input.value).toBe("");
+    expect(layer()).toBe("screen");
+    await userEvent.keyboard("{Escape}");
+    expect(layer()).toBe("sheet");
+    expect(document.activeElement).toBe(add);
+  });
+
+  it("화면 가득 연 패널 안에서 끊김을 알리고 다시 연결할 수 있다", async () => {
+    const { map, reconnect } = setup({
+      state: { ...synced, status: "disconnected" },
+    });
+    await map();
+    for (const [open, name] of [
+      ["붙여넣기", "붙여넣기"],
+      ["숙소", "숙소 비교"],
+      ["장소 검색해서 추가", "장소 검색"],
+    ] as const) {
+      const toolbar = screen.getByRole("toolbar", { name: "편집" });
+      await userEvent.click(
+        open === "장소 검색해서 추가"
+          ? screen.getByRole("button", { name: open })
+          : within(toolbar).getByRole("button", { name: open }),
+      );
+      const panel = screen.getByRole("group", { name });
+      expect(
+        within(panel).getByRole("status", { name: "연결 상태" }).textContent,
+      ).toContain("이 기기에 남아 있어요");
+      await userEvent.click(
+        within(panel).getByRole("button", { name: "지금 연결" }),
+      );
+      await userEvent.keyboard("{Escape}");
+    }
+    expect(reconnect).toHaveBeenCalledTimes(3);
+  });
+
+  it("이어져 있고 편집 권한이면 패널에 상태 띠가 없고, 보기 권한이면 보기 전용이라고 적는다", async () => {
+    const { map } = setup();
+    await map();
+    const openLodging = () =>
+      userEvent.click(
+        within(screen.getByRole("toolbar", { name: "편집" })).getByRole(
+          "button",
+          { name: "숙소" },
+        ),
+      );
+    await openLodging();
+    expect(document.querySelector(".panel-status")).toBeNull();
+    cleanup();
+
+    const viewer = setup({ role: "VIEW" });
+    await viewer.map();
+    await openLodging();
+    expect(
+      within(screen.getByRole("group", { name: "숙소 비교" })).getByRole(
+        "status",
+        { name: "권한" },
+      ).textContent,
+    ).toBe("보기 전용으로 보고 있어요");
   });
 });

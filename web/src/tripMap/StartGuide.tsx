@@ -9,11 +9,14 @@ import "./stateScreens.css";
 
 /** 빈 여행의 시작 안내(W11). 언제 띄울지는 `emptyTrip.ts`의 `shouldShowStartGuide`가 정한다 */
 export function StartGuide({
+  mobile = false,
   onSearch,
   onPaste,
   onInvite,
   onClose,
 }: {
+  /** 휴대폰이면 검색창과 우클릭이 없다. 안내 글을 바꾼다 */
+  mobile?: boolean;
   onSearch: () => void;
   onPaste: () => void;
   /** 초대 링크를 볼 수 있는 사람(만든 사람)에게만 준다. */
@@ -43,7 +46,11 @@ export function StartGuide({
           </span>
           <div className="way-text">
             <strong>검색으로 찾기</strong>
-            <span className="faint">왼쪽 위 검색창에 장소 이름을 넣어요.</span>
+            <span className="faint">
+              {mobile
+                ? "장소 이름으로 찾아서 바로 넣어요."
+                : "왼쪽 위 검색창에 장소 이름을 넣어요."}
+            </span>
           </div>
           <button type="button" className="btn" onClick={onSearch}>
             검색하기
@@ -68,12 +75,16 @@ export function StartGuide({
             <MouseIcon />
           </span>
           <div className="way-text">
-            <strong>지도 우클릭으로 찍기</strong>
+            <strong>
+              {mobile ? "지도를 길게 눌러 찍기" : "지도 우클릭으로 찍기"}
+            </strong>
             <span className="faint">
-              지도에서 원하는 곳을 오른쪽 클릭하거나 길게 눌러요.
+              {mobile
+                ? "지도에서 원하는 곳을 길게 눌러요."
+                : "지도에서 원하는 곳을 오른쪽 클릭하거나 길게 눌러요."}
             </span>
           </div>
-          <span className="chip">우클릭</span>
+          {!mobile && <span className="chip">우클릭</span>}
         </li>
       </ol>
       {onInvite && (

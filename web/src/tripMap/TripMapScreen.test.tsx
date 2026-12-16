@@ -827,6 +827,91 @@ describe("투표와 확정 (F-12)", () => {
     ).toBeTruthy();
   });
 
+  it("핀 카드를 열면 카드가 초점을 받고, 닫으면 누른 줄로 돌아간다", async () => {
+    const { doc, map } = setup();
+    await map();
+    addPin(doc, "국제시장", 1);
+    await openFromCandidates(/국제시장/);
+    expect(document.activeElement).toBe(
+      screen.getByRole("group", { name: "핀 카드" }),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "닫기" }));
+    await act(() => Promise.resolve());
+    expect(document.activeElement).toBe(
+      within(screen.getByRole("list", { name: "후보 목록" })).getAllByRole(
+        "button",
+        { name: /국제시장/ },
+      )[0],
+    );
+  });
+
+  it("연 줄이 사라졌으면 닫을 때 여행 카드가 초점을 받는다", async () => {
+    const { doc, map } = setup();
+    await map();
+    addPin(doc, "국제시장", 1);
+    await openFromCandidates(/국제시장/);
+    await userEvent.click(screen.getByRole("button", { name: "장소 지우기" }));
+    await act(() => Promise.resolve());
+    expect(readPins(doc)).toHaveLength(0);
+    expect(document.activeElement).toBe(document.querySelector(".trip-card"));
+  });
+
+  it("다른 곳에 글을 쓰는 동안 남이 핀을 지워 카드가 닫혀도 초점을 뺏지 않는다", async () => {
+    const { doc, map } = setup();
+    await map();
+    const id = addPin(doc, "국제시장", 1);
+    await openFromCandidates(/국제시장/);
+    const search = screen.getByRole("searchbox", { name: "장소 검색" });
+    act(() => search.focus());
+    act(() => {
+      deletePin(doc, id, "remote");
+    });
+    await act(() => Promise.resolve());
+    expect(screen.queryByRole("group", { name: "핀 카드" })).toBeNull();
+    expect(document.activeElement).toBe(search);
+  });
+
+  it("확정과 지우기 확인은 바뀐 칸으로 초점을 넘긴다", async () => {
+    const { doc, map } = setup();
+    await map();
+    const id = addPin(doc, "감천문화마을", 1);
+    act(() => {
+      vote(doc, id, "p-owner", "remote");
+    });
+    await openFromCandidates(/감천문화마을/);
+    const card = screen.getByRole("region", { name: "감천문화마을" });
+    const press = (name: string | RegExp) =>
+      userEvent.click(within(card).getByRole("button", { name }));
+
+    await press("장소 지우기");
+    expect(document.activeElement).toBe(
+      within(card).getByRole("alertdialog", { name: "장소 지우기" }),
+    );
+    await press("취소");
+    expect(document.activeElement).toBe(
+      within(card).getByRole("button", { name: "장소 지우기" }),
+    );
+
+    await press("확정");
+    expect(document.activeElement).toBe(
+      within(card).getByRole("group", { name: "확정할 Day" }),
+    );
+    await press("취소");
+    expect(document.activeElement).toBe(
+      within(card).getByRole("button", { name: "확정" }),
+    );
+    await press("확정");
+    await press(/^Day 2 · /);
+    expect(document.activeElement).toBe(
+      within(card).getByRole("group", { name: "확정" }),
+    );
+    await press("확정 되돌리기");
+    expect(document.activeElement).toBe(
+      within(card).getByRole("button", { name: "확정" }),
+    );
+  });
+
   it("확정할 때 Day를 고르면 그 Day 탭에 나오고 후보에서 빠진다. 되돌리면 다시 후보다", async () => {
     const { doc, map } = setup();
     await map();

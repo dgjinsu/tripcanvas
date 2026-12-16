@@ -650,6 +650,8 @@
 /* 핀 페이지(F-06). 패널 너비는 design-rules.md의 460이다. */
 .trip-panel.pin-page-panel {
   width: 460px;
+  /* 왼쪽 여행 카드(300)와 겹치지 않게 줄인다 */
+  max-width: calc(100% - 348px);
 }
 
 /*
@@ -897,26 +899,6 @@
     box-shadow: var(--float-shadow);
   }
 
-  /* 안내는 머리줄 아래에 띠로 띄운다 */
-  .trip-toolbar [role="status"]:empty {
-    display: none;
-  }
-
-  .trip-toolbar [role="status"]:not(:empty) {
-    position: fixed;
-    top: calc(68px + env(safe-area-inset-top));
-    right: 12px;
-    left: 12px;
-    z-index: 41;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: var(--card);
-    box-shadow: var(--float-shadow);
-    color: var(--text-sub);
-    font-size: 13px;
-    white-space: normal;
-  }
-
   /* 핀 카드와 참여자는 아래에서 올라오는 카드다. 위쪽 지도는 보인다 */
   .trip-panel {
     top: auto;
@@ -958,6 +940,26 @@
     flex: 1 0 auto;
     border-radius: 0;
     padding-top: calc(16px + env(safe-area-inset-top));
+  }
+
+  /* 상태 띠가 있으면 화면 위 여백은 띠가 맡는다. 띠는 위에 남고 내용만 밀린다 */
+  .trip-panel:is(.wide, .lodging-wide, .pin-page-panel) {
+    gap: 0;
+  }
+
+  .trip-panel:is(.wide, .lodging-wide, .pin-page-panel) > .panel-status {
+    padding-top: env(safe-area-inset-top);
+    background: var(--card);
+  }
+
+  .trip-panel > .panel-status + .card {
+    padding-top: 16px;
+  }
+
+  /* 검색은 머리줄이 먼저다 */
+  .trip-panel.screen > .panel-status {
+    top: calc(56px + env(safe-area-inset-top));
+    margin: -12px -16px 0;
   }
 
   .trip-panel.screen {
