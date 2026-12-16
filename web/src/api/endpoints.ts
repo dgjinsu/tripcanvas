@@ -231,13 +231,21 @@ export interface Address {
   roadAddress: string | null;
 }
 
-/** 키워드로 장소를 찾는다. 한 쪽에 15개, page는 1~3이다. */
+/**
+ * 키워드로 장소를 찾는다. 한 쪽에 15개, page는 1~3이다.
+ * `center`가 있으면 그 자리에서 가까운 결과가 먼저 온다. 먼 장소도 빠지지 않는다(결정 0040).
+ */
 export function searchPlaces(
   token: string,
   query: string,
   page = 1,
+  center?: LatLng,
 ): Promise<PlaceSearchResult> {
   const params = new URLSearchParams({ query, page: String(page) });
+  if (center) {
+    params.set("lat", String(center.lat));
+    params.set("lng", String(center.lng));
+  }
   return apiRequest<PlaceSearchResult>("GET", `/api/places/search?${params}`, {
     auth: participant(token),
   });

@@ -13,6 +13,7 @@
 | `npm run build` | 타입 검사 후 `dist/`로 빌드 |
 | `npm run preview` | 빌드 결과를 띄워 보기 |
 | `npm test` | Vitest 한 번 실행 |
+| `npm run e2e` | 숙소 고르기 E2E 한 번 실행. 아래 'E2E'를 본다 |
 | `npm run lint` | ESLint와 Prettier 검사 |
 | `npm run format` | Prettier로 고치기 |
 | `npm run typecheck` | 타입 검사만 |
@@ -69,6 +70,13 @@ src/
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
+e2e/
+  lodging.e2e.ts  숙소 고르기 장면
+  stack.ts        DB와 서버를 띄우고 치운다(Playwright globalSetup)
+  settings.ts     E2E 포트와 가짜 값
+  seed.ts         여행과 초대를 테스트 DB에 넣기
+  vite.config.ts  E2E용 화면 설정
+  fakes/          가짜 카카오 로컬 서버, 가짜 지도 SDK, 지어낸 장소
 ```
 
 - `api/`, `auth/`, `trip/`, `text/`, `geo/`, `places/`는 React를 가져오지 않는 순수 함수다. 화면에서 쓸 계산은 여기에 두고 테스트한다.
@@ -153,9 +161,14 @@ src/
 - 검색 입력칸은 `createPlaceSearchBox`를 `useSyncExternalStore`로 구독한다.
   - 화면을 떠날 때는 `setInput("")`으로 비운다. 기다리는 검색과 받는 중인 응답을 버린다.
   - `dispose()`는 상자를 다시 쓸 수 없게 닫는다. StrictMode가 이펙트를 두 번 돌리면 닫힌 상자를 쓰게 되니 화면에서는 부르지 않는다.
-- 결과로 카카오 핀을 만들 때 `kakao.query`는 입력칸 글이 아니라 `state.query`를 쓴다. 결과를 찾은 검색어여야 다시 찾을 때 같은 장소가 나온다.
+- 검색 입력칸과 붙여넣기는 여행 지역에서 가까운 결과를 먼저 받는다(`tripArea.ts`, 결정 0040).
+  - 여행 화면마다 `createTripArea(search, 지역)` 하나를 둔다. 지역이 바뀌면 `setRegion`을 부른다.
+  - 이어 받는 쪽은 1쪽 결과의 `area`를 넘긴다. 그사이 지역이 바뀌어도 같은 지역으로 찾는다.
+  - 지역의 중심 좌표는 이 객체의 메모리에만 둔다. 지역을 못 찾으면 좌표 없이 찾는다.
+- 결과로 카카오 핀을 만들 때 `kakao.query`는 입력칸 글이 아니라 `state.pinQuery`를 쓴다. 가까운 순서로 찾았으면 "부산 스타벅스"처럼 지역이 앞에 붙는다. 이 값이어야 다시 찾을 때 같은 장소가 나온다.
 - 핀을 만든 뒤 `resolver.remember(place)`를 부른다. 방금 만든 핀을 다시 찾지 않는다.
 - 카카오 핀은 여행 화면마다 `createPlaceResolver` 하나로 다시 찾는다. 먼저 `peek(placeId)`를 보고, 없으면 `resolveKakaoPin`을 부른다.
+  - 검색어 그대로 없으면 `splitRegionQuery`로 지역과 이름을 나눠 그 지역의 중심 좌표로 다시 찾는다. 지금 여행 지역은 보지 않는다(결정 0040).
   - `null`이면 후보 목록에 "위치를 찾지 못함"을 보여 준다.
   - 던지면 "다시 찾기"로 다시 시도할 수 있다.
   - 같은 장소를 다른 검색어로 넣은 핀이 있으면, 한 검색어로 못 찾았을 때 아직 안 써 본 검색어로 다시 찾는다.
@@ -243,7 +256,8 @@ src/
   - 상태는 `pasteReview.ts`에 있다. 패널을 닫아도 확인 중인 줄을 지킨다.
   - 글 길이와 후보 수는 `places/pastedText.ts`의 `pasteProblem`으로 보내기 전에 막는다. 서버와 같은 방법으로 센다.
   - 넣기는 `collab/candidates.ts`의 `addCandidates`로 한 트랜잭션에서 한다. 같은 카카오 장소의 핀이 있으면 "이미 있음"이다.
-  - 카카오 핀의 검색어는 결과를 찾은 검색어(`row.searched`)다. 입력칸 글이 아니다.
+  - 카카오 핀의 검색어는 결과를 찾은 검색어(`row.searched`)다. 입력칸 글이 아니다. 지역이 앞에 붙을 수 있다.
+  - 결과가 여럿이어도 여행 지역 안에 이름이 같은 곳이 하나면 바로 고른다(`placeByName`, `row.byName`).
   - `지도에서 직접 찍기`를 고른 동안의 우클릭은 그 줄의 자리가 된다. 지도의 미리보기를 지우고 찍는다.
   - 링크 사진은 `referrerPolicy="no-referrer"`로 그린다. 원본 링크와 사진 주소는 `isWebUrl`을 지난 값만 쓴다.
 - 날짜별 동선(F-07)은 이렇게 보여 준다.
@@ -327,6 +341,20 @@ src/
   - 여행 화면 전체를 띄우는 테스트는 `vi.mock("../map/kakaoMapView")`로 `loadKakaoMap`을 바꾼다.
 - 접속 상태는 `src/test/awarenessPair.ts`의 `createAwarenessGroup(n)`으로 기기 여러 대를 흉내 낸다. 끝에 `destroyAwareness`를 부른다.
 - 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`). 사진 블록의 주소 채우기와 지우기도 여기서 본다.
+
+## E2E (`e2e/`)
+
+브라우저 E2E는 숙소 고르기 장면 하나만 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에 있다.
+
+- 처음 한 번은 `web/`과 `realtime/`에서 `npm ci`를 하고, `web/`에서 `npx playwright install --only-shell chromium`으로 브라우저를 받는다. Docker가 켜져 있고 JDK 21이 있어야 한다.
+- `npm run e2e`가 PostgreSQL 컨테이너, 가짜 카카오, API 서버, 실시간 서버, 화면을 띄우고 끝나면 치운다. 개발 DB와 루트 `.env`는 쓰지 않는다.
+- 포트는 화면 5177, API 8094, 실시간 1244, 가짜 카카오 8194, DB 5444다. 이미 쓰고 있으면 시작하지 않는다.
+- 실패하면 `npx playwright show-report`로 trace와 화면 사진을 본다. 서버 로그는 `e2e/logs/`에 있다.
+- 파일 이름은 `*.e2e.ts`다. Vitest는 `src/`의 `*.test.ts(x)`만 돌린다.
+- 요소는 역할과 이름으로 찾는다. 고정된 시간을 기다리지 않고 화면 상태를 기다린다.
+- 화면 글을 바꾸면 이 테스트의 글도 같이 바꾼다.
+- 카카오 SDK에서 새로 쓰는 것이 생기면 `kakao.d.ts`와 함께 `e2e/fakes/kakaoMapSdk.js`에도 더한다.
+- 새 바깥 주소를 부르면 테스트가 실패한다. `lodging.e2e.ts`의 `replaceOutside`에 가짜를 더한다.
 
 ## 규칙
 

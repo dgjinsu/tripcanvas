@@ -28,8 +28,10 @@ class PlaceController {
         this.kakao = kakao;
     }
 
+    /** {@code lat}과 {@code lng}은 선택이다. 있으면 그 자리에서 가까운 결과를 먼저 준다(결정 0040). */
     @GetMapping("/search")
-    PlaceSearchResponse search(@RequestParam String query, @RequestParam(defaultValue = "1") int page) {
+    PlaceSearchResponse search(@RequestParam String query, @RequestParam(defaultValue = "1") int page,
+            @RequestParam(required = false) Double lat, @RequestParam(required = false) Double lng) {
         String trimmed = query.strip();
         if (trimmed.isEmpty() || trimmed.length() > MAX_QUERY_LENGTH) {
             throw new ApiException(ErrorCode.VALIDATION, "query: 앞뒤 공백을 지우고 1~100자로 쓴다.");
@@ -37,7 +39,14 @@ class PlaceController {
         if (page < 1 || page > MAX_PAGE) {
             throw new ApiException(ErrorCode.VALIDATION, "page: 1~3이다.");
         }
-        return kakao.searchKeyword(trimmed, page);
+        if (lat == null && lng == null) {
+            return kakao.searchKeyword(trimmed, page);
+        }
+        if (lat == null || lng == null) {
+            throw new ApiException(ErrorCode.VALIDATION, "lat, lng: 둘 다 보내거나 둘 다 뺀다.");
+        }
+        checkCoordinate(lat, lng);
+        return kakao.searchKeywordNear(trimmed, page, lat, lng);
     }
 
     @GetMapping("/address")

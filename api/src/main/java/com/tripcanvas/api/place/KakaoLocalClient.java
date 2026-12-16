@@ -39,6 +39,7 @@ class KakaoLocalClient {
 
     static final int PAGE_SIZE = 15;
     static final String KEYWORD_PATH = "/v2/local/search/keyword.json";
+    private static final String KEYWORD_PARAMS = "?query={query}&page={page}&size={size}&sort={sort}";
     static final String COORD_TO_ADDRESS_PATH = "/v2/local/geo/coord2address.json";
     static final String CATEGORY_PATH = "/v2/local/search/category.json";
     /** 카카오 카테고리 그룹 코드: 지하철역. */
@@ -67,12 +68,23 @@ class KakaoLocalClient {
 
     /** 키워드로 장소를 찾는다. 한 쪽에 15개, 정확도 순이다. */
     PlaceSearchResponse searchKeyword(String query, int page) {
+        return searchKeyword(KEYWORD_PATH + KEYWORD_PARAMS, query, page, PAGE_SIZE, "accuracy");
+    }
+
+    /**
+     * 중심 좌표에서 가까운 장소를 먼저 찾는다(결정 0040).
+     *
+     * <p>{@code radius}를 보내지 않는다. 보내면 반경 밖의 장소가 아예 빠진다. {@code sort}도 정확도 순 그대로다.
+     * 거리 순이면 이름이 덜 맞는 가까운 가게가 앞에 온다.
+     */
+    PlaceSearchResponse searchKeywordNear(String query, int page, double lat, double lng) {
+        return searchKeyword(KEYWORD_PATH + KEYWORD_PARAMS + "&x={x}&y={y}",
+                query, page, PAGE_SIZE, "accuracy", plain(lng), plain(lat));
+    }
+
+    private PlaceSearchResponse searchKeyword(String uri, Object... params) {
         return call("keyword", () -> {
-            KeywordBody body = rest.get()
-                    .uri(KEYWORD_PATH + "?query={query}&page={page}&size={size}&sort={sort}",
-                            query, page, PAGE_SIZE, "accuracy")
-                    .retrieve()
-                    .body(KeywordBody.class);
+            KeywordBody body = rest.get().uri(uri, params).retrieve().body(KeywordBody.class);
             if (body == null) {
                 throw new MalformedResponse();
             }
@@ -234,7 +246,7 @@ class KakaoLocalClient {
             String x,
             String y,
             @JsonProperty("place_url") String placeUrl,
-            // 요청에 좌표를 넣었을 때만 온다. 미터 단위 문자열이다. 카테고리 검색이 쓴다.
+            // 요청에 좌표를 넣었을 때만 온다. 미터 단위 문자열이다. 가까운 역 찾기가 쓴다.
             String distance) {
     }
 

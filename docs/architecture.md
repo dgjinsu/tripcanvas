@@ -165,7 +165,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 
 | 요청 | 인증 | 하는 일 |
 | --- | --- | --- |
-| `GET /api/places/search?query={검색어}&page={1~3}` | 참여자 토큰 | 카카오 키워드 검색. 한 쪽에 15개 |
+| `GET /api/places/search?query={검색어}&page={1~3}&lat={위도}&lng={경도}` | 참여자 토큰 | 카카오 키워드 검색. 한 쪽에 15개. `lat`과 `lng`은 선택이고, 있으면 그 자리에서 가까운 결과가 먼저 온다([결정 0040](decisions/0040-nearby-search-region-in-pin-query.md)) |
 | `GET /api/places/address?lat={위도}&lng={경도}` | 참여자 토큰 | 카카오 좌표→주소 변환 |
 
 | 응답 | 모양 |
@@ -174,7 +174,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 장소 | `{ "placeId", "name", "category", "address", "roadAddress", "phone", "lat", "lng", "placeUrl" }` |
 | 주소 찾기 | `{ "address", "roadAddress" }`. 주소가 없는 좌표면 둘 다 `null`이다 |
 
-- **입력 규칙:** `query`는 앞뒤 공백을 지우고 1~100자다. `page`는 1~3이고 없으면 1이다. 위도와 경도는 범위 안의 숫자다.
+- **입력 규칙:** `query`는 앞뒤 공백을 지우고 1~100자다. `page`는 1~3이고 없으면 1이다. 위도와 경도는 범위 안의 숫자다. 장소 검색의 `lat`과 `lng`은 둘 다 보내거나 둘 다 뺀다.
 - 빈 문자열은 `null`로 바꾼다. `lat`과 `lng`은 숫자다.
 - 편집과 보기 권한 모두 부를 수 있다. 토큰의 여행은 보지 않는다.
 

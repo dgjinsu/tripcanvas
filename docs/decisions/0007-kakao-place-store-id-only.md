@@ -1,6 +1,6 @@
 # 0007. 카카오 장소 정보는 장소 id만 저장하고, 나머지는 볼 때마다 다시 찾는다
 
-- 상태: 결정. 붙여넣기로 넣은 카카오 핀의 검색어는 [0024](0024-paste-candidates-query-links-and-duplicates.md)로 바뀜
+- 상태: 결정. 붙여넣기로 넣은 카카오 핀의 검색어는 [0024](0024-paste-candidates-query-links-and-duplicates.md), [0040](0040-nearby-search-region-in-pin-query.md)으로 바뀜
 - 날짜: 2026-12-14
 
 ## 배경
