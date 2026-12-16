@@ -54,6 +54,7 @@
 | [0049](0049-today-mode-on-this-device.md) | 오늘 모드는 휴대폰 시트에 두고, 다녀온 표시는 이 기기에만 적는다 | 2026-12-16 |
 | [0050](0050-travel-time-kakao-route-daily-cap.md) | 이동 시간은 카카오 길찾기로 구하고, 종류마다 하루 900번까지만 DB에 세어 부른다 | 2026-12-16 |
 | [0051](0051-realtime-limits-origin-and-log-masking.md) | 실시간 서버에 상한을 두고 Origin을 확인하고, 로그에서 초대 코드를 가린다 | 2026-12-16 |
+| [0057](0057-single-key-shortcuts.md) | 데스크톱 단축키는 한 글자 키로 두고, 기기마다 끌 수 있게 한다 | 2026-12-17 |
 
 ## 쓰는 방법
 

@@ -242,7 +242,7 @@ Yjs 배열에는 "옮기기"가 없어서 지우고 다시 넣어야 한다. 두
 
 - 기기마다 `Y.UndoManager` 하나를 두고, 이 기기의 출처 값으로 쓴 변경만 담는다([결정 0016](decisions/0016-pin-fields-presence-and-places-api.md)).
 - 사용자 동작 하나가 되돌리기 한 단계다.
-- 단축키는 `Ctrl+Z`(맥은 `Cmd+Z`)로 되돌리고, `Ctrl+Shift+Z`(맥은 `Cmd+Shift+Z`)나 `Ctrl+Y`로 다시 한다. 입력칸 안에서는 입력칸의 되돌리기를 쓴다.
+- 단축키는 `Ctrl+Z`(맥은 `Cmd+Z`)로 되돌리고, `Ctrl+Shift+Z`(맥은 `Cmd+Shift+Z`)나 `Ctrl+Y`로 다시 한다. 입력칸 안에서는 입력칸의 되돌리기를 쓴다. 대화상자가 열려 있으면 듣지 않는다.
 - **되돌리기 한 번은 한 단계만 꺼낸다.** 다른 사람 때문에 효과가 없어진 단계면 아무것도 바꾸지 않는다([결정 0017](decisions/0017-read-every-pin-map-and-undo-one-step.md)).
   - Yjs 기본 동작은 앞 단계까지 이어서 되돌린다. 그러면 화면 밖의 상관없는 핀이 사라질 수 있다.
   - 화면은 `UndoManager`를 직접 부르지 않고 `createTripUndo`를 쓴다.

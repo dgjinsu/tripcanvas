@@ -22,6 +22,17 @@ describe("되돌리기 단축키", () => {
     expect(undoKeyAction(key({ ctrlKey: true, key: "y" }))).toBe("redo");
   });
 
+  it("한글을 켜 둔 자판에서도 듣는다", () => {
+    expect(undoKeyAction(key({ ctrlKey: true, key: "ㅋ", code: "KeyZ" }))).toBe(
+      "undo",
+    );
+    expect(
+      undoKeyAction(
+        key({ ctrlKey: true, shiftKey: true, key: "Process", code: "KeyZ" }),
+      ),
+    ).toBe("redo");
+  });
+
   it("입력칸 안이거나 다른 조합이면 넘긴다", () => {
     expect(
       undoKeyAction(

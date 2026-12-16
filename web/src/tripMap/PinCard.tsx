@@ -38,6 +38,7 @@ export function PinCard({
   onMemo,
   onCategory,
   onVote,
+  voteHint,
   onConfirm,
   onSetDay,
   onUnconfirm,
@@ -66,6 +67,8 @@ export function PinCard({
   onMemo: (memo: string) => void;
   onCategory: (category: Category) => void;
   onVote: (on: boolean) => void;
+  /** 투표 단추에 붙일 단축키 툴팁 */
+  voteHint?: string | undefined;
   /** day가 null이면 나중에 정하기다 */
   onConfirm: (day: number | null) => void;
   onSetDay: (day: number | null) => void;
@@ -191,6 +194,7 @@ export function PinCard({
         meId={meId}
         canEdit={canEdit}
         onVote={onVote}
+        hint={voteHint}
       />
 
       {pin.category === "lodging" && lodging}
@@ -277,6 +281,7 @@ function VoteSection({
   meId,
   canEdit,
   onVote,
+  hint,
 }: {
   pin: Pin;
   voters: readonly string[];
@@ -284,6 +289,7 @@ function VoteSection({
   meId: string;
   canEdit: boolean;
   onVote: (on: boolean) => void;
+  hint: string | undefined;
 }) {
   const voted = voters.includes(meId);
   const names = voters
@@ -298,7 +304,7 @@ function VoteSection({
       <div className="row spread">
         <span className="field-label">투표 {voters.length}표</span>
         {canEdit && pin.confirmed === undefined && (
-          <VoteButton voted={voted} onVote={onVote} />
+          <VoteButton voted={voted} hint={hint} onVote={onVote} />
         )}
       </div>
       {voters.length > 0 ? (
