@@ -41,6 +41,7 @@
 | [0035](0035-mobile-sheet-layout-and-view-only-route.md) | 휴대폰은 768px 미만에서 아래 시트로 바꾸고, 동선은 보기만 한다 | 2026-12-15 |
 | [0036](0036-invite-settings-remove-and-delete.md) | 초대 링크는 새로 만들고 닫을 수 있고, 내보낸 참여자와 지운 여행은 두 서버가 DB로 막는다 | 2026-12-15 |
 | [0037](0037-state-screens-reconnect-and-link-errors.md) | 상태 화면은 연결 끊김을 지도 위 띠로 알리고, 링크 문제를 다섯 가지로 나눈다 | 2026-12-15 |
+| [0040](0040-nearby-search-region-in-pin-query.md) | 장소 검색은 여행 지역에서 가까운 결과를 먼저 받고, 핀의 검색어에 지역을 붙여 남긴다 | 2026-12-16 |
 | [0041](0041-lodging-e2e-real-servers-fake-outside.md) | 숙소 고르기 E2E는 진짜 서버를 모두 띄우고 바깥 서비스만 가짜로 바꾼다 | 2026-12-16 |
 
 ## 쓰는 방법

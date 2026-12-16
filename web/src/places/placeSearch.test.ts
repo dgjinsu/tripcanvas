@@ -30,6 +30,23 @@ describe("createApiPlaceSearch", () => {
     expect(calls[0]?.headers).toMatchObject({ Authorization: "Bearer jwt-1" });
   });
 
+  it("중심 좌표가 있으면 lat과 lng을 함께 보낸다", async () => {
+    const { fetch } = fakeFetch({
+      "GET /api/places/search?query=a&page=1&lat=35.16&lng=129.12": page(
+        [place("1")],
+        true,
+      ),
+    });
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(
+      createApiPlaceSearch(() => "jwt").searchPlaces("a", 1, {
+        lat: 35.16,
+        lng: 129.12,
+      }),
+    ).resolves.toEqual({ places: [place("1")], isEnd: true });
+  });
+
   it("좌표로 주소를 찾는다", async () => {
     const { fetch, calls } = fakeFetch({
       "GET /api/places/address?lat=37.5666805&lng=126.9784147": {
