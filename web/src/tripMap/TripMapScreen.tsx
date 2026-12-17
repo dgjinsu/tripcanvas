@@ -75,6 +75,7 @@ import type { TripFormValues } from "../trip/tripForm";
 import { Link } from "react-router";
 import { periodImpact } from "./periodEdit";
 import { nextTabIndex } from "./tabKeys";
+import { ExportDialog } from "../export/ExportDialog";
 import { isLatLng, type LatLng } from "../geo/latLng";
 import { LineLayer } from "../map/LineLayer";
 import { MapCanvas } from "../map/MapCanvas";
@@ -235,6 +236,8 @@ type Panel =
   | { type: "people" }
   /** 여행 설정 다이얼로그(W43) */
   | { type: "settings" }
+  /** 일정 내보내기 다이얼로그(결정 0065) */
+  | { type: "export" }
   /** 숙소 비교에서 열면 줄마다 처음 고를 카테고리가 숙소다 */
   | { type: "paste"; category?: Category }
   | { type: "lodging" }
@@ -1307,6 +1310,7 @@ export function TripMapScreen({
     <TripHeader
       trip={trip}
       status={!mobile && <ConnectionBadge state={state} />}
+      onExport={() => setPanel({ type: "export" })}
       {...((canEdit && onSaveTrip) || owner
         ? { onOpenSettings: () => setPanel({ type: "settings" }) }
         : {})}
@@ -1757,6 +1761,17 @@ export function TripMapScreen({
             : {})}
         />
       )}
+      {panel?.type === "export" && (
+        <ExportDialog
+          ready={docReady}
+          trip={trip}
+          pins={pins}
+          route={route}
+          lodging={lodging}
+          dayStarts={dayStarts}
+          onClose={() => setPanel(null)}
+        />
+      )}
       {panel?.type === "paste" && canEdit && (
         <FocusPanel focus={panelFocus} label="붙여넣기" className="wide">
           {panelStatus}
@@ -2138,15 +2153,17 @@ function UndoButton({
 /** 핀이 이만큼 있으면 툴바에서 지도에 찍는 방법을 더 알리지 않는다 */
 const SETTLED_PINS = 3;
 
-/** 여행 제목, 기간, 지역. 편집 권한이나 만든 사람이면 `설정`으로 여행 설정을 연다(결정 0033, 0036) */
+/** 여행 제목, 기간, 지역. 편집 권한이나 만든 사람이면 `설정`으로 여행 설정을 연다(결정 0033, 0036). 내보내기는 누구나 한다 */
 function TripHeader({
   trip,
   status,
+  onExport,
   onOpenSettings,
 }: {
   trip: Trip;
   /** 첫 줄 오른쪽의 연결 상태 */
   status: ReactNode;
+  onExport: () => void;
   onOpenSettings?: () => void;
 }) {
   return (
@@ -2159,11 +2176,25 @@ function TripHeader({
       </div>
       <div className="row spread head-row">
         <h1 className="trip-title">{trip.title}</h1>
-        {onOpenSettings && (
-          <button type="button" className="btn small" onClick={onOpenSettings}>
-            설정
+        <div className="trip-head-buttons">
+          <button
+            type="button"
+            className="btn small"
+            aria-label="일정 내보내기"
+            onClick={onExport}
+          >
+            내보내기
           </button>
-        )}
+          {onOpenSettings && (
+            <button
+              type="button"
+              className="btn small"
+              onClick={onOpenSettings}
+            >
+              설정
+            </button>
+          )}
+        </div>
       </div>
       <p className="row sub">
         <span>{formatDateRange(trip.startDate, trip.endDate)}</span>
