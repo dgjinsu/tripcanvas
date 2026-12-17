@@ -26,6 +26,8 @@ export interface RouteTravel {
   gap: (at: number | "end", label: string) => ReactNode;
   /** 하루 합. 모든 구간을 알 때만 있다 */
   total: string | null;
+  /** 구간의 이동 시간. 시간표(결정 0058)가 읽는다. 부르지 않는다 */
+  timeOf: (leg: TravelLeg) => LegTime;
 }
 
 /**
@@ -99,6 +101,7 @@ export function DayTravel({
       <Notice state={state} />
       {children({
         gap,
+        timeOf: (leg) => legTime(state, leg),
         total:
           seconds !== null && seconds > 0
             ? `이동 약 ${formatDuration(seconds)}`

@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useState, useSyncExternalStore } from "react";
 import type { Pin } from "../collab/pins";
 import { formatKm } from "../geo/distance";
 import { CategoryIcon } from "../map/CategoryIcon";
@@ -12,7 +12,10 @@ import {
   nextStopId,
   type SheetMode,
 } from "./todayViews";
-import type { TravelTimeStore } from "./travelTimeStore";
+import { legTime, type TravelTimeStore } from "./travelTimeStore";
+import { scheduleTexts } from "./scheduleViews";
+import type { ScheduleInput } from "../trip/schedule";
+import { TRAVEL_TIME_ATTRIBUTION } from "../trip/travelTime";
 import "./today.css";
 
 // 휴대폰 시트의 오늘 모드(결정 0049). 시안은 MobileToday.dc.html이다.
@@ -50,6 +53,7 @@ export function TodaySwitch({
  * 오늘 갈 곳. 다음 장소 카드와 그날 동선을 보여 준다.
  * 거리와 이동 시간은 동선의 앞 장소에서 잰 것이다. 내 위치는 쓰지 않는다.
  * 이동 시간은 다음 장소까지만 보여 준다. 나머지는 전체 일정에서 본다.
+ * 도착과 출발은 계획한 시각이다(결정 0058). 늦어져도 다시 세지 않는다. 여기서는 고치지 않는다.
  * 숙소는 여러 날에 나와서 다녀왔다고 표시하지 않는다.
  */
 export function TodayPanel({
@@ -60,6 +64,7 @@ export function TodayPanel({
   end,
   legs,
   segments,
+  schedule,
   travelTimes,
   pins,
   color,
@@ -80,6 +85,7 @@ export function TodayPanel({
   end: PinRow | null;
   legs: PlanLegs;
   segments: PlanSegments;
+  schedule: ScheduleInput;
   travelTimes: TravelTimeStore;
   pins: readonly Pin[];
   color: string;
@@ -106,6 +112,20 @@ export function TodayPanel({
   const pinOf = (row: PinRow) => pins.find((pin) => pin.id === row.id) ?? null;
   // 장소 없이 같은 숙소에서 자고 일어나는 날은 한 줄만 그린다(DayRoute와 같다).
   const endRow = rows.length === 0 && end?.id === start?.id ? null : end;
+
+  // 시간표는 받은 이동 시간을 읽기만 한다. 줄을 정리하는 useTravelTimes는 부르는 쪽(NextTravel)만 쓴다.
+  const travelState = useSyncExternalStore(
+    travelTimes.subscribe,
+    travelTimes.getSnapshot,
+  );
+  const times = scheduleTexts(schedule, (leg) => legTime(travelState, leg));
+  const usesTravel =
+    schedule.start !== null &&
+    [...schedule.legs, schedule.endLeg].some(
+      (leg) => leg !== null && legTime(travelState, leg).kind === "ok",
+    );
+  const plannedAt = (time: string | null | undefined) =>
+    time ? `계획 ${time}` : null;
 
   const toggle = (row: PinRow) => {
     const done = !visited.has(row.id);
@@ -138,7 +158,11 @@ export function TodayPanel({
       {next ? (
         <div className="today-next" role="group" aria-label="다음 장소">
           <PlaceHead
-            note={["다음 장소", nextLeg !== null && `직선 ${formatKm(nextLeg)}`]
+            note={[
+              "다음 장소",
+              plannedAt(times.arrivals[nextIndex]),
+              nextLeg !== null && `직선 ${formatKm(nextLeg)}`,
+            ]
               .filter(Boolean)
               .join(" · ")}
             row={next}
@@ -176,6 +200,7 @@ export function TodayPanel({
               <PlaceHead
                 note={[
                   "숙소로 돌아가요",
+                  plannedAt(times.lodging),
                   legs.end !== null && `직선 ${formatKm(legs.end)}`,
                 ]
                   .filter(Boolean)
@@ -206,7 +231,11 @@ export function TodayPanel({
           {start && (
             <StayRow
               row={start}
-              note={rows.length === 0 && !endRow ? "숙소" : "숙소에서 출발"}
+              note={
+                rows.length === 0 && !endRow
+                  ? "숙소"
+                  : ["숙소에서 출발", times.leave].filter(Boolean).join(" · ")
+              }
               onSelect={onSelect}
             />
           )}
@@ -235,6 +264,9 @@ export function TodayPanel({
                     </span>
                     <span className="pin-row-text">
                       <strong>{row.label}</strong>
+                      {times.stops[index] && (
+                        <span className="sub">{times.stops[index]}</span>
+                      )}
                       {row.located !== "ok" && (
                         <span className="faint">
                           {LOCATED_TEXT[row.located]}
@@ -259,10 +291,17 @@ export function TodayPanel({
             <li className="route-gap">직선 {formatKm(legs.end)}</li>
           )}
           {endRow && (
-            <StayRow row={endRow} note="숙소에서 묵어요" onSelect={onSelect} />
+            <StayRow
+              row={endRow}
+              note={["숙소에서 묵어요", times.lodging]
+                .filter(Boolean)
+                .join(" · ")}
+              onSelect={onSelect}
+            />
           )}
         </ol>
       )}
+      {usesTravel && <p className="travel-source">{TRAVEL_TIME_ATTRIBUTION}</p>}
       {rows.length > 0 && (
         <p className="faint">
           다녀왔어요 표시는 이 기기에만 남아요. 다른 사람에게는 보이지 않아요.

@@ -12,6 +12,8 @@ export interface TripMaps {
   votes: Y.Map<unknown>;
   /** 밤 번호("1", "2") → `{ pinId, ... }` 한 값 */
   lodging: Y.Map<unknown>;
+  /** Day 번호("1", "2") → 시작 시각(자정부터 센 분, 결정 0058) */
+  dayStarts: Y.Map<unknown>;
   /** 준비물 id → `{ text, order }` 한 값(결정 0060) */
   packingItems: Y.Map<unknown>;
   /** 준비물 id → `"each"`(각자)나 맡은 참여자 id. 없으면 맡은 사람이 없다 */
@@ -27,6 +29,7 @@ export function tripMaps(doc: Y.Doc): TripMaps {
     stops: doc.getMap<unknown>("stops"),
     votes: doc.getMap<unknown>("votes"),
     lodging: doc.getMap<unknown>("lodging"),
+    dayStarts: doc.getMap<unknown>("dayStarts"),
     packingItems: doc.getMap<unknown>("packingItems"),
     packingAssignees: doc.getMap<unknown>("packingAssignees"),
     packingChecks: doc.getMap<unknown>("packingChecks"),

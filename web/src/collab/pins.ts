@@ -33,6 +33,9 @@ export const PIN_URL_MAX = 2000;
 /** 1박 가격(원)은 0부터 이 값까지의 정수다. 숙소 하룻밤으로 이보다 비싼 값은 잘못 친 것으로 본다(결정 0026). */
 export const PRICE_MAX = 100_000_000;
 
+/** 머무는 시간(분)은 0부터 하루까지의 정수다(결정 0058). */
+export const STAY_MAX = 1440;
+
 /**
  * 확정. 값이 있으면 확정 핀이다. 확정한 사람과 시각은 모양이 틀리면 null이다.
  * 숙소 핀은 읽지 않는다. 숙소 확정은 `lodging`으로만 판단한다(결정 0005, 0021).
@@ -67,6 +70,8 @@ interface PinBase {
   imageUrl?: string;
   /** 1박 가격(원). 사람이 적는다. 0~PRICE_MAX의 정수만 읽는다(결정 0026) */
   pricePerNight?: number;
+  /** 머무는 시간(분). 사람이 적는다. 0~STAY_MAX의 정수만 읽는다(결정 0058) */
+  stayMinutes?: number;
 }
 
 /** 장소 검색으로 넣은 핀. 위치는 문서에 없고 화면이 검색어로 다시 찾는다. */
@@ -150,6 +155,16 @@ export function isPrice(value: unknown): value is number {
     Number.isSafeInteger(value) &&
     value >= 0 &&
     value <= PRICE_MAX
+  );
+}
+
+/** 머무는 시간으로 쓸 수 있는 값. 0~STAY_MAX의 정수(분)다 */
+export function isStayMinutes(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= STAY_MAX
   );
 }
 
@@ -240,6 +255,10 @@ function toPin(id: string, value: unknown): Pin | null {
   const price = map.get("pricePerNight");
   if (isPrice(price)) {
     base.pricePerNight = price;
+  }
+  const stay = map.get("stayMinutes");
+  if (isStayMinutes(stay)) {
+    base.stayMinutes = stay;
   }
   if (base.category !== "lodging") {
     const confirmed = readConfirmation(map.get("confirmed"));

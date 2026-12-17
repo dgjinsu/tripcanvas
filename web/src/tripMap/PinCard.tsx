@@ -14,6 +14,7 @@ import { withSubject } from "../text/korean";
 import { formatDate, formatMoment, type TripDay } from "../trip/days";
 import type { PinLocated } from "./pinViews";
 import { LockIcon } from "./StateIcons";
+import { StaySection } from "./StaySection";
 import { VoteButton } from "./VoteButton";
 import { VoterAvatars } from "./VoterAvatars";
 import { urlHost } from "./pasteReview";
@@ -42,6 +43,7 @@ export function PinCard({
   onConfirm,
   onSetDay,
   onUnconfirm,
+  onStay,
   onDelete,
   onClose,
   lodging,
@@ -73,6 +75,8 @@ export function PinCard({
   onConfirm: (day: number | null) => void;
   onSetDay: (day: number | null) => void;
   onUnconfirm: () => void;
+  /** 머무는 시간(분). null이면 지운다 */
+  onStay: (minutes: number | null) => void;
   onDelete: () => void;
   onClose: () => void;
   /** 숙소 핀일 때 확정 자리에 둘 내용(F-13). 숙소 확정은 숙소 비교에서 한다 */
@@ -208,6 +212,14 @@ export function PinCard({
           onConfirm={onConfirm}
           onSetDay={onSetDay}
           onUnconfirm={onUnconfirm}
+        />
+      )}
+      {pin.confirmed !== undefined && (
+        <StaySection
+          key={`stay:${pin.id}`}
+          minutes={pin.stayMinutes ?? null}
+          canEdit={canEdit}
+          onCommit={onStay}
         />
       )}
       {!canEdit && pin.confirmed === undefined && (

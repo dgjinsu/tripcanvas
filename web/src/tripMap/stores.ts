@@ -8,6 +8,7 @@ import {
 } from "../collab/packing";
 import { observePins, readPins, type Pin } from "../collab/pins";
 import { observeRoute, readRoute, type Route } from "../collab/route";
+import { observeDayStarts, readDayStarts } from "../collab/schedule";
 import { observeVotes, readVotes, type Voter } from "../collab/votes";
 import {
   otherDevices,
@@ -103,6 +104,18 @@ export function createLodgingStore(
     (listener) => observeLodging(doc, listener),
     () => readLodging(doc, dayCount),
     (lodging) => JSON.stringify([...lodging.nights]),
+  );
+}
+
+/** Day마다 정한 시작 시각. 기간 밖 Day는 없는 것으로 본다(결정 0058). 기간이 바뀌면 화면이 새로 만든다 */
+export function createDayStartsStore(
+  doc: Y.Doc,
+  dayCount: number,
+): Store<ReadonlyMap<number, number>> {
+  return createDocStore<ReadonlyMap<number, number>>(
+    (listener) => observeDayStarts(doc, listener),
+    () => readDayStarts(doc, dayCount),
+    (starts) => JSON.stringify([...starts]),
   );
 }
 

@@ -53,6 +53,7 @@ import {
   setPinDay,
   unconfirmPin,
 } from "../collab/route";
+import { setDayStart, setPinStay } from "../collab/schedule";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
 import type { TripFormValues } from "../trip/tripForm";
@@ -108,6 +109,7 @@ import {
   rowToPin,
 } from "./pasteReview";
 import { DayRoute, GripIcon } from "./DayRoute";
+import { DaySchedule } from "./DaySchedule";
 import { DayTravel } from "./DayTravel";
 import { LodgingPanel } from "./LodgingPanel";
 import {
@@ -156,7 +158,9 @@ import {
   placesSettled,
   type PinRow,
 } from "./pinViews";
+import { scheduleInput } from "./scheduleViews";
 import {
+  createDayStartsStore,
   createLodgingStore,
   createPackingStore,
   createPinsStore,
@@ -314,6 +318,15 @@ export function TripMapScreen({
   const lodging = useSyncExternalStore(
     lodgingStore.subscribe,
     lodgingStore.getSnapshot,
+  );
+  // 하루 시간표의 시작 시각(결정 0058)
+  const dayStartsStore = useMemo(
+    () => createDayStartsStore(doc, totalDays),
+    [doc, totalDays],
+  );
+  const dayStarts = useSyncExternalStore(
+    dayStartsStore.subscribe,
+    dayStartsStore.getSnapshot,
   );
   const stayStates = useMemo(
     () => lodgingStates(pins, lodging),
@@ -1041,6 +1054,7 @@ export function TripMapScreen({
 
   const renderToday = (day: TripDay) => {
     const plan = dayPlan(route, lodging, day.number);
+    const segments = planSegments(plan, pins, places);
     return (
       <TodayPanel
         day={day}
@@ -1049,7 +1063,13 @@ export function TripMapScreen({
         start={lodgingRow(plan.start)}
         end={lodgingRow(plan.end)}
         legs={planLegs(plan, pins, places)}
-        segments={planSegments(plan, pins, places)}
+        segments={segments}
+        schedule={scheduleInput(
+          plan,
+          pins,
+          segments,
+          dayStarts.get(day.number) ?? null,
+        )}
         travelTimes={travelTimes}
         pins={pins}
         color={dayColor(day.number)}
@@ -1216,6 +1236,7 @@ export function TripMapScreen({
             const plan = dayPlan(route, lodging, day.number);
             const rows = dayRows(day.number);
             const legs = planLegs(plan, pins, places);
+            const segments = planSegments(plan, pins, places);
             // 휴대폰에서는 동선을 보기만 한다. 순서는 넓은 화면에서 바꾼다(결정 0035).
             const canReorder = canEdit && !mobile;
             return (
@@ -1232,29 +1253,44 @@ export function TripMapScreen({
                     })}
                   </p>
                 )}
-                <DayTravel
-                  store={travelTimes}
-                  segments={planSegments(plan, pins, places)}
-                >
+                <DayTravel store={travelTimes} segments={segments}>
                   {(travel) => (
-                    <DayRoute
-                      day={day.number}
-                      rows={rows}
-                      start={lodgingRow(plan.start)}
-                      end={lodgingRow(plan.end)}
-                      legs={legs}
-                      travel={travel}
-                      color={dayColor(day.number)}
-                      selectedId={selectedId}
-                      canEdit={canReorder}
-                      drag={routeDrag}
-                      grip={grip}
-                      onStep={(pinId, delta) =>
-                        stepStop(day.number, pinId, delta)
+                    <DaySchedule
+                      key={day.number}
+                      input={scheduleInput(
+                        plan,
+                        pins,
+                        segments,
+                        dayStarts.get(day.number) ?? null,
+                      )}
+                      timeOf={travel.timeOf}
+                      canEdit={canEdit}
+                      onStart={(minutes) =>
+                        setDayStart(doc, day.number, minutes, undo.origin)
                       }
-                      onSelect={showPin}
-                      onRetry={retryRow}
-                    />
+                    >
+                      {(times) => (
+                        <DayRoute
+                          times={times}
+                          day={day.number}
+                          rows={rows}
+                          start={lodgingRow(plan.start)}
+                          end={lodgingRow(plan.end)}
+                          legs={legs}
+                          travel={travel}
+                          color={dayColor(day.number)}
+                          selectedId={selectedId}
+                          canEdit={canReorder}
+                          drag={routeDrag}
+                          grip={grip}
+                          onStep={(pinId, delta) =>
+                            stepStop(day.number, pinId, delta)
+                          }
+                          onSelect={showPin}
+                          onRetry={retryRow}
+                        />
+                      )}
+                    </DaySchedule>
                   )}
                 </DayTravel>
                 {mobile && canEdit && rows.length > 1 && (
@@ -1283,6 +1319,7 @@ export function TripMapScreen({
           route={route}
           lodging={lodging}
           lodgingStates={stayStates}
+          dayStarts={dayStarts}
           pins={pins}
           places={places}
           votes={votes}
@@ -1613,6 +1650,9 @@ export function TripMapScreen({
             }
             onSetDay={(day) => setPinDay(doc, selectedPin.id, day, undo.origin)}
             onUnconfirm={() => unconfirmPin(doc, selectedPin.id, undo.origin)}
+            onStay={(minutes) =>
+              setPinStay(doc, selectedPin.id, minutes, undo.origin)
+            }
             onDelete={() => {
               deletePin(doc, selectedPin.id, undo.origin);
               setPanel(null);
