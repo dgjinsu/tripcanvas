@@ -437,14 +437,16 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 - 걷기가 2시간을 넘으면 "경로 없음"이다. 좌표가 같은 두 자리는 부르지 않고 0분으로 센다.
 - 그리는 것은 `DayTravel.tsx`다. 저장소를 여기서 구독한다. `TripMapScreen`에서 구독하면 값이 올 때마다 지도 화면 전체를 다시 그린다.
 
-## 하루 시간표 (결정 0058)
+## 하루 시간표 (결정 0058, 0061)
 
-- 문서에 쓰는 것은 `collab/schedule.ts`의 `setPinStay`(핀의 `stayMinutes`)와 `setDayStart`(`dayStarts` 맵) 둘이다. 도착과 출발 시각은 쓰지 않는다.
+- 문서에 쓰는 것은 `collab/schedule.ts`의 `setPinStay`(핀의 `stayMinutes`), `setPinArriveAt`(핀의 `arriveAt`), `setDayStart`(`dayStarts` 맵) 셋이다. 도착과 출발 시각은 쓰지 않는다.
 - 계산과 글은 `trip/schedule.ts`가 한다. 모르는 시간은 빼고 더하고 그 뒤에 "빨라도"를 붙인다. 직선 거리로 어림하지 않는다.
+- `buildSchedule`의 시각은 그 Day의 자정부터 센 분이다. 시각을 모르는 앞부분은 null이다. 방문 시각을 만나면 거기서부터 다시 세고, 늦으면 늦은 시각으로 이어 센다.
 - `tripMap/scheduleViews.ts`가 동선과 이동 시간을 계산에 잇는다. 이동 시간은 `legTime`으로 읽기만 한다. 여기서 `request`를 부르지 않는다.
 - 이동 시간 저장소를 시간표 때문에 구독할 때 `useTravelTimes`를 쓰지 않는다. 그 훅은 자기 구간에 없는 기다리는 줄을 뺀다.
-- 시작 시각 칸(`DaySchedule.tsx`)은 Enter를 누르거나 칸을 벗어나면 한 번 쓴다. 손가락으로 고르는 기기(`pointer: coarse`)만 1초 동안 더 고치지 않아도 쓴다. 키보드로 칠 때 타이머를 쓰면 시만 고친 중간 값이 저장된다.
-- 머무는 시간은 핀 카드의 `StaySection.tsx`에서 고친다. 확정한 장소에만 나온다.
+- 시작 시각과 방문 시각 칸(`TimeField.tsx`)은 Enter를 누르거나 칸을 벗어나면 한 번 쓴다. 손가락으로 고르는 기기(`pointer: coarse`)만 1초 동안 더 고치지 않아도 쓴다. 키보드로 칠 때 타이머를 쓰면 시만 고친 중간 값이 저장된다.
+- 방문 시각과 머무는 시간은 핀 카드의 `VisitTimeSection.tsx`, `StaySection.tsx`에서 고친다. 확정한 장소에만 나온다.
+- 동선의 시계 단추는 패널 상태의 `time`으로 칸에 초점을 준다. 누를 때마다 다른 수라서 카드가 열려 있어도 다시 데려간다.
 
 ## 오늘 모드 (결정 0049)
 
