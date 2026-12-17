@@ -293,6 +293,42 @@ describe("입장 화면", () => {
     ).toHaveLength(2);
   });
 
+  it("거절된 색은 참여자 목록에 주인이 없어도 다시 고르지 않는다", async () => {
+    // 초록은 내보낸 사람의 색이다. 다시 받은 참여자 목록에도 나오지 않는다(결정 0036).
+    const api = setup({
+      "GET /api/invites/code-a": invite({ participants: [owner, minji] }),
+      "POST /api/invites/code-a/join": problem(409, "COLOR_TAKEN"),
+    });
+    await userEvent.type(
+      await screen.findByLabelText("지도에 보일 이름"),
+      "준호",
+    );
+    const enter = screen.getByRole("button", { name: "편집자로 입장하기" });
+    await userEvent.click(enter);
+
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole("radio", { name: "초록, 이미 쓰는 색" }),
+      ).toHaveProperty("disabled", true),
+    );
+    expect(screen.getByRole("radio", { name: "주황" })).toHaveProperty(
+      "checked",
+      true,
+    );
+
+    await userEvent.click(enter);
+    await vi.waitFor(() =>
+      expect(
+        api.calls
+          .filter((c) => c.url === "/api/invites/code-a/join")
+          .map((c) => c.body),
+      ).toEqual([
+        { nickname: "준호", color: "#047857" },
+        { nickname: "준호", color: "#B45309" },
+      ]),
+    );
+  });
+
   it("색이 모두 찼다는 응답이면 이름 고르기로 바꾼다", async () => {
     setup({
       "GET /api/invites/code-a": invite(),

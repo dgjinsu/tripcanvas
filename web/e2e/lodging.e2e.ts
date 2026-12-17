@@ -1,17 +1,15 @@
-import { fileURLToPath } from "node:url";
 import {
   expect,
   test,
   type Browser,
-  type BrowserContext,
   type Locator,
   type Page,
 } from "@playwright/test";
+import { joinTrip, openBrowser } from "./browser";
 import { ALLEY_HOUSE, MOON_STAY, PIER_HOTEL, WAVE_HOTEL } from "./fakes/places";
 import { seedTrip, type SeededTrip } from "./seed";
-import { WEB_ORIGIN } from "./settings";
 
-// 하나뿐인 브라우저 E2E: 숙소 고르기(F-11 ~ F-13).
+// 숙소 고르기(F-11 ~ F-13).
 // 두 사람이 각자 브라우저로 들어와 링크를 모으고, 비교하고, 투표하고, 확정해 동선에 넣는다.
 
 /**
@@ -171,7 +169,7 @@ test("숙소 링크를 모아 투표하고 확정하면 두 사람의 동선에 
   expect(outside).toEqual([]);
 });
 
-/** 새 브라우저 컨텍스트에서 초대 링크로 들어와 여행 문서를 맞출 때까지 기다린다 */
+/** 새 브라우저에서 초대 링크로 들어온다 */
 async function enter(
   browser: Browser,
   trip: SeededTrip,
@@ -179,44 +177,10 @@ async function enter(
   outside: string[],
 ): Promise<Page> {
   return test.step(`${nickname}: 초대 링크로 들어온다`, async () => {
-    const context = await browser.newContext();
-    await replaceOutside(context, outside);
-    const page = await context.newPage();
-    await page.goto(`/join/${trip.inviteCode}`);
-    await page
-      .getByRole("textbox", { name: "지도에 보일 이름" })
-      .fill(nickname);
-    await page.getByRole("button", { name: "편집자로 입장하기" }).click();
-    await expect(page.getByRole("heading", { name: trip.title })).toBeVisible();
-    await expect(page.getByRole("status", { name: "연결 상태" })).toHaveText(
-      "실시간으로 연결됐어요",
-    );
+    const page = await openBrowser(browser, outside);
+    await joinTrip(page, `/join/${trip.inviteCode}`, nickname, trip.title);
     return page;
   });
-}
-
-/** 바깥으로 나가는 요청을 막는다. 카카오 지도 SDK는 가짜를, 글꼴은 빈 CSS를 주고 나머지는 적어 둔다 */
-async function replaceOutside(
-  context: BrowserContext,
-  outside: string[],
-): Promise<void> {
-  const fakeSdk = fileURLToPath(
-    new URL("fakes/kakaoMapSdk.js", import.meta.url),
-  );
-  await context.route(
-    (url) => url.origin !== WEB_ORIGIN,
-    async (route) => {
-      const url = new URL(route.request().url());
-      if (url.host === "dapi.kakao.com" && url.pathname === "/v2/maps/sdk.js") {
-        await route.fulfill({ contentType: "text/javascript", path: fakeSdk });
-      } else if (url.host === "fonts.googleapis.com") {
-        await route.fulfill({ contentType: "text/css", body: "" });
-      } else {
-        outside.push(url.href);
-        await route.abort();
-      }
-    },
-  );
 }
 
 /** 아래 툴바의 `숙소`로 비교표를 연다. 열려 있으면 닫힌다 */
