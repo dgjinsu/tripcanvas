@@ -3,13 +3,18 @@ import { PIN_TEXT_MAX } from "../collab/pins";
 import { useFocusHandoff } from "../components/useFocusHandoff";
 import "./slots.css";
 
-/** Day 동선 아래에서 투표로 정할 자리를 넣는다(결정 0062). 넣으면 부르는 쪽이 자리 카드를 연다 */
-export function SlotAdd({
+/**
+ * Day 동선 아래의 넣기 단추. 장소는 검색칸으로 데려가고(결정 0070), 투표로 정할 자리는 여기서 이름을 적는다(결정 0062).
+ * 자리를 넣으면 부르는 쪽이 자리 카드를 연다.
+ */
+export function DayAdd({
   day,
-  onAdd,
+  onPlace,
+  onSlot,
 }: {
   day: number;
-  onAdd: (title: string) => void;
+  onPlace: () => void;
+  onSlot: (title: string) => void;
 }) {
   const [box, handoff] = useFocusHandoff<HTMLDivElement>();
   const [title, setTitle] = useState<string | null>(null);
@@ -20,17 +25,28 @@ export function SlotAdd({
   return (
     <div ref={box} className="slot-add">
       {title === null ? (
-        <button
-          type="button"
-          className="btn small"
-          data-focus-next
-          onClick={() => {
-            handoff();
-            setTitle("");
-          }}
-        >
-          + 투표로 정할 자리
-        </button>
+        <div className="day-add">
+          <button
+            type="button"
+            className="btn small"
+            aria-label={`Day ${day}에 장소 넣기`}
+            onClick={onPlace}
+          >
+            + 장소 넣기
+          </button>
+          <button
+            type="button"
+            className="btn small"
+            aria-label={`Day ${day}에 투표로 정할 자리 넣기`}
+            data-focus-next
+            onClick={() => {
+              handoff();
+              setTitle("");
+            }}
+          >
+            + 투표로 정할 자리
+          </button>
+        </div>
       ) : (
         <form
           aria-label={`Day ${day}에 정할 자리 넣기`}
@@ -39,7 +55,7 @@ export function SlotAdd({
             const text = title.trim();
             if (text !== "") {
               setTitle(null);
-              onAdd(text);
+              onSlot(text);
             }
           }}
         >

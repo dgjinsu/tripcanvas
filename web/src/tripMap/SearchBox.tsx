@@ -14,9 +14,11 @@ export function SearchBox({
   state,
   pinnedByPlace,
   onText,
+  onLeave,
   onFocusPlace,
   onAdd,
   day = null,
+  dayFirst = false,
   onAddToDay,
   onShowPin,
   onMore,
@@ -28,12 +30,16 @@ export function SearchBox({
   /** 이미 핀이 된 장소. 장소 id → 핀 id */
   pinnedByPlace: ReadonlyMap<string, string>;
   onText: (text: string) => void;
+  /** 입력칸을 벗어났다 */
+  onLeave?: () => void;
   /** 결과 줄을 눌렀다. 지도를 그 장소로 옮긴다 */
   onFocusPlace: (place: Place) => void;
   /** 후보로 넣는다 */
   onAdd: (place: Place) => void;
   /** 보고 있는 Day. 있으면 그 Day 동선에 바로 넣는 단추를 함께 둔다 */
   day?: number | null;
+  /** 그 Day에 넣으려고 연 검색이다. Day에 넣는 단추를 파랗게 한다 */
+  dayFirst?: boolean;
   onAddToDay?: (place: Place, day: number) => void;
   onShowPin: (pinId: string) => void;
   onMore: () => void;
@@ -53,11 +59,16 @@ export function SearchBox({
         id={`${id}-input`}
         className="input"
         type="search"
-        placeholder="장소 이름으로 찾기 (예: 해운대 시장)"
+        placeholder={
+          dayFirst && day !== null
+            ? `Day ${day}에 넣을 장소 이름`
+            : "장소 이름으로 찾기 (예: 해운대 시장)"
+        }
         maxLength={PIN_TEXT_MAX}
         autoComplete="off"
         value={text}
         onChange={(e) => onText(e.target.value)}
+        onBlur={onLeave}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             onText("");
@@ -104,7 +115,9 @@ export function SearchBox({
                         {day !== null && onAddToDay && (
                           <button
                             type="button"
-                            className="btn small"
+                            className={
+                              dayFirst ? "btn primary small" : "btn small"
+                            }
                             aria-label={`${name} Day ${day}에 바로 넣기`}
                             title={`Day ${day} 동선에 바로 넣어요`}
                             onClick={() => onAddToDay(place, day)}
@@ -114,7 +127,9 @@ export function SearchBox({
                         )}
                         <button
                           type="button"
-                          className="btn primary small"
+                          className={
+                            dayFirst ? "btn small" : "btn primary small"
+                          }
                           aria-label={`${name} 추가`}
                           title="후보에 넣어요"
                           onClick={() => onAdd(place)}

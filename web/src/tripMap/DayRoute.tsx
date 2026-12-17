@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { formatKm } from "../geo/distance";
 import { CategoryIcon } from "../map/CategoryIcon";
+import { CATEGORY_LABELS } from "../map/pinIcons";
 import { CommentCountText } from "./CommentCountText";
 import type { RouteTravel } from "./DayTravel";
 import { LOCATED_TEXT, type PinRow } from "./pinViews";
@@ -30,17 +31,42 @@ export interface DayRouteLegs {
   total: number;
 }
 
+/** 줄 끝의 구간 거리. 모든 Day를 이어 볼 때 줄 사이를 벌리지 않게 여기에 적는다(결정 0070) */
+function RowLeg({ meters }: { meters: number | null }) {
+  return (
+    meters !== null && (
+      <span className="route-leg" title="앞 장소에서 직선 거리">
+        <span className="visually-hidden">앞 장소에서 직선 </span>
+        {formatKm(meters)}
+      </span>
+    )
+  );
+}
+
+/** 이름 아래의 종류와 메모. 정할 것이 남은 자리는 `row.slot`의 글이 대신한다 */
+function rowNote({ category, memo, slot }: PinRow): string {
+  return [
+    category !== "other" && slot?.open !== true && CATEGORY_LABELS[category],
+    memo,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** 시작이나 끝 숙소 한 줄(F-13). 끌 수 없고 놓을 자리도 아니다. 숙소는 `lodging`으로만 바뀐다 */
 function LodgingStop({
   row,
   note,
   clock,
   timed,
+  leg = null,
   selectedId,
   onSelect,
 }: {
   row: PinRow;
   note: string;
+  /** 줄 끝에 적을 거리(m) */
+  leg?: number | null;
   clock: StopClock | null;
   /** 시각 칸을 두는 목록인지 */
   timed: boolean;
@@ -73,6 +99,7 @@ function LodgingStop({
             )}
           </span>
         </span>
+        <RowLeg meters={leg} />
       </button>
     </li>
   );
@@ -84,6 +111,7 @@ function LodgingStop({
  * `travel`이 있으면 거리 뒤에 이동 시간을 붙인다(결정 0050).
  * `times`가 있으면 줄 맨 앞에 시각을, 이름 아래에 머무는 시간을 적는다(결정 0058, 0063).
  * `onTime`이 있으면 시각 칸이 방문 시각과 머무는 시간을 적으러 가는 단추다(결정 0061).
+ * `compact`면 구간 거리를 줄 끝에 적고 이름 아래에 종류와 메모를 둔다. 하루 합은 부르는 쪽이 적는다.
  * 편집 권한이면 손잡이를 끌거나 손잡이에서 위·아래 화살표를 눌러 순서를 바꾼다.
  * 끄는 동안은 화면 상태로만 두고, 손을 뗄 때 부르는 쪽이 문서에 한 번 쓴다.
  */
@@ -95,6 +123,7 @@ export function DayRoute({
   legs,
   travel = null,
   times = null,
+  compact = false,
   color,
   selectedId,
   canEdit,
@@ -114,6 +143,7 @@ export function DayRoute({
   legs: DayRouteLegs;
   travel?: RouteTravel | null;
   times?: ScheduleTexts | null;
+  compact?: boolean;
   color: string;
   selectedId: string | null;
   canEdit: boolean;
@@ -173,11 +203,12 @@ export function DayRoute({
       note="숙소에서 묵어요"
       clock={times?.lodgingClock ?? null}
       timed={timed}
+      leg={compact ? (legs.end ?? null) : null}
       selectedId={selectedId}
       onSelect={onSelect}
     />
   );
-  const endLeg = legs.end ?? null;
+  const endLeg = compact ? null : (legs.end ?? null);
 
   if (rows.length === 0) {
     return (
@@ -188,8 +219,8 @@ export function DayRoute({
       >
         {startRow}
         {lineAt(0)}
-        <li className="faint">
-          {canEdit
+        <li className={compact ? "visually-hidden" : "faint"}>
+          {canEdit && !compact
             ? `아직 넣은 장소가 없어요. 장소를 찾아 Day ${day}에 바로 넣거나, 후보를 확정해 넣어요.`
             : "아직 넣은 장소가 없어요."}
         </li>
@@ -211,6 +242,7 @@ export function DayRoute({
         className={[
           "pin-list route-list",
           timed && "route-timed",
+          compact && "route-compact",
           canEdit && "route-sortable",
         ]
           .filter(Boolean)
@@ -226,7 +258,7 @@ export function DayRoute({
           return (
             <Fragment key={row.id}>
               {shownIndex >= 0 && lineAt(shownIndex)}
-              {leg !== null && (
+              {leg !== null && !compact && (
                 <li className="route-gap">
                   직선 {formatKm(leg)}
                   {travel?.gap(index, row.label)}
@@ -296,7 +328,10 @@ export function DayRoute({
                       </span>
                     )}
                     {row.slot && <span className="faint">{row.slot.note}</span>}
-                    {times?.stays[index] && (
+                    {compact && rowNote(row) !== "" && (
+                      <span className="faint route-note">{rowNote(row)}</span>
+                    )}
+                    {!compact && times?.stays[index] && (
                       <span className="faint">{times.stays[index]}</span>
                     )}
                     {times?.late[index] && (
@@ -311,6 +346,7 @@ export function DayRoute({
                       </span>
                     )}
                   </span>
+                  {compact && <RowLeg meters={leg} />}
                 </button>
                 {row.located === "error" && (
                   <button
@@ -335,15 +371,17 @@ export function DayRoute({
         )}
         {endRow}
       </ul>
-      <p className="route-total sub">
-        {[
-          (endLeg !== null || legs.legs.some((leg) => leg !== null)) &&
-            `직선 거리 합 ${formatKm(legs.total)}`,
-          travel?.total,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
+      {!compact && (
+        <p className="route-total sub">
+          {[
+            (endLeg !== null || legs.legs.some((leg) => leg !== null)) &&
+              `직선 거리 합 ${formatKm(legs.total)}`,
+            travel?.total,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      )}
       {canEdit && (
         <p id={`route-grip-help-${day}`} className="visually-hidden">
           위아래 화살표로 순서를 바꿔요.

@@ -232,7 +232,7 @@ perf/
 
 ## 여행 지도 화면 (`src/tripMap/`)
 
-- 머리에 `← 내 여행` 링크가 있다. 편집 권한이거나 만든 사람이면 `설정`으로 여행 설정 다이얼로그(`TripSettingsDialog`, 시안 W43)를 연다.
+- 머리(`TripHeader`)에 첫 화면으로 가는 꺾쇠(`내 여행`)가 있다. 편집 권한이거나 만든 사람이면 `설정`으로 여행 설정 다이얼로그(`TripSettingsDialog`, 시안 W43)를 연다.
   - 기본 정보(제목, 기간, 지역)는 편집 권한이면 고친다(결정 0033). 폼은 `components/TripForm.tsx`다. 여행 만들기와 같이 쓴다.
   - 기간을 줄이면 `periodEdit.ts`의 `periodImpact`로 기간 밖으로 나가는 Day의 장소 수와 숙소 밤을 알린다. 문서는 고치지 않는다.
   - 저장하면 `TripView`가 여행을 바꾸고 접속 상태에 `tripRevision`을 보낸다(`announceTripRevision`). 다른 기기는 값이 바뀐 기기를 보면(`hasNewTripRevision`) 여행을 다시 받는다. 화면으로 돌아올 때와 문서를 다시 맞출 때도 다시 받는다.
@@ -255,7 +255,7 @@ perf/
   - 참여자의 `removed`는 이름을 찾는 데만 쓴다. 참여자 목록과 아바타에서는 뺀다.
 - `TripMapScreen`이 문서, 접속 상태, 검색, 지도를 잇는다. 계산은 `pinViews.ts`, 구독은 `stores.ts`에 두고 테스트한다.
 - 상태 표시는 이렇게 한다(결정 0037).
-  - 연결 표시는 `connectionNotice.ts`가 정한다. 이어져 있거나 잇는 중이면 여행 카드의 딱지(`ConnectionBadge`), 끊기거나 문서를 못 열거나 거절되면 지도 위 가운데의 띠(`TripStatus`)다. 둘을 함께 보이지 않는다.
+  - 연결 표시는 `connectionNotice.ts`가 정한다. 이어져 있거나 잇는 중이면 여행 카드의 딱지(`ConnectionBadge`. 이어져 있으면 낭독기만 읽는다), 끊기거나 문서를 못 열거나 거절되면 지도 위 가운데의 띠(`TripStatus`)다. 둘을 함께 보이지 않는다.
   - 띠에는 고친 내용이 어디에 남는지 적는다. 편집 권한이고 `localLoaded`면 "이 기기에 남아 있어요", 보기 권한이면 기기에 저장하지 않는다고 쓴다. `rejected`가 아니면 `지금 연결`을 둔다.
   - 보기 권한이면 지도 위 가운데에 "보기 전용으로 보고 있어요"를 띄우고, 아래 툴바(`보기`)에 `후보 보기`, `숙소`, `보드 보기`만 둔다. 핀 카드의 투표·확정 자리에는 보기 전용이라 할 수 없다고 적는다.
   - 빈 여행이면 시작 안내(`StartGuide`)를 띄운다. `emptyTrip.ts`의 `shouldShowStartGuide`가 정한다. 편집 권한, 핀 0개, 패널이 닫혀 있고, 장소를 검색하고 있지 않고, 이 화면에서 서버와 한 번이라도 맞췄을 때다. 기기 저장본만으로는 믿지 않는다. y-indexeddb는 저장본이 비어 있어도 다 읽었다고 알린다.
@@ -317,6 +317,12 @@ perf/
   - 결과가 여럿이어도 여행 지역 안에 이름이 같은 곳이 하나면 바로 고른다(`placeByName`, `row.byName`).
   - `지도에서 직접 찍기`를 고른 동안의 우클릭은 그 줄의 자리가 된다. 지도의 미리보기를 지우고 찍는다.
   - 링크 사진은 `referrerPolicy="no-referrer"`로 그린다. 원본 링크와 사진 주소는 `isWebUrl`을 지난 값만 쓴다.
+- 왼쪽 일정 패널(결정 0070)은 1100px 이상에서 화면에 붙고, 그보다 좁으면 카드로 뜬다.
+  - 붙인 너비는 `.trip-screen`의 `--dock`, 일정 패널을 피한 자리는 `--card-edge`다. 지도 위에 새로 띄우는 것은 화면이 아니라 이 값으로 자리를 잡는다. 가운데는 `calc(50% + var(--dock) / 2)`다.
+  - 탭은 `TripTabs`, 탭 번호는 `tabKeys.ts`다. `ALL_TAB`은 `전체`, `CANDIDATES_TAB`은 후보다. `전체`이면 `focusDay`가 null이라 지도의 선과 핀을 흐리게 하지 않는다.
+  - `전체`는 `TripOverview`가 Day마다 `DayRoute`의 `compact`로 그린다. 화면 높이를 쓰는 조절 단추는 Day 탭에만 둔다.
+  - `TripOverview`에는 모든 Day의 구간을 `useTravelTimes`에 넘긴다. 일부만 넘기면 빠진 구간이 기다리는 줄에서 사라진다.
+  - `장소 넣기`를 누른 Day는 `addDay`다. 검색을 비우거나 탭을 바꾸면 null로 돌린다.
 - 날짜별 동선(F-07)은 이렇게 보여 준다.
   - Day 탭은 줄 사이에 구간 직선 거리, 맨 아래에 합을 적는다(`DayRoute`, `routeViews.ts`의 `dayLegs`). 위치를 모르는 핀은 건너뛰고 앞뒤를 잇는다.
   - 거리는 `geo/distance.ts`가 하버사인으로 잰다. km로 소수 한 자리까지 쓴다. 이동 시간은 아래 '구간 이동 시간'을 본다.
@@ -325,7 +331,7 @@ perf/
   - 끄는 동안은 `useRouteDrag`의 화면 상태로만 둔다. 문서와 접속 상태에 쓰지 않는다. 놓을 자리는 `routeDrag.ts`의 `findDropTarget`이 `data-route-list`, `data-route-row`, `data-drop-day`, `data-drop-unscheduled`로 찾는다.
   - 누른 뒤의 포인터 이벤트는 창에서 받는다. 끄는 사이 남이 그 줄을 옮겨 손잡이가 사라져도 손을 떼면 끝난다. Esc는 끌기만 취소하고 카드를 닫지 않는다.
   - 놓을 때의 문서를 기준으로 쓴다. 끌기를 시작할 때의 Day는 보지 않는다(결정 0025).
-  - 지도는 Day마다 Day 색 선으로 잇는다(`buildRouteLines`). 고른 Day는 두께 4, 다른 Day는 두께 3에 투명도 0.3이다. 후보 탭이면 모두 두께 3에 투명도 0.8이다.
+  - 지도는 Day마다 Day 색 선으로 잇는다(`buildRouteLines`). 고른 Day는 두께 4, 다른 Day는 두께 3에 투명도 0.3이다. 후보 탭과 전체 탭이면 모두 두께 3에 투명도 0.8이다.
   - 고른 Day가 아닌 동선 핀은 흐리게(`dimmed`) 그린다.
 - 보드 보기(F-07, W41)는 툴바의 `보드 보기`로 연다. 데스크톱에만 있다(결정 0038).
   - `TripBoard`가 지도를 덮는다. `.trip-screen`의 `data-view="board"`가 지도를 `visibility: hidden`으로, 여행 카드를 `display: none`으로 숨긴다. 둘 다 DOM에는 남는다. CSS는 `board.css`다.
@@ -366,7 +372,7 @@ perf/
   - 초점이 패널 안에 있었을 때만 돌려준다. 남이 핀을 지워 카드가 닫혀도 쓰던 칸에서 초점을 뺏지 않는다.
   - 누른 단추가 사라지고 확인 칸이 나오는 자리는 `components/useFocusHandoff.ts`를 쓴다. 다음에 초점을 받을 요소에 `data-focus-next`를 붙인다.
   - `Dialog`는 열려 있는 동안 Tab을 안에서만 돌린다.
-  - Day와 후보 탭은 왼쪽·오른쪽 화살표와 Home, End로 옮긴다(`tabKeys.ts`). Tab은 고른 탭에만 멈춘다.
+  - 전체, Day, 후보 탭은 왼쪽·오른쪽 화살표와 Home, End로 옮긴다(`tabKeys.ts`). Tab은 고른 탭에만 멈춘다.
   - 폼을 보냈는데 틀린 칸이 있으면 첫 칸으로 초점을 옮긴다(`TripForm`, `JoinPage`).
 - 한 글자 단축키(결정 0057)는 데스크톱에만 있다.
   - 키는 `shortcuts.ts`의 표에만 적는다. 키 받기(`useShortcuts.ts`), 도움말(`ShortcutHelp.tsx`), 툴팁이 이 표를 읽는다.
@@ -497,7 +503,7 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 
 - 오늘은 한국 시각의 날짜다(`seoulDate`). 여행 목록의 `todayDate`는 기기 시간대라서 쓰지 않는다. `useToday`가 자정과 `visibilitychange`에 다시 센다.
 - 시각은 `TripMapScreen`의 `now`로 바꿔 끼운다. 렌더마다 같은 함수를 넘긴다.
-- 사람이 탭을 고르지 않았으면 고른 탭은 `null`이다. 그때는 오늘 Day, 여행 기간 밖이면 Day 1을 보여 준다. 데스크톱도 같다.
+- 사람이 탭을 고르지 않았으면 고른 탭은 `null`이다. 그때는 오늘 Day를 보여 준다. 여행 기간 밖이면 데스크톱은 전체, 휴대폰은 Day 1이다.
 - `오늘`과 `전체 일정`은 화면 상태다(`SheetMode`). `오늘`이면 `TripTabs`가 탭 대신 `TodayPanel`을 그린다. 고른 Day가 오늘이라 지도의 선과 핀도 오늘을 진하게 그린다.
 - 다녀왔어요는 `createVisitedStore`가 `tripcanvas.visited.{여행 id}`에 핀 id만 적는다. 문서와 접속 상태에 쓰지 않는다. 여행을 지우면 키도 지운다.
 - 숙소에는 다녀왔어요가 없다. 여러 날에 나오는 핀이라 핀 id로는 날을 나눌 수 없다.

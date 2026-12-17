@@ -74,7 +74,7 @@
 }
 
 .trip-board:has(~ .trip-panel.lodging-wide) .board-columns {
-  margin-right: min(796px, calc(100% - 332px));
+  margin-right: min(796px, calc(100% - var(--card-edge)));
 }
 
 .board-column {

@@ -15,7 +15,7 @@ import {
   type ShortcutPress,
 } from "./shortcuts";
 import { singleKeysOn, subscribeSingleKeys } from "./shortcutSetting";
-import { nextTabIndex } from "./tabKeys";
+import { ALL_TAB, CANDIDATES_TAB, nextTabIndex } from "./tabKeys";
 import { isTextTarget } from "./undoKeys";
 
 /** 쓰던 칸이 사라진 뒤에도 이어 치는 글자로 볼 시간 */
@@ -28,9 +28,8 @@ interface ShortcutTargets {
   board: boolean;
   /** 핀 페이지가 열려 있다. 편집기 메뉴가 패널 밖에 떠도 글 쓰는 중으로 본다 */
   pageOpen: boolean;
-  /** 여행 카드의 탭. Day 번호 순서이고 후보 탭이 마지막이다 */
+  /** 여행 카드의 탭. 화면에 보이는 차례다(tabKeys.ts의 tripTabNumbers) */
   tabs: readonly number[];
-  candidatesTab: number;
   tab: number;
   onTab: (tab: number) => void;
   onView: (view: "map" | "board") => void;
@@ -141,9 +140,11 @@ export function useShortcuts(targets: ShortcutTargets): Shortcuts {
         ?.focus();
     }
     setNote(
-      tab === targets.candidatesTab
+      tab === CANDIDATES_TAB
         ? "후보 목록을 보여 줘요."
-        : `Day ${tab} 동선을 보여 줘요.`,
+        : tab === ALL_TAB
+          ? "전체 일정을 보여 줘요."
+          : `Day ${tab} 동선을 보여 줘요.`,
     );
   };
 
@@ -167,11 +168,14 @@ export function useShortcuts(targets: ShortcutTargets): Shortcuts {
         targets.onView(targets.board ? "map" : "board");
         setNote(targets.board ? "지도 보기예요." : "보드 보기예요.");
         return;
+      case "all":
+        showTab(ALL_TAB);
+        return;
       case "day":
         showTab(Number(char));
         return;
       case "candidates":
-        showTab(targets.candidatesTab);
+        showTab(CANDIDATES_TAB);
         return;
       case "previousTab":
       case "nextTab": {

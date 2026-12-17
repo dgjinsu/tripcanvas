@@ -113,6 +113,10 @@ async function open(
   );
   await waitFor(() => expect(loader.created()).not.toBeNull());
   await act(() => Promise.resolve());
+  // 이동 시간, 시작 시각, 정리 제안은 Day 탭에만 있다. 넓은 화면은 전체 탭으로 열린다(결정 0070).
+  if (!phone) {
+    fireEvent.click(screen.getByRole("tab", { name: "Day 1" }));
+  }
   return doc;
 }
 
@@ -129,7 +133,7 @@ describe("투표로 정할 자리", () => {
       place(d, "해변");
       confirmPin(d, "해변", 1, CTX);
     });
-    await userEvent.click(button("+ 투표로 정할 자리"));
+    await userEvent.click(button("Day 1에 투표로 정할 자리 넣기"));
     const name = screen.getByLabelText("정할 자리 이름");
     expect(document.activeElement).toBe(name);
     await userEvent.type(name, "저녁 밥집{Enter}");

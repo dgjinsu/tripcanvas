@@ -68,7 +68,11 @@ describe("여행 화면", () => {
       await screen.findByRole("heading", { name: "부산 2박 3일" }),
     ).toBeTruthy();
     const tabs = screen.getAllByRole("tab").map((t) => t.textContent);
-    expect(tabs).toEqual(["Day 1", "Day 2", "Day 3", "후보 0"]);
+    expect(tabs).toEqual(["전체", "Day 1", "Day 2", "Day 3", "후보 0"]);
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe(
+      "전체",
+    );
+    await userEvent.click(screen.getByRole("tab", { name: "Day 1" }));
     expect(screen.getByRole("tabpanel").textContent).toContain(
       "Day 1 · 3월 14일(토)",
     );
@@ -488,6 +492,7 @@ describe("여행 정보 다시 받기 (결정 0033)", () => {
     act(() => announceTripRevision(theirs, 1));
     await waitFor(() =>
       expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+        "전체",
         "Day 1",
         "Day 2",
         "후보 0",
