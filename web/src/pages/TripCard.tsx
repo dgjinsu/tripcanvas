@@ -1,8 +1,15 @@
 import { Link } from "react-router";
 import type { Participant, Trip } from "../api/endpoints";
 import { Avatar } from "../components/ui";
-import { formatDateRange } from "../trip/days";
-import { formatNightsDays, formatTiming, tripTiming } from "../trip/tripList";
+import {
+  formatNightsDays,
+  formatTiming,
+  formatTripDates,
+  tripTiming,
+} from "../trip/tripList";
+
+/** 카드에 그리는 아바타 수. 나머지는 사람 수로만 알린다 */
+const SHOWN_PEOPLE = 5;
 
 /** 내 여행 목록의 카드 한 장. 제목, 기간, 지역, 장소 수, 참여자(시안 규칙 W02-Trips) */
 export function TripCard({
@@ -21,7 +28,10 @@ export function TripCard({
   const timing = tripTiming(trip.startDate, trip.endDate, today);
   const names = participants.map((p) => p.nickname).join(", ");
   return (
-    <Link className="trip-item" to={`/trips/${trip.id}`}>
+    <Link
+      className={timing.kind === "past" ? "trip-item past" : "trip-item"}
+      to={`/trips/${trip.id}`}
+    >
       <span className="row spread head-row">
         <strong>{trip.title}</strong>
         <span
@@ -30,29 +40,30 @@ export function TripCard({
           {formatTiming(timing)}
         </span>
       </span>
-      <span className="row sub">
-        <span>{formatDateRange(trip.startDate, trip.endDate)}</span>
-        <span aria-hidden="true">·</span>
-        <span>{formatNightsDays(trip.startDate, trip.endDate)}</span>
-        <span aria-hidden="true">·</span>
-        <span>{trip.region}</span>
-        {pinCount !== undefined && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span>장소 {pinCount}곳</span>
-          </>
+      <span className="sub">
+        {formatTripDates(trip.startDate, trip.endDate, today)} ·{" "}
+        {formatNightsDays(trip.startDate, trip.endDate)}
+      </span>
+      <span className="row spread trip-foot">
+        <span className="sub">
+          {trip.region}
+          {pinCount !== undefined && ` · 장소 ${pinCount}곳`}
+        </span>
+        {participants.length > 0 && (
+          <span className="row trip-people">
+            <span
+              className="avatars"
+              role="img"
+              aria-label={`참여자: ${names}`}
+            >
+              {participants.slice(0, SHOWN_PEOPLE).map((p) => (
+                <Avatar key={p.id} nickname={p.nickname} color={p.color} />
+              ))}
+            </span>
+            <span className="faint">{participants.length}명</span>
+          </span>
         )}
       </span>
-      {participants.length > 0 && (
-        <span className="row trip-people">
-          <span className="avatars" role="img" aria-label={`참여자: ${names}`}>
-            {participants.map((p) => (
-              <Avatar key={p.id} nickname={p.nickname} color={p.color} />
-            ))}
-          </span>
-          <span className="faint">{participants.length}명</span>
-        </span>
-      )}
     </Link>
   );
 }

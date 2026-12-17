@@ -1,8 +1,16 @@
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { errorMessage, type ErrorContext } from "../api/errorMessages";
 import { Notice } from "./ui";
 import { dayCount, formatDateRange } from "../trip/days";
 import {
+  followStart,
   MAX_DAYS,
   REGION_MAX,
   TITLE_MAX,
@@ -26,6 +34,7 @@ export function TripForm({
   submit,
   note,
   className = "card",
+  autoFocus = false,
 }: {
   heading: string;
   initial: TripFormValues;
@@ -39,9 +48,19 @@ export function TripForm({
   /** 기간 아래에 붙이는 안내. 지금 입력값을 받는다 */
   note?: (values: TripFormValues) => ReactNode;
   className?: string;
+  /** 열리면 첫 칸에 초점을 둔다 */
+  autoFocus?: boolean;
 }) {
   const id = useId();
   const [values, setValues] = useState(initial);
+  /** 끝 날짜를 사람이 골랐는지. 고르기 전에는 시작 날짜를 따라간다 */
+  const endChosen = useRef(initial.endDate !== "");
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (autoFocus) {
+      form.current?.querySelector("input")?.focus();
+    }
+  }, [autoFocus]);
   const [submitted, setSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -51,8 +70,17 @@ export function TripForm({
   const errors: TripFormErrors = submitted && !result.ok ? result.errors : {};
   const days = dayCount(values.startDate, values.endDate);
 
-  const set = (name: keyof TripFormValues) => (value: string) =>
-    setValues((v) => ({ ...v, [name]: value }));
+  const set = (name: keyof TripFormValues) => (value: string) => {
+    if (name === "endDate") {
+      endChosen.current = value !== "";
+    }
+    const chosen = endChosen.current;
+    setValues((v) =>
+      name === "startDate"
+        ? followStart(v, value, chosen)
+        : { ...v, [name]: value },
+    );
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -115,6 +143,7 @@ export function TripForm({
 
   return (
     <form
+      ref={form}
       className={className}
       aria-labelledby={`${id}-heading`}
       noValidate

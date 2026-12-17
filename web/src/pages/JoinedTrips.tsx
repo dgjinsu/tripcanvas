@@ -22,10 +22,16 @@ interface JoinedTrip extends Trip {
 export function JoinedTrips({
   title,
   exclude,
+  onLoaded,
+  main = false,
 }: {
   title: string;
   /** 이미 다른 목록에 있는 여행 id(내가 만든 여행) */
   exclude?: ReadonlySet<string>;
+  /** 다 받으면 보여 줄 여행 수를 알린다 */
+  onLoaded?: (count: number) => void;
+  /** 화면에서 맨 먼저 나오는 목록이면 제목을 크게 쓴다 */
+  main?: boolean;
 }) {
   const [trips, setTrips] = useState<JoinedTrip[]>([]);
 
@@ -50,13 +56,15 @@ export function JoinedTrips({
       ),
     ).then((loaded) => {
       if (active) {
-        setTrips(loaded.filter((trip): trip is JoinedTrip => trip !== null));
+        const found = loaded.filter((trip) => trip !== null);
+        setTrips(found);
+        onLoaded?.(found.length);
       }
     });
     return () => {
       active = false;
     };
-  }, [exclude]);
+  }, [exclude, onLoaded]);
 
   const today = todayDate();
   const shown = useMemo(
@@ -72,12 +80,16 @@ export function JoinedTrips({
   }
   return (
     <section className="joined-trips" aria-label={title}>
-      <h2 className="section-title">{title}</h2>
+      {main ? (
+        <h1 className="page-title">{title}</h1>
+      ) : (
+        <h2 className="section-title">{title}</h2>
+      )}
       <TripSections
         trips={shown}
         today={today}
         label={title}
-        nested
+        nested={!main}
         card={(trip) => ({ participants: trip.participants })}
       />
     </section>

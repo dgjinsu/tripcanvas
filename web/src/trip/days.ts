@@ -31,6 +31,14 @@ export function parseDate(date: string): number | null {
   return ms;
 }
 
+/** `days`일 뒤의 날짜. 날짜가 아니면 그대로 돌려준다 */
+export function addDays(date: string, days: number): string {
+  const ms = parseDate(date);
+  return ms === null
+    ? date
+    : new Date(ms + days * DAY_MS).toISOString().slice(0, 10);
+}
+
 /** 시작일과 끝일을 모두 넣어 센 날 수. 날짜가 틀리거나 끝이 앞이면 0이다. */
 export function dayCount(startDate: string, endDate: string): number {
   const start = parseDate(startDate);

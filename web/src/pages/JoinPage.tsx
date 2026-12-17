@@ -161,6 +161,12 @@ function JoinForm({
     !removed && (expired || freeColors.length === 0) ? "rejoin" : "new",
   );
   const nameInput = useRef<HTMLInputElement>(null);
+  // 마우스를 쓰는 기기에서는 바로 이름을 칠 수 있게 한다. 휴대폰에서는 키보드가 초대 내용을 가린다.
+  useEffect(() => {
+    if (window.matchMedia?.("(pointer: fine)").matches) {
+      nameInput.current?.focus();
+    }
+  }, []);
   const [nickname, setNickname] = useState("");
   const [chosenColor, setChosenColor] = useState<string | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -440,7 +446,7 @@ function JoinForm({
           {sending ? "들어가는 중이에요" : enterLabel}
         </button>
         <p className="faint center">
-          로그인 없이 들어가요. 이 기기에서 이름이 기억돼요.
+          로그인 없이 들어가요. 이 기기가 이름을 기억해요.
         </p>
       </div>
     </form>

@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { errorMessage } from "../api/errorMessages";
 import { getMe, type Me } from "../api/endpoints";
+import { listUsableTokens } from "../auth/tokenStorage";
 import { KakaoLoginButton, Loading, Notice, TopBar } from "../components/ui";
 import { JoinedTrips } from "./JoinedTrips";
+import { LandingSteps } from "./LandingSteps";
 import { MyTrips } from "./MyTrips";
 
 type MeState =
@@ -50,7 +52,7 @@ export function HomePage() {
   return (
     <div className="page">
       <TopBar />
-      <main className="content narrow">
+      <main className="content">
         {state.status === "loading" ? (
           <Loading />
         ) : (
@@ -76,6 +78,14 @@ function Landing({
 }) {
   const [params] = useSearchParams();
   const loginFailed = params.get("login") === "failed";
+  // 들어간 여행이 있는 사람에게는 소개보다 여행이 먼저다. 받기 전에는 이 기기의 토큰으로 짐작한다.
+  const [joined, setJoined] = useState<"loading" | "some" | "none">(() =>
+    listUsableTokens(localStorage, Date.now()).length > 0 ? "loading" : "none",
+  );
+  const handleLoaded = useCallback(
+    (count: number) => setJoined(count > 0 ? "some" : "none"),
+    [],
+  );
 
   return (
     <>
@@ -92,18 +102,41 @@ function Landing({
           </button>
         </Notice>
       )}
-      <section className="landing-hero">
-        <h1 className="page-title">여럿이 한 지도에서 여행을 같이 짜요</h1>
-        <p className="lead">
-          장소를 모으고, 투표로 정하고, 날짜별 동선까지 함께 만들어요.
-        </p>
-        <KakaoLoginButton />
-        <p className="faint">
-          여행을 만드는 사람만 로그인해요. 초대 링크를 받았다면 로그인 없이
-          들어와요.
-        </p>
-      </section>
-      <JoinedTrips title="이 기기에서 들어간 여행" />
+      {joined === "loading" && <Loading label="여행을 불러오는 중이에요." />}
+      <JoinedTrips
+        title="이 기기에서 들어간 여행"
+        onLoaded={handleLoaded}
+        main
+      />
+      {joined === "some" && (
+        <section className="card landing-login" aria-labelledby="landing-login">
+          <div>
+            <h2 id="landing-login" className="section-title">
+              내 여행도 만들어 보세요
+            </h2>
+            <p className="faint">여행을 만드는 사람만 로그인해요.</p>
+          </div>
+          <KakaoLoginButton />
+        </section>
+      )}
+      {joined === "none" && (
+        <>
+          <section className="landing-hero">
+            <h1 className="page-title">여럿이 한 지도에서 여행을 같이 짜요</h1>
+            <p className="lead">
+              장소를 모으고, 투표로 정하고, 날짜별 동선까지 함께 만들어요.
+            </p>
+            <KakaoLoginButton />
+            <p className="faint">
+              <span className="nobreak">여행을 만드는 사람만 로그인해요.</span>{" "}
+              <span className="nobreak">
+                초대 링크를 받았다면 로그인 없이 들어와요.
+              </span>
+            </p>
+          </section>
+          <LandingSteps />
+        </>
+      )}
     </>
   );
 }
