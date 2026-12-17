@@ -6,7 +6,7 @@
 }
 
 .card.pin-card {
-  gap: 14px;
+  gap: 18px;
   padding: 0 16px 14px;
 }
 
@@ -22,6 +22,11 @@
   border-bottom: 1px solid var(--line);
   border-radius: 14px 14px 0 0;
   background: var(--card);
+}
+
+.pin-card-titles .section-title {
+  font-size: 18px;
+  line-height: 1.35;
 }
 
 .pin-card-titles {
@@ -53,14 +58,117 @@
   margin-bottom: 0;
 }
 
+/* 칸의 이름은 작은 회색이 아니라 굵은 글로 쓴다. 어디부터 다른 일인지 훑어볼 수 있다 */
+.pin-card > .field > .field-label,
+.pin-card > .pin-section > .field-label,
+.pin-card > .contents > .pin-section > .field-label,
+.pin-card-info h3.field-label {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* 적는 칸은 테두리 대신 옅은 바탕으로 그린다. 단추와 나뉘고 선이 줄어든다 */
 .pin-card .input {
-  height: 36px;
+  height: 38px;
   padding: 0 10px;
+  border-color: transparent;
+  background: var(--field);
   font-size: 13px;
 }
 
-/* 한 줄 칸은 이름표를 왼쪽에 두어 높이를 줄인다 */
-.pin-card div.field,
+.pin-card .input:hover {
+  border-color: var(--line-input);
+}
+
+.pin-card .comment-input > .input {
+  height: 100%;
+  border-color: transparent;
+}
+
+.pin-card .plan-edit .input {
+  border-color: var(--line-input);
+  background: var(--card);
+}
+
+/* 일정 세 칸(결정 0072). 지금 값을 크게, 이름은 작게 쓴다 */
+.plan-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.plan-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  min-height: 72px;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+button.plan-tile {
+  cursor: pointer;
+}
+
+button.plan-tile:hover {
+  border-color: var(--text-faint);
+}
+
+button.plan-tile[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.plan-label,
+.plan-note {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.plan-value {
+  color: var(--plan-day, var(--text));
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.plan-none {
+  color: var(--text-faint);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+/* 누른 칸의 값을 고치는 자리 */
+.plan-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.plan-confirmed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-size: 12px;
+}
+
+/* 고치는 자리의 칸은 이름표를 왼쪽에 두어 높이를 줄인다 */
+.plan-edit div.field,
 .stay-head {
   display: flex;
   flex-flow: row wrap;
@@ -68,14 +176,14 @@
   gap: 4px 8px;
 }
 
-.pin-card div.field > .field-label,
+.plan-edit div.field > .field-label,
 .stay-head > .field-label,
-.pin-card-times .schedule-start > .field-label {
+.plan-edit .schedule-start > .field-label {
   flex: none;
   width: 64px;
 }
 
-.pin-card div.field > .input,
+.plan-edit div.field > .input,
 .stay-head > .input {
   flex: 1;
   min-width: 0;
@@ -96,27 +204,22 @@
   gap: 4px 8px;
 }
 
-.pin-card-times {
+.pin-card > div.field {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-.pin-card-times .category-pick {
-  height: 28px;
-  padding: 0 9px;
+  gap: 6px;
 }
 
 /* 장소 정보는 자주 고치지 않는다. 줄로 나눠 아래에 둔다 */
 .pin-card-info {
   gap: 10px;
-  padding-top: 12px;
+  padding-top: 14px;
   border-top: 1px solid var(--line);
 }
 
-.pin-card-info > h3.field-label {
-  color: var(--text);
-  font-weight: 700;
+.pin-card-info .pin-facts {
+  row-gap: 6px;
+  font-size: 13px;
 }
 
 .pin-card-info .pin-facts {
@@ -126,6 +229,7 @@
 
 /* 되돌리고 지우는 단추. 글만 두어 위의 일보다 눈에 덜 띈다 */
 .pin-card-undo,
+.pin-card-edit,
 .pin-card-delete {
   flex: none;
   padding: 4px 6px;
@@ -143,6 +247,16 @@
   text-decoration: underline;
 }
 
+.pin-card-edit {
+  margin: -4px -6px;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.pin-card-edit:hover {
+  background: var(--accent-soft);
+}
+
 .pin-card-delete {
   align-self: flex-end;
   margin-right: -6px;
@@ -153,7 +267,7 @@
   background: var(--danger-bg);
 }
 
-.confirmed-box .pin-card-undo:hover {
+.pin-card-undo:hover {
   color: var(--text);
 }
 
@@ -173,8 +287,8 @@
   .btn.pin-card-page,
   .btn.pin-card-cancel,
   .pin-card .input,
-  .pin-card-times .category-pick,
   .pin-card-undo,
+  .pin-card-edit,
   .pin-card-delete {
     height: 44px;
   }
@@ -183,11 +297,8 @@
     font-size: 16px;
   }
 
-  .pin-card-times .category-pick {
-    padding: 0 12px;
-  }
-
-  .pin-card-undo {
+  .pin-card-undo,
+  .pin-card-edit {
     margin-block: -12px;
   }
 

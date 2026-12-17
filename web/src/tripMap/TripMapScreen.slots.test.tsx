@@ -147,6 +147,7 @@ describe("투표로 정할 자리", () => {
     expect(within(card).queryByRole("button", { name: "확정" })).toBeNull();
     expect(within(card).queryByRole("button", { name: "숙소" })).toBeNull();
 
+    await userEvent.click(button(/^방문 시각/, card));
     const time = within(card).getByLabelText("방문 시각");
     fireEvent.change(time, { target: { value: "18:00" } });
     fireEvent.blur(time);

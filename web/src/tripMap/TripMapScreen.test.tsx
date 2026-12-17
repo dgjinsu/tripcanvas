@@ -961,8 +961,9 @@ describe("투표와 확정 (F-12)", () => {
     await press("확정");
     await press(/^Day 2 · /);
     expect(document.activeElement).toBe(
-      within(card).getByRole("group", { name: "확정" }),
+      within(card).getByRole("group", { name: "일정" }),
     );
+    await press(/^날짜/);
     await press("확정 되돌리기");
     expect(document.activeElement).toBe(
       within(card).getByRole("button", { name: "확정" }),
@@ -980,6 +981,11 @@ describe("투표와 확정 (F-12)", () => {
 
     const card = screen.getByRole("region", { name: "감천문화마을" });
     expect(within(card).getByText("관광 · 후보")).toBeTruthy();
+    // 이름과 카테고리는 누를 때만 고치는 칸이 나온다.
+    expect(within(card).queryByLabelText("이름")).toBeNull();
+    await userEvent.click(
+      within(card).getByRole("button", { name: "장소 정보 고치기" }),
+    );
     const order = [
       within(card).getByRole("button", { name: "투표" }),
       within(card).getByRole("button", { name: "확정" }),
@@ -1049,7 +1055,8 @@ describe("투표와 확정 (F-12)", () => {
 
     expect(readPins(doc)[0]?.confirmed?.by).toBe("p-minji");
     expect(tripMaps(doc).stops.get(id)).toMatchObject({ day: 2 });
-    expect(within(card).getByText("확정한 장소예요")).toBeTruthy();
+    const date = within(card).getByRole("button", { name: /^날짜\s*Day 2/ });
+    expect(within(card).queryByText(/확정했어요/)).toBeNull();
     expect(screen.getByRole("tab", { name: "후보 0" })).toBeTruthy();
 
     await userEvent.click(screen.getByRole("tab", { name: "Day 2" }));
@@ -1059,6 +1066,8 @@ describe("투표와 확정 (F-12)", () => {
       ),
     ).toBeTruthy();
 
+    await userEvent.click(date);
+    expect(within(card).getByText(/확정했어요/)).toBeTruthy();
     await userEvent.click(
       within(card).getByRole("button", { name: "확정 되돌리기" }),
     );
