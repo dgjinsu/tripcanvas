@@ -24,6 +24,16 @@ export interface TripMaps {
   packingChecks: Y.Map<unknown>;
   /** `{자리 핀 id}:{후보 핀 id}` → 후보로 넣은 시각(밀리초, 결정 0062) */
   slotPicks: Y.Map<unknown>;
+  /** 지출 id → `{ text, order }` 한 값(결정 0064). 아래 네 맵도 키가 지출 id다 */
+  expenseItems: Y.Map<unknown>;
+  /** 금액(원) */
+  expenseAmounts: Y.Map<unknown>;
+  /** 낸 참여자 id */
+  expensePayers: Y.Map<unknown>;
+  /** 나눌 참여자 id의 배열 한 값 */
+  expenseSharers: Y.Map<unknown>;
+  /** Day 번호. 없으면 Day가 없다 */
+  expenseDays: Y.Map<unknown>;
 }
 
 /** 최상위 맵은 이름으로 꺼낼 때 생기고 모든 문서에서 같은 맵으로 합쳐진다. 중첩 맵과 달리 동시에 만들어도 사라지지 않는다. */
@@ -39,6 +49,11 @@ export function tripMaps(doc: Y.Doc): TripMaps {
     packingAssignees: doc.getMap<unknown>("packingAssignees"),
     packingChecks: doc.getMap<unknown>("packingChecks"),
     slotPicks: doc.getMap<unknown>("slotPicks"),
+    expenseItems: doc.getMap<unknown>("expenseItems"),
+    expenseAmounts: doc.getMap<unknown>("expenseAmounts"),
+    expensePayers: doc.getMap<unknown>("expensePayers"),
+    expenseSharers: doc.getMap<unknown>("expenseSharers"),
+    expenseDays: doc.getMap<unknown>("expenseDays"),
   };
 }
 
