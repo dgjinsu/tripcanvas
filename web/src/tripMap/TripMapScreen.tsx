@@ -769,7 +769,11 @@ export function TripMapScreen({
         focusDay,
         lodging,
         lodgingStates: stayStates,
-        onlyLodging: lodgingOpen && onlyLodging,
+        // 숙소 후보가 없으면 거르지 않는다. 지도가 텅 비고, 끄는 단추도 없다.
+        onlyLodging:
+          lodgingOpen &&
+          onlyLodging &&
+          pins.some((pin) => pin.category === "lodging"),
         center: lodgingOpen ? center : null,
       }),
     [
