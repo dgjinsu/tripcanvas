@@ -236,7 +236,7 @@ export function setPinDay(
 }
 
 /** 한 Day에서 동선에 나오는 항목. 순서 키, 핀 id 순서다. `skip`은 빼고 센다 */
-function visibleStops(
+export function visibleStops(
   doc: Y.Doc,
   day: number,
   skip: string,
