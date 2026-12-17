@@ -14,6 +14,7 @@ import { withSubject } from "../text/korean";
 import { formatDate, formatMoment, type TripDay } from "../trip/days";
 import type { PinLocated } from "./pinViews";
 import { LockIcon } from "./StateIcons";
+import { StaySection } from "./StaySection";
 import { VoteButton } from "./VoteButton";
 import { VoterAvatars } from "./VoterAvatars";
 import { urlHost } from "./pasteReview";
@@ -38,9 +39,11 @@ export function PinCard({
   onMemo,
   onCategory,
   onVote,
+  voteHint,
   onConfirm,
   onSetDay,
   onUnconfirm,
+  onStay,
   onDelete,
   onClose,
   lodging,
@@ -68,10 +71,14 @@ export function PinCard({
   onMemo: (memo: string) => void;
   onCategory: (category: Category) => void;
   onVote: (on: boolean) => void;
+  /** 투표 단추에 붙일 단축키 툴팁 */
+  voteHint?: string | undefined;
   /** day가 null이면 나중에 정하기다 */
   onConfirm: (day: number | null) => void;
   onSetDay: (day: number | null) => void;
   onUnconfirm: () => void;
+  /** 머무는 시간(분). null이면 지운다 */
+  onStay: (minutes: number | null) => void;
   onDelete: () => void;
   onClose: () => void;
   /** 숙소 핀일 때 확정 자리에 둘 내용(F-13). 숙소 확정은 숙소 비교에서 한다 */
@@ -203,6 +210,7 @@ export function PinCard({
         meId={meId}
         canEdit={canEdit}
         onVote={onVote}
+        hint={voteHint}
       />
 
       {pin.category === "lodging" && lodging}
@@ -216,6 +224,14 @@ export function PinCard({
           onConfirm={onConfirm}
           onSetDay={onSetDay}
           onUnconfirm={onUnconfirm}
+        />
+      )}
+      {pin.confirmed !== undefined && (
+        <StaySection
+          key={`stay:${pin.id}`}
+          minutes={pin.stayMinutes ?? null}
+          canEdit={canEdit}
+          onCommit={onStay}
         />
       )}
       {!canEdit && pin.confirmed === undefined && (
@@ -302,6 +318,7 @@ function VoteSection({
   meId,
   canEdit,
   onVote,
+  hint,
 }: {
   pin: Pin;
   voters: readonly string[];
@@ -309,6 +326,7 @@ function VoteSection({
   meId: string;
   canEdit: boolean;
   onVote: (on: boolean) => void;
+  hint: string | undefined;
 }) {
   const voted = voters.includes(meId);
   const names = voters
@@ -323,7 +341,7 @@ function VoteSection({
       <div className="row spread">
         <span className="field-label">투표 {voters.length}표</span>
         {canEdit && pin.confirmed === undefined && (
-          <VoteButton voted={voted} onVote={onVote} />
+          <VoteButton voted={voted} hint={hint} onVote={onVote} />
         )}
       </div>
       {voters.length > 0 ? (

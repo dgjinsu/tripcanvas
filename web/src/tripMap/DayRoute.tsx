@@ -4,6 +4,7 @@ import { CategoryIcon } from "../map/CategoryIcon";
 import { CommentCountText } from "./CommentCountText";
 import type { RouteTravel } from "./DayTravel";
 import { LOCATED_TEXT, type PinRow } from "./pinViews";
+import type { ScheduleTexts } from "./scheduleViews";
 import { DROP_ATTRIBUTES, type RouteDropTarget } from "./routeDrag";
 import type { GripHandlers, RouteDrag } from "./useRouteDrag";
 
@@ -26,6 +27,10 @@ export interface DayRouteLegs {
   end?: number | null;
   total: number;
 }
+
+/** 숙소 줄의 안내 뒤에 시각을 붙인다 */
+const withTime = (note: string, time: string | null | undefined) =>
+  time ? `${note} · ${time}` : note;
 
 /** 시작이나 끝 숙소 한 줄(F-13). 끌 수 없고 놓을 자리도 아니다. 숙소는 `lodging`으로만 바뀐다 */
 function LodgingStop({
@@ -72,6 +77,7 @@ function LodgingStop({
  * 한 Day의 동선(F-07). 줄 사이에 구간 직선 거리, 맨 아래에 합을 적는다(design-rules.md의 '데스크톱 배치').
  * 숙소가 정해진 밤이면 맨 앞에 전날 밤 숙소, 맨 뒤에 그날 밤 숙소를 둔다(F-13). 거리도 숙소까지 센다.
  * `travel`이 있으면 거리 뒤에 이동 시간을 붙인다(결정 0050).
+ * `times`가 있으면 줄마다 도착과 출발 시각을 적는다(결정 0058).
  * 편집 권한이면 손잡이를 끌거나 손잡이에서 위·아래 화살표를 눌러 순서를 바꾼다.
  * 끄는 동안은 화면 상태로만 두고, 손을 뗄 때 부르는 쪽이 문서에 한 번 쓴다.
  */
@@ -82,6 +88,7 @@ export function DayRoute({
   end = null,
   legs,
   travel = null,
+  times = null,
   color,
   selectedId,
   canEdit,
@@ -99,6 +106,7 @@ export function DayRoute({
   end?: PinRow | null;
   legs: DayRouteLegs;
   travel?: RouteTravel | null;
+  times?: ScheduleTexts | null;
   color: string;
   selectedId: string | null;
   canEdit: boolean;
@@ -139,7 +147,9 @@ export function DayRoute({
     <LodgingStop
       row={start}
       note={
-        end?.id === start.id && rows.length === 0 ? "숙소" : "숙소에서 출발"
+        end?.id === start.id && rows.length === 0
+          ? "숙소"
+          : withTime("숙소에서 출발", times?.leave)
       }
       selectedId={selectedId}
       onSelect={onSelect}
@@ -148,7 +158,7 @@ export function DayRoute({
   const endRow = end && !(rows.length === 0 && end.id === start?.id) && (
     <LodgingStop
       row={end}
-      note="숙소에서 묵어요"
+      note={withTime("숙소에서 묵어요", times?.lodging)}
       selectedId={selectedId}
       onSelect={onSelect}
     />
@@ -252,6 +262,9 @@ export function DayRoute({
                   </span>
                   <span className="pin-row-text">
                     <strong>{row.label}</strong>
+                    {times?.stops[index] && (
+                      <span className="sub">{times.stops[index]}</span>
+                    )}
                     {row.located !== "ok" && (
                       <span className="faint">{LOCATED_TEXT[row.located]}</span>
                     )}

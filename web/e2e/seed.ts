@@ -2,8 +2,8 @@ import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { POSTGRES, type Postgres } from "./settings";
 
-// 여행과 편집용 초대를 테스트 DB에 바로 넣는다. 여행 만들기는 카카오 로그인이 필요해서 화면으로 하지 않는다.
-// 컨테이너 안의 psql을 쓴다. 이 테스트 하나 때문에 화면에 DB 드라이버를 들이지 않는다.
+// 여행과 편집용 초대를 테스트 DB에 바로 넣는다. 여행 만들기는 owner.e2e.ts가 화면으로 본다. 숙소 장면은 바로 숙소부터 시작한다.
+// 컨테이너 안의 psql을 쓴다. 테스트 때문에 화면에 DB 드라이버를 들이지 않는다.
 
 export interface SeededTrip {
   title: string;

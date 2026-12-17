@@ -1,0 +1,63 @@
+/* 단축키 도움말(결정 0057). 모양은 docs/mockups/design-rules.md를 따른다. */
+
+.shortcut-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shortcut-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  align-items: baseline;
+  margin: 0;
+}
+
+.shortcut-row {
+  display: contents;
+}
+
+.shortcut-row dt {
+  display: flex;
+  gap: 4px;
+}
+
+.shortcut-row dd {
+  margin: 0;
+}
+
+.shortcut-row kbd {
+  min-width: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--line-input);
+  border-radius: 6px;
+  background: var(--field);
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+}
+
+.shortcut-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shortcut-help-button {
+  min-width: 36px;
+}
+
+/* 단추가 늘어 좁은 데스크톱에서 툴바가 화면보다 넓어진다. 안내 글의 줄을 바꾼다. */
+@media (min-width: 768px) {
+  .trip-toolbar {
+    width: max-content;
+    max-width: calc(100% - 24px);
+  }
+
+  .trip-toolbar > .faint {
+    min-width: 0;
+    white-space: normal;
+    word-break: keep-all;
+  }
+}

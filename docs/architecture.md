@@ -19,7 +19,7 @@ Nginx가 맨 앞에서 화면 빌드 결과를 내주고, API와 WebSocket 요�
 | 일 | 맡는 곳 |
 | --- | --- |
 | 핀, 동선, 투표, 숙소 확정, 핀 페이지 | 브라우저가 Yjs 문서에 바로 쓴다. 실시간 서버가 퍼뜨리고 저장한다 |
-| 커서, 보는 영역, 드래그 중 위치 | 접속 상태(awareness)로만 주고받는다. 저장하지 않는다 |
+| 커서, 커서 옆의 글, 보는 영역, 드래그 중 위치 | 접속 상태(awareness)로만 주고받는다. 저장하지 않는다 |
 | 로그인, 여행·참여자·초대 관리 | API 서버 |
 | 카카오 장소 검색, 이동 시간, 링크 미리보기 | API 서버가 대신 부른다. 키를 브라우저에 두지 않는다 |
 | 사진 | 브라우저가 줄여서 API 서버에 올리고, API 서버가 파일 저장소에 넣는다. 볼 때도 API 서버를 거친다([결정 0034](decisions/0034-photo-upload-through-api-rustfs.md)) |
@@ -76,7 +76,7 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 | 사진 | 여행, 파일 이름, 형식, 크기, 올린 사람, 올린 시각 | 파일 저장소 + PostgreSQL `photo` | 페이지엔 사진 주소만 |
 | Yjs 저장본 | 문서 이름, 바이너리, 저장 시각, 여행 id(이름에서 꺼낸 생성 열) | PostgreSQL | — |
 | 여행 요약 | 여행 id, 핀 수, 갱신 시각 | PostgreSQL. 실시간 서버가 저장할 때 쓰고 API 서버는 읽기만 한다 | 아니오 |
-| 사진 정리 할 일 | 지운 여행 id, 지운 시각, 파일을 지울 시각 | PostgreSQL `trip_photo_cleanup`. 파일을 지우면 행도 지운다([결정 0042](decisions/0042-trip-photo-cleanup-and-backup.md)) | 아니오 |
+| 사진 정리 할 일 | 지운 여행 id, 지운 시각, 파일을 지울 시각, 사진 크기의 합 | PostgreSQL `trip_photo_cleanup`. 파일을 지우면 행도 지운다([결정 0042](decisions/0042-trip-photo-cleanup-and-backup.md)) | 아니오 |
 | 길찾기 호출 수 | 날짜(한국 시각), 종류, 횟수 | PostgreSQL `route_call_count`. 좌표와 걸리는 시간은 넣지 않는다([결정 0050](decisions/0050-travel-time-kakao-route-daily-cap.md)) | 아니오 |
 | 링크 미리보기 | 주소, 제목, 설명, 사진 주소, 읽은 시각 | PostgreSQL `link_preview` (하루 보관, [결정 0022](decisions/0022-link-preview-db-cache-and-separate-place-search.md)) | 아니오 |
 | 커서·보는 지도 | 위도·경도, 지도가 움직인 이유, 선택한 핀 | 서버 메모리만 | 예 |
@@ -132,7 +132,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | --- | --- | --- |
 | `GET /api/me` | 세션 | 로그인한 사람을 돌려준다. 로그인하지 않았으면 401이다. `XSRF-TOKEN` 쿠키도 심는다 |
 | `POST /api/logout` | 세션 | 세션을 끝낸다. 204 |
-| `POST /api/trips` | 세션 | 여행을 만든다. 만든 사람의 참여자 행과 편집용·보기용 초대를 함께 만든다. 201 |
+| `POST /api/trips` | 세션 | 여행을 만든다. 만든 사람의 참여자 행과 편집용·보기용 초대를 함께 만든다. 201. 한 사람이 50개까지 가진다([결정 0053](decisions/0053-photo-streaming-and-total-limits.md)) |
 | `GET /api/trips` | 세션 | 내가 만든 여행 목록. 최근에 만든 것부터 |
 | `POST /api/trips/{id}/token` | 세션 | 만든 사람의 참여자 토큰을 다시 발급한다. 내 여행이 아니면 403 |
 | `GET /api/trips/{id}/invites` | 세션 | 편집용·보기용 초대 코드. 권한마다 열린 것 하나다. 내 여행이 아니면 403 |
@@ -182,6 +182,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 404 | `NOT_FOUND` | 여행, 초대, 참여자가 없을 때. 내보낸 참여자로 다시 들어오거나 다시 내보낼 때 |
 | 409 | `COLOR_TAKEN` | 그 여행에서 이미 쓰는 색일 때 |
 | 409 | `NO_COLOR_LEFT` | 색 6개를 모두 써서 새 참여자를 받을 수 없을 때 |
+| 409 | `TRIP_LIMIT_EXCEEDED` | 가진 여행이 상한(`tripcanvas.trips.max-per-owner`, 50개)에 닿았을 때 만들려 하면. 하나를 지우면 다시 만들 수 있다 |
 | 410 | `INVITE_EXPIRED` | 초대의 만료일이 지났을 때. 새로 만들었거나 닫은 링크일 때 |
 
 ### M3: 장소
@@ -277,6 +278,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 
 - **형식:** 요청의 `Content-Type`을 믿지 않고 파일 앞 바이트로 정한다. JPEG, PNG, WebP만 받는다. 화면은 늘 JPEG로 보낸다.
 - **크기:** 한 장 5MB, 여행 하나 500MB까지다(`tripcanvas.photos.max-size`, `trip-quota`). 사진 블록을 지워도 합은 줄지 않는다.
+- **전체 상한:** 모든 여행의 사진을 합쳐 10GB까지다(`PHOTO_TOTAL_QUOTA`). 지운 여행의 사진도 파일을 지울 때까지 센다([결정 0053](decisions/0053-photo-streaming-and-total-limits.md)).
 - **권한:** 토큰의 여행이 `{id}`여야 한다. 올리기는 편집 권한이어야 한다. 사진은 올린 여행에만 있다. 다른 여행 경로로 물으면 404다.
 
 | 상태 | `code` | 언제 |
@@ -286,6 +288,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 403 | `FORBIDDEN` | 토큰의 여행이 다를 때, 보기 권한으로 올릴 때 |
 | 404 | `NOT_FOUND` | 여행이나 사진이 없을 때, 올리는 사이 여행이 지워졌을 때, 경로의 id가 UUID가 아닐 때 |
 | 409 | `PHOTO_QUOTA_EXCEEDED` | 올리면 여행의 사진 용량 상한을 넘을 때 |
+| 409 | `PHOTO_STORAGE_FULL` | 올리면 모든 여행의 사진을 합친 상한을 넘을 때. 여행의 용량이 남아 있어도 그렇다 |
 | 413 | `PHOTO_TOO_LARGE` | 한 장이 5MB를 넘을 때 |
 | 415 | `UNSUPPORTED_PHOTO` | JPEG, PNG, WebP가 아닐 때 |
 | 502 | `STORAGE_UNAVAILABLE` | 파일 저장소가 실패하거나 답하지 않을 때, 저장소 값(`S3_*`)이 비었을 때 |
@@ -373,10 +376,11 @@ API 서버는 바깥과 통하는 일만 맡는다.
 
 ## 사진
 
-정한 이유는 [결정 0034](decisions/0034-photo-upload-through-api-rustfs.md)에 있다.
+정한 이유는 [결정 0034](decisions/0034-photo-upload-through-api-rustfs.md)와 [결정 0053](decisions/0053-photo-streaming-and-total-limits.md)에 있다.
 
 - 브라우저가 긴 변 2000px JPEG로 다시 만들어 API 서버에 올린다. 다시 만들면 EXIF(찍은 위치)가 빠진다.
-- API 서버가 권한, 형식, 크기, 여행의 용량을 확인하고 파일 저장소(S3 호환)에 넣는다. 저장소는 바깥에 열지 않는다.
+- API 서버가 권한, 형식, 크기, 여행의 용량, 저장소 전체의 용량을 확인하고 파일 저장소(S3 호환)에 넣는다. 저장소는 바깥에 열지 않는다.
+- API 서버는 사진을 통째로 메모리에 올리지 않는다. 올릴 때는 임시 파일로 받아 저장소로 보내고, 볼 때는 저장소에서 읽는 대로 내준다.
 - 핀 페이지의 사진 블록에는 사진 주소(`/api/trips/{여행 id}/photos/{사진 id}`)만 들어간다.
 - 볼 때는 화면이 참여자 토큰을 실어 받고 blob 주소로 그린다. 보기 권한도 본다. 여행 밖 사람은 주소를 알아도 볼 수 없다.
 - 파일은 저장소의 `trips/{여행 id}/` 아래에 있고, 크기와 올린 사람은 PostgreSQL `photo` 테이블에 있다.

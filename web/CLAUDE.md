@@ -1,6 +1,6 @@
 # web/
 
-화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06), 따라가기, 오늘 모드, 구간 이동 시간, 핀 댓글을 쓴다. 휴대폰의 공유하기로 받은 링크를 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
+화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06), 따라가기, 오늘 모드, 구간 이동 시간, 핀 댓글, 하루 시간표, 준비물 목록, 단축키, 커서 채팅을 쓴다. 휴대폰의 공유하기로 받은 링크를 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
 
 ## 명령
 
@@ -13,7 +13,7 @@
 | `npm run build` | 타입 검사 후 `dist/`로 빌드 |
 | `npm run preview` | 빌드 결과를 띄워 보기 |
 | `npm test` | Vitest 한 번 실행 |
-| `npm run e2e` | 숙소 고르기 E2E 한 번 실행. 아래 'E2E'를 본다 |
+| `npm run e2e` | 브라우저 E2E 두 장면 실행. 아래 'E2E'를 본다 |
 | `npm run perf` | 핀 300개, 접속 10대로 화면 속도 재기. 아래 '성능 재기'를 본다 |
 | `npm run lint` | ESLint와 Prettier 검사 |
 | `npm run format` | Prettier로 고치기 |
@@ -59,7 +59,7 @@ src/
   components/     여러 화면이 같이 쓰는 조각(머리줄, 아바타, 알림, 카카오 버튼)
   api/            API 호출 도우미(client.ts), 엔드포인트와 응답 모양(endpoints.ts), 오류 코드 → 안내 문구
   auth/           참여자 토큰 읽기, localStorage 키, 여행에 들어갈 토큰 찾기
-  trip/           기간 → Day 목록과 날짜 글, 입력 규칙, 참여자 색, 주소 만들기, 이동 시간 글과 합
+  trip/           기간 → Day 목록과 날짜 글, 입력 규칙, 참여자 색, 주소 만들기, 이동 시간 글과 합, 하루 시간표 계산
   realtime/       여행 문서를 Hocuspocus와 IndexedDB에 잇는 코드와 훅
   text/           한국어 조사 맞추기
   collab/         Yjs 문서를 읽고 쓰는 순수 함수. 화면 코드는 여기 넣지 않는다
@@ -75,11 +75,13 @@ src/
   *.test.ts(x)    테스트. 소스 옆에 둔다
 e2e/
   lodging.e2e.ts  숙소 고르기 장면
+  owner.e2e.ts    로그인과 여행 관리 장면
+  browser.ts      두 장면이 같이 쓰는 브라우저 열기와 입장
   stack.ts        DB와 서버를 띄우고 치운다(Playwright globalSetup)
   settings.ts     E2E 포트와 가짜 값
   seed.ts         여행과 초대를 테스트 DB에 넣기
   vite.config.ts  E2E용 화면 설정
-  fakes/          가짜 카카오 로컬 서버, 가짜 지도 SDK, 지어낸 장소
+  fakes/          가짜 카카오 서버(로그인, 장소 검색), 가짜 지도 SDK, 지어낸 장소
 perf/
   pins300.perf.ts 재는 장면과 기기(데스크톱, 느린 노트북, 휴대폰)
   trip.ts         핀 300개와 표, 동선, 숙소가 든 여행 만들기
@@ -158,13 +160,16 @@ perf/
   - `readLodging(doc, Day 수)`는 기간 밖 밤, 숙소가 아닌 핀, 모양이 틀린 키를 걸러 낸다. 지우지 않는다.
   - 탈락과 Day의 시작·끝 숙소는 `lodgingStates`, `dayLodging`으로 계산한다. 문서에 쓰지 않는다.
 - 1박 가격은 `setPinPrice`로 쓴다. 0부터 `PRICE_MAX`(1억)까지의 정수다. 화면 글은 `trip/price.ts`의 `formatWon`·`parseWon`으로 바꾼다.
-- 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`만 안다(결정 0028, 0055).
+- 준비물은 `collab/packing.ts`가 쓴다(결정 0060).
+  - 맡은 사람 자리의 `EACH`("each")가 각자 챙길 것이다. `setPacked`는 지금 종류를 보고 함께 체크나 내 체크를 바꾼다.
+  - 항목마다 맵을 두지 않는다. 글과 순서 키는 한 값이고 맡은 사람과 체크는 다른 맵이다.
+  - 100개가 있으면 `addPackingItem`이 `null`이다. 동시에 넣어 넘은 것은 모두 읽는다.
 - 댓글은 `collab/comments.ts`가 쓴다(결정 0059).
   - `addComment`만 출처를 받지 않는다. 되돌리기에 담기지 않는 출처로 쓴다. 지우기(`deleteComment`)는 다른 쓰기처럼 `undo.origin`을 받는다.
   - 고치기 함수를 만들지 않는다. 남이 동시에 지운 댓글이 되살아난다.
   - `addComment`는 `added`, `no-pin`(남이 막 지운 핀), `full`(1,000개)을 돌려준다.
   - 누가 지울 수 있는지는 화면이 `canDeleteComment`로 본다.
-- 핀 페이지 문서는 `collab/pinPage.ts`만 안다(결정 0028).
+- 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`만 안다(결정 0028, 0055).
   - 내용은 BlockNote가 조각 `document-store`(`pageFragment(doc)`)에 쓴다. 다른 코드는 페이지 문서에 쓰지 않는다.
   - 편집기를 붙이기 전에 `seedPage(doc)`로 씨앗을 넣는다. 빈 페이지를 둘이 따로 처음 고쳐도 글이 사라지지 않는다. 씨앗의 모양과 clientID는 바꾸지 않는다.
 - 되돌리기는 `createTripUndo`로만 한다. 한 번에 한 단계만 꺼낸다. 효과가 없어진 단계면 `undo()`가 `false`이고 아무것도 바뀌지 않는다(결정 0017).
@@ -202,11 +207,15 @@ perf/
 - 카카오 지도는 화면 밖 핀의 요소를 페이지에서 뺀다. `[data-pin-id]` 요소가 없다고 핀이 없는 것이 아니다.
 - 핀 층은 문서도 접속 상태도 쓰지 않는다. 끄는 동안은 접속 상태로만 보낸다. 손을 떼면 문서에 한 번 쓴 뒤 `drag`를 `null`로 보낸다(결정 0018).
 - 끌기는 `pinDragHandlers(useMapPresence(map, awareness), commit)`로 잇는다. `commit`은 문서에 썼으면 `true`를 돌려준다.
-- 커서와 `drag`는 `startLocalPointer`의 한 제한기로 보낸다. 따로 `setLocalStateField`로 보내지 않는다.
+- 커서와 `drag`, `chat`은 `startLocalPointer`의 한 제한기로 보낸다. 따로 `setLocalStateField`로 보내지 않는다.
 - 따라가기는 `presence/followView.ts`(순수 함수), `viewTracker.ts`(움직인 이유와 보내기), `mapGlide.ts`(매 프레임 옮기기), `followSession.ts`(따라가기와 멈추기), `tripMap/useFollow.ts`(화면에 잇기)다(결정 0048).
   - 화면에서 지도를 옮길 때는 `map.panTo`, `setView`, `fitBounds`를 바로 부르지 않고 `useFollow`의 `move`를 쓴다. 바로 부르면 카카오 좌표가 접속 상태로 나갈 수 있다.
   - 휴대폰에서 핀이나 장소로 옮길 때는 `move.toPin`, `move.toPlace`에 비울 자리(`padding`)를 넘긴다. 지도 가운데는 `map/centerFor.ts`가 셈한다. 남을 따라 핀으로 옮길 때 비울 자리는 `useFollow`의 `pinPadding`이다.
   - `MapView.onUserMove`는 사람이 끌거나 확대할 때만 부른다. 가짜 지도는 `userDrag`, `userZoom`으로 흉내 낸다.
+- 커서 채팅은 `presence/chatText.ts`(글 규칙), `chatSession.ts`(여닫기와 시간), `chatCursors.ts`(마지막 자리), `chatExpiry.ts`(받은 글의 만료), `chatAnnouncer.ts`(낭독기), `CursorChat.tsx`(내 입력칸), `tripMap/useCursorChat.ts`(화면에 잇기)다(결정 0056).
+  - 글도 `startLocalPointer`의 제한기로 보낸다(`say`). 글자를 칠 때 `TripMapScreen`을 다시 그리지 않는다. `CursorChat`만 구독한다.
+  - 한글을 조합하는 중의 Enter는 조합이 끝난 뒤에 닫는다. 닫은 뒤에 늦게 온 입력은 버린다.
+- 한 글자 키를 들을 때인지는 `tripMap/shortcutKeys.ts`의 `hearsSingleKey`가 정한다. 커서 채팅의 `/`는 `isChatKey`로 알아본다.
 - 받은 접속 상태는 `parsePresence`로만 읽는다. 참여자 색은 `#RRGGBB`만 받는다. CSS로 바깥 주소를 부르는 값을 막는다.
 - 커서는 기기마다 그리고, 아바타는 참여자 id마다 그린다.
 - `MapCanvas`는 부모를 가득 채운다. 크기는 부모가 정한다.
@@ -227,7 +236,8 @@ perf/
   - 만든 사람에게만 링크, 링크 새로 만들기·켜고 끄기, 내보내기, 여행 삭제가 있다. `TripView`가 초대 코드를 받으면 만든 사람으로 보고 `OwnerTools`(`tripManage.ts`)를 넘긴다.
   - 참여자 줄은 `trip/members.ts`의 `buildMemberRows`로 만든다. 내보낸 사람(`removed`)은 빼고 나를 맨 앞에 둔다. 접속 여부는 접속 상태의 참여자 id(`useOnlineIds`)로 본다.
   - 내보내기와 여행 삭제는 한 번 더 묻는다. 여행을 지우면 이 기기의 토큰과 초대 코드를 지우고 첫 화면으로 간다.
-  - 내보낸 사람의 화면은 실시간 서버가 문서 연결을 닫는다. 다시 인증할 때 `permission-denied`를 받아 토큰을 버린다.
+  - 내보낸 사람의 화면은 실시간 서버가 문서 연결을 닫는다. 다시 인증할 때 `permission-denied`를 받아 토큰을 버린다. 입장 화면은 거절된 토큰의 참여자가 목록에 없으면 내보낸 사람으로 보고 "처음 왔어요"를 연다(`JoinRedirectState.rejectedId`).
+  - 내보낸 사람의 색은 서버가 계속 차지하지만 초대의 참여자 목록에는 없다. 입장 화면은 `COLOR_TAKEN`을 받은 색을 쓰는 색으로 적어 둔다(`refusedColors`).
   - 내보내면 만든 사람이 접속 상태에 `tripRevision`을 보낸다. 다른 기기는 여행과 함께 참여자 목록도 다시 받는다.
   - 참여자의 `removed`는 이름을 찾는 데만 쓴다. 참여자 목록과 아바타에서는 뺀다.
 - `TripMapScreen`이 문서, 접속 상태, 검색, 지도를 잇는다. 계산은 `pinViews.ts`, 구독은 `stores.ts`에 두고 테스트한다.
@@ -259,7 +269,7 @@ perf/
   - 고치지 않는 칸은 문서 값을 바로 보여 준다.
   - 입력칸의 `key`에 문서 값을 넣지 않는다. 값이 바뀔 때 칸이 새로 만들어져 초안과 포커스가 사라진다.
 - 열어 둔 핀이 사라지면(남이 지움) 카드를 닫는다. 남이 되돌려 핀이 돌아와도 다시 열지 않는다.
-- 되돌리기 단축키는 입력칸 밖에서만 받는다. `Ctrl+Y`도 다시 하기다.
+- 되돌리기 단축키는 입력칸 밖에서만 받는다. `Ctrl+Y`도 다시 하기다. 대화상자가 열려 있으면 받지 않는다.
 - 되돌리기가 효과 없이 끝나면 "다른 사람이 이미 바꾼 내용이라 그대로 뒀어요."를 잠깐 보여 준다.
 - 문서나 접속 상태에서 목록에 없는 참여자 id를 처음 만나면 `onUnknownParticipant`를 부른다. `TripView`가 참여자 목록을 다시 받는다(결정 0008).
   - 받는 중에 온 요청은 끝난 뒤 한 번 더 받는다.
@@ -324,6 +334,10 @@ perf/
   - "지도에 숙소만 보기"는 화면 상태다. 패널을 열면 켠다.
   - Day 탭은 `routeViews.ts`의 `dayPlan`·`planLegs`로 시작·끝 숙소와 구간 거리를 넣는다. 지도 선(`buildRouteLines`)도 같다. 시작과 끝이 같은 숙소이고 장소가 없는 Day는 끝을 넣지 않는다.
   - 지도에서 확정된 숙소는 검은 이름표(`stay`), 탈락한 숙소는 흐리게 줄을 그어 그린다.
+- 준비물 목록(결정 0060)은 툴바의 `준비물`로 `PackingPanel`을 연다. 묶음과 안내 글은 `packingViews.ts`가 만든다.
+  - 내보낸 사람이 맡은 것은 `buildPackingGroups`가 맡은 사람 없음으로 계산한다. 문서는 고치지 않는다.
+  - 초안은 줄이 아니라 패널에 둔다. 맡은 사람이 바뀌면 줄이 다른 묶음으로 옮겨 가며 새로 그려진다.
+  - 지운 뒤의 `되돌리기`는 여행 문서의 되돌리기 한 단계다. `observeLocalChanges`로 이 기기의 다른 변경을 보면 치우고, 누를 때 `undo.lastStep()`이 그 지우기인지 다시 본다. 다른 것을 되돌리지 않게 한다.
 - 키보드 초점은 이렇게 옮긴다.
   - 지도 위에 여는 패널은 `FocusPanel`로 감싼다. 열면 패널이 초점을 받고, 닫으면 연 단추로 돌아간다. 카드에서 페이지로 넘어가도 처음 연 단추를 기억한다. 연 단추가 없으면 여행 카드로 간다(`panelFocus.ts`).
   - 초점이 패널 안에 있었을 때만 돌려준다. 남이 핀을 지워 카드가 닫혀도 쓰던 칸에서 초점을 뺏지 않는다.
@@ -331,6 +345,11 @@ perf/
   - `Dialog`는 열려 있는 동안 Tab을 안에서만 돌린다.
   - Day와 후보 탭은 왼쪽·오른쪽 화살표와 Home, End로 옮긴다(`tabKeys.ts`). Tab은 고른 탭에만 멈춘다.
   - 폼을 보냈는데 틀린 칸이 있으면 첫 칸으로 초점을 옮긴다(`TripForm`, `JoinPage`).
+- 한 글자 단축키(결정 0057)는 데스크톱에만 있다.
+  - 키는 `shortcuts.ts`의 표에만 적는다. 키 받기(`useShortcuts.ts`), 도움말(`ShortcutHelp.tsx`), 툴팁이 이 표를 읽는다.
+  - 새 키는 화면의 단추가 부르는 함수를 그대로 부른다. 문서를 쓰는 새 길을 만들지 않는다.
+  - 들을 때인지는 `shortcutKeys.ts`의 `hearsSingleKey`, 어느 글자인지는 `keyChar.ts`의 `keyChar`로 본다. `event.key`를 바로 견주지 않는다. 한글을 켜 두면 `ㅍ`이나 `Process`로 온다.
+  - 켜고 끄는 설정은 `shortcutSetting.ts`다. 표 밖에서 한 글자 키를 받는 코드도 `singleKeysOn()`을 먼저 본다.
 - 같은 글의 단추가 줄마다 있으면 `aria-label`에 장소 이름을 앞에 붙인다(예: `국제시장 다시 찾기`). 보이는 글을 그대로 담는다.
 - 투표 단추는 `VoteButton` 하나를 쓴다. 후보 목록, 핀 카드, 숙소 비교가 같은 모양이다.
 - 사람이 쓴 이름과 단추가 한 줄에 서면 `row spread head-row`를 쓴다. 띄어쓰기 없는 긴 이름은 줄을 바꾸고 단추를 밀어내지 않는다.
@@ -418,6 +437,15 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 - 걷기가 2시간을 넘으면 "경로 없음"이다. 좌표가 같은 두 자리는 부르지 않고 0분으로 센다.
 - 그리는 것은 `DayTravel.tsx`다. 저장소를 여기서 구독한다. `TripMapScreen`에서 구독하면 값이 올 때마다 지도 화면 전체를 다시 그린다.
 
+## 하루 시간표 (결정 0058)
+
+- 문서에 쓰는 것은 `collab/schedule.ts`의 `setPinStay`(핀의 `stayMinutes`)와 `setDayStart`(`dayStarts` 맵) 둘이다. 도착과 출발 시각은 쓰지 않는다.
+- 계산과 글은 `trip/schedule.ts`가 한다. 모르는 시간은 빼고 더하고 그 뒤에 "빨라도"를 붙인다. 직선 거리로 어림하지 않는다.
+- `tripMap/scheduleViews.ts`가 동선과 이동 시간을 계산에 잇는다. 이동 시간은 `legTime`으로 읽기만 한다. 여기서 `request`를 부르지 않는다.
+- 이동 시간 저장소를 시간표 때문에 구독할 때 `useTravelTimes`를 쓰지 않는다. 그 훅은 자기 구간에 없는 기다리는 줄을 뺀다.
+- 시작 시각 칸(`DaySchedule.tsx`)은 Enter를 누르거나 칸을 벗어나면 한 번 쓴다. 손가락으로 고르는 기기(`pointer: coarse`)만 1초 동안 더 고치지 않아도 쓴다. 키보드로 칠 때 타이머를 쓰면 시만 고친 중간 값이 저장된다.
+- 머무는 시간은 핀 카드의 `StaySection.tsx`에서 고친다. 확정한 장소에만 나온다.
+
 ## 오늘 모드 (결정 0049)
 
 휴대폰 시트에서 오늘 갈 곳만 본다. 코드는 `tripMap/today*`, `TodayPanel.tsx`, `useToday.ts`에 있다.
@@ -444,17 +472,18 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 
 ## E2E (`e2e/`)
 
-브라우저 E2E는 숙소 고르기 장면 하나만 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에 있다.
+브라우저 E2E는 숙소 고르기와 여행 관리, 장면 두 개만 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에, 가짜 카카오 로그인은 [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)에 있다.
 
 - 처음 한 번은 `web/`과 `realtime/`에서 `npm ci`를 하고, `web/`에서 `npx playwright install --only-shell chromium`으로 브라우저를 받는다. Docker가 켜져 있고 JDK 21이 있어야 한다.
 - `npm run e2e`가 PostgreSQL 컨테이너, 가짜 카카오, API 서버, 실시간 서버, 화면을 띄우고 끝나면 치운다. 개발 DB와 루트 `.env`는 쓰지 않는다.
 - 포트는 화면 5177, API 8094, 실시간 1244, 가짜 카카오 8194, DB 5444다. 이미 쓰고 있으면 시작하지 않는다.
+- 한 장면만 돌릴 때는 `npm run e2e -- owner`처럼 파일 이름을 준다.
 - 실패하면 `npx playwright show-report`로 trace와 화면 사진을 본다. 서버 로그는 `e2e/logs/`에 있다.
 - 파일 이름은 `*.e2e.ts`다. Vitest는 `src/`의 `*.test.ts(x)`만 돌린다.
 - 요소는 역할과 이름으로 찾는다. 고정된 시간을 기다리지 않고 화면 상태를 기다린다.
 - 화면 글을 바꾸면 이 테스트의 글도 같이 바꾼다.
 - 카카오 SDK에서 새로 쓰는 것이 생기면 `kakao.d.ts`와 함께 `e2e/fakes/kakaoMapSdk.js`에도 더한다.
-- 새 바깥 주소를 부르면 테스트가 실패한다. `lodging.e2e.ts`의 `replaceOutside`에 가짜를 더한다.
+- 새 바깥 주소를 부르면 테스트가 실패한다. `browser.ts`의 `replaceOutside`에 가짜를 더한다.
 
 ## 성능 재기 (`perf/`)
 
