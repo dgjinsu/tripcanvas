@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { pageFragment, seedPage } from "../collab/pinPage";
-import type { DroppedPin } from "../collab/pins";
+import type { Category, DroppedPin } from "../collab/pins";
 import type {
   ConnectionState,
   TripConnection,
@@ -45,13 +52,13 @@ const pin: DroppedPin = {
   createdAt: null,
 };
 
-function page(canEdit = true) {
+function page(canEdit = true, category: Category = "other") {
   return (
     <PinPage
       tripId="t-1"
       documentName={`page:t-1:${pin.id}`}
       token="jwt"
-      pin={pin}
+      pin={{ ...pin, category }}
       label="광안리"
       place={null}
       located="missing"
@@ -64,8 +71,33 @@ function page(canEdit = true) {
   );
 }
 
-function renderPage(canEdit = true) {
-  return render(page(canEdit));
+function renderPage(canEdit = true, category?: Category) {
+  return render(page(canEdit, category));
+}
+
+/** 서버와 맞춘 빈 페이지 */
+function blankPage(over: Partial<ConnectionState> = {}) {
+  const doc = new Y.Doc();
+  seedPage(doc);
+  handle.current = {
+    state: state({ status: "synced", localLoaded: true, ...over }),
+    connection: fakeConnection(doc),
+  };
+  return doc;
+}
+
+const settle = () =>
+  act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+function templates() {
+  return screen.queryByRole("group", { name: "틀을 골라 시작할 수 있어요." });
+}
+
+/** 남이 첫 줄에 쓴다 */
+function writeFirstLine(doc: Y.Doc, text: string) {
+  const group = pageFragment(doc).get(0) as Y.XmlElement;
+  const container = group.get(0) as Y.XmlElement;
+  (container.get(0) as Y.XmlElement).insert(0, [new Y.XmlText(text)]);
 }
 
 function editable() {
@@ -127,5 +159,79 @@ describe("PinPage", () => {
     renderPage(false);
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(editable()?.getAttribute("contenteditable")).toBe("false");
+  });
+
+  it("빈 페이지면 카테고리에 맞는 틀을 먼저 보이고, 누르면 틀이 들어가고 단추가 사라진다", async () => {
+    blankPage();
+    renderPage(true, "transport");
+    await settle();
+    const group = templates();
+    if (!group) throw new Error("빈 페이지에는 틀 고르기가 있다");
+    const buttons = within(group).getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "교통",
+      "숙소",
+      "맛집·카페",
+      "관광·기타",
+    ]);
+
+    fireEvent.click(within(group).getByRole("button", { name: "교통" }));
+    await settle();
+    expect(templates()).toBeNull();
+    expect(editable()?.textContent).toContain("타는 곳: ");
+    expect(document.activeElement).toBe(editable());
+  });
+
+  it("남이 글을 쓰면 틀 고르기가 사라지고, 글이 없어지면 다시 보인다", async () => {
+    const doc = blankPage();
+    renderPage();
+    await settle();
+    expect(templates()).not.toBeNull();
+
+    const other = new Y.Doc();
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
+    writeFirstLine(other, "메모");
+    act(() => Y.applyUpdate(doc, Y.encodeStateAsUpdate(other), "remote"));
+    expect(templates()).toBeNull();
+
+    const container = (pageFragment(other).get(0) as Y.XmlElement).get(
+      0,
+    ) as Y.XmlElement;
+    (container.get(0) as Y.XmlElement).delete(0, 1);
+    act(() => Y.applyUpdate(doc, Y.encodeStateAsUpdate(other), "remote"));
+    expect(templates()).not.toBeNull();
+  });
+
+  it("글이 있는 페이지를 열 때는 잠깐이라도 틀 고르기를 보이지 않는다", () => {
+    const doc = blankPage();
+    writeFirstLine(doc, "메모");
+    renderPage();
+    expect(templates()).toBeNull();
+  });
+
+  it("보기 권한이거나 서버와 맞추기 전이면 틀 고르기를 보이지 않는다", async () => {
+    blankPage({ readOnly: true });
+    const view = renderPage(false);
+    await settle();
+    expect(editable()).not.toBeNull();
+    expect(templates()).toBeNull();
+
+    // 편집 권한이어도 한 번 띄운 뒤 끊기면 다시 맞출 때까지 감춘다.
+    cleanup();
+    blankPage();
+    const edit = renderPage();
+    await settle();
+    expect(templates()).not.toBeNull();
+    for (const status of [
+      "disconnected",
+      "connected",
+      "unavailable",
+    ] as const) {
+      handle.current = { ...handle.current, state: state({ status }) };
+      edit.rerender(page());
+      expect(editable(), status).not.toBeNull();
+      expect(templates(), status).toBeNull();
+    }
+    view.unmount();
   });
 });

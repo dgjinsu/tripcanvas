@@ -57,6 +57,7 @@
 | [0052](0052-owner-e2e-fake-kakao-login.md) | 만든 사람의 여행 관리도 E2E로 보고, 로그인은 가짜 카카오 서버로 지난다 | 2026-12-17 |
 | [0053](0053-photo-streaming-and-total-limits.md) | 사진은 임시 파일로 흘려 보내고, 저장소 전체와 한 사람의 여행 수에 상한을 둔다 | 2026-12-17 |
 | [0054](0054-csp-config-redeploy-and-heartbeat.md) | 스크립트 CSP는 먼저 적기만 하고, 설정이 바뀐 모니터링만 새로 만들고, 바깥 감시에 살아 있다고 알린다 | 2026-12-17 |
+| [0055](0055-page-template-inserted-above-blank-line.md) | 페이지 틀은 빈 페이지의 빈 줄 위에 끼워 넣고, 되돌려도 남이 쓴 블록은 남긴다 | 2026-12-17 |
 
 ## 쓰는 방법
 
