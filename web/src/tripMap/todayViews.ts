@@ -64,6 +64,10 @@ export function kakaoRouteLink(pin: Pin): string | null {
  * 넘길 글이 없으면 null이다.
  */
 export function naverSearchLink(pin: Pin): string | null {
+  // 정하지 않은 자리의 이름은 장소 이름이 아니다(결정 0062).
+  if (pin.slot?.choice === null) {
+    return null;
+  }
   const text = pin.name ?? (pin.kind === "kakao" ? pin.kakao.query : undefined);
   return text
     ? `https://map.naver.com/p/search/${encodeURIComponent(text)}`

@@ -19,6 +19,7 @@ export type BoardDrop =
  * - 후보면 확정한다. 단 확정 장소로 끌기 시작했는데 그사이 남이 확정을 되돌렸으면 놓을 수 없다(null).
  *   끄는 사람은 옮기려 했지 다시 확정하려 한 것이 아니다.
  * - 그사이 지워졌거나 숙소로 바뀌었으면 놓을 수 없다.
+ * - 그사이 남이 그 장소로 자리를 정했으면 놓을 수 없다(결정 0062). 이미 동선에 있어서 확정하면 두 번 나온다.
  */
 export function dropEffect(
   pin: Pin | undefined,
@@ -30,7 +31,7 @@ export function dropEffect(
   if (pin.confirmed !== undefined) {
     return "move";
   }
-  return fromCandidate ? "confirm" : null;
+  return fromCandidate && pin.takenBy === undefined ? "confirm" : null;
 }
 
 /** 그 Day의 맨 뒤 */

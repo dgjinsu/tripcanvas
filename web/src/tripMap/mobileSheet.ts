@@ -222,7 +222,14 @@ export function snapSheet(
 export type MobileLayer = "sheet" | "card" | "screen" | "placing";
 
 export type PanelType =
-  "pin" | "page" | "people" | "paste" | "lodging" | "packing" | "settings";
+  | "pin"
+  | "page"
+  | "people"
+  | "paste"
+  | "lodging"
+  | "packing"
+  | "decisions"
+  | "settings";
 
 export function mobileLayer({
   panel,

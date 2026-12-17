@@ -4,6 +4,7 @@ import { CategoryIcon } from "../map/CategoryIcon";
 import { CommentCountText } from "./CommentCountText";
 import type { RouteTravel } from "./DayTravel";
 import { LOCATED_TEXT, type PinRow } from "./pinViews";
+import { StopNumber } from "./StopNumber";
 import type { ScheduleTexts } from "./scheduleViews";
 import { DROP_ATTRIBUTES, type RouteDropTarget } from "./routeDrag";
 import type { GripHandlers, RouteDrag } from "./useRouteDrag";
@@ -276,14 +277,14 @@ export function DayRoute({
                   aria-current={row.id === selectedId ? "true" : undefined}
                   onClick={() => onSelect(row.id)}
                 >
-                  <span
-                    className="pin-row-icon pin-row-number"
-                    style={{ background: color }}
-                  >
-                    {index + 1}
-                  </span>
+                  <StopNumber
+                    number={index + 1}
+                    color={color}
+                    open={row.slot?.open ?? false}
+                  />
                   <span className="pin-row-text">
                     <strong>{row.label}</strong>
+                    {row.slot && <span className="faint">{row.slot.note}</span>}
                     {times?.stops[index] && (
                       <span className="sub">{times.stops[index]}</span>
                     )}

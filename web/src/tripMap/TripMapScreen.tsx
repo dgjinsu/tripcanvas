@@ -50,8 +50,16 @@ import {
   setPinMemo,
   setPinPrice,
   type Category,
+  type Pin,
   type PinWriteContext,
 } from "../collab/pins";
+import {
+  canFillSlot,
+  chooseForSlot,
+  clearSlotChoice,
+  createSlot,
+  setSlotPick,
+} from "../collab/slots";
 import {
   confirmPin,
   moveStop,
@@ -100,10 +108,23 @@ import {
   dayCount,
   formatDate,
   formatDateRange,
+  nightText,
   tripDays,
   type TripDay,
 } from "../trip/days";
 import { CandidatesTab } from "./CandidatesTab";
+import { DecisionPanel } from "./DecisionPanel";
+import {
+  buildDecisions,
+  byVotes,
+  openCount,
+  placeInRoute,
+  slotOptions,
+  slotTitle,
+} from "./decisions";
+import { SlotAdd } from "./SlotAdd";
+import { SlotCandidates, type SlotActions } from "./SlotCandidates";
+import { SlotPicker } from "./SlotPicker";
 import { ConnectionBadge } from "./ConnectionBadge";
 import { PackingPanel, type PackingActions } from "./PackingPanel";
 import { packingPeople } from "./packingViews";
@@ -218,6 +239,8 @@ type Panel =
   | { type: "lodging" }
   /** 준비물 목록(결정 0060) */
   | { type: "packing" }
+  /** 정할 것 목록(결정 0062) */
+  | { type: "decisions" }
   | null;
 
 /** 지도를 처음 맞출 때 핀 둘레에 둘 여백(px) */
@@ -398,6 +421,8 @@ export function TripMapScreen({
 
   const [map, setMap] = useState<MapView | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  // '정할 것'에서 펼친 자리. 후보 카드를 보고 돌아와도 그대로 펼쳐져 있게 패널 밖에 둔다.
+  const [openSlotId, setOpenSlotId] = useState<string | null>(null);
   const [panelFocus] = useState(() =>
     createPanelFocus(() => document.querySelector<HTMLElement>(".trip-card")),
   );
@@ -516,6 +541,7 @@ export function TripMapScreen({
     const fresh = [
       ...pins.map((pin) => pin.createdBy),
       ...pins.map((pin) => pin.confirmed?.by ?? null),
+      ...pins.map((pin) => pin.slot?.choice?.by ?? null),
       ...[...lodging.nights.values()].map((stay) => stay.by),
       ...[...votes.values()].flatMap((voters) =>
         voters.map((v) => v.participantId),
@@ -844,7 +870,12 @@ export function TripMapScreen({
   const pinnedByPlace = useMemo(() => {
     const byPlace = new Map<string, string>();
     for (const pin of pins) {
-      if (pin.kind === "kakao" && !byPlace.has(pin.kakao.placeId)) {
+      // 자리가 아니라 장소의 카드를 연다.
+      if (
+        pin.kind === "kakao" &&
+        !pin.slot &&
+        !byPlace.has(pin.kakao.placeId)
+      ) {
         byPlace.set(pin.kakao.placeId, pin.id);
       }
     }
@@ -1022,6 +1053,101 @@ export function TripMapScreen({
     }
   };
 
+  const decisions = useMemo(
+    () => buildDecisions({ pins, route, lodging, votes, dayCount: totalDays }),
+    [pins, route, lodging, votes, totalDays],
+  );
+  const decisionsLeft = docReady ? openCount(decisions) : 0;
+  const decisionsButton = (
+    <button
+      type="button"
+      className="btn"
+      aria-expanded={panel?.type === "decisions"}
+      onClick={() =>
+        setPanel((current) =>
+          current?.type === "decisions" ? null : { type: "decisions" },
+        )
+      }
+    >
+      정할 것{decisionsLeft > 0 && ` ${decisionsLeft}`}
+    </button>
+  );
+
+  const slotActions: SlotActions = {
+    vote: voteRow,
+    pick: (slotId, pinId, on) =>
+      setSlotPick(doc, slotId, pinId, on, undo.origin),
+    choose: (slotId, pinId) => chooseForSlot(doc, slotId, pinId, ctx),
+    clear: (slotId, pinId) => clearSlotChoice(doc, slotId, pinId, undo.origin),
+    open: showPin,
+  };
+  const renderSlot = (slot: Pin) => (
+    <SlotCandidates
+      key={slot.id}
+      slot={slot}
+      title={slotTitle(slot)}
+      rows={byVotes(rowsFor(slot.slot?.picks ?? []))}
+      options={slotOptions(slot, pins).map((pin) => ({
+        id: pin.id,
+        label: pinLabel(pin, places),
+        category: pin.category,
+      }))}
+      elsewhere={(pinId) => {
+        const pin = pins.find((p) => p.id === pinId);
+        if (pin?.confirmed) {
+          const day = route.dayOf.get(pinId);
+          return day === undefined ? "이미 확정함" : `이미 Day ${day}에 있음`;
+        }
+        const other = pins.find(
+          (p) => p.id !== slot.id && p.slot?.choice?.pinId === pinId,
+        );
+        return other ? `‘${slotTitle(other)}’ 자리로 정함` : null;
+      }}
+      participants={participants}
+      meId={meId}
+      canEdit={canEdit}
+      actions={slotActions}
+    />
+  );
+  /** 장소 카드에 둘 것. 정한 자리로 가거나, 어느 자리의 후보인지 고른다 */
+  const renderPlaceSlots = (pin: Pin) => {
+    const taken = pins.find((p) => p.id === pin.takenBy);
+    if (taken) {
+      return (
+        <div className="slot-chosen" role="group" aria-label="정한 자리">
+          <span>
+            {placeInRoute(route, taken.id)} <strong>{slotTitle(taken)}</strong>{" "}
+            자리로 정했어요.
+          </span>
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => showPin(taken.id)}
+          >
+            자리 보기
+          </button>
+        </div>
+      );
+    }
+    const open = pins.filter((p) => p.slot?.choice === null);
+    return canEdit && canFillSlot(pin) && open.length > 0 ? (
+      <SlotPicker
+        slots={open.map((slot) => ({
+          id: slot.id,
+          title: slotTitle(slot),
+          where: placeInRoute(route, slot.id),
+          picked: slot.slot?.picks.includes(pin.id) ?? false,
+        }))}
+        onPick={(slotId, on) => slotActions.pick(slotId, pin.id, on)}
+      />
+    ) : null;
+  };
+  const addSlot = (day: number, title: string) => {
+    const id = createSlot(doc, { title, day }, ctx);
+    setSearchOpen(false);
+    setPanel({ type: "pin", id });
+  };
+
   // 동선의 시계 단추. 카드를 열고 방문 시각 칸으로 데려간다.
   const timeOpens = useRef(0);
   const openTime = (pinId: string) => {
@@ -1109,7 +1235,9 @@ export function TripMapScreen({
       panel?.type !== "packing" &&
       toggleLodging(),
     onVote:
-      selectedPin && selectedPin.confirmed === undefined
+      selectedPin &&
+      selectedPin.confirmed === undefined &&
+      selectedPin.takenBy === undefined
         ? () => {
             voteRow(selectedPin.id, !cardVoted);
             const label = pinLabel(selectedPin, places);
@@ -1362,6 +1490,13 @@ export function TripMapScreen({
                     </DaySchedule>
                   )}
                 </DayTravel>
+                {canEdit && (
+                  <SlotAdd
+                    key={`slot-${day.number}`}
+                    day={day.number}
+                    onAdd={(title) => addSlot(day.number, title)}
+                  />
+                )}
                 {mobile && canEdit && rows.length > 1 && (
                   <p className="faint">
                     휴대폰에서는 순서를 보기만 해요. 순서는 넓은 화면에서
@@ -1650,6 +1785,33 @@ export function TripMapScreen({
           />
         </FocusPanel>
       )}
+      {panel?.type === "decisions" && (
+        <FocusPanel focus={panelFocus} label="정할 것 목록" className="wide">
+          {panelStatus}
+          <DecisionPanel
+            decisions={decisions}
+            ready={docReady}
+            canEdit={canEdit}
+            openId={openSlotId}
+            nightText={(night) => nightText(days, night)}
+            onToggle={(slotId) => {
+              const opening = openSlotId !== slotId;
+              setOpenSlotId(opening ? slotId : null);
+              // 그 자리가 있는 Day의 동선을 함께 보여 준다.
+              const day = route.dayOf.get(slotId);
+              if (opening && day !== undefined) {
+                setTab(day);
+              }
+            }}
+            onLodging={toggleLodging}
+            onClose={() => setPanel(null)}
+            renderSlot={(slotId) => {
+              const slot = pins.find((p) => p.id === slotId);
+              return slot ? renderSlot(slot) : null;
+            }}
+          />
+        </FocusPanel>
+      )}
       {selectedPin && panel?.type === "page" && (
         <FocusPanel
           key={`page:${selectedPin.id}`}
@@ -1738,6 +1900,11 @@ export function TripMapScreen({
                 onOpen={() => setPanel({ type: "lodging" })}
               />
             }
+            slotSection={
+              selectedPin.slot
+                ? renderSlot(selectedPin)
+                : renderPlaceSlots(selectedPin)
+            }
             commentCount={pinComments.length}
             comments={
               <PinComments
@@ -1790,6 +1957,7 @@ export function TripMapScreen({
           >
             숙소
           </button>
+          {decisionsButton}
           {packingButton}
           {viewToggle}
           <ShortcutHelpButton shortcuts={shortcuts} />
@@ -1799,6 +1967,7 @@ export function TripMapScreen({
         <div className="trip-toolbar" role="toolbar" aria-label="편집">
           {/* 휴대폰은 단추 줄이 넘쳐 옆으로 민다. 짐을 쌀 때 바로 보이게 맨 앞에 둔다 */}
           {mobile && packingButton}
+          {mobile && decisionsButton}
           {canEdit && (
             <>
               <button
@@ -1841,6 +2010,7 @@ export function TripMapScreen({
           >
             숙소
           </button>
+          {!mobile && decisionsButton}
           {!mobile && packingButton}
           {viewToggle}
           {!mobile && <ShortcutHelpButton shortcuts={shortcuts} />}

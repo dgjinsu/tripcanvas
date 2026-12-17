@@ -441,7 +441,10 @@ export async function recheckConnections(
   return closed;
 }
 
-/** 여행 문서면 핀 수를 센다(결정 0010). 여행 문서가 아니면 null이다. */
+/**
+ * 여행 문서면 핀 수를 센다(결정 0010). 여행 문서가 아니면 null이다.
+ * 투표로 정할 자리는 장소가 아니라서 세지 않는다(결정 0062).
+ */
 export function tripSummaryOf(
   documentName: string,
   document: Y.Doc,
@@ -450,10 +453,13 @@ export function tripSummaryOf(
   if (!documentName.startsWith(prefix)) {
     return null;
   }
-  return {
-    tripId: documentName.slice(prefix.length),
-    pinCount: document.getMap("pins").size,
-  };
+  let pinCount = 0;
+  for (const pin of document.getMap<unknown>("pins").values()) {
+    if (!(pin instanceof Y.Map && pin.get("slot") === true)) {
+      pinCount += 1;
+    }
+  }
+  return { tripId: documentName.slice(prefix.length), pinCount };
 }
 
 /**

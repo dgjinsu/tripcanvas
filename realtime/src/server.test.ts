@@ -1756,11 +1756,16 @@ describe("상한 (결정 0051)", () => {
   });
 
   it("메시지를 쏟아 내면 소켓을 닫는다", async () => {
-    const { url } = await startServer({ storage: new MemoryStorage() });
+    // 기본값(1,000개)은 Hocuspocus가 로그인 전에 쌓아 두는 수와 같다. 받는 동안 몫이 다시 차면 그쪽이 먼저 닫는다.
+    // 우리 상한만 보도록 낮춘다.
+    const messages = { burst: 100, perSecond: 1 };
+    const { url } = await startServer({
+      storage: new MemoryStorage(),
+      limits: { messages },
+    });
     const { socket, closed } = await rawSocket(url);
 
-    // 기본값으로 한꺼번에 보낼 수 있는 양의 세 배다.
-    for (let i = 0; i < DEFAULT_LIMITS.messages.burst * 3; i += 1) {
+    for (let i = 0; i < messages.burst * 3; i += 1) {
       socket.send(message("x", PING));
     }
 

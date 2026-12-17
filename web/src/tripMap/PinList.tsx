@@ -72,6 +72,7 @@ export function PinList({
               )}
               <span className="pin-row-text">
                 <strong>{row.label}</strong>
+                {row.slot && <span className="faint">{row.slot.note}</span>}
                 {row.located !== "ok" && (
                   <span className="faint">{LOCATED_TEXT[row.located]}</span>
                 )}
