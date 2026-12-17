@@ -3,6 +3,7 @@ import { Navigate, useParams } from "react-router";
 import { errorMessage } from "../api/errorMessages";
 import { getMe, issueOwnerToken } from "../api/endpoints";
 import { accessProblem } from "../auth/linkProblem";
+import { decodeParticipantToken } from "../auth/participantToken";
 import { resolveTripAccess, type TripAccess } from "../auth/resolveTripAccess";
 import { Loading, Notice, TopBar } from "../components/ui";
 import { LinkErrorPage } from "./LinkErrorPage";
@@ -19,6 +20,8 @@ type AccessState =
 /** 함께 쓰는 상태를 router state로 넘긴다. 입장 화면이 안내 문구를 고른다. */
 export interface JoinRedirectState {
   reason: "expired";
+  /** 서버가 토큰을 거절했을 때 그 토큰의 참여자. 입장 화면이 내보낸 사람인지 본다 */
+  rejectedId: string | null;
 }
 
 /** `/trips/{id}`. 참여자 토큰을 찾은 뒤 여행 화면을 보여 준다. */
@@ -29,7 +32,11 @@ export function TripPage() {
 
 function TripAccessGate({ tripId }: { tripId: string }) {
   const [state, setState] = useState<AccessState>({ status: "loading" });
-  const [request, setRequest] = useState({ attempt: 0, discardStored: false });
+  const [request, setRequest] = useState<{
+    attempt: number;
+    discardStored: boolean;
+    rejectedId: string | null;
+  }>({ attempt: 0, discardStored: false, rejectedId: null });
   // 서버가 거절한 토큰. API와 실시간 서버가 같은 토큰을 둘 다 거절해도 한 번으로 센다.
   // 새로 받은 토큰까지 거절하면 되풀이하지 않고 안내한다.
   const rejectedTokens = useRef(new Set<string>());
@@ -67,7 +74,11 @@ function TripAccessGate({ tripId }: { tripId: string }) {
       return;
     }
     setState({ status: "loading" });
-    setRequest((r) => ({ attempt: r.attempt + 1, discardStored: true }));
+    setRequest((r) => ({
+      attempt: r.attempt + 1,
+      discardStored: true,
+      rejectedId: decodeParticipantToken(token)?.participantId ?? null,
+    }));
   }, []);
 
   if (state.status === "done" && state.access.kind === "token") {
@@ -104,7 +115,10 @@ function TripAccessGate({ tripId }: { tripId: string }) {
   }
 
   if (state.status === "done" && state.access.kind === "join") {
-    const redirect: JoinRedirectState = { reason: "expired" };
+    const redirect: JoinRedirectState = {
+      reason: "expired",
+      rejectedId: request.rejectedId,
+    };
     return (
       <Navigate
         to={`/join/${encodeURIComponent(state.access.inviteCode)}`}
