@@ -54,6 +54,9 @@ describe("접속 상태 읽기", () => {
     expect(
       parseParticipant({ ...minji, color: "url(https://x.example/a)" }),
     ).toBeNull();
+    expect(
+      parseParticipant({ ...minji, nickname: "가".repeat(5000) })?.nickname,
+    ).toBe("가".repeat(30));
     expect(parseParticipant(null)).toBeNull();
     expect(parseParticipant([minji])).toBeNull();
   });
@@ -128,6 +131,7 @@ describe("접속 상태 읽기", () => {
         following: "7",
         selection: 7,
         drag: { pinId: "pin-1", lat: 37, lng: 127 },
+        chat: "여기 어때?",
       }),
     ).toEqual({
       participant: minji,
@@ -136,6 +140,7 @@ describe("접속 상태 읽기", () => {
       following: null,
       selection: null,
       drag: { pinId: "pin-1", lat: 37, lng: 127 },
+      chat: "여기 어때?",
     });
     expect(parsePresence(undefined)).toEqual({
       participant: null,
@@ -144,7 +149,9 @@ describe("접속 상태 읽기", () => {
       following: null,
       selection: null,
       drag: null,
+      chat: null,
     });
+    expect(parsePresence({ chat: { text: "x" } }).chat).toBeNull();
   });
 });
 
@@ -191,6 +198,7 @@ describe("기기와 사람", () => {
         color: "#DB2777",
         position: { lat: 37.5, lng: 127 },
         t: 5,
+        chat: null,
       },
     ]);
   });

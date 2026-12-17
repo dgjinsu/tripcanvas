@@ -1,6 +1,8 @@
 // 접속 상태(awareness)에 싣는 값의 모양과 읽기. 이름과 모양은 결정 0016의 '접속 상태'를 따른다.
 // 문서에는 아무것도 쓰지 않는다. 받은 값은 다른 기기가 보낸 것이라 모양을 믿지 않고 하나씩 확인한다.
 import { isLatLng, type LatLng } from "../map/mapView";
+import { NICKNAME_MAX } from "../trip/tripForm";
+import { parseChat } from "./chatText";
 
 export interface PresenceParticipant {
   id: string;
@@ -42,6 +44,8 @@ export interface PresenceFields {
   following: number | null;
   selection: string | null;
   drag: PresenceDrag | null;
+  /** 커서 옆에 치는 글(결정 0056). 자리는 cursor가 정한다 */
+  chat: string | null;
 }
 
 /** 받은 값. 없거나 모양이 틀린 필드는 null이다 */
@@ -125,7 +129,9 @@ export function parseParticipant(value: unknown): PresenceParticipant | null {
   ) {
     return null;
   }
-  return { id, nickname, color };
+  // API 서버가 막는 길이지만 접속 상태는 누구나 꾸밀 수 있다. 긴 이름이 커서 옆의 글처럼 지도를 덮지 않게 한다.
+  const name = [...nickname].slice(0, NICKNAME_MAX).join("");
+  return { id, nickname: name, color };
 }
 
 export function parseCursor(value: unknown): PresenceCursor | null {
@@ -197,6 +203,7 @@ export function parsePresence(state: unknown): Presence {
     following: parseFollowing(record.following),
     selection: parseSelection(record.selection),
     drag: parseDrag(record.drag),
+    chat: parseChat(record.chat),
   };
 }
 
@@ -276,6 +283,8 @@ export interface RemoteCursor {
   color: string;
   position: LatLng;
   t: number;
+  /** 커서 옆에 치는 글. 없으면 null */
+  chat: string | null;
 }
 
 /** 그릴 커서. 참여자를 모르는 기기는 이름표를 달 수 없어 뺀다 */
@@ -284,7 +293,7 @@ export function remoteCursors(
 ): RemoteCursor[] {
   const cursors: RemoteCursor[] = [];
   for (const { clientId, presence } of devices) {
-    const { participant, cursor } = presence;
+    const { participant, cursor, chat } = presence;
     if (participant && cursor) {
       cursors.push({
         clientId,
@@ -292,6 +301,7 @@ export function remoteCursors(
         color: participant.color,
         position: { lat: cursor.lat, lng: cursor.lng },
         t: cursor.t,
+        chat,
       });
     }
   }

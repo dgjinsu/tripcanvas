@@ -62,6 +62,7 @@ import {
   type MapView,
   type MapViewState,
 } from "../map/mapView";
+import { CursorChat } from "../presence/CursorChat";
 import { CursorLayer } from "../presence/CursorLayer";
 import { PresenceAvatars } from "../presence/PresenceAvatars";
 import { setPresenceField } from "../presence/awareness";
@@ -165,6 +166,7 @@ import { createTravelTimeStore } from "./travelTimeStore";
 import { todayDayNumber, type SheetMode } from "./todayViews";
 import "./tripMap.css";
 import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
+import { useCursorChat } from "./useCursorChat";
 import { useFollow } from "./useFollow";
 import { useIsMobile } from "./useIsMobile";
 import { useRouteDrag } from "./useRouteDrag";
@@ -417,6 +419,13 @@ export function TripMapScreen({
     },
   });
   const { move: moveMap, afterRelease } = follow;
+  const chat = useCursorChat({
+    presence: dragPresence,
+    online: state.status === "synced" || state.status === "connected",
+    mobile,
+    mapHidden: board,
+  });
+  const onChatKey = chat.onKey;
 
   const ctx: PinWriteContext = useMemo(
     () => ({ participantId: meId, origin: undo.origin }),
@@ -604,6 +613,9 @@ export function TripMapScreen({
         }
         return;
       }
+      if (onChatKey(event)) {
+        return;
+      }
       const action = canEdit ? undoKeyAction(event) : null;
       if (action) {
         event.preventDefault();
@@ -612,7 +624,7 @@ export function TripMapScreen({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [canEdit, runUndo]);
+  }, [canEdit, runUndo, onChatKey]);
 
   // 붙여넣기에서 고른 장소도 점선 미리보기로 그린다. 자리를 찍는 동안에는 그리지 않는다(결정 0007).
   const previews = useMemo(() => {
@@ -1043,6 +1055,12 @@ export function TripMapScreen({
                   insets={mobile ? cursorInsets : undefined}
                 />
               )}
+              <CursorChat
+                map={view}
+                session={chat.session}
+                at={dragPresence.at}
+                color={me?.color ?? "var(--accent)"}
+              />
             </>
           )}
         </MapCanvas>
@@ -1200,6 +1218,11 @@ export function TripMapScreen({
         onReconnect={() => connection.reconnect()}
         onBottom={setStatusBottom}
       >
+        {chat.note !== null && (
+          <p className="follow-note" role="status" aria-label="커서 채팅">
+            {chat.note}
+          </p>
+        )}
         {mobile && (
           <p className="map-hint" role="status">
             {hint}

@@ -1,6 +1,6 @@
 # web/
 
-화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06), 따라가기, 오늘 모드, 구간 이동 시간을 쓴다. 휴대폰의 공유하기로 받은 링크를 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
+화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06), 따라가기, 오늘 모드, 구간 이동 시간, 커서 채팅을 쓴다. 휴대폰의 공유하기로 받은 링크를 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
 
 ## 명령
 
@@ -198,11 +198,15 @@ perf/
 - 카카오 지도는 화면 밖 핀의 요소를 페이지에서 뺀다. `[data-pin-id]` 요소가 없다고 핀이 없는 것이 아니다.
 - 핀 층은 문서도 접속 상태도 쓰지 않는다. 끄는 동안은 접속 상태로만 보낸다. 손을 떼면 문서에 한 번 쓴 뒤 `drag`를 `null`로 보낸다(결정 0018).
 - 끌기는 `pinDragHandlers(useMapPresence(map, awareness), commit)`로 잇는다. `commit`은 문서에 썼으면 `true`를 돌려준다.
-- 커서와 `drag`는 `startLocalPointer`의 한 제한기로 보낸다. 따로 `setLocalStateField`로 보내지 않는다.
+- 커서와 `drag`, `chat`은 `startLocalPointer`의 한 제한기로 보낸다. 따로 `setLocalStateField`로 보내지 않는다.
 - 따라가기는 `presence/followView.ts`(순수 함수), `viewTracker.ts`(움직인 이유와 보내기), `mapGlide.ts`(매 프레임 옮기기), `followSession.ts`(따라가기와 멈추기), `tripMap/useFollow.ts`(화면에 잇기)다(결정 0048).
   - 화면에서 지도를 옮길 때는 `map.panTo`, `setView`, `fitBounds`를 바로 부르지 않고 `useFollow`의 `move`를 쓴다. 바로 부르면 카카오 좌표가 접속 상태로 나갈 수 있다.
   - 휴대폰에서 핀이나 장소로 옮길 때는 `move.toPin`, `move.toPlace`에 비울 자리(`padding`)를 넘긴다. 지도 가운데는 `map/centerFor.ts`가 셈한다. 남을 따라 핀으로 옮길 때 비울 자리는 `useFollow`의 `pinPadding`이다.
   - `MapView.onUserMove`는 사람이 끌거나 확대할 때만 부른다. 가짜 지도는 `userDrag`, `userZoom`으로 흉내 낸다.
+- 커서 채팅은 `presence/chatText.ts`(글 규칙), `chatSession.ts`(여닫기와 시간), `chatCursors.ts`(마지막 자리), `chatExpiry.ts`(받은 글의 만료), `chatAnnouncer.ts`(낭독기), `CursorChat.tsx`(내 입력칸), `tripMap/useCursorChat.ts`(화면에 잇기)다(결정 0056).
+  - 글도 `startLocalPointer`의 제한기로 보낸다(`say`). 글자를 칠 때 `TripMapScreen`을 다시 그리지 않는다. `CursorChat`만 구독한다.
+  - 한글을 조합하는 중의 Enter는 조합이 끝난 뒤에 닫는다. 닫은 뒤에 늦게 온 입력은 버린다.
+- 한 글자 키를 들을 때인지는 `tripMap/shortcutKeys.ts`의 `hearsSingleKey`가 정한다. 커서 채팅의 `/`는 `isChatKey`로 알아본다.
 - 받은 접속 상태는 `parsePresence`로만 읽는다. 참여자 색은 `#RRGGBB`만 받는다. CSS로 바깥 주소를 부르는 값을 막는다.
 - 커서는 기기마다 그리고, 아바타는 참여자 id마다 그린다.
 - `MapCanvas`는 부모를 가득 채운다. 크기는 부모가 정한다.
