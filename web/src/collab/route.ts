@@ -28,7 +28,7 @@ export interface Route {
 }
 
 /** 순서 키로 쓸 수 있는 문자열인지. fractional-indexing이 받는 모양이어야 그 뒤에 새 키를 지을 수 있다 */
-function isOrderKey(value: unknown): value is string {
+export function isOrderKey(value: unknown): value is string {
   if (typeof value !== "string" || value === "") {
     return false;
   }
@@ -53,7 +53,7 @@ function readStopValue(value: unknown): StopValue | null {
 }
 
 /** 코드 단위로 비교한다. 순서 키는 localeCompare로 비교하면 안 된다 */
-function compareText(a: string, b: string): number {
+export function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
