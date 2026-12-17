@@ -37,7 +37,9 @@ eventually() {
 }
 
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+# deploy.sh를 시험할 때 잠깐 두는 파일. 중간에 멈춰도 저장소에 남기지 않는다.
+config_marker=infra/prometheus/smoke-marker
+trap 'rm -rf "$tmp" "$config_marker"' EXIT
 c() { curl -sk --max-time 10 "$@"; }
 
 echo "== Nginx와 HTTPS"
@@ -49,6 +51,13 @@ loc=$(c -o /dev/null -w '%{redirect_url}' "http://localhost:$HTTP_PORT/some/path
 check "HTTP는 HTTPS로 보낸다 ($loc)" '[ "$loc" = "$ORIGIN/some/path?x=1" ]'
 c -D "$tmp/h" -o /dev/null "$ORIGIN/"
 check "보안 머리글을 붙이고 다른 사이트의 틀 안에 들어가지 않는다" 'grep -qi "^x-content-type-options: nosniff" "$tmp/h" && grep -qi "^content-security-policy: frame-ancestors .none." "$tmp/h"'
+csp_rules="script-src 'self' dapi.kakao.com t1.kakaocdn.net;"
+check "스크립트 CSP는 처음에 콘솔에 적기만 한다(결정 0054)" 'grep -i "^content-security-policy-report-only: " "$tmp/h" | grep -qF "$csp_rules" && ! grep -i "^content-security-policy: " "$tmp/h" | grep -q "script-src"'
+check "실시간 연결 주소가 CSP에 들어 있다" 'grep -i "^content-security-policy-report-only: " "$tmp/h" | grep -qF "connect-src '"'self'"' wss://${ORIGIN#https://};"'
+CSP_MODE=enforce $COMPOSE up -d --no-deps --wait nginx > /dev/null 2>&1 || true
+c -D "$tmp/h" -o /dev/null "$ORIGIN/" || true
+check "CSP_MODE=enforce면 막는 CSP로 바뀌고 frame-ancestors도 남는다" 'grep -i "^content-security-policy: " "$tmp/h" | grep -qF "$csp_rules" && grep -qi "^content-security-policy: frame-ancestors .none." "$tmp/h" && ! grep -qi "^content-security-policy-report-only:" "$tmp/h"'
+$COMPOSE up -d --no-deps --wait nginx > /dev/null 2>&1 || true
 type=$(c -o "$tmp/manifest" -w '%{http_code} %{content_type}' "$ORIGIN/manifest.webmanifest")
 check "매니페스트를 알맞은 종류로 내준다 ($type)" '[ "$type" = "200 application/manifest+json" ] && grep -q "\"share_target\"" "$tmp/manifest"'
 marker=smoke-share-$(date +%s)
@@ -133,6 +142,36 @@ check "올린 사진을 그대로 받는다 ($code)" '[ "$code" = 200 ] && cmp -
 code=$(c -o /dev/null -w '%{http_code}' "$ORIGIN$url")
 check "토큰 없이는 사진을 받지 못한다 ($code)" '[ "$code" = 401 ]'
 
+echo "== 배포 (deploy.sh가 설정이 바뀐 모니터링만 새로 만든다)"
+# 서버처럼 infra/에서 돌린다. 이미지는 이미 받아 둔 것을 쓴다.
+deploy() {
+  COMPOSE_PROJECT_NAME=tripcanvas-local COMPOSE_ENV_FILES=local.env COMPOSE_PATH_SEPARATOR=: \
+    COMPOSE_FILE=compose.prod.yml:compose.local.yml sh infra/deploy.sh > "$tmp/deploy" 2>&1 || tail -n 20 "$tmp/deploy"
+}
+# 서비스 이름과 컨테이너 id. 새로 만들면 id가 바뀐다.
+containers() { $COMPOSE ps -a --no-trunc --format '{{.Service}} {{.ID}}' | tr -d '\r' | sort > "$1"; }
+changed() { comm -13 "$1" "$2" | cut -d ' ' -f 1 | tr '\n' ' '; }
+deploy
+containers "$tmp/c1"
+deploy
+containers "$tmp/c2"
+echo "deploy.sh 시험" > "$config_marker"
+deploy
+containers "$tmp/c3"
+rm -f "$config_marker"
+same=$(changed "$tmp/c1" "$tmp/c2")
+check "바뀐 설정이 없으면 아무것도 새로 만들지 않는다 (${same:-없음})" 'grep -q "끝났다" "$tmp/deploy" && [ -s "$tmp/c1" ] && [ -z "$same" ]'
+only=$(changed "$tmp/c2" "$tmp/c3")
+check "Prometheus 설정이 바뀌면 Prometheus만 새로 만든다 ($only)" '[ "$only" = "prometheus " ]'
+
+echo "== 바깥 감시 (가짜 주소로 알린다)"
+beat() { MSYS_NO_PATHCONV=1 $COMPOSE exec -T "$@" heartbeat sh /opt/tripcanvas/heartbeat.sh now 2>&1; }
+eventually "앱이 정상이면 1분마다 스스로 알린다" 45 '$COMPOSE logs heartbeat-sink 2>/dev/null | grep -q "GET /ping/local-only"'
+out=$(beat) || true
+check "지금 한 번 알린다 ($out)" 'echo "$out" | grep -q "알렸다$"'
+out=$(beat -e HEARTBEAT_URL=) && code=0 || code=$?
+check "주소가 비면 알리지 않는다 ($out)" '[ "$code" != 0 ] && echo "$out" | grep -q "비어 있어"'
+
 echo "== 모니터링 (Grafana를 거쳐 묻는다)"
 g() { curl -s --max-time 10 -u "$GRAFANA_AUTH" -G "$@"; }
 eventually "Grafana가 뜬다" 30 'g "$GRAFANA/api/health" | grep -q "\"database\": *\"ok\""'
@@ -170,6 +209,10 @@ if [ -n "$file" ]; then
 
   echo "== 되살리기 (운영 DB를 덤프의 내용으로 바꾼다)"
   $COMPOSE stop api realtime > /dev/null 2>&1
+  pings() { $COMPOSE logs heartbeat-sink 2>/dev/null | grep -c "GET /ping" || true; }
+  before=$(pings)
+  out=$(beat) || true
+  check "API와 실시간 서버가 멈추면 바깥에 알리지 않는다 ($out)" 'echo "$out" | grep -q "알리지 않는다: api realtime$" && [ "$(pings)" = "$before" ]'
   out=$(MSYS_NO_PATHCONV=1 $COMPOSE exec -T backup sh /opt/tripcanvas/restore.sh "$file" 2>&1 || true)
   echo "$out" | sed 's/^/    /'
   check "운영 DB를 되살린다" 'echo "$out" | grep -q "끝났다"'

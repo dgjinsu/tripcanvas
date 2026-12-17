@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { Awareness } from "y-protocols/awareness";
 import type { Address, Participant, Place } from "../api/endpoints";
-import type { Pin } from "../collab/pins";
+import type { Category, Pin } from "../collab/pins";
 import { pageFragment, pageHasContent } from "../collab/pinPage";
 import type { LatLng } from "../geo/latLng";
 import { setPresenceField } from "../presence/awareness";
@@ -29,6 +29,7 @@ import {
   type PageCursorExtension,
 } from "./pageEditorOptions";
 import { kakaoMapLink, phoneHref } from "./pageFacts";
+import { PageTemplatePicker } from "./PageTemplatePicker";
 import "./pinPage.css";
 
 /** 참여자 목록에 내가 아직 없을 때 쓰는 이름표 */
@@ -149,6 +150,8 @@ export function PinPage({
           key={documentName}
           connection={editorConnection}
           editable={canEdit && !state.readOnly}
+          synced={state.status === "synced"}
+          category={pin.category}
           canUpload={canEdit}
           photos={photos}
           onPhotoError={setPhotoError}
@@ -221,6 +224,8 @@ function PagePeople({
 function PageEditor({
   connection,
   editable,
+  synced,
+  category,
   canUpload,
   photos,
   onPhotoError,
@@ -228,6 +233,9 @@ function PageEditor({
 }: {
   connection: TripConnection;
   editable: boolean;
+  /** 서버와 맞췄다. 맞추기 전에는 남이 쓴 글이 있는지 몰라서 틀 고르기를 보이지 않는다 */
+  synced: boolean;
+  category: Category;
   /** 보기 권한이면 false다. 사진 패널에 올리기 탭을 두지 않는다 */
   canUpload: boolean;
   photos: PhotoFiles;
@@ -263,6 +271,13 @@ function PageEditor({
   return (
     <div className="pin-page-editor">
       <BlockNoteView editor={editor} editable={editable} theme="light" />
+      {editable && synced && (
+        <PageTemplatePicker
+          editor={editor}
+          doc={connection.doc}
+          category={category}
+        />
+      )}
     </div>
   );
 }

@@ -53,10 +53,10 @@ export function ShortcutHelp({
         <Dialog title="단축키" onClose={shortcuts.closeHelp}>
           <KeyList
             title="한 글자 키"
-            rows={SHORTCUTS.filter((s) => canEdit || !s.edit).map((s) => ({
-              keys: [s.label],
-              text: s.text,
-            }))}
+            rows={SHORTCUTS.filter((s) => canEdit || !s.edit)
+              .map((s): HelpRow => ({ keys: [s.label], text: s.text }))
+              // 커서 채팅이 따로 듣는 키다(shortcutKeys.ts의 isChatKey).
+              .concat({ keys: ["/"], text: "커서 옆에 글 쓰기" })}
           />
           <label className="shortcut-switch">
             <input

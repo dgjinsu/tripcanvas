@@ -44,7 +44,7 @@ export function useOnlineIds(
 
 /**
  * 내 커서를 접속 상태로 보낸다. 지도나 접속 상태가 없으면 아무것도 하지 않는다.
- * 핀을 끄는 동안의 위치는 돌려주는 값으로 보낸다. 커서와 같은 제한기를 거친다.
+ * 핀을 끄는 동안의 위치와 커서 옆의 글은 돌려주는 값으로 보낸다. 커서와 같은 제한기를 거친다.
  * 참여자(participant)는 연결할 때 따로 보낸다.
  * 보는 지도(view)는 누가 나를 따라올 때만 followSession.ts가 보낸다(결정 0048).
  */
@@ -58,6 +58,8 @@ export function useMapPresence(
     move: (pinId, latlng) => pointerRef.current?.move(pinId, latlng),
     end: () => pointerRef.current?.end(),
     rest: () => pointerRef.current?.rest(),
+    say: (text) => pointerRef.current?.say(text),
+    at: () => pointerRef.current?.at() ?? null,
   }));
 
   useEffect(() => {

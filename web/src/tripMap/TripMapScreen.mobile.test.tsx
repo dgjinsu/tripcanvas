@@ -272,6 +272,38 @@ describe("휴대폰 화면 (F-10)", () => {
     expect(screen.getByRole("status", { name: "따라가기" })).toBeTruthy();
   });
 
+  it("길게 눌러 만든 핀이 카드에 가려질 자리면 손을 뗀 뒤에 지도를 옮긴다", async () => {
+    const { doc, map } = setup();
+    const view = await map();
+    const press = (y: number) => {
+      act(() => {
+        fireEvent.pointerDown(view.container, { pointerId: 1 });
+        view.fireContextMenu(view.toLatLng({ x: 400, y }));
+      });
+      expect(layer()).toBe("card");
+      const pin = readPins(doc).at(-1)!;
+      return () => {
+        const at = pin.kind === "dropped" ? pin.position : null;
+        return view.toPoint(at!).y;
+      };
+    };
+    const wait = () =>
+      act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+
+    const low = press(450);
+    await wait();
+    expect(low()).toBeCloseTo(450, 3);
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await wait();
+    expect(low()).toBeCloseTo(156, 3);
+
+    // 가려지지 않는 자리면 그대로 둔다.
+    const high = press(130);
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await wait();
+    expect(high()).toBeCloseTo(130, 3);
+  });
+
   it("핀을 보고 있는 사람을 따라가면 닫힌 카드가 아니라 접은 시트에 맞춰 비켜 둔다", async () => {
     const doc = new Y.Doc();
     const pin = { lat: 35.1, lng: 129.03 };
@@ -302,6 +334,38 @@ describe("휴대폰 화면 (F-10)", () => {
     expect(layer()).toBe("sheet");
     // 머리줄(72)과 시트·툴바(212 + 72) 사이의 가운데다.
     expect(view.toPoint(pin).y).toBeCloseTo((72 + 600 - 284) / 2, 3);
+  });
+
+  it("결과를 눌러 검색을 닫으면 미리보기를 남기고, 고르지 않고 돌아가면 지운다", async () => {
+    const { map } = setup({
+      routes: {
+        [searchUrl("gukje")]: {
+          status: 200,
+          body: { places: [market], isEnd: true },
+        },
+      },
+    });
+    const view = await map();
+    const open = () =>
+      userEvent.click(
+        screen.getByRole("button", { name: "장소 검색해서 추가" }),
+      );
+    await open();
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "장소 검색" }),
+      "gukje",
+    );
+    const results = await screen.findByRole("list", { name: "검색 결과" });
+    await userEvent.click(within(results).getByText("국제시장"));
+    expect(layer()).toBe("sheet");
+    expect(view.markers()).toHaveLength(1);
+
+    await open();
+    await userEvent.click(
+      screen.getByRole("button", { name: "지도로 돌아가기" }),
+    );
+    expect(layer()).toBe("sheet");
+    expect(view.markers()).toHaveLength(0);
   });
 
   it("검색에서 지도로 돌아가면 시트가 다시 보인다", async () => {

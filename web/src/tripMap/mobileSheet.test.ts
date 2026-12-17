@@ -15,11 +15,17 @@ import {
 const heights = { collapsed: 212, expanded: 560 };
 
 describe("시트 높이", () => {
-  it("펼친 높이는 560이고, 낮은 화면에서는 머리줄 아래까지만 편다", () => {
+  it("펼친 높이는 560이고, 낮은 화면에서는 시트 위 단추가 머리줄을 덮지 않을 만큼만 편다", () => {
     expect(sheetHeights(844)).toEqual({ collapsed: 212, expanded: 560 });
-    expect(sheetHeights(500)).toEqual({ collapsed: 212, expanded: 428 });
+    // 머리줄 72와 시트 위의 툴바·`+` 72를 뺀다
+    expect(sheetHeights(640)).toEqual({ collapsed: 212, expanded: 496 });
     // 아주 낮아도 접은 높이보다 작아지지 않는다
     expect(sheetHeights(240)).toEqual({ collapsed: 212, expanded: 212 });
+  });
+
+  it("상태 띠가 있으면 낮은 화면에서는 띠 아래까지 덜 편다", () => {
+    expect(sheetHeights(640, 130).expanded).toBe(640 - 138 - 72);
+    expect(sheetHeights(844, 130).expanded).toBe(560);
   });
 
   it("끄는 동안 높이는 끈 만큼 바뀌고 접은·펼친 높이 사이에 머문다", () => {
@@ -181,7 +187,7 @@ describe("핀으로 옮길 때 비울 자리", () => {
   });
 
   it("툴바까지 비우면 자리가 없을 때는 시트만 비운다", () => {
-    expect(mobilePinPadding("sheet", "expanded", 640).bottom).toBe(560);
+    expect(mobilePinPadding("sheet", "expanded", 640).bottom).toBe(496);
     expect(mobilePinPadding("card", "collapsed", 640, 300).bottom).toBe(332);
   });
 
