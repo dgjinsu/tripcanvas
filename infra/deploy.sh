@@ -9,13 +9,26 @@ set -eu
 cd "$(dirname "$0")"
 
 export IMAGE_TAG="${1:-latest}"
-compose() { docker compose -f compose.prod.yml "$@"; }
+# smoke-test.sh가 시험할 때만 다른 파일을 준다. 그때는 이미지를 받지도 지우지도 않고 배포 기록도 남기지 않는다.
+export COMPOSE_FILE="${COMPOSE_FILE:-compose.prod.yml}"
+testing=$([ "$COMPOSE_FILE" = compose.prod.yml ] && echo no || echo yes)
+
+# 모니터링 설정 폴더의 해시를 컨테이너 라벨로 넘긴다. 파일 이름이나 내용이 바뀐 것만 Compose가 새로 만든다(결정 0054).
+config_hash() { find "$1" -type f | LC_ALL=C sort | while read -r file; do sha256sum "$file"; done | sha256sum | cut -c 1-16; }
+PROMETHEUS_CONFIG=$(config_hash prometheus)
+LOKI_CONFIG=$(config_hash loki)
+ALLOY_CONFIG=$(config_hash alloy)
+GRAFANA_CONFIG=$(config_hash grafana)
+HEARTBEAT_CONFIG=$(config_hash heartbeat)
+export PROMETHEUS_CONFIG LOKI_CONFIG ALLOY_CONFIG GRAFANA_CONFIG HEARTBEAT_CONFIG
 
 echo "[deploy] 이미지 태그: $IMAGE_TAG"
-compose pull --quiet
+[ "$testing" = yes ] || docker compose pull --quiet
 # 헬스 체크가 통과할 때까지 기다린다. 실패하면 0이 아닌 값으로 끝나 Actions가 실패로 표시한다.
-compose up -d --remove-orphans --wait --wait-timeout 300
-echo "$IMAGE_TAG" > .deployed-tag
-docker image prune -f > /dev/null
-compose ps --format 'table {{.Service}}\t{{.Status}}'
+docker compose up -d --remove-orphans --wait --wait-timeout 300
+if [ "$testing" = no ]; then
+  echo "$IMAGE_TAG" > .deployed-tag
+  docker image prune -f > /dev/null
+fi
+docker compose ps --format 'table {{.Service}}\t{{.Status}}'
 echo "[deploy] 끝났다"

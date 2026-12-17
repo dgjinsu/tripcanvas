@@ -20,6 +20,8 @@ export interface Follow {
   /** 이 사람을 따라간다. 이미 따라가는 중이면 멈춘다 */
   toggle: (participantId: string) => void;
   stop: () => void;
+  /** 지도를 누르던 손을 뗀 뒤에 한 번 부른다(createFollowSession). 렌더마다 같은 값이다 */
+  afterRelease: (run: () => void) => void;
 }
 
 /** 따라가기를 여행 지도 화면에 잇는다(결정 0048). 화면 하나에 하나만 쓴다 */
@@ -110,5 +112,11 @@ export function useFollow({
     session.setPinPadding(onStart());
     session.start(participantId);
   };
-  return { state, move: session.move, toggle, stop };
+  return {
+    state,
+    move: session.move,
+    toggle,
+    stop,
+    afterRelease: session.afterRelease,
+  };
 }
