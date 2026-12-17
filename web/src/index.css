@@ -34,6 +34,8 @@ body {
   margin: 0;
   /* 띄어쓰기 없는 긴 이름과 주소가 칸 밖으로 나가지 않는다 */
   overflow-wrap: break-word;
+  /* 한국어는 낱말 가운데에서 줄을 바꾸지 않는다 */
+  word-break: keep-all;
 }
 
 /* 브라우저 기본색은 회색 칸에서 4.5:1이 안 된다 */
@@ -703,4 +705,36 @@ fieldset.plain .sub {
 
 .center {
   text-align: center;
+}
+
+/* 그림만 있는 단추. 닫기처럼 자리를 적게 쓰는 곳에 둔다 */
+.icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: var(--field);
+}
+
+.icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@media (max-width: 767px) {
+  .icon-button {
+    width: 44px;
+    height: 44px;
+  }
 }
