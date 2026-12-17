@@ -1,10 +1,5 @@
-import {
-  AddPersonIcon,
-  CloseIcon,
-  MouseIcon,
-  PasteIcon,
-  SearchIcon,
-} from "./StateIcons";
+import { AddPersonIcon, MouseIcon, PasteIcon, SearchIcon } from "./StateIcons";
+import { CloseButton } from "../components/ui";
 import "./stateScreens.css";
 
 /** 빈 여행의 시작 안내(W11). 언제 띄울지는 `emptyTrip.ts`의 `shouldShowStartGuide`가 정한다 */
@@ -30,14 +25,7 @@ export function StartGuide({
           <strong>첫 장소를 넣어 볼까요?</strong>
           <span className="sub">세 가지 방법 중 편한 것을 골라요.</span>
         </div>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="시작 안내 닫기"
-          onClick={onClose}
-        >
-          <CloseIcon />
-        </button>
+        <CloseButton label="시작 안내 닫기" onClick={onClose} />
       </div>
       <ol className="start-ways">
         <li>

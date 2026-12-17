@@ -8,7 +8,7 @@ import {
   PIN_TEXT_MAX,
   type Category,
 } from "../collab/pins";
-import { Notice } from "../components/ui";
+import { CloseButton, Notice } from "../components/ui";
 import { CATEGORY_LABELS } from "../map/pinIcons";
 import { PLACE_SEARCH_ATTRIBUTION } from "../places/placeSearch";
 import {
@@ -68,13 +68,11 @@ export function PastePanel({
   const id = useId();
   return (
     <section className="card paste-panel" aria-labelledby={`${id}-title`}>
-      <div className="row spread">
+      <div className="row spread head-row panel-head">
         <h2 id={`${id}-title`} className="paste-title">
           {category === "lodging" ? "숙소 링크 붙여넣기" : "후보 모으기"}
         </h2>
-        <button type="button" className="btn small" onClick={onClose}>
-          닫기
-        </button>
+        <CloseButton onClick={onClose} />
       </div>
       {state.phase === "review" ? (
         <ReviewStep
@@ -132,7 +130,11 @@ function InputStep({
         className="input paste-text"
         rows={8}
         value={text}
-        placeholder={"https://blog.example.com/...\n자갈치시장\n흰여울문화마을"}
+        placeholder={
+          category === "lodging"
+            ? "https://hotel.example.com/...\n해운대 바다호텔"
+            : "https://blog.example.com/...\n자갈치시장\n흰여울문화마을"
+        }
         aria-invalid={message !== null}
         aria-describedby={`${id}-help`}
         disabled={loading}
@@ -217,7 +219,7 @@ function ReviewStep({
         ))}
       </ul>
       <p className="attribution">{PLACE_SEARCH_ATTRIBUTION}</p>
-      <div className="row">
+      <div className="row paste-foot">
         <button
           type="button"
           className="btn primary"
@@ -267,17 +269,19 @@ function PasteRowCard({
   return (
     <li className="paste-row" aria-labelledby={`${id}-title`}>
       <div className="paste-row-head">
-        <label className="paste-check">
-          <input
-            type="checkbox"
-            aria-label={`${title} 넣기`}
-            checked={row.include && canInclude}
-            disabled={!canInclude}
-            onChange={(event) =>
-              review.setInclude(row.key, event.target.checked)
-            }
-          />
-        </label>
+        {!done && pinnedId === null && (
+          <label className="paste-check">
+            <input
+              type="checkbox"
+              aria-label={`${title} 넣기`}
+              checked={row.include && canInclude}
+              disabled={!canInclude}
+              onChange={(event) =>
+                review.setInclude(row.key, event.target.checked)
+              }
+            />
+          </label>
+        )}
         {image && (
           <img
             className="paste-photo"
@@ -306,7 +310,7 @@ function PasteRowCard({
       </div>
 
       {done || pinnedId !== null ? (
-        <div className="paste-status">
+        <div className="paste-status inline">
           <span
             className={
               row.result?.status === "created" && !resultGone ? "ok" : "faint"
@@ -468,7 +472,10 @@ function RowFindStatus({
                     />
                   )}
                   <span className="paste-choice-text">
-                    <strong>{place.name ?? "이름 없는 장소"}</strong>
+                    {/* 하나만 나왔고 줄 제목과 같으면 이름을 두 번 적지 않는다 */}
+                    {!(single && place.name === rowTitle(row)) && (
+                      <strong>{place.name ?? "이름 없는 장소"}</strong>
+                    )}
                     <span className="faint">
                       {place.roadAddress ?? place.address ?? ""}
                     </span>

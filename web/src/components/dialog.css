@@ -34,6 +34,11 @@
   gap: 8px;
 }
 
+/* 닫기 단추의 여백만큼 당겨 X를 모서리에 맞춘다 */
+.dialog-head > .icon-button {
+  margin: -6px -8px 0 0;
+}
+
 .dialog-heading {
   display: flex;
   flex-direction: column;

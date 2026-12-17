@@ -520,6 +520,16 @@
   font-weight: 700;
 }
 
+/* 패널 머리. 닫기 단추의 여백만큼 당겨 X를 카드 모서리에서 같은 자리에 둔다 */
+.panel-head {
+  min-height: 36px;
+  margin: -6px -8px -4px 0;
+}
+
+.panel-head > :first-child {
+  padding-top: 6px;
+}
+
 .paste-form {
   display: flex;
   flex-direction: column;
@@ -611,6 +621,26 @@
   flex-direction: column;
   gap: 6px;
   margin: 0;
+}
+
+.paste-status.inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* 줄이 많아도 넣는 단추가 늘 보인다 */
+.paste-foot {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0;
+  margin-bottom: -10px;
+  background: var(--card);
+}
+
+/* 초점이 옮겨 간 칸이 그 단추에 가리지 않는다 */
+.trip-panel:has(.paste-foot) {
+  scroll-padding-bottom: 64px;
 }
 
 .paste-status.warn,

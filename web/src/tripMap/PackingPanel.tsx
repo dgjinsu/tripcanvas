@@ -5,10 +5,12 @@ import {
   PACKING_TEXT_MAX,
   type PackingItem,
 } from "../collab/packing";
+import { CloseButton } from "../components/ui";
 import { useFocusHandoff } from "../components/useFocusHandoff";
 import {
   assigneeOptions,
   buildPackingGroups,
+  packingIdeas,
   packingSummary,
   type AssigneeOption,
   type PackingRow,
@@ -57,6 +59,11 @@ export function PackingPanel({
   const options = assigneeOptions(participants, meId);
   const summary = packingSummary(groups);
   const [box, handoff] = useFocusHandoff<HTMLElement>();
+  // 빈 목록으로 시작했으면 자주 챙기는 것을 보여 준다. 이어서 여러 개를 넣도록 패널을 닫을 때까지 둔다.
+  const [suggesting, setSuggesting] = useState(false);
+  if (!suggesting && ready && items.length === 0) {
+    setSuggesting(true);
+  }
   // 방금 지운 준비물. 다른 것을 바꾸거나 남의 변경으로 다시 나타나면 치운다.
   const [removed, setRemoved] = useState<{
     id: string;
@@ -144,19 +151,21 @@ export function PackingPanel({
       className="card packing-panel"
       aria-labelledby={`${id}-title`}
     >
-      <div className="row spread head-row">
+      <div className="row spread head-row panel-head">
         <div>
           <h2 id={`${id}-title`} className="paste-title">
             준비물
           </h2>
           {summary !== null && <p className="sub">{summary}</p>}
         </div>
-        <button type="button" className="btn small" onClick={onClose}>
-          닫기
-        </button>
+        <CloseButton onClick={onClose} />
       </div>
       {canEdit ? (
-        <AddForm full={items.length >= PACKING_ITEMS_MAX} onAdd={actions.add} />
+        <AddForm
+          full={items.length >= PACKING_ITEMS_MAX}
+          ideasFor={suggesting ? (each) => packingIdeas(items, each) : null}
+          onAdd={actions.add}
+        />
       ) : (
         items.length > 0 && (
           <p className="faint">보기 전용이라 체크할 수 없어요.</p>
@@ -181,7 +190,7 @@ export function PackingPanel({
         </div>
       )}
       {items.length === 0 ? (
-        <p className="sub">
+        <p className="faint">
           {!ready
             ? "준비물을 불러오는 중이에요."
             : canEdit
@@ -202,9 +211,12 @@ export function PackingPanel({
 /** 넣은 뒤에도 초점과 종류를 지킨다. 이어서 여러 개를 넣는다 */
 function AddForm({
   full,
+  ideasFor,
   onAdd,
 }: {
   full: boolean;
+  /** 누르면 바로 넣을 것. 보여 주지 않으면 null이다 */
+  ideasFor: ((each: boolean) => string[]) | null;
   onAdd: (text: string, each: boolean) => void;
 }) {
   const id = useId();
@@ -212,6 +224,8 @@ function AddForm({
   const [text, setText] = useState("");
   const [added, setAdded] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const kinds = useRef<HTMLDivElement>(null);
+  const ideas = ideasFor?.(each) ?? [];
   if (full) {
     return (
       <p className="notice" role="status">
@@ -233,7 +247,12 @@ function AddForm({
         input.current?.focus();
       }}
     >
-      <div className="segment" role="group" aria-label="챙기는 방법">
+      <div
+        ref={kinds}
+        className="segment"
+        role="group"
+        aria-label="챙기는 방법"
+      >
         {(
           [
             [false, "함께"],
@@ -271,6 +290,40 @@ function AddForm({
           넣기
         </button>
       </div>
+      {ideas.length > 0 && (
+        <div className="packing-ideas" role="group" aria-label="자주 챙기는 것">
+          <span className="faint">
+            자주 챙기는 것이에요. 누르면 바로 넣어요.
+          </span>
+          <div className="category-picks">
+            {ideas.map((idea) => (
+              <button
+                key={idea}
+                type="button"
+                className="category-pick"
+                aria-label={`${idea} 넣기`}
+                onClick={(event) => {
+                  // 누른 칩은 사라진다. 옆 칩으로, 없으면 챙기는 방법으로 초점을 옮긴다.
+                  // 입력칸으로 보내면 휴대폰에서 자판이 올라온다.
+                  const chip = event.currentTarget;
+                  const next =
+                    chip.nextElementSibling ??
+                    chip.previousElementSibling ??
+                    kinds.current?.querySelector("[aria-pressed='true']");
+                  if (next instanceof HTMLElement) {
+                    next.focus();
+                  }
+                  onAdd(idea, each);
+                  setAdded(`${idea} 넣었어요.`);
+                }}
+              >
+                <span aria-hidden="true">+</span>
+                {idea}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <p className="visually-hidden" role="status">
         {added}
       </p>

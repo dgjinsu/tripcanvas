@@ -68,6 +68,29 @@ afterEach(() => {
   cleanup();
 });
 
+describe("후보가 없을 때", () => {
+  it("정렬과 가격 안내 대신 링크를 붙여 넣으라고 한다", async () => {
+    const { props } = show({ rows: [] });
+    expect(screen.queryByRole("group", { name: "정렬" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "지도에 숙소만 보기" }),
+    ).toBeNull();
+    expect(screen.queryByText(/직접 적어요/)).toBeNull();
+    expect(screen.getByText("아직 숙소 후보가 없어요")).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: "숙소 링크 붙여넣기" }),
+    );
+    expect(props.onPaste).toHaveBeenCalledOnce();
+  });
+
+  it("보기 권한이면 단추가 없다", () => {
+    show({ rows: [], canEdit: false });
+    expect(
+      screen.queryByRole("button", { name: "숙소 링크 붙여넣기" }),
+    ).toBeNull();
+  });
+});
+
 describe("메모 칸", () => {
   const memoOf = (name: string) =>
     screen.getByRole<HTMLTextAreaElement>("textbox", {

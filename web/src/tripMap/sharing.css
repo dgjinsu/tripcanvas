@@ -173,6 +173,19 @@
 }
 
 @media (max-width: 767px) {
+  /* 단추가 여럿이면 링크가 몇 글자만 남는다. 링크를 한 줄에 다 보여 준다 */
+  .settings-dialog .invite-link-line {
+    flex-wrap: wrap;
+  }
+
+  .settings-dialog .invite-link-line .input {
+    flex-basis: 100%;
+  }
+
+  .settings-dialog .switch {
+    margin-left: auto;
+  }
+
   .switch {
     min-height: 44px;
   }

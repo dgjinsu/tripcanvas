@@ -1224,9 +1224,7 @@ describe("붙여넣기로 후보 모으기(F-11)", () => {
     );
 
     expect(await within(panel).findByText("이미 있어요.")).toBeTruthy();
-    expect(within(panel).getByRole<HTMLInputElement>("checkbox").disabled).toBe(
-      true,
-    );
+    expect(within(panel).queryByRole("checkbox")).toBeNull();
     await userEvent.click(within(panel).getByRole("button", { name: /보기$/ }));
     expect(screen.getByRole("region", { name: /국제시장/ })).toBeTruthy();
     expect(readPins(doc).map((p) => p.id)).toEqual([existing]);

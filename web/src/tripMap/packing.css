@@ -24,6 +24,12 @@
   height: 40px;
 }
 
+.packing-ideas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .packing-removed {
   justify-content: space-between;
 }

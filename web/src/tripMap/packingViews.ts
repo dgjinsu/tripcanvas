@@ -36,6 +36,21 @@ export interface AssigneeOption {
 
 const UNKNOWN = "알 수 없는 사람";
 
+/** 빈 목록에서 누르면 바로 들어가는 것. 여행마다 거의 늘 챙기는 것만 둔다 */
+const IDEAS = {
+  shared: ["구급약", "우산", "멀티탭", "물티슈", "비닐봉지"],
+  each: ["신분증", "충전기", "세면도구", "잠옷", "갈아입을 옷", "먹는 약"],
+};
+
+/** 보여 줄 것. 이미 목록에 있는 글은 함께와 각자를 가리지 않고 뺀다 */
+export function packingIdeas(
+  items: readonly Pick<PackingItem, "text">[],
+  each: boolean,
+): string[] {
+  const listed = new Set(items.map((item) => item.text.trim()));
+  return IDEAS[each ? "each" : "shared"].filter((text) => !listed.has(text));
+}
+
 /** 맡은 사람 고르기. 나를 앞에 두고, 내보낸 사람은 뺀다 */
 export function assigneeOptions(
   participants: readonly PersonLike[],
