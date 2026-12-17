@@ -223,6 +223,28 @@ export function arriveText({
   return arrive && `${momentText(arrive)} 도착`;
 }
 
+/**
+ * 시각 칸 옆에 적는 글. 머무는 시간과 출발 시각이다. 적을 것이 없으면 null이다.
+ * `told`는 시각 칸에 이미 "빨라도"가 보인다는 뜻이다. 한 줄에 두 번 적지 않는다.
+ */
+export function stayText(
+  { stay, depart }: Pick<DaySchedule["stops"][number], "stay" | "depart">,
+  told: boolean,
+): string | null {
+  if (stay === null) {
+    return null;
+  }
+  if (depart === null) {
+    return `${formatMinutes(stay)} 머물러요`;
+  }
+  return [
+    formatMinutes(stay),
+    `${told ? formatClock(depart.at) : momentText(depart)} 출발`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** 장소 한 줄의 글. 시각을 모르면 머무는 시간만, 그것도 없으면 null이다 */
 export function stopText(stop: DaySchedule["stops"][number]): string | null {
   const { fixed, stay, depart } = stop;

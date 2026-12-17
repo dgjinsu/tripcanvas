@@ -248,6 +248,36 @@ describe("여행 지도 화면", () => {
     expect(within(card).getByText("051-000-0000")).toBeTruthy();
   });
 
+  it("보고 있는 Day에 바로 넣는다. 후보 탭에서는 후보로만 넣는다", async () => {
+    const { doc, map } = setup({
+      routes: {
+        [searchUrl("gukje")]: {
+          status: 200,
+          body: { places: [market], isEnd: true },
+        },
+      },
+    });
+    await map();
+    await userEvent.click(screen.getByRole("tab", { name: "Day 2" }));
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "장소 검색" }),
+      "gukje",
+    );
+    const name = "국제시장 Day 2에 바로 넣기";
+    await screen.findByRole("button", { name });
+    await userEvent.click(screen.getByRole("tab", { name: /^후보/ }));
+    expect(screen.queryByRole("button", { name })).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "Day 2" }));
+    await userEvent.click(screen.getByRole("button", { name }));
+    const [pin] = readPins(doc);
+    expect(pin!.confirmed).toMatchObject({ by: "p-minji" });
+    expect(
+      within(screen.getByRole("list", { name: "Day 2 동선" })).getByText(
+        "국제시장",
+      ),
+    ).toBeTruthy();
+  });
+
   it("여행 지역에서 가까운 순서로 찾고, 핀에는 지역을 붙인 검색어만 남긴다. 지역을 고치면 새 지역으로 찾는다", async () => {
     const near = (query: string, lat: number, lng: number) =>
       `${searchUrl(query)}&lat=${lat}&lng=${lng}`;
@@ -1405,9 +1435,7 @@ describe("날짜별 동선 (F-07)", () => {
     const list = dayList(1);
     expect(within(list).getByText("직선 1.1km")).toBeTruthy();
     expect(within(list).getByText("직선 2.2km")).toBeTruthy();
-    expect(
-      screen.getByText("직선 거리 합 3.3km · 끌어서 순서를 바꿔요"),
-    ).toBeTruthy();
+    expect(screen.getByText("직선 거리 합 3.3km")).toBeTruthy();
 
     // Day 1을 고른 상태다. Day 1 선은 진하게, Day 2는 점이 하나라 긋지 않는다.
     expect(fake.lines()).toEqual([
@@ -1776,11 +1804,7 @@ describe("구간 이동 시간", () => {
       "직선 1.1km · 대중교통 10분",
       "직선 1.1km · 대중교통 10분",
     ]);
-    expect(
-      screen.getByText(
-        "직선 거리 합 3.3km · 이동 약 30분 · 끌어서 순서를 바꿔요",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText("직선 거리 합 3.3km · 이동 약 30분")).toBeTruthy();
     expect(screen.getByText("이동 시간: 카카오맵")).toBeTruthy();
     expect(showAll()).toBeNull();
     expect(asked()).toEqual([

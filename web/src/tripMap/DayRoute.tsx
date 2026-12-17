@@ -5,7 +5,8 @@ import { CommentCountText } from "./CommentCountText";
 import type { RouteTravel } from "./DayTravel";
 import { LOCATED_TEXT, type PinRow } from "./pinViews";
 import { StopNumber } from "./StopNumber";
-import type { ScheduleTexts } from "./scheduleViews";
+import type { ScheduleTexts, StopClock } from "./scheduleViews";
+import { StopTime } from "./StopTime";
 import { DROP_ATTRIBUTES, type RouteDropTarget } from "./routeDrag";
 import type { GripHandlers, RouteDrag } from "./useRouteDrag";
 
@@ -22,25 +23,6 @@ export function GripIcon() {
   );
 }
 
-function ClockIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </svg>
-  );
-}
-
 /** 구간 거리. `legs`는 줄마다 앞에서 온 거리, `end`는 마지막 장소에서 끝 숙소까지다 */
 export interface DayRouteLegs {
   legs: (number | null)[];
@@ -48,24 +30,26 @@ export interface DayRouteLegs {
   total: number;
 }
 
-/** 숙소 줄의 안내 뒤에 시각을 붙인다 */
-const withTime = (note: string, time: string | null | undefined) =>
-  time ? `${note} · ${time}` : note;
-
 /** 시작이나 끝 숙소 한 줄(F-13). 끌 수 없고 놓을 자리도 아니다. 숙소는 `lodging`으로만 바뀐다 */
 function LodgingStop({
   row,
   note,
+  clock,
+  timed,
   selectedId,
   onSelect,
 }: {
   row: PinRow;
   note: string;
+  clock: StopClock | null;
+  /** 시각 칸을 두는 목록인지 */
+  timed: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
   return (
     <li className="pin-row route-lodging">
+      {timed && <StopTime clock={clock} label={row.label} />}
       <button
         type="button"
         className="pin-row-main"
@@ -77,6 +61,7 @@ function LodgingStop({
         </span>
         <span className="pin-row-text">
           <strong>{row.label}</strong>
+          {clock && <span className="visually-hidden">{clock.full}</span>}
           <span className="faint">
             {note}
             {row.located !== "ok" && ` · ${LOCATED_TEXT[row.located]}`}
@@ -97,8 +82,8 @@ function LodgingStop({
  * 한 Day의 동선(F-07). 줄 사이에 구간 직선 거리, 맨 아래에 합을 적는다(design-rules.md의 '데스크톱 배치').
  * 숙소가 정해진 밤이면 맨 앞에 전날 밤 숙소, 맨 뒤에 그날 밤 숙소를 둔다(F-13). 거리도 숙소까지 센다.
  * `travel`이 있으면 거리 뒤에 이동 시간을 붙인다(결정 0050).
- * `times`가 있으면 줄마다 도착과 출발 시각을 적는다(결정 0058).
- * `onTime`이 있으면 줄 끝에 방문 시각과 머무는 시간을 적으러 가는 단추를 둔다(결정 0061).
+ * `times`가 있으면 줄 맨 앞에 시각을, 이름 아래에 머무는 시간을 적는다(결정 0058, 0063).
+ * `onTime`이 있으면 시각 칸이 방문 시각과 머무는 시간을 적으러 가는 단추다(결정 0061).
  * 편집 권한이면 손잡이를 끌거나 손잡이에서 위·아래 화살표를 눌러 순서를 바꾼다.
  * 끄는 동안은 화면 상태로만 두고, 손을 뗄 때 부르는 쪽이 문서에 한 번 쓴다.
  */
@@ -166,14 +151,18 @@ export function DayRoute({
       <li className="route-drop-line" aria-hidden="true" />
     ) : null;
 
+  // 적을 시각도 적으러 갈 단추도 없으면 빈 칸을 두지 않는다.
+  const timed =
+    times !== null &&
+    (times.clocked || (onTime !== undefined && rows.length > 0));
   const startRow = start && (
     <LodgingStop
       row={start}
       note={
-        end?.id === start.id && rows.length === 0
-          ? "숙소"
-          : withTime("숙소에서 출발", times?.leave)
+        end?.id === start.id && rows.length === 0 ? "숙소" : "숙소에서 출발"
       }
+      clock={times?.leaveClock ?? null}
+      timed={timed}
       selectedId={selectedId}
       onSelect={onSelect}
     />
@@ -181,7 +170,9 @@ export function DayRoute({
   const endRow = end && !(rows.length === 0 && end.id === start?.id) && (
     <LodgingStop
       row={end}
-      note={withTime("숙소에서 묵어요", times?.lodging)}
+      note="숙소에서 묵어요"
+      clock={times?.lodgingClock ?? null}
+      timed={timed}
       selectedId={selectedId}
       onSelect={onSelect}
     />
@@ -198,8 +189,9 @@ export function DayRoute({
         {startRow}
         {lineAt(0)}
         <li className="faint">
-          아직 이 Day에 넣은 장소가 없어요. 후보를 확정할 때 Day를 고르거나
-          Day를 정하지 않은 확정 장소를 이 탭으로 끌어 넣어요.
+          {canEdit
+            ? `아직 넣은 장소가 없어요. 장소를 찾아 Day ${day}에 바로 넣거나, 후보를 확정해 넣어요.`
+            : "아직 넣은 장소가 없어요."}
         </li>
         {endLeg !== null && (
           <li className="route-gap">
@@ -216,7 +208,13 @@ export function DayRoute({
     <>
       <ul
         ref={listRef}
-        className="pin-list route-list"
+        className={[
+          "pin-list route-list",
+          timed && "route-timed",
+          canEdit && "route-sortable",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         aria-label={`Day ${day} 동선`}
         {...{ [DROP_ATTRIBUTES.list]: day }}
       >
@@ -246,6 +244,7 @@ export function DayRoute({
                     className="route-grip"
                     data-grip={row.id}
                     aria-label={`${row.label} 순서 바꾸기`}
+                    title="끌어서 순서 바꾸기"
                     aria-describedby={`route-grip-help-${day}`}
                     onKeyDown={(event) => {
                       const delta =
@@ -271,6 +270,13 @@ export function DayRoute({
                     <GripIcon />
                   </button>
                 )}
+                {timed && (
+                  <StopTime
+                    clock={times.clocks[index] ?? null}
+                    label={row.label}
+                    onEdit={onTime && (() => onTime(row.id))}
+                  />
+                )}
                 <button
                   type="button"
                   className="pin-row-main"
@@ -284,9 +290,14 @@ export function DayRoute({
                   />
                   <span className="pin-row-text">
                     <strong>{row.label}</strong>
+                    {times?.clocks[index] && (
+                      <span className="visually-hidden">
+                        {times.clocks[index].full}
+                      </span>
+                    )}
                     {row.slot && <span className="faint">{row.slot.note}</span>}
-                    {times?.stops[index] && (
-                      <span className="sub">{times.stops[index]}</span>
+                    {times?.stays[index] && (
+                      <span className="faint">{times.stays[index]}</span>
                     )}
                     {times?.late[index] && (
                       <span className="schedule-late">{times.late[index]}</span>
@@ -311,17 +322,6 @@ export function DayRoute({
                     다시 찾기
                   </button>
                 )}
-                {onTime && (
-                  <button
-                    type="button"
-                    className="route-time"
-                    aria-label={`${row.label} 시간 적기`}
-                    title="시간 적기"
-                    onClick={() => onTime(row.id)}
-                  >
-                    <ClockIcon />
-                  </button>
-                )}
               </li>
             </Fragment>
           );
@@ -340,7 +340,6 @@ export function DayRoute({
           (endLeg !== null || legs.legs.some((leg) => leg !== null)) &&
             `직선 거리 합 ${formatKm(legs.total)}`,
           travel?.total,
-          canEdit && rows.length > 1 && "끌어서 순서를 바꿔요",
         ]
           .filter(Boolean)
           .join(" · ")}

@@ -252,23 +252,27 @@ export function mobileLayer({
   return "sheet";
 }
 
-/** 시트 맨 위의 그날 요약. `Day 2 · 3곳 · 직선 16.3km` */
+/** 시트 맨 위의 그날 요약. `Day 2 · 5월 4일(토) · 3곳 · 직선 16.3km` */
 export function daySummary({
   day,
+  date,
   places,
   meters,
 }: {
   day: number;
+  /** `5월 3일(금)` */
+  date: string;
   /** 그날 동선의 장소 수. 숙소는 세지 않는다 */
   places: number;
   /** 구간 직선 거리의 합. 잴 구간이 없으면 null이다 */
   meters: number | null;
 }): string {
   if (places === 0) {
-    return `Day ${day} · 아직 장소가 없어요`;
+    return `Day ${day} · ${date}`;
   }
   return [
     `Day ${day}`,
+    date,
     `${places}곳`,
     meters !== null && `직선 ${formatKm(meters)}`,
   ]
@@ -285,12 +289,15 @@ export function toolbarHint({
   pastePlacing,
   mobile,
   board = false,
+  settled = false,
 }: {
   undoNote: string | null;
   pastePlacing: boolean;
   mobile: boolean;
   /** 보드 보기. 지도가 없으니 카드 끄는 방법을 알린다 */
   board?: boolean;
+  /** 장소를 몇 개 넣어 본 여행. 지도에 찍는 방법을 더 알리지 않는다 */
+  settled?: boolean;
 }): string | null {
   if (undoNote !== null) {
     return undoNote;
@@ -303,7 +310,7 @@ export function toolbarHint({
   if (board) {
     return "카드를 끌어 Day와 순서를 정해요.";
   }
-  return mobile
+  return mobile || settled
     ? null
     : "지도를 우클릭하거나 길게 누르면 그 자리에 장소를 넣어요.";
 }

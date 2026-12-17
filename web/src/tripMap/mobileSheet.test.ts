@@ -94,16 +94,18 @@ describe("휴대폰에서 지도 위에 뜨는 것", () => {
 
 describe("그날 요약", () => {
   it("장소 수와 직선 거리 합을 쓴다", () => {
-    expect(daySummary({ day: 2, places: 3, meters: 16_300 })).toBe(
-      "Day 2 · 3곳 · 직선 16.3km",
-    );
+    expect(
+      daySummary({ day: 2, date: "5월 4일(토)", places: 3, meters: 16_300 }),
+    ).toBe("Day 2 · 5월 4일(토) · 3곳 · 직선 16.3km");
   });
 
-  it("잴 구간이 없으면 거리를 빼고, 장소가 없으면 알린다", () => {
-    expect(daySummary({ day: 1, places: 1, meters: null })).toBe("Day 1 · 1곳");
-    expect(daySummary({ day: 3, places: 0, meters: null })).toBe(
-      "Day 3 · 아직 장소가 없어요",
-    );
+  it("잴 구간이 없으면 거리를 빼고, 장소가 없으면 날짜만 쓴다", () => {
+    expect(
+      daySummary({ day: 1, date: "5월 3일(금)", places: 1, meters: null }),
+    ).toBe("Day 1 · 5월 3일(금) · 1곳");
+    expect(
+      daySummary({ day: 3, date: "5월 5일(일)", places: 0, meters: null }),
+    ).toBe("Day 3 · 5월 5일(일)");
   });
 });
 

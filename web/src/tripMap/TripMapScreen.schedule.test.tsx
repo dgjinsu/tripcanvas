@@ -192,8 +192,8 @@ describe("하루 시간표", () => {
     expect(readDayStarts(doc, 3).size).toBe(0);
     fireEvent.blur(startField());
     expect(readDayStarts(doc, 3).get(1)).toBe(600);
-    expect(rowOf("가")).toContain("10:00 도착 · 1시간 30분 · 11:30 출발");
-    expect(rowOf("나")).toContain("빨라도 11:30 도착 · 시간 안 적음");
+    expect(rowOf("가")).toContain("10:00 도착1시간 30분 · 11:30 출발");
+    expect(rowOf("나")).toContain("빨라도 11:30 도착");
     expect(screen.getByText("10:00부터 빨라도 11:30까지")).toBeTruthy();
     expect(
       screen.getByText("이동 시간 1구간, 머무는 시간 1곳을 빼고 셌어요."),
@@ -278,14 +278,14 @@ describe("하루 시간표", () => {
       setPinStay(doc, addPin(doc, "나", 3), 60, REMOTE);
       setDayStart(doc, 1, 600, REMOTE);
     });
-    expect(rowOf("바다 숙소")).toContain("숙소에서 묵어요 · 빨라도 12:00 도착");
+    expect(rowOf("바다 숙소")).toContain("빨라도 12:00 도착숙소에서 묵어요");
     const before = Y.encodeStateAsUpdate(doc);
     await userEvent.click(
       screen.getByRole("button", { name: "이동 시간 보기" }),
     );
     await screen.findByText("10:00부터 12:50까지");
-    expect(rowOf("나")).toContain("11:20 도착 · 1시간 · 12:20 출발");
-    expect(rowOf("바다 숙소")).toContain("숙소에서 묵어요 · 12:50 도착");
+    expect(rowOf("나")).toContain("11:20 도착1시간 · 12:20 출발");
+    expect(rowOf("바다 숙소")).toContain("12:50 도착숙소에서 묵어요");
     expect(screen.queryByText(/빼고 셌어요/)).toBeNull();
     expect(Y.encodeStateAsUpdate(doc)).toEqual(before);
     expect(travelCalls()).toBe(2);
@@ -302,9 +302,35 @@ describe("하루 시간표", () => {
       moveStop(doc, ids[1]!, 1, null, ids[0]!, REMOTE);
       setPinStay(doc, ids[1]!, 120, REMOTE);
     });
-    expect(rowOf("나")).toContain("10:00 도착 · 2시간 · 12:00 출발");
+    expect(rowOf("나")).toContain("10:00 도착2시간 · 12:00 출발");
     expect(rowOf("가")).toContain("빨라도 12:00 도착");
     expect(travelCalls()).toBe(0);
+  });
+
+  it("시각이 이름보다 앞에 있다. 새로 아는 것이 없는 시각은 되풀이하지 않는다", async () => {
+    await open((doc) => {
+      setPinArriveAt(doc, addPin(doc, "가", 0), 510, REMOTE);
+      addPin(doc, "나", 1);
+      setPinStay(doc, addPin(doc, "다", 2), 60, REMOTE);
+      addPin(doc, "마", 3);
+    });
+    expect(rowOf("가")).toBe("08:301가방문 시각 08:30");
+    expect(rowOf("나")).toBe("2나");
+    expect(rowOf("다")).toBe("3다1시간 · 빨라도 09:30 출발");
+    expect(rowOf("마")).toBe("09:30빨라도4마빨라도 09:30 도착");
+    // 첫 장소의 방문 시각부터 센다. 쓸모없는 시작 시각 칸을 두지 않는다.
+    expect(screen.queryByLabelText("시작 시각")).toBeNull();
+  });
+
+  it("시작만 알면 머무는 시간을 적으라고 알린다", async () => {
+    await open((doc) => {
+      setPinArriveAt(doc, addPin(doc, "가", 0), 510, REMOTE);
+      addPin(doc, "나", 1);
+    });
+    expect(
+      screen.getByText("머무는 시간을 적으면 다음 시각을 세어 줘요."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/08:30 시작|빼고 셌어요/)).toBeNull();
   });
 
   it("12시간이나 자정을 넘으면 알린다", async () => {
@@ -362,7 +388,7 @@ describe("하루 시간표", () => {
       { role: "VIEW" },
     );
     expect(screen.queryByLabelText("시작 시각")).toBeNull();
-    expect(rowOf("가")).toContain("10:00 도착 · 1시간 · 11:00 출발");
+    expect(rowOf("가")).toContain("10:00 도착1시간 · 11:00 출발");
     await userEvent.click(
       within(route()).getByRole("button", { name: /^1\s*가/ }),
     );

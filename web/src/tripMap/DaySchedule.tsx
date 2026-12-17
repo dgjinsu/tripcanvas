@@ -29,7 +29,7 @@ export function DaySchedule({
   const planned = stays.length > 0 || (fromLodging && toLodging);
   return (
     <>
-      {canEdit && (planned || start !== null) && (
+      {canEdit && (start !== null || (planned && first === null)) && (
         <TimeField
           label="시작 시각"
           value={start}
@@ -52,6 +52,11 @@ export function DaySchedule({
         </p>
       )}
       {children(texts)}
+      {canEdit && texts.bare && stays.length > 1 && (
+        <p className="faint schedule-hint">
+          머무는 시간을 적으면 다음 시각을 세어 줘요.
+        </p>
+      )}
       {(texts.day || texts.long) && (
         <div className="schedule-day">
           {texts.day && <strong>{texts.day}</strong>}

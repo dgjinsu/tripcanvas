@@ -338,7 +338,7 @@ function toRow(
       ? isOpenSlot(pin)
         ? {
             open: true,
-            note: `투표로 정할 자리 · ${candidatesText(pin.slot.picks, votes)}`,
+            note: `정할 자리 · ${pin.slot.picks.length === 0 ? "후보 없음" : candidatesText(pin.slot.picks, votes)}`,
           }
         : { open: false, note: slotTitle(pin) }
       : null,

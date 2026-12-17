@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { createDroppedPin, deletePin, readPin, setPinCategory } from "./pins";
 import {
+  addPlaceToDay,
   confirmPin,
   moveStop,
   observeRoute,
@@ -128,6 +129,35 @@ describe("확정", () => {
     expect(undo.undo()).toBe(true);
     expect(snapshot(doc)).toEqual(before);
     expect(undo.canUndo()).toBe(false);
+  });
+});
+
+describe("장소를 Day에 바로 넣기", () => {
+  const place = (placeId: string) => ({ placeId, query: "국밥" });
+
+  it("핀과 확정과 동선을 한 번에 쓰고, 되돌리기 한 번에 사라진다", () => {
+    const doc = new Y.Doc();
+    const undo = createTripUndo(doc);
+    const write = { participantId: "u1", origin: undo.origin };
+    const first = addPlaceToDay(doc, place("1"), 2, write);
+    const updates = vi.fn();
+    doc.on("update", updates);
+    const second = addPlaceToDay(doc, place("2"), 2, write);
+    expect(updates).toHaveBeenCalledTimes(1);
+    expect(dayList(doc, 2)).toEqual([first, second]);
+    expect(readPin(doc, second)?.confirmed).toMatchObject({ by: "u1" });
+    undo.undo();
+    expect(dayList(doc, 2)).toEqual([first]);
+    expect(readPin(doc, second)).toBeNull();
+  });
+
+  it("둘이 같은 Day에 동시에 넣으면 둘 다 남고 순서가 같다", () => {
+    const [a, b] = twoDocs(() => undefined);
+    const mine = addPlaceToDay(a, place("1"), 1, ctx("u1"));
+    const theirs = addPlaceToDay(b, place("2"), 1, ctx("u2"));
+    sync(a, b);
+    expect(dayList(a, 1)).toEqual(dayList(b, 1));
+    expect([...dayList(a, 1)].sort()).toEqual([mine, theirs].sort());
   });
 });
 

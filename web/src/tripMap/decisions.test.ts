@@ -163,7 +163,7 @@ describe("자리를 그리기", () => {
     expect(before.row).toMatchObject({
       label: "점심",
       located: "ok",
-      slot: { open: true, note: "투표로 정할 자리 · 후보 1곳" },
+      slot: { open: true, note: "정할 자리 · 후보 1곳" },
     });
 
     chooseForSlot(doc, "점심", "국밥", CTX);

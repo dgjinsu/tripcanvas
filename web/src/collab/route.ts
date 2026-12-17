@@ -1,6 +1,13 @@
 import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 import type * as Y from "yjs";
-import { pinMapOf, readPin, readPins, type Pin } from "./pins";
+import {
+  createKakaoPin,
+  pinMapOf,
+  readPin,
+  readPins,
+  type Pin,
+  type PinWriteContext,
+} from "./pins";
 import { tripMaps, type WriteOrigin } from "./tripDoc";
 
 // 확정과 동선 항목은 결정 0021을 따른다.
@@ -184,6 +191,24 @@ export function confirmPin(
     placeStop(doc, pinId, day, wasCandidate);
   }, ctx.origin);
   return true;
+}
+
+/**
+ * 검색한 장소를 `day`의 맨 뒤에 바로 넣는다. 핀 만들기와 확정을 한 트랜잭션에서 써서 되돌리기 한 번에 사라진다.
+ * 남과 동시에 넣어도 핀 id가 달라 섞이지 않는다. 새 핀 id를 돌려준다.
+ */
+export function addPlaceToDay(
+  doc: Y.Doc,
+  place: { placeId: string; query: string },
+  day: number,
+  ctx: PinWriteContext,
+): string {
+  checkDay(day);
+  return doc.transact(() => {
+    const id = createKakaoPin(doc, place, ctx);
+    confirmPin(doc, id, day, ctx);
+    return id;
+  }, ctx.origin);
 }
 
 /**

@@ -31,7 +31,7 @@ export interface RouteTravel {
 }
 
 /**
- * 한 Day의 이동 시간. 종류 고르기와 `이동 시간 보기`를 동선 위에 그리고, 구간 글을 `children`에 넘긴다.
+ * 한 Day의 이동 시간. 구간 글을 `children`에 넘기고, 종류 고르기와 `이동 시간 보기`를 동선 아래에 그린다.
  * 저장소를 여기서 구독한다. 값이 올 때마다 지도 화면 전체를 다시 그리지 않는다.
  */
 export function DayTravel({
@@ -65,7 +65,7 @@ export function DayTravel({
     const failed = time.kind === "failed";
     return (
       <>
-        {failed ? " · 이동 시간을 받지 못했어요 " : " · "}
+        {failed ? " · 시간을 못 받았어요 " : " · "}
         <button
           type="button"
           className="travel-leg-button"
@@ -80,6 +80,14 @@ export function DayTravel({
 
   return (
     <>
+      {children({
+        gap,
+        timeOf: (leg) => legTime(state, leg),
+        total:
+          seconds !== null && seconds > 0
+            ? `이동 약 ${formatDuration(seconds)}`
+            : null,
+      })}
       {times.some((time) => time.kind !== "same") && (
         <div className="travel-bar">
           <ModeButtons state={state} store={store} />
@@ -99,14 +107,6 @@ export function DayTravel({
         </div>
       )}
       <Notice state={state} />
-      {children({
-        gap,
-        timeOf: (leg) => legTime(state, leg),
-        total:
-          seconds !== null && seconds > 0
-            ? `이동 약 ${formatDuration(seconds)}`
-            : null,
-      })}
       {is("ok") && <p className="travel-source">{TRAVEL_TIME_ATTRIBUTION}</p>}
       <p className="visually-hidden" role="status">
         {asked && doneText(times, seconds)}

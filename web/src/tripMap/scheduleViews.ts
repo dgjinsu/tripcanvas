@@ -10,7 +10,9 @@ import {
   longDayText,
   missingText,
   momentText,
+  stayText,
   stopText,
+  type Moment,
   type ScheduleInput,
 } from "../trip/schedule";
 import type { LegTime, TravelLeg } from "../trip/travelTime";
@@ -35,8 +37,52 @@ export function scheduleInput(
   };
 }
 
+/** 줄 맨 앞의 시각 칸(결정 0063) */
+export interface StopClock {
+  /** "08:30" */
+  time: string;
+  /** 시각 아래의 작은 글. 사람이 적은 그날 시각이면 null이다 */
+  tag: string | null;
+  /** 사람이 적은 방문 시각 */
+  fixed: boolean;
+  /** 낭독기가 읽을 글. "방문 시각 08:30", "빨라도 10:00 도착" */
+  full: string;
+}
+
+const DAY_MINUTES = 24 * 60;
+
+function clockOf(
+  { at, atLeast }: Moment,
+  kind: "방문" | "도착" | "출발",
+): StopClock {
+  const fixed = kind === "방문";
+  const clock = formatClock(at);
+  const tags = [
+    // "다음 날 00:40"의 앞말은 좁은 칸에서 시각 아래로 내린다.
+    at >= DAY_MINUTES && clock.slice(0, clock.lastIndexOf(" ")),
+    fixed ? null : atLeast ? "빨라도" : kind,
+  ].filter(Boolean);
+  return {
+    time: clock.slice(-5),
+    tag: tags.join(" ") || null,
+    fixed,
+    full: fixed
+      ? `방문 시각 ${clock}`
+      : `${momentText({ at, atLeast })} ${kind}`,
+  };
+}
+
 /** 동선에 그릴 글 */
 export interface ScheduleTexts {
+  /** 장소마다 시각 칸. 모르거나 앞 줄보다 새로 아는 것이 없으면 null이다 */
+  clocks: (StopClock | null)[];
+  /** 장소마다 머무는 시간과 출발 시각 */
+  stays: (string | null)[];
+  /** 전날 밤 숙소에서 나서는 시각과 그날 밤 숙소에 도착하는 시각 */
+  leaveClock: StopClock | null;
+  lodgingClock: StopClock | null;
+  /** 시각은 있는데 아는 시간이 없어 하루가 언제 끝나는지 적지 못한다 */
+  bare: boolean;
   /** 장소마다 한 줄 */
   stops: (string | null)[];
   /** 장소마다 도착 시각만. 오늘 모드의 다음 장소 카드가 쓴다 */
@@ -65,8 +111,35 @@ export function scheduleTexts(
   // 갈 곳이 없는 날에는 적을 시각이 없다. 숙소에서 숙소로 옮기는 날은 있다.
   const moving = schedule.stops.length > 0 || (fromLodging && toLodging);
   const clocked = moving && schedule.end !== null;
-  const day = moving ? dayText(schedule) : null;
+  // 시작만 아는 날은 첫 줄에 이미 그 시각이 있다. 아래에 또 적지 않는다.
+  const bare = clocked && schedule.end?.at === schedule.begin;
+  const day = moving && !bare ? dayText(schedule) : null;
+  const leaveClock =
+    start !== null && fromLodging && moving
+      ? clockOf({ at: start, atLeast: false }, "출발")
+      : null;
+  // 앞 줄과 같은 "빨라도"는 새로 아는 것이 없다. 되풀이하지 않는다.
+  let before = fromLodging ? start : null;
+  const clockAfter = (arrive: Moment | null): StopClock | null => {
+    const known = arrive && !(arrive.atLeast && arrive.at === before);
+    before = arrive?.at ?? before;
+    return arrive && known ? clockOf(arrive, "도착") : null;
+  };
+  const clocks = schedule.stops.map(({ fixed, arrive }) => {
+    if (fixed === null) {
+      return clockAfter(arrive);
+    }
+    before = arrive?.at ?? fixed;
+    return clockOf({ at: fixed, atLeast: false }, "방문");
+  });
   return {
+    clocks,
+    stays: schedule.stops.map((stop, index) =>
+      stayText(stop, clocks[index]?.tag?.includes("빨라도") ?? false),
+    ),
+    leaveClock,
+    lodgingClock: moving ? clockAfter(schedule.lodging) : null,
+    bare,
     stops: schedule.stops.map(stopText),
     arrivals: schedule.stops.map((stop) => {
       const text = arriveText(stop);
