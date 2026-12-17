@@ -1,9 +1,13 @@
 package com.tripcanvas.api.photo;
 
+import java.io.FilterInputStream;
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Path;
 import java.util.UUID;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
 import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
 import software.amazon.awssdk.core.exception.SdkException;
@@ -12,6 +16,7 @@ import software.amazon.awssdk.http.apache.ApacheHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -50,20 +55,22 @@ class S3PhotoStorage implements PhotoStorage, AutoCloseable {
     }
 
     @Override
-    public void put(String key, byte[] bytes, String contentType) {
+    public void put(String key, Path file, String contentType) {
         ensureBucket();
         try {
+            // 파일이라 실패하면 SDK가 처음부터 다시 읽어 보낼 수 있다.
             s3.putObject(request -> request.bucket(bucket).key(key).contentType(contentType),
-                    RequestBody.fromBytes(bytes));
+                    RequestBody.fromFile(file));
         } catch (SdkException e) {
             throw failed("넣기", e);
         }
     }
 
     @Override
-    public byte[] get(String key) {
+    public StoredFile open(String key) {
         try {
-            return s3.getObjectAsBytes(request -> request.bucket(bucket).key(key)).asByteArray();
+            ResponseInputStream<GetObjectResponse> object = s3.getObject(request -> request.bucket(bucket).key(key));
+            return new StoredFile(new ObjectContent(object), object.response().contentLength());
         } catch (NoSuchKeyException | NoSuchBucketException e) {
             return null;
         } catch (SdkException e) {
@@ -137,7 +144,7 @@ class S3PhotoStorage implements PhotoStorage, AutoCloseable {
     }
 
     /** 메시지에는 무엇을 하다 실패했는지와 예외 종류만 담는다. 저장소 응답 본문은 담지 않는다. */
-    private static StorageException failed(String action, SdkException e) {
+    private static StorageException failed(String action, Exception e) {
         String status = e instanceof S3Exception s3e ? " " + s3e.statusCode() : "";
         return new StorageException("파일 저장소 " + action + " 실패: " + e.getClass().getSimpleName() + status, e);
     }
@@ -145,5 +152,49 @@ class S3PhotoStorage implements PhotoStorage, AutoCloseable {
     @Override
     public void close() {
         s3.close();
+    }
+
+    /** 저장소에서 읽는 중인 파일. 읽기 실패를 {@link StorageException}으로 바꾼다. */
+    private static final class ObjectContent extends FilterInputStream {
+
+        private final ResponseInputStream<GetObjectResponse> object;
+        private boolean finished;
+
+        ObjectContent(ResponseInputStream<GetObjectResponse> object) {
+            super(object);
+            this.object = object;
+        }
+
+        @Override
+        public int read() {
+            try {
+                int value = object.read();
+                finished |= value == -1;
+                return value;
+            } catch (IOException | SdkException e) {
+                throw failed("읽기", e);
+            }
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) {
+            try {
+                int count = object.read(buffer, offset, length);
+                finished |= count == -1;
+                return count;
+            } catch (IOException | SdkException e) {
+                throw failed("읽기", e);
+            }
+        }
+
+        /** 다 읽었으면 연결을 돌려준다. 도중에 그만두면 남은 바이트를 받지 않고 연결을 끊는다. */
+        @Override
+        public void close() throws IOException {
+            if (finished) {
+                object.close();
+            } else {
+                object.abort();
+            }
+        }
     }
 }

@@ -101,7 +101,7 @@ class PhotoApiTest {
         assertThat(row.objectKey()).startsWith("trips/" + tripId + "/").endsWith(".jpg");
         assertThat(row.contentType()).isEqualTo("image/jpeg");
         assertThat(row.sizeBytes()).isEqualTo(10 * KB);
-        assertThat(storage.get(row.objectKey())).isEqualTo(jpeg);
+        assertThat(PhotoFiles.read(storage, row.objectKey())).isEqualTo(jpeg);
 
         for (String token : List.of(editToken, viewToken)) {
             MvcTestResult viewed = mvc.get().uri(url).header("Authorization", "Bearer " + token).exchange();
