@@ -277,9 +277,11 @@ export function PinCard({
 
       {comments}
 
-      {canEdit && pin.kind === "dropped" && !pin.slot && position && (
-        <p className="faint">핀을 끌어서 옮길 수 있어요.</p>
-      )}
+      {canEdit &&
+        pin.kind === "dropped" &&
+        !pin.slot &&
+        !isTaken(pin) &&
+        position && <p className="faint">핀을 끌어서 옮길 수 있어요.</p>}
       {canEdit && (
         <div ref={deleteBox} className="contents">
           {askDelete ? (

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { Pin } from "../collab/pins";
 import type { Route } from "../collab/route";
 import {
+  dropEffect,
   boardDrop,
   dropHint,
   dropMessage,
@@ -60,6 +62,26 @@ describe("보드에서 놓은 자리", () => {
     expect(boardDrop(route, "a", target)).toEqual({ kind: "clearDay" });
     expect(boardDrop(route, "new", target)).toBeNull();
     expect(boardDrop(route, "loose", target)).toBeNull();
+  });
+});
+
+describe("끄는 카드를 놓으면 생기는 일", () => {
+  const pin: Pin = {
+    id: "p1",
+    kind: "dropped",
+    position: null,
+    category: "food",
+    createdBy: null,
+    createdAt: null,
+  };
+  const confirmed = { by: null, at: null };
+
+  it("후보는 확정하고, 끄는 사이 남이 자리로 정했으면 놓지 않는다", () => {
+    expect(dropEffect(pin, true)).toBe("confirm");
+    expect(dropEffect({ ...pin, takenBy: "slot" }, true)).toBeNull();
+    expect(dropEffect({ ...pin, confirmed, takenBy: "slot" }, true)).toBe(
+      "move",
+    );
   });
 });
 

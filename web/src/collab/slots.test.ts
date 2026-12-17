@@ -320,6 +320,28 @@ describe.each([true, false])("동시 편집 (a가 이김: %s)", (aWins) => {
     expect(readTripPins(a).filter((p) => p.takenBy)).toHaveLength(1);
   });
 
+  it("한 사람이 장소를 확정하는 동안 남이 자리로 정하면 둘 다 남는다", () => {
+    const { a, b } = twoDocs(aWins);
+    confirmPin(a, "p1", 2, WHO);
+    choose(b, "slot", "p1");
+    sync(a, b);
+    expectSame(a, b);
+    expect(days(a)).toEqual({ 1: ["slot"], 2: ["p1"] });
+    expect(pinOf(a, "p1")).toMatchObject({ takenBy: "slot" });
+    expect(pinOf(a, "p1").confirmed).toBeDefined();
+  });
+
+  it("두 자리를 같은 장소로 동시에 정하면 둘 다 정해진다", () => {
+    const { a, b } = twoDocs(aWins);
+    addSlot(a, "dinner", 2);
+    sync(a, b);
+    choose(a, "slot", "p1");
+    choose(b, "dinner", "p1");
+    sync(a, b);
+    expectSame(a, b);
+    expect([chosen(a, "slot"), chosen(a, "dinner")]).toEqual(["p1", "p1"]);
+  });
+
   it("정하는 동안 남이 순서와 시각을 바꿔도 모두 남는다", () => {
     const { a, b } = twoDocs(aWins);
     choose(a, "slot", "p1");
@@ -416,6 +438,34 @@ describe("되돌리기", () => {
     sync(a, b);
     expectSame(a, b);
     expect(chosen(a, "slot")).toBe("p2");
+  });
+
+  it("남이 정한 뒤 자리 만들기를 되돌리면 자리가 사라지고, 다시 하면 결정까지 돌아온다", () => {
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    addPlace(a, "p1");
+    const undo = createTripUndo(a);
+    createSlot(
+      a,
+      { title: "저녁", day: 1 },
+      { ...WHO, origin: undo.origin, newId: () => "slot" },
+    );
+    sync(a, b);
+    pick(b, "slot", "p1");
+    vote(b, "p1", "junho", ORIGIN);
+    choose(b, "slot", "p1");
+    sync(a, b);
+    undo.undo();
+    sync(a, b);
+    expectSame(a, b);
+    expect(readTripPins(a).map((p) => [p.id, p.takenBy])).toEqual([
+      ["p1", undefined],
+    ]);
+    expect(tripMaps(a).votes.size).toBe(1);
+    undo.redo();
+    sync(a, b);
+    expectSame(a, b);
+    expect(chosen(a, "slot")).toBe("p1");
   });
 
   it("정한 장소를 지운 것을 되돌리면 자리도 다시 정해진다", () => {
