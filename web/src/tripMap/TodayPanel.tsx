@@ -11,10 +11,11 @@ import {
   kakaoRouteLink,
   naverSearchLink,
   nextStopId,
+  todayTimes,
   type SheetMode,
+  type TimeCell,
 } from "./todayViews";
 import { legTime, type TravelTimeStore } from "./travelTimeStore";
-import { scheduleTexts } from "./scheduleViews";
 import type { ScheduleInput } from "../trip/schedule";
 import { TRAVEL_TIME_ATTRIBUTION } from "../trip/travelTime";
 import "./today.css";
@@ -119,15 +120,17 @@ export function TodayPanel({
     travelTimes.subscribe,
     travelTimes.getSnapshot,
   );
-  const times = scheduleTexts(schedule, (leg) => legTime(travelState, leg));
+  const times = todayTimes(schedule, (leg) => legTime(travelState, leg));
+  // 시각을 하나도 모르는 날에는 시각 칸을 비워 두지 않는다.
+  const timed =
+    times.leave !== null ||
+    times.lodging !== null ||
+    times.stops.some(({ time }) => time !== null);
   const usesTravel =
-    times.clocked &&
+    timed &&
     [...schedule.legs, schedule.endLeg].some(
       (leg) => leg !== null && legTime(travelState, leg).kind === "ok",
     );
-  const plannedAt = (time: string | null | undefined) =>
-    time ? `계획 ${time}` : null;
-
   const toggle = (row: PinRow) => {
     const done = !visited.has(row.id);
     onVisited(row.id);
@@ -159,13 +162,10 @@ export function TodayPanel({
       {next ? (
         <div className="today-next" role="group" aria-label="다음 장소">
           <PlaceHead
-            note={[
-              "다음 장소",
-              times.arrivals[nextIndex],
-              nextLeg !== null && `직선 ${formatKm(nextLeg)}`,
-            ]
+            note={["다음 장소", nextLeg !== null && `직선 ${formatKm(nextLeg)}`]
               .filter(Boolean)
               .join(" · ")}
+            time={times.stops[nextIndex]?.time ?? null}
             row={next}
             number={nextIndex + 1}
             color={color}
@@ -201,11 +201,11 @@ export function TodayPanel({
               <PlaceHead
                 note={[
                   "숙소로 돌아가요",
-                  plannedAt(times.lodging),
                   legs.end !== null && `직선 ${formatKm(legs.end)}`,
                 ]
                   .filter(Boolean)
                   .join(" · ")}
+                time={times.lodging}
                 row={end}
                 number={null}
                 color={color}
@@ -228,21 +228,25 @@ export function TodayPanel({
       )}
 
       {(rows.length > 0 || start || endRow) && (
-        <ol className="pin-list today-list" aria-label="오늘 동선">
+        <ol
+          className={
+            timed ? "pin-list today-list today-timed" : "pin-list today-list"
+          }
+          aria-label="오늘 동선"
+        >
           {start && (
             <StayRow
               row={start}
-              note={
-                rows.length === 0 && !endRow
-                  ? "숙소"
-                  : ["숙소에서 출발", times.leave].filter(Boolean).join(" · ")
-              }
+              timed={timed}
+              time={times.leave}
+              note={rows.length === 0 && !endRow ? "숙소" : "숙소에서 출발"}
               onSelect={onSelect}
             />
           )}
           {rows.map((row, index) => {
             const done = visited.has(row.id);
             const leg = legs.legs[index] ?? null;
+            const { time = null, stay, late } = times.stops[index] ?? {};
             return (
               <Fragment key={row.id}>
                 {leg !== null && (
@@ -257,9 +261,10 @@ export function TodayPanel({
                     className="pin-row-main"
                     onClick={() => onSelect(row.id)}
                   >
+                    {timed && <TimeColumn time={time} />}
                     {done ? (
                       <span className="pin-row-icon pin-row-number">
-                        <CheckIcon />
+                        {index + 1}
                       </span>
                     ) : (
                       <StopNumber
@@ -273,13 +278,9 @@ export function TodayPanel({
                       {row.slot && (
                         <span className="faint">{row.slot.note}</span>
                       )}
-                      {times.stops[index] && (
-                        <span className="sub">{times.stops[index]}</span>
-                      )}
-                      {!done && times.late[index] && (
-                        <span className="schedule-late">
-                          {times.late[index]}
-                        </span>
+                      {stay && <span className="sub">{stay}</span>}
+                      {!done && late && (
+                        <span className="schedule-late">{late}</span>
                       )}
                       {row.located !== "ok" && (
                         <span className="faint">
@@ -290,12 +291,15 @@ export function TodayPanel({
                   </button>
                   <button
                     type="button"
-                    className="btn small today-check"
+                    className="today-check"
                     aria-pressed={done}
                     aria-label={`${row.label} 다녀왔어요`}
+                    title={done ? "표시 취소" : "다녀왔어요"}
                     onClick={() => toggle(row)}
                   >
-                    {done ? "취소" : "다녀왔어요"}
+                    <span>
+                      <CheckIcon />
+                    </span>
                   </button>
                 </li>
               </Fragment>
@@ -307,9 +311,9 @@ export function TodayPanel({
           {endRow && (
             <StayRow
               row={endRow}
-              note={["숙소에서 묵어요", times.lodging]
-                .filter(Boolean)
-                .join(" · ")}
+              timed={timed}
+              time={times.lodging}
+              note="숙소에서 묵어요"
               onSelect={onSelect}
             />
           )}
@@ -318,7 +322,7 @@ export function TodayPanel({
       {usesTravel && <p className="travel-source">{TRAVEL_TIME_ATTRIBUTION}</p>}
       {rows.length > 0 && (
         <p className="faint">
-          다녀왔어요 표시는 이 기기에만 남아요. 다른 사람에게는 보이지 않아요.
+          다녀온 곳은 체크해요. 표시는 이 기기에만 남아요.
         </p>
       )}
       <p className="visually-hidden" role="status">
@@ -328,9 +332,45 @@ export function TodayPanel({
   );
 }
 
-/** 카드 맨 위. 작은 안내와 장소 이름. 누르면 지도에서 보고 핀 카드를 연다 */
+/** 줄 맨 앞의 시각 칸. 폭이 같아 숫자가 세로로 맞는다. 모르면 자리만 둔다 */
+function TimeColumn({ time }: { time: TimeCell | null }) {
+  return (
+    <span className={time?.fixed ? "today-time fixed" : "today-time"}>
+      {time && (
+        <>
+          <span className="visually-hidden">{time.text} </span>
+          <span className="today-clock" aria-hidden="true">
+            {time.clock}
+          </span>
+          {time.note && (
+            <span className="today-time-note" aria-hidden="true">
+              {time.note}
+            </span>
+          )}
+        </>
+      )}
+    </span>
+  );
+}
+
+/** 카드 맨 앞의 시각. 가장 크게 보인다. 계산한 시각에는 "계획"을 붙인다(결정 0058) */
+function NextTime({ time }: { time: TimeCell }) {
+  const text = time.fixed ? time.text : `계획 ${time.text}`;
+  return (
+    <span className="today-next-time">
+      <span className="visually-hidden">{text} </span>
+      <span className="today-time-note" aria-hidden="true">
+        {time.fixed ? "방문 시각" : `계획 ${time.note ?? ""}`}
+      </span>
+      <b aria-hidden="true">{time.clock}</b>
+    </span>
+  );
+}
+
+/** 카드 맨 위. 작은 안내, 시각, 장소 이름. 누르면 지도에서 보고 핀 카드를 연다 */
 function PlaceHead({
   note,
+  time,
   row,
   number,
   color,
@@ -338,6 +378,7 @@ function PlaceHead({
   onRetry,
 }: {
   note: string;
+  time: TimeCell | null;
   row: PinRow;
   /** 동선 번호. 숙소면 null이고 집 아이콘을 그린다 */
   number: number | null;
@@ -352,6 +393,7 @@ function PlaceHead({
         className="today-place-main"
         onClick={() => onSelect(row.id)}
       >
+        {time && <NextTime time={time} />}
         {number !== null ? (
           <StopNumber
             number={number}
@@ -424,10 +466,15 @@ function RouteLinks({ pin, label }: { pin: Pin | null; label: string }) {
 /** 시작이나 끝 숙소. 다녀왔어요 단추가 없다 */
 function StayRow({
   row,
+  timed,
+  time,
   note,
   onSelect,
 }: {
   row: PinRow;
+  /** 이 목록에 시각 칸이 있는지 */
+  timed: boolean;
+  time: TimeCell | null;
   note: string;
   onSelect: (pinId: string) => void;
 }) {
@@ -438,6 +485,7 @@ function StayRow({
         className="pin-row-main"
         onClick={() => onSelect(row.id)}
       >
+        {timed && <TimeColumn time={time} />}
         <span className="pin-row-icon pin-row-stay">
           <CategoryIcon category="lodging" />
         </span>

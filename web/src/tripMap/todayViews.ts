@@ -1,6 +1,16 @@
 // 오늘 모드의 계산(결정 0049). React와 지도 없이 계산만 한다.
 // 오늘은 이 기기의 시간대가 아니라 한국 시각의 날짜다. 여행지가 국내라서다.
 import type { Pin } from "../collab/pins";
+import {
+  buildSchedule,
+  formatClock,
+  formatMinutes,
+  lateText,
+  momentText,
+  type Moment,
+  type ScheduleInput,
+} from "../trip/schedule";
+import type { LegTime, TravelLeg } from "../trip/travelTime";
 import { tripTiming } from "../trip/tripList";
 
 const DAY_MS = 86_400_000;
@@ -72,4 +82,86 @@ export function naverSearchLink(pin: Pin): string | null {
   return text
     ? `https://map.naver.com/p/search/${encodeURIComponent(text)}`
     : null;
+}
+
+/** 시각 칸 하나. 줄의 맨 앞에 숫자를 세로로 맞춰 적는다 */
+export interface TimeCell {
+  /** `08:30` 꼴. 다음 날 시각이어도 숫자만이다 */
+  clock: string;
+  /** 숫자 아래의 작은 글. 사람이 적은 방문 시각이면 없다. "빨라도"를 빼지 않는다(결정 0058) */
+  note: string | null;
+  /** 사람이 적은 방문 시각인지. 굵게 그린다 */
+  fixed: boolean;
+  /** 낭독기가 읽을 글. "방문 시각 18:00", "빨라도 10:00 도착" */
+  text: string;
+}
+
+export interface TodayStopTime {
+  time: TimeCell | null;
+  /** 머무는 시간과 나서는 시각 */
+  stay: string | null;
+  /** 방문 시각에 못 맞추는 까닭 */
+  late: string | null;
+}
+
+export interface TodayTimes {
+  stops: TodayStopTime[];
+  /** 전날 밤 숙소에서 나서는 시각 */
+  leave: TimeCell | null;
+  /** 그날 밤 숙소에 도착하는 시각 */
+  lodging: TimeCell | null;
+}
+
+function timeCell(
+  { at, atLeast }: Moment,
+  kind: "방문 시각" | "도착" | "출발",
+): TimeCell {
+  const full = formatClock(at);
+  const clock = full.slice(-5);
+  const fixed = kind === "방문 시각";
+  const text = fixed
+    ? `방문 시각 ${full}`
+    : `${momentText({ at, atLeast })} ${kind}`;
+  const later = full.slice(0, -5).trim();
+  return {
+    clock,
+    note:
+      [later, fixed ? "" : atLeast ? "빨라도" : kind]
+        .filter(Boolean)
+        .join(" ") || null,
+    fixed,
+    text,
+  };
+}
+
+/** 오늘 동선의 줄마다 적을 시각. 하루 시간표(결정 0058, 0061)의 값을 칸에 맞게 나눈다 */
+export function todayTimes(
+  input: ScheduleInput,
+  timeOf: (leg: TravelLeg) => LegTime,
+): TodayTimes {
+  const { start, fromLodging, toLodging } = input;
+  const { stops, lodging } = buildSchedule(input, timeOf);
+  // 갈 곳이 없는 날에는 적을 시각이 없다. 숙소에서 숙소로 옮기는 날은 있다.
+  const moving = stops.length > 0 || (fromLodging && toLodging);
+  return {
+    stops: stops.map(({ fixed, arrive, stay, depart, late }) => ({
+      time:
+        fixed !== null
+          ? timeCell({ at: fixed, atLeast: false }, "방문 시각")
+          : arrive && timeCell(arrive, "도착"),
+      stay:
+        stay === null
+          ? null
+          : depart === null
+            ? `${formatMinutes(stay)} 머물러요`
+            : // 계산한 도착이면 시각 칸에 "빨라도"가 있다. 한 줄에 두 번 적지 않는다.
+              `${formatMinutes(stay)} · ${fixed === null ? formatClock(depart.at) : momentText(depart)} 출발`,
+      late: late && lateText(late),
+    })),
+    leave:
+      start !== null && fromLodging && moving
+        ? timeCell({ at: start, atLeast: false }, "출발")
+        : null,
+    lodging: lodging && moving ? timeCell(lodging, "도착") : null,
+  };
 }
