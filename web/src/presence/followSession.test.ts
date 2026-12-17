@@ -263,6 +263,8 @@ describe("따라가기", () => {
       () => junho.map.userZoom(2),
       () => junho.session.move.toPin("pin-a", KAKAO),
       () => junho.session.move.toPlace(KAKAO, 4),
+      () => junho.session.move.toDay([KAKAO]),
+      () => junho.session.move.toAll([KAKAO]),
       () => junho.session.move.toCursor(KAKAO),
     ];
     for (const move of moves) {
@@ -626,6 +628,30 @@ describe("카카오 좌표는 접속 상태로 나가지 않는다(결정 0007, 
       level: 8,
     });
     expect(center(junho)).toEqual(FAR);
+    expectClean(seen());
+  });
+
+  it("고른 Day에 맞추면 앞의 값에 머물고, 맞춘 자리를 보내지 않는다", () => {
+    const { minji, junho, seen } = record();
+    minji.map.userDrag(FAR);
+    tick();
+    minji.session.move.toDay([KAKAO_B]);
+    tick();
+    minji.map.userZoom(2);
+    tick();
+    expect(stateOf(minji, junho)?.view).toMatchObject({
+      kind: "free",
+      ...FAR,
+    });
+    expect(center(junho)).toEqual(FAR);
+    expectClean(seen());
+  });
+
+  it("고른 Day로 열면 모두 맞췄다고 보내지 않는다", () => {
+    const { minji, junho, seen } = record();
+    minji.session.move.fitFirstDay([KAKAO]);
+    tick();
+    expect(stateOf(minji, junho)?.view ?? null).toBeNull();
     expectClean(seen());
   });
 

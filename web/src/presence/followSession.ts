@@ -63,8 +63,14 @@ export interface KnownPins {
 export interface MapMoves {
   /** 여행을 열 때 핀이 모두 보이게 맞춘다. 남을 따라 지도를 옮긴 뒤에는 하지 않는다 */
   fitFirst: (positions: readonly LatLng[], padding?: FitPadding) => void;
+  /** 여행을 열 때 고른 Day의 핀이 보이게 맞춘다. 모두 맞춘 것이 아니라서 남에게 보내지 않는다 */
+  fitFirstDay: (positions: readonly LatLng[], padding?: FitPadding) => void;
   /** 여행을 열 때 여행 지역을 보여 준다. 남을 따라 지도를 옮긴 뒤에는 하지 않는다 */
   showRegion: (position: LatLng, level: number) => void;
+  /** 핀이 모두 보이게 맞춘다 */
+  toAll: (positions: readonly LatLng[], padding?: FitPadding) => void;
+  /** 고른 Day의 핀이 보이게 맞춘다 */
+  toDay: (positions: readonly LatLng[], padding?: FitPadding) => void;
   /** 핀이 아닌 카카오 장소로 옮긴다 */
   toPlace: (position: LatLng, level: number, padding?: FitPadding) => void;
   /** padding이 있으면 그만큼 비우고 남은 자리의 가운데에 핀을 둔다 */
@@ -486,11 +492,20 @@ export function createFollowSession(options: {
           tracker?.fit(positions, padding ?? fitPadding);
         }
       },
+      fitFirstDay(positions, padding) {
+        if (!everFollowed) {
+          tracker?.fitPart(positions, padding ?? fitPadding);
+        }
+      },
       showRegion(position, level) {
         if (!everFollowed) {
           tracker?.toPlace(position, level);
         }
       },
+      toAll: (positions, padding) =>
+        byMe((to) => to.fit(positions, padding ?? fitPadding)),
+      toDay: (positions, padding) =>
+        byMe((to) => to.fitPart(positions, padding ?? fitPadding)),
       toPlace: (position, level, padding) =>
         byMe((to) => to.toPlace(position, level, padding)),
       toPin: (pinId, position, level, padding) =>

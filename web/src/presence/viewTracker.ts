@@ -24,6 +24,8 @@ export const MIN_DRAG_PX = 24;
 export interface ViewTracker {
   /** 점들이 모두 보이게 맞춘다 */
   fit(positions: readonly LatLng[], padding?: number | FitPadding): void;
+  /** 핀의 일부(한 Day)가 보이게 맞춘다. 남에게는 알리지 않는다. 나를 따라오는 지도는 그대로 있는다 */
+  fitPart(positions: readonly LatLng[], padding?: number | FitPadding): void;
   /**
    * 핀으로 옮긴다. level이 없으면 확대는 그대로 두고 부드럽게 옮긴다.
    * padding이 있으면 그만큼 비우고 남은 자리의 가운데에 핀을 둔다. 보내는 값은 같다
@@ -202,6 +204,11 @@ export function createViewTracker(options: {
   return {
     fit: (positions, padding) =>
       moveWith({ kind: "fit" }, () => map.fitBounds(positions, padding)),
+    // 맞춘 가운데는 카카오 좌표에서 나온 값이라 보내지 않는다.
+    fitPart: (positions, padding) =>
+      moveWith({ kind: "held", last: current() }, () =>
+        map.fitBounds(positions, padding),
+      ),
     // 비켜 둔 지도 가운데도 카카오 좌표에서 나온 값이다. 끌어서 그리로 돌아와도 보내지 않는다.
     toPin: (pinId, position, level, padding) =>
       moveWith(

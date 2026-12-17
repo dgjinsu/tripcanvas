@@ -315,6 +315,11 @@ export interface RemotePinState {
   drags: ReadonlyMap<string, RemoteDrag>;
   /** 남이 고른 핀 → 고른 사람 색 */
   selections: ReadonlyMap<string, string>;
+  /**
+   * 참여자 id → 그 사람이 연 핀들. 기기마다 하나라 여럿일 수 있다.
+   * `selections`는 핀마다 한 사람의 색만 남겨서 누가 열었는지 찾는 데 쓸 수 없다.
+   */
+  openPins: ReadonlyMap<string, readonly string[]>;
   /** 접속한 다른 기기의 참여자 id. 정렬했고 겹치지 않는다. 목록에 없는 사람을 찾는 데 쓴다(결정 0008) */
   participantIds: readonly string[];
 }
@@ -322,6 +327,7 @@ export interface RemotePinState {
 const EMPTY_REMOTE: RemotePinState = {
   drags: new Map(),
   selections: new Map(),
+  openPins: new Map(),
   participantIds: [],
 };
 
@@ -329,6 +335,7 @@ function remoteKey(state: RemotePinState): string {
   return JSON.stringify([
     [...state.drags],
     [...state.selections],
+    [...state.openPins],
     state.participantIds,
   ]);
 }
@@ -347,9 +354,17 @@ export function createRemotePinStore(
       return;
     }
     const devices = otherDevices(awareness.getStates(), awareness.clientID);
+    const openPins = new Map<string, string[]>();
+    for (const { presence } of devices) {
+      const id = presence.participant?.id;
+      if (id !== undefined && presence.selection) {
+        openPins.set(id, [...(openPins.get(id) ?? []), presence.selection]);
+      }
+    }
     const next = {
       drags: remoteDrags(devices, () => true),
       selections: remoteSelections(devices),
+      openPins,
       participantIds: [
         ...new Set(
           devices.flatMap(({ presence }) =>
