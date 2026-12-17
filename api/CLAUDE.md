@@ -71,6 +71,8 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 여행을 지우면 `trip` 행 하나만 지운다. 참여자, 초대, 여행 요약, Yjs 저장본은 DB의 `on delete cascade`가 지운다.
   - 사진 파일은 DB 밖에 있다. 아래 '지운 여행의 사진 정리'가 나중에 지운다.
   - `yjs_document.trip_id`는 문서 이름에서 꺼낸 생성 열이다(V4). API 서버는 이 열도 읽거나 쓰지 않는다.
+- 한 사람이 가진 여행은 50개까지다(`tripcanvas.trips.max-per-owner`, [결정 0053](../docs/decisions/0053-photo-streaming-and-total-limits.md)). 넘으면 409 `TRIP_LIMIT_EXCEEDED`다. `TripService.create`가 카카오 회원번호로 advisory lock을 잡고 센다.
+- advisory lock의 키는 `hashtextextended('이름', 0)`으로 만든다. 지금 쓰는 이름은 `photo-total`과 `trip-owner:{카카오 회원번호}`다.
 - `trip_summary`는 실시간 서버가 쓴다. API 서버의 `TripSummary`는 읽기 전용(`@Immutable`)이고 저장 메서드를 두지 않는다.
 
 ## 로그인과 권한
@@ -155,8 +157,12 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 - **저장소는 `PhotoStorage`로만 다룬다.** S3 SDK의 모양은 `S3PhotoStorage` 밖으로 내보내지 않는다. 저장소 응답 본문과 키를 로그와 오류에 담지 않는다.
 - **형식은 `PhotoType.detect`가 파일 앞 바이트로 정한다.** 요청의 `Content-Type`을 믿지 않는다. 사진은 같은 출처에서 나가므로 HTML을 사진으로 받으면 안 된다.
-- 본문은 바이트 그대로 받는다. `Content-Length`가 상한을 넘으면 읽지 않고 413이고, 없어도 상한 + 1바이트까지만 읽는다.
+- 본문은 바이트 그대로 받는다. `Content-Length`가 상한을 넘으면 읽지 않고 413이고, 없어도 상한을 넘는 순간 그만 읽는다.
+- **사진을 바이트 배열로 들고 있지 않는다**([결정 0053](../docs/decisions/0053-photo-streaming-and-total-limits.md)). 올릴 때는 임시 파일(`java.io.tmpdir`의 `tripcanvas-photo-*`)로 받아 그 파일을 저장소로 보내고, 끝나면 지운다. 볼 때는 `PhotoStorage.open`이 준 흐름을 응답으로 옮긴다.
+  - `StoredFile`은 저장소 연결을 물고 있다. 꼭 닫는다.
+  - 보기는 응답에 직접 쓴다. 보내기 전에 실패하면 머리글을 지우고 502이고, 보내는 중이면 `IOException`으로 연결을 끊는다. 오류 본문을 덧붙이면 깨진 사진이 1년 캐시에 남는다.
 - 용량은 `PhotoService`가 파일을 넣은 뒤 한 트랜잭션에서 여행 행을 잠그고(`for update`) 합을 다시 세어 지킨다. 행을 넣지 못하면 넣은 파일을 지운다.
+- 저장소 전체 상한은 이어서 advisory lock(`photo-total`)을 잡고 `photo`와 `trip_photo_cleanup`의 크기를 더해 지킨다. 잠그는 순서는 여행 행, 전체 순이다. 전체를 잠근 채 저장소를 부르지 않는다.
 - 사진 받기 응답에는 `Cache-Control: private, immutable`과 `Content-Security-Policy: sandbox`를 붙인다.
 - 버킷이 없으면 처음 올릴 때 만든다. 저장소가 늦게 떠도 서버는 뜬다.
 
@@ -170,6 +176,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | `access-key-id`, `secret-access-key` | `${S3_ACCESS_KEY_ID}`, `${S3_SECRET_ACCESS_KEY}` | 접근 키 |
 | `max-size` | `5MB` | 사진 한 장의 상한. 넘으면 413 `PHOTO_TOO_LARGE`다 |
 | `trip-quota` | `500MB` | 여행 하나의 사진 크기 합. 넘으면 409 `PHOTO_QUOTA_EXCEEDED`다 |
+| `total-quota` | `${PHOTO_TOTAL_QUOTA:10GB}` | 모든 여행의 사진 크기 합. 지운 여행의 남은 파일도 센다. 넘으면 409 `PHOTO_STORAGE_FULL`이다. 비면 서버가 뜨지 않는다 |
 | `timeout` | `10s` | 저장소 연결과 응답 시간. 넘으면 502 `STORAGE_UNAVAILABLE`이다 |
 | `cleanup-delay` | `1h` | 여행을 지운 뒤 사진 파일을 지우기까지 기다리는 시간. `timeout`의 두 배보다 훨씬 길게 둔다 |
 | `cleanup-interval` | `10m` | 지운 여행의 파일을 정리하는 주기. 실패하면 이만큼 뒤에 다시 한다 |
@@ -178,7 +185,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 [결정 0042](../docs/decisions/0042-trip-photo-cleanup-and-backup.md)를 `PhotoCleanup`이 옮긴다.
 
-- **여행을 지우는 코드는 같은 트랜잭션에서 `PhotoCleanup.schedule(여행 id)`를 부른다.** 거기서 저장소를 부르지 않는다.
+- **여행을 지우는 코드는 같은 트랜잭션에서 `PhotoCleanup.schedule(여행 id)`를 부른다.** 거기서 저장소를 부르지 않는다. 여행 행을 지우기 전에 불러야 사진 크기의 합이 적힌다.
 - 저장소의 파일은 `PhotoStorage.deleteTrip(여행 id)`로만 한꺼번에 지운다. 접두사를 문자열로 받는 메서드를 만들지 않는다.
 - 저장소 안의 이름은 `PhotoStorage.tripPrefix(...)`로 시작한다. 다른 곳에 두면 정리에서 빠진다.
 - 할 일 테이블(`trip_photo_cleanup`)은 엔티티 없이 SQL로 다룬다.
@@ -229,6 +236,8 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 카카오 로컬 API는 `FakeKakaoLocalServer`(JDK HTTP 서버)가 흉내 낸다. `FakeKakaoConfiguration`이 띄우고 `tripcanvas.kakao.local.base-url`을 그 주소로 바꾼다. 경로마다 `reply(...)`로 응답을 정하고, `requests()`로 받은 요청(헤더, 디코딩한 파라미터)을 본다. 모든 클래스가 나눠 쓰므로 쓰는 테스트는 앞뒤로 `reset()`을 부른다.
 - 참여자 토큰은 DB에 그 참여자가 있어야 받는다. 여행 내용과 상관없는 테스트는 `TestTrips`로 여행과 참여자 행을 넣고 토큰을 받는다(`token(권한)`, `newMember(권한)`, `join(여행 id, 권한)`).
 - 사진 저장소는 `TestcontainersConfiguration`의 RustFS 컨테이너(`rustfs/rustfs:1.0.7`)다. 테스트는 사진 한 장 64KB, 여행 하나 150KB로 상한을 줄인다(`ApiIntegrationTest`). 서버는 앞 바이트만 보므로 앞머리만 맞춘 작은 파일로 시험한다.
+- 저장소 전체 상한은 모든 테스트가 DB를 나눠 쓰므로 HTTP로 시험하지 않는다. `PhotoTotalQuotaTest`가 "지금 쓰는 양 + 여유"를 상한으로 한 `PhotoService`를 따로 만든다.
+- 여행 수 상한은 테스트에서 5개다. 한 사람으로 여행을 5개 넘게 만들지 않는다.
 - 사진 정리의 주기 작업은 테스트에서 돌지 않는다(`cleanup-interval=1d`). `PhotoCleanupTest`가 `run()`을 직접 부르고, `run_after`를 앞당겨 기다리는 시간을 건너뛴다.
 - 길찾기의 하루 상한은 모든 테스트가 오늘 날짜의 행을 나눠 쓴다. 진짜로 부르는 테스트는 앞뒤로 횟수를 0으로 돌린다(`place/TravelTimeApiTest`). 날짜가 바뀌는 것은 `RouteCallLimitTest`가 시계를 2031년에 세워 본다.
 - 호출 제한은 테스트에서 장소 API를 사람마다 60번, 초대 API를 주소마다 500번으로 바꾼다(`ApiIntegrationTest`). 한 토큰으로 장소 API를 60번 넘게 부르는 테스트를 쓰지 않는다.

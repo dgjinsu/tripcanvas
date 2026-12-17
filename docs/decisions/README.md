@@ -55,6 +55,7 @@
 | [0050](0050-travel-time-kakao-route-daily-cap.md) | 이동 시간은 카카오 길찾기로 구하고, 종류마다 하루 900번까지만 DB에 세어 부른다 | 2026-12-16 |
 | [0051](0051-realtime-limits-origin-and-log-masking.md) | 실시간 서버에 상한을 두고 Origin을 확인하고, 로그에서 초대 코드를 가린다 | 2026-12-16 |
 | [0052](0052-owner-e2e-fake-kakao-login.md) | 만든 사람의 여행 관리도 E2E로 보고, 로그인은 가짜 카카오 서버로 지난다 | 2026-12-17 |
+| [0053](0053-photo-streaming-and-total-limits.md) | 사진은 임시 파일로 흘려 보내고, 저장소 전체와 한 사람의 여행 수에 상한을 둔다 | 2026-12-17 |
 | [0054](0054-csp-config-redeploy-and-heartbeat.md) | 스크립트 CSP는 먼저 적기만 하고, 설정이 바뀐 모니터링만 새로 만들고, 바깥 감시에 살아 있다고 알린다 | 2026-12-17 |
 
 ## 쓰는 방법

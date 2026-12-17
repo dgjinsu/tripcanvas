@@ -25,10 +25,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@EnableConfigurationProperties(TripProperties.class)
 public class TripService {
 
     private final TripRepository trips;
@@ -38,10 +41,12 @@ public class TripService {
     private final ParticipantTokens tokens;
     private final RealtimeAccessNotifier realtime;
     private final PhotoCleanup photoCleanup;
+    private final JdbcClient jdbc;
+    private final int maxPerOwner;
 
     TripService(TripRepository trips, TripSummaryRepository summaries, ParticipantRepository participants,
             InviteRepository invites, ParticipantTokens tokens, RealtimeAccessNotifier realtime,
-            PhotoCleanup photoCleanup) {
+            PhotoCleanup photoCleanup, JdbcClient jdbc, TripProperties properties) {
         this.trips = trips;
         this.summaries = summaries;
         this.participants = participants;
@@ -49,11 +54,14 @@ public class TripService {
         this.tokens = tokens;
         this.realtime = realtime;
         this.photoCleanup = photoCleanup;
+        this.jdbc = jdbc;
+        this.maxPerOwner = properties.maxPerOwner();
     }
 
     /** 여행, 만든 사람의 참여자 행, 편집용·보기용 초대를 함께 만들고 편집 권한 토큰을 준다. */
     @Transactional
     public CreateTripResponse create(KakaoAccount me, TripRequest request) {
+        requireRoomForTrip(me);
         Trip trip = trips.save(new Trip(request.title(), request.startDate(), request.endDate(), request.region()));
         Participant owner = participants.save(new Participant(trip, me.nickname(), ParticipantColor.OWNER, me.id()));
         // 여행과 만든 사람은 서로를 가리킨다. 둘 다 저장한 뒤 채운다(api/CLAUDE.md 'DB').
@@ -174,6 +182,19 @@ public class TripService {
         requireSameTrip(token, tripId);
         Trip trip = trips.findById(tripId).orElseThrow(TripService::tripNotFound);
         return ParticipantResponse.listOf(participants.findByTrip_IdOrderByIdAsc(tripId), trip.getCreatedBy());
+    }
+
+    /**
+     * 한 사람이 가진 여행 수의 상한을 지킨다(결정 0053). 같은 사람의 만들기를 커밋까지 한 줄로 세운 뒤 센다.
+     * 사람 테이블이 없어 잠글 행이 없다. 그래서 카카오 회원번호로 만든 advisory lock을 쓴다. 다른 사람은 기다리지 않는다.
+     */
+    private void requireRoomForTrip(KakaoAccount me) {
+        jdbc.sql("select pg_advisory_xact_lock(hashtextextended('trip-owner:' || ?, 0))")
+                .param(Long.toString(me.id())).query((row, number) -> true).single();
+        if (trips.countCreatedBy(me.id()) >= maxPerOwner) {
+            throw new ApiException(ErrorCode.TRIP_LIMIT_EXCEEDED,
+                    "한 사람이 여행을 " + maxPerOwner + "개까지 가질 수 있다.");
+        }
     }
 
     private Trip ownedTrip(KakaoAccount me, UUID tripId) {
