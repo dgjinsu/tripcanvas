@@ -41,7 +41,7 @@ import {
   type RouteDropTarget,
 } from "./routeDrag";
 import { dayPlan, planLegs } from "./routeViews";
-import { boardDayTexts } from "./scheduleViews";
+import { boardDayTexts, visitTimes } from "./scheduleViews";
 import { SCROLL_COLUMN, useEdgeScroll } from "./useEdgeScroll";
 import { CARD_MAIN, useRouteDrag } from "./useRouteDrag";
 import { VoterAvatars } from "./VoterAvatars";
@@ -330,6 +330,7 @@ export function TripBoard({
       comments,
     );
     const legs = planLegs(plan, pins, places);
+    const arriveAt = visitTimes(plan.stops, pins);
     const times = boardDayTexts(plan, pins, dayStarts.get(day.number) ?? null);
     const color = dayColor(day.number);
     const sameStay = rows.length === 0 && plan.start === plan.end;
@@ -386,7 +387,9 @@ export function TripBoard({
                       {index + 1}
                     </span>
                   ),
-                  note: CATEGORY_LABELS[row.category],
+                  note: [CATEGORY_LABELS[row.category], arriveAt.get(row.id)]
+                    .filter(Boolean)
+                    .join(" · "),
                   inDay: true,
                 })}
               </Fragment>

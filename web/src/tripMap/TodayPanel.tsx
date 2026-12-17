@@ -120,7 +120,7 @@ export function TodayPanel({
   );
   const times = scheduleTexts(schedule, (leg) => legTime(travelState, leg));
   const usesTravel =
-    schedule.start !== null &&
+    times.clocked &&
     [...schedule.legs, schedule.endLeg].some(
       (leg) => leg !== null && legTime(travelState, leg).kind === "ok",
     );
@@ -160,7 +160,7 @@ export function TodayPanel({
           <PlaceHead
             note={[
               "다음 장소",
-              plannedAt(times.arrivals[nextIndex]),
+              times.arrivals[nextIndex],
               nextLeg !== null && `직선 ${formatKm(nextLeg)}`,
             ]
               .filter(Boolean)
@@ -266,6 +266,11 @@ export function TodayPanel({
                       <strong>{row.label}</strong>
                       {times.stops[index] && (
                         <span className="sub">{times.stops[index]}</span>
+                      )}
+                      {!done && times.late[index] && (
+                        <span className="schedule-late">
+                          {times.late[index]}
+                        </span>
                       )}
                       {row.located !== "ok" && (
                         <span className="faint">

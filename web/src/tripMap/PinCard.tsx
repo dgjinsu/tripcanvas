@@ -15,6 +15,7 @@ import { formatDate, formatMoment, type TripDay } from "../trip/days";
 import type { PinLocated } from "./pinViews";
 import { LockIcon } from "./StateIcons";
 import { StaySection } from "./StaySection";
+import { VisitTimeSection } from "./VisitTimeSection";
 import { VoteButton } from "./VoteButton";
 import { VoterAvatars } from "./VoterAvatars";
 import { urlHost } from "./pasteReview";
@@ -44,6 +45,8 @@ export function PinCard({
   onSetDay,
   onUnconfirm,
   onStay,
+  onArriveAt,
+  focusTime,
   onDelete,
   onClose,
   lodging,
@@ -79,6 +82,10 @@ export function PinCard({
   onUnconfirm: () => void;
   /** 머무는 시간(분). null이면 지운다 */
   onStay: (minutes: number | null) => void;
+  /** 방문 시각(자정부터 센 분). null이면 지운다 */
+  onArriveAt: (at: number | null) => void;
+  /** 방문 시각 칸에 초점을 줄 때마다 다른 수. 없으면 주지 않는다 */
+  focusTime?: number | undefined;
   onDelete: () => void;
   onClose: () => void;
   /** 숙소 핀일 때 확정 자리에 둘 내용(F-13). 숙소 확정은 숙소 비교에서 한다 */
@@ -227,12 +234,21 @@ export function PinCard({
         />
       )}
       {pin.confirmed !== undefined && (
-        <StaySection
-          key={`stay:${pin.id}`}
-          minutes={pin.stayMinutes ?? null}
-          canEdit={canEdit}
-          onCommit={onStay}
-        />
+        <>
+          <VisitTimeSection
+            key={`visit:${pin.id}`}
+            at={pin.arriveAt ?? null}
+            canEdit={canEdit}
+            focus={focusTime}
+            onCommit={onArriveAt}
+          />
+          <StaySection
+            key={`stay:${pin.id}`}
+            minutes={pin.stayMinutes ?? null}
+            canEdit={canEdit}
+            onCommit={onStay}
+          />
+        </>
       )}
       {!canEdit && pin.confirmed === undefined && (
         <p className="view-only-note">

@@ -59,7 +59,7 @@ import {
   setPinDay,
   unconfirmPin,
 } from "../collab/route";
-import { setDayStart, setPinStay } from "../collab/schedule";
+import { setDayStart, setPinArriveAt, setPinStay } from "../collab/schedule";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
 import type { TripFormValues } from "../trip/tripForm";
@@ -206,7 +206,8 @@ import { useSheetDrag } from "./useSheetDrag";
 import { useToday } from "./useToday";
 
 type Panel =
-  | { type: "pin"; id: string }
+  /** `time`이 있으면 방문 시각 칸에 초점을 준다. 누를 때마다 다른 수다 */
+  | { type: "pin"; id: string; time?: number }
   | { type: "page"; id: string }
   /** 초대와 참여자 다이얼로그(W05) */
   | { type: "people" }
@@ -1021,6 +1022,14 @@ export function TripMapScreen({
     }
   };
 
+  // 동선의 시계 단추. 카드를 열고 방문 시각 칸으로 데려간다.
+  const timeOpens = useRef(0);
+  const openTime = (pinId: string) => {
+    showPin(pinId);
+    timeOpens.current += 1;
+    setPanel({ type: "pin", id: pinId, time: timeOpens.current });
+  };
+
   // 지도의 핀을 누르면 카드만 연다. 휴대폰에서 그 핀이 카드에 가려질 자리면 지도도 옮긴다.
   // 남을 따라가는 중이면 지도를 옮기지 않는다. 핀을 누르는 것으로 따라가기가 멈추지 않는다(결정 0048).
   const openPin = (pinId: string) => {
@@ -1346,6 +1355,7 @@ export function TripMapScreen({
                             stepStop(day.number, pinId, delta)
                           }
                           onSelect={showPin}
+                          onTime={canEdit ? openTime : undefined}
                           onRetry={retryRow}
                         />
                       )}
@@ -1713,6 +1723,10 @@ export function TripMapScreen({
             onStay={(minutes) =>
               setPinStay(doc, selectedPin.id, minutes, undo.origin)
             }
+            onArriveAt={(at) =>
+              setPinArriveAt(doc, selectedPin.id, at, undo.origin)
+            }
+            focusTime={panel.time}
             onDelete={() => {
               deletePin(doc, selectedPin.id, undo.origin);
               setPanel(null);
