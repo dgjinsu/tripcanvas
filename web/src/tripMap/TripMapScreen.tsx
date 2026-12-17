@@ -41,6 +41,7 @@ import {
   setPacked,
   setPackingAssignee,
 } from "../collab/packing";
+import { readPackingChecks } from "../collab/packingChecks";
 import {
   createDroppedPin,
   createKakaoPin,
@@ -179,6 +180,10 @@ import { PinCard } from "./PinCard";
 import { PinComments } from "./PinComments";
 import { PinPageLoader } from "./PinPageLoader";
 import { SearchBox } from "./SearchBox";
+import { NewsBell } from "./NewsBell";
+import { readNews } from "./newsEvents";
+import { NewsPanel } from "./NewsPanel";
+import { useNews } from "./useNews";
 import { StartGuide } from "./StartGuide";
 import { shouldShowStartGuide } from "./emptyTrip";
 import { TripBoard } from "./TripBoard";
@@ -254,6 +259,8 @@ type Panel =
   | { type: "ledger" }
   /** 정할 것 목록(결정 0062) */
   | { type: "decisions" }
+  /** 새 소식(결정 0067) */
+  | { type: "news" }
   | null;
 
 /** 지도를 처음 맞출 때 핀 둘레에 둘 여백(px) */
@@ -1112,6 +1119,41 @@ export function TripMapScreen({
     }
   };
 
+  // 새 소식(결정 0067). 문서를 읽기만 한다. 커서나 남의 선택이 바뀔 때는 다시 계산하지 않는다.
+  const newsEvents = useMemo(
+    () =>
+      readNews({
+        pins,
+        votes,
+        comments,
+        lodging,
+        packing: readPackingChecks(doc, packing),
+        meId,
+      }),
+    [doc, pins, votes, comments, lodging, packing, meId],
+  );
+  const news = useNews({
+    tripId: trip.id,
+    meId,
+    events: newsEvents,
+    seenComments,
+    synced: state.status === "synced",
+    open: panel?.type === "news",
+  });
+  const newsBell = (
+    <NewsBell
+      count={news.count}
+      open={panel?.type === "news"}
+      mobile={mobile}
+      onClick={() => {
+        news.onOpen();
+        setPanel((current) =>
+          current?.type === "news" ? null : { type: "news" },
+        );
+      }}
+    />
+  );
+
   const decisions = useMemo(
     () => buildDecisions({ pins, route, lodging, votes, dayCount: totalDays }),
     [pins, route, lodging, votes, totalDays],
@@ -1734,6 +1776,7 @@ export function TripMapScreen({
             onFollow={follow.toggle}
           />
         )}
+        {!mobile && newsBell}
         <button
           type="button"
           className="btn"
@@ -1752,6 +1795,7 @@ export function TripMapScreen({
         <MobileTopBar
           trip={trip}
           awareness={awareness}
+          bell={newsBell}
           peopleLabel={owner !== null ? "초대" : "참여자"}
           peopleOpen={panel?.type === "people"}
           onPeople={() =>
@@ -1932,6 +1976,35 @@ export function TripMapScreen({
             meId={meId}
             canEdit={canEdit}
             actions={ledgerActions}
+            onClose={() => setPanel(null)}
+          />
+        </FocusPanel>
+      )}
+      {panel?.type === "news" && (
+        <FocusPanel focus={panelFocus} label="새 소식" className="wide">
+          {panelStatus}
+          <NewsPanel
+            news={news}
+            names={{
+              pinName: (pinId) => {
+                const pin = pins.find((p) => p.id === pinId);
+                return pin ? pinLabel(pin, places) : "지운 장소";
+              },
+              slotTitle: (pinId) => {
+                const pin = pins.find((p) => p.id === pinId);
+                return pin ? slotTitle(pin) : "";
+              },
+              participants,
+            }}
+            ready={docReady}
+            onPin={(pinId) => {
+              news.onVisit();
+              showPin(pinId);
+            }}
+            onPacking={() => {
+              news.onVisit();
+              setPanel({ type: "packing" });
+            }}
             onClose={() => setPanel(null)}
           />
         </FocusPanel>

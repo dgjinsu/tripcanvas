@@ -230,6 +230,7 @@ export type PanelType =
   | "packing"
   | "ledger"
   | "decisions"
+  | "news"
   | "settings"
   | "export";
 

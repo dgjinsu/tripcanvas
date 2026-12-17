@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Trip } from "../api/endpoints";
 import { Avatar } from "../components/ui";
@@ -16,12 +17,15 @@ const TOP_AVATARS = 3;
 export function MobileTopBar({
   trip,
   awareness,
+  bell,
   peopleLabel,
   peopleOpen,
   onPeople,
 }: {
   trip: Trip;
   awareness: AwarenessLike | null;
+  /** 새 소식 단추(결정 0067) */
+  bell: ReactNode;
   /** `초대`나 `참여자`. 데스크톱 단추와 같은 글이다 */
   peopleLabel: string;
   peopleOpen: boolean;
@@ -38,6 +42,7 @@ export function MobileTopBar({
           {formatShortRange(trip.startDate, trip.endDate)}
         </span>
       </div>
+      {bell}
       <button
         type="button"
         className="mobile-people"
