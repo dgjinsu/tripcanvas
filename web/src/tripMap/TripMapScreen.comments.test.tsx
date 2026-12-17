@@ -152,7 +152,7 @@ describe("핀 댓글", () => {
     const { doc, ids } = docWithPins("국제시장");
     await show(doc);
     await openCard("국제시장");
-    expect(card().getByText("아직 댓글이 없어요.")).toBeTruthy();
+    expect(card().getByText("댓글 0")).toBeTruthy();
 
     await userEvent.type(input(), "여긴 주차가 안 돼{Enter}");
     expect(textsOf(doc, ids[0]!)).toEqual(["여긴 주차가 안 돼"]);

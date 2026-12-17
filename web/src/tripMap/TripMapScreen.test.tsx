@@ -20,6 +20,7 @@ import {
   createKakaoPin,
   deletePin,
   readPins,
+  setPinCategory,
   renamePin,
   setPinMemo,
 } from "../collab/pins";
@@ -246,6 +247,36 @@ describe("여행 지도 화면", () => {
       .closest("section")!;
     expect(within(card).getByText("부산 중구 국제시장2길")).toBeTruthy();
     expect(within(card).getByText("051-000-0000")).toBeTruthy();
+  });
+
+  it("보고 있는 Day에 바로 넣는다. 후보 탭에서는 후보로만 넣는다", async () => {
+    const { doc, map } = setup({
+      routes: {
+        [searchUrl("gukje")]: {
+          status: 200,
+          body: { places: [market], isEnd: true },
+        },
+      },
+    });
+    await map();
+    await userEvent.click(screen.getByRole("tab", { name: "Day 2" }));
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "장소 검색" }),
+      "gukje",
+    );
+    const name = "국제시장 Day 2에 바로 넣기";
+    await screen.findByRole("button", { name });
+    await userEvent.click(screen.getByRole("tab", { name: /^후보/ }));
+    expect(screen.queryByRole("button", { name })).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "Day 2" }));
+    await userEvent.click(screen.getByRole("button", { name }));
+    const [pin] = readPins(doc);
+    expect(pin!.confirmed).toMatchObject({ by: "p-minji" });
+    expect(
+      within(screen.getByRole("list", { name: "Day 2 동선" })).getByText(
+        "국제시장",
+      ),
+    ).toBeTruthy();
   });
 
   it("여행 지역에서 가까운 순서로 찾고, 핀에는 지역을 붙인 검색어만 남긴다. 지역을 고치면 새 지역으로 찾는다", async () => {
@@ -938,6 +969,72 @@ describe("투표와 확정 (F-12)", () => {
     );
   });
 
+  it("핀 카드는 자주 하는 일을 위에, 장소 정보와 지우기를 아래에 둔다", async () => {
+    const { doc, map } = setup();
+    await map();
+    const id = addPin(doc, "감천문화마을", 1);
+    act(() => {
+      setPinCategory(doc, id, "sight", "remote");
+    });
+    await openFromCandidates(/감천문화마을/);
+
+    const card = screen.getByRole("region", { name: "감천문화마을" });
+    expect(within(card).getByText("관광 · 후보")).toBeTruthy();
+    const order = [
+      within(card).getByRole("button", { name: "투표" }),
+      within(card).getByRole("button", { name: "확정" }),
+      within(card).getByLabelText("한 줄 메모"),
+      within(card).getByLabelText("댓글 쓰기"),
+      within(card).getByLabelText("이름"),
+      within(card).getByRole("button", { name: "관광" }),
+      within(card).getByRole("button", { name: "장소 지우기" }),
+    ];
+    for (const [index, element] of order.slice(1).entries()) {
+      expect(
+        order[index]!.compareDocumentPosition(element) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("이름이 없는 핀은 이름과 카테고리 칸이 맨 위다. 적어도 카드가 열려 있는 동안 자리를 지킨다", async () => {
+    const { doc, map } = setup();
+    await map();
+    addPin(doc, "", 1);
+    await openFromCandidates(/이름 없는 장소/);
+
+    const panel = screen.getByRole("group", { name: "핀 카드" });
+    const name = within(panel).getByLabelText("이름");
+    const first = () =>
+      name.compareDocumentPosition(
+        within(panel).getByRole("button", { name: "투표" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(first()).toBeTruthy();
+    await userEvent.type(name, "골목 떡볶이{Enter}");
+    await userEvent.click(within(panel).getByRole("button", { name: "맛집" }));
+    expect(readPins(doc)[0]).toMatchObject({
+      name: "골목 떡볶이",
+      category: "food",
+    });
+    expect(first()).toBeTruthy();
+    expect(name.isConnected).toBe(true);
+  });
+
+  it("보기 권한의 핀 카드에는 꺼진 칸이 없다", async () => {
+    const { doc, map } = setup({ role: "VIEW" });
+    await map();
+    const id = addPin(doc, "감천문화마을", 1);
+    act(() => {
+      setPinMemo(doc, id, "아침 일찍 가기", "remote");
+    });
+    await openFromCandidates(/감천문화마을/);
+
+    const card = screen.getByRole("region", { name: "감천문화마을" });
+    expect(within(card).queryAllByRole("textbox")).toHaveLength(0);
+    expect(within(card).queryByRole("group", { name: "카테고리" })).toBeNull();
+    expect(within(card).getByText("아침 일찍 가기")).toBeTruthy();
+  });
+
   it("확정할 때 Day를 고르면 그 Day 탭에 나오고 후보에서 빠진다. 되돌리면 다시 후보다", async () => {
     const { doc, map } = setup();
     await map();
@@ -1224,9 +1321,7 @@ describe("붙여넣기로 후보 모으기(F-11)", () => {
     );
 
     expect(await within(panel).findByText("이미 있어요.")).toBeTruthy();
-    expect(within(panel).getByRole<HTMLInputElement>("checkbox").disabled).toBe(
-      true,
-    );
+    expect(within(panel).queryByRole("checkbox")).toBeNull();
     await userEvent.click(within(panel).getByRole("button", { name: /보기$/ }));
     expect(screen.getByRole("region", { name: /국제시장/ })).toBeTruthy();
     expect(readPins(doc).map((p) => p.id)).toEqual([existing]);
@@ -1405,9 +1500,7 @@ describe("날짜별 동선 (F-07)", () => {
     const list = dayList(1);
     expect(within(list).getByText("직선 1.1km")).toBeTruthy();
     expect(within(list).getByText("직선 2.2km")).toBeTruthy();
-    expect(
-      screen.getByText("직선 거리 합 3.3km · 끌어서 순서를 바꿔요"),
-    ).toBeTruthy();
+    expect(screen.getByText("직선 거리 합 3.3km")).toBeTruthy();
 
     // Day 1을 고른 상태다. Day 1 선은 진하게, Day 2는 점이 하나라 긋지 않는다.
     expect(fake.lines()).toEqual([
@@ -1776,11 +1869,7 @@ describe("구간 이동 시간", () => {
       "직선 1.1km · 대중교통 10분",
       "직선 1.1km · 대중교통 10분",
     ]);
-    expect(
-      screen.getByText(
-        "직선 거리 합 3.3km · 이동 약 30분 · 끌어서 순서를 바꿔요",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText("직선 거리 합 3.3km · 이동 약 30분")).toBeTruthy();
     expect(screen.getByText("이동 시간: 카카오맵")).toBeTruthy();
     expect(showAll()).toBeNull();
     expect(asked()).toEqual([

@@ -9,7 +9,8 @@ import {
   missingText,
   parseClock,
   parseStay,
-  stopText,
+  momentText,
+  stayText,
   type ScheduleInput,
 } from "./schedule";
 import type { LegTime, TravelLeg } from "./travelTime";
@@ -45,7 +46,17 @@ function schedule(
     ({ from }) => all[from.lat]!,
   );
 }
-const rows = (day: ReturnType<typeof schedule>) => day.stops.map(stopText);
+/** 장소마다 시각과 머무는 시간을 한 줄로 적는다 */
+const rows = (day: ReturnType<typeof schedule>) =>
+  day.stops.map((stop) => {
+    const { fixed, arrive } = stop;
+    const clock =
+      fixed !== null
+        ? `방문 시각 ${formatClock(fixed)}`
+        : arrive && `${momentText(arrive)} 도착`;
+    const told = fixed === null && arrive?.atLeast === true;
+    return [clock, stayText(stop, told)].filter(Boolean).join(" · ") || null;
+  });
 
 describe("하루 더하기", () => {
   it("숙소에서 나서 숙소로 돌아온다", () => {
@@ -100,7 +111,7 @@ describe("하루 더하기", () => {
   it("머무는 시간을 안 적은 곳은 출발을 적지 않고, 그 뒤는 빨라도다", () => {
     const day = schedule([null, 0], [null, ok(10)]);
     expect(rows(day)).toEqual([
-      "10:00 도착 · 시간 안 적음",
+      "10:00 도착",
       "빨라도 10:10 도착 · 0분 · 10:10 출발",
     ]);
     expect(missingText(day)).toBe("머무는 시간 1곳을 빼고 셌어요.");
@@ -199,7 +210,7 @@ describe("방문 시각", () => {
       fixed: [null, 780, null],
     });
     expect(rows(day)).toEqual([
-      "10:00 도착 · 시간 안 적음",
+      "10:00 도착",
       "방문 시각 13:00 · 1시간 · 14:00 출발",
       "14:10 도착 · 30분 · 14:40 출발",
     ]);

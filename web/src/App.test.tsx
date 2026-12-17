@@ -86,6 +86,35 @@ describe("첫 화면: 로그인 전", () => {
     expect(within(section).getByRole("link").getAttribute("href")).toBe(
       "/trips/t-1",
     );
+    // 들어간 여행이 있으면 소개 대신 여행이 먼저 나온다. 로그인은 그 아래에 남는다.
+    expect(
+      screen.queryByText("여럿이 한 지도에서 여행을 같이 짜요"),
+    ).toBeNull();
+    expect(
+      section.compareDocumentPosition(
+        screen.getByRole("link", { name: "카카오로 시작하기" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("들어간 여행이 모두 사라졌으면 소개를 보여 준다", async () => {
+    localStorage.setItem("tripcanvas.token.t-1", makeToken({ trip: "t-1" }));
+    vi.stubGlobal(
+      "fetch",
+      fakeFetch({
+        "GET /api/me": problem(401, "UNAUTHORIZED"),
+        "GET /api/trips/t-1": problem(401, "UNAUTHORIZED"),
+        "GET /api/trips/t-1/participants": problem(401, "UNAUTHORIZED"),
+      }).fetch,
+    );
+    renderApp("/");
+    expect(
+      await screen.findByRole("heading", {
+        name: "여럿이 한 지도에서 여행을 같이 짜요",
+      }),
+    ).toBeTruthy();
+    const steps = screen.getByRole("list", { name: "여행을 같이 짜는 순서" });
+    expect(within(steps).getAllByRole("listitem")).toHaveLength(3);
   });
 
   it("카카오로 시작하기 버튼이 로그인 주소로 간다", async () => {

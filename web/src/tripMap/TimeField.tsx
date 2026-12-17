@@ -19,6 +19,7 @@ export function TimeField({
   value,
   note,
   onCommit,
+  onFocused,
   children,
 }: {
   label: string;
@@ -26,6 +27,8 @@ export function TimeField({
   value: number | null;
   note: string;
   onCommit: (minutes: number | null) => void;
+  /** 칸에 초점이 들어오고 나갈 때 부른다. 쓰는 동안 칸을 치우지 않으려고 쓴다 */
+  onFocused?: (focused: boolean) => void;
   /** 칸 바로 뒤에 둘 단추 */
   children?: ReactNode;
 }) {
@@ -75,10 +78,12 @@ export function TimeField({
         aria-describedby={`${id}-note`}
         value={draft ?? (value === null ? "" : formatClock(value))}
         onChange={(e) => setDraft(e.target.value)}
+        onFocus={() => onFocused?.(true)}
         onBlur={() => {
           if (!commit()) {
             setDraft(null);
           }
+          onFocused?.(false);
         }}
         onKeyUp={(e) => {
           // 빈 칸에 시만 치면 값이 그대로 빈 글이라 change가 오지 않는다.

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { NearestStation, Participant } from "../api/endpoints";
 import type { Lodging } from "../collab/lodging";
 import { PIN_TEXT_MAX } from "../collab/pins";
+import { CloseButton } from "../components/ui";
 import { formatKm } from "../geo/distance";
 import type { LatLng } from "../geo/latLng";
 import { hasFinalConsonant, withSubject } from "../text/korean";
@@ -125,7 +126,7 @@ export function LodgingPanel({
       className="card lodging-panel"
       aria-labelledby={`${id}-title`}
     >
-      <div className="row spread head-row">
+      <div className="row spread head-row panel-head">
         <div>
           <h2 id={`${id}-title`} className="lodging-title">
             숙소 후보 {rows.length}곳
@@ -134,41 +135,41 @@ export function LodgingPanel({
             {formatDateRange(startDate, endDate)} · {lodging.nightCount}박
           </p>
         </div>
-        <button type="button" className="btn small" onClick={onClose}>
-          닫기
-        </button>
+        <CloseButton onClick={onClose} />
       </div>
 
-      <div className="row spread lodging-tools">
-        <div className="lodging-sorts" role="group" aria-label="정렬">
-          {LODGING_SORTS.map((option) => (
+      {rows.length > 0 && (
+        <div className="row spread lodging-tools">
+          <div className="lodging-sorts" role="group" aria-label="정렬">
+            {LODGING_SORTS.map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                className="lodging-sort"
+                aria-pressed={sort === option.key}
+                onClick={() => setSort(option.key)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <div className="row">
             <button
-              key={option.key}
               type="button"
-              className="lodging-sort"
-              aria-pressed={sort === option.key}
-              onClick={() => setSort(option.key)}
+              className="btn small lodging-only"
+              aria-pressed={onlyLodging}
+              onClick={() => onOnlyLodging(!onlyLodging)}
             >
-              {option.label}
+              지도에 숙소만 보기
             </button>
-          ))}
+            {canEdit && (
+              <button type="button" className="btn small" onClick={onPaste}>
+                숙소 링크 붙여넣기
+              </button>
+            )}
+          </div>
         </div>
-        <div className="row">
-          <button
-            type="button"
-            className="btn small lodging-only"
-            aria-pressed={onlyLodging}
-            onClick={() => onOnlyLodging(!onlyLodging)}
-          >
-            지도에 숙소만 보기
-          </button>
-          {canEdit && (
-            <button type="button" className="btn small" onClick={onPaste}>
-              숙소 링크 붙여넣기
-            </button>
-          )}
-        </div>
-      </div>
+      )}
 
       {nights.length > 0 && (
         <ul className="lodging-nights" aria-label="밤마다 정한 숙소">
@@ -247,11 +248,23 @@ export function LodgingPanel({
       )}
 
       {rows.length === 0 ? (
-        <p className="faint">
-          아직 숙소 후보가 없어요.
-          {canEdit &&
-            " 숙소 링크를 붙여 넣거나 장소의 카테고리를 숙소로 바꿔 보세요."}
-        </p>
+        <div className="lodging-empty">
+          <strong>아직 숙소 후보가 없어요</strong>
+          {canEdit && (
+            <>
+              <span className="sub">
+                예약 사이트의 숙소 링크를 모으면 가격과 거리를 나란히 보고
+                투표로 정해요.
+              </span>
+              <button type="button" className="btn primary" onClick={onPaste}>
+                숙소 링크 붙여넣기
+              </button>
+              <span className="faint">
+                넣어 둔 장소는 카테고리를 숙소로 바꾸면 여기에 나와요.
+              </span>
+            </>
+          )}
+        </div>
       ) : (
         // 좁으면 표를 카드로 펼친다(display: block). 그때도 낭독기가 표로 읽게 역할을 적는다.
         <table
@@ -306,11 +319,13 @@ export function LodgingPanel({
           </tbody>
         </table>
       )}
-      <p className="sub">
-        가격은 날짜마다 바뀌어서 직접 적어요.
-        {canEdit && " 칸을 누르면 바로 고칠 수 있어요."} 거리는 동선 중심(확정한
-        장소들의 가운데)까지 직선 거리예요.
-      </p>
+      {rows.length > 0 && (
+        <p className="faint">
+          가격은 날짜마다 바뀌어서 직접 적어요.
+          {canEdit && " 칸을 누르면 바로 고칠 수 있어요."} 거리는 동선
+          중심(확정한 장소들의 가운데)까지 직선 거리예요.
+        </p>
+      )}
     </section>
   );
 }

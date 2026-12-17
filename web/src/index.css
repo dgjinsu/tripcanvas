@@ -34,6 +34,8 @@ body {
   margin: 0;
   /* 띄어쓰기 없는 긴 이름과 주소가 칸 밖으로 나가지 않는다 */
   overflow-wrap: break-word;
+  /* 한국어는 낱말 가운데에서 줄을 바꾸지 않는다 */
+  word-break: keep-all;
 }
 
 /* 브라우저 기본색은 회색 칸에서 4.5:1이 안 된다 */
@@ -421,6 +423,19 @@ p {
   font-size: 15px;
 }
 
+.trip-item .trip-foot {
+  min-height: 28px;
+}
+
+/* 지난 여행은 바탕을 비워 다가오는 여행보다 물러나 보이게 한다 */
+.trip-item.past {
+  background: transparent;
+}
+
+.trip-item.past .chip {
+  background: var(--card);
+}
+
 .trip-section,
 .joined-trips {
   display: flex;
@@ -431,6 +446,11 @@ p {
 
 .joined-trips .trip-section {
   margin-top: 4px;
+}
+
+/* 화면 맨 위에 오면 위 여백을 더하지 않는다 */
+.joined-trips:has(> h1) {
+  margin-top: 0;
 }
 
 .trip-people .av {
@@ -627,9 +647,58 @@ p {
 .landing-hero {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: 16px;
-  padding: 40px 0 8px;
+  padding: 64px 0 40px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* 문장 가운데보다 문장 사이에서 먼저 줄을 바꾼다 */
+.landing-hero .nobreak {
+  display: inline-block;
+}
+
+.landing-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.landing-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.landing-steps strong {
+  font-size: 15px;
+}
+
+.landing-step-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.landing-login {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20px;
 }
 
 .landing-hero .lead {
@@ -673,6 +742,26 @@ p {
     padding-top: 20px;
   }
 
+  .landing-hero {
+    padding: 28px 0 20px;
+  }
+
+  .landing-hero .btn.kakao,
+  .landing-login .btn.kakao {
+    width: 100%;
+  }
+
+  .landing-steps {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .landing-steps li {
+    flex-direction: row;
+    align-items: center;
+    padding: 14px 16px;
+  }
+
   .card {
     padding: 16px;
   }
@@ -703,4 +792,36 @@ fieldset.plain .sub {
 
 .center {
   text-align: center;
+}
+
+/* 그림만 있는 단추. 닫기처럼 자리를 적게 쓰는 곳에 둔다 */
+.icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: var(--field);
+}
+
+.icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@media (max-width: 767px) {
+  .icon-button {
+    width: 44px;
+    height: 44px;
+  }
 }

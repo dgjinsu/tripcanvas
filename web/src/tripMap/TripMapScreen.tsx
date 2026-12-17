@@ -61,6 +61,7 @@ import {
   setSlotPick,
 } from "../collab/slots";
 import {
+  addPlaceToDay,
   confirmPin,
   moveStop,
   placePin,
@@ -768,7 +769,11 @@ export function TripMapScreen({
         focusDay,
         lodging,
         lodgingStates: stayStates,
-        onlyLodging: lodgingOpen && onlyLodging,
+        // 숙소 후보가 없으면 거르지 않는다. 지도가 텅 비고, 끄는 단추도 없다.
+        onlyLodging:
+          lodgingOpen &&
+          onlyLodging &&
+          pins.some((pin) => pin.category === "lodging"),
         center: lodgingOpen ? center : null,
       }),
     [
@@ -936,14 +941,19 @@ export function TripMapScreen({
     }
   };
 
-  const addPlace = (place: Place) => {
+  /** `day`가 있으면 후보를 거치지 않고 그 Day 동선에 바로 넣는다 */
+  const addPlace = (place: Place, day: number | null = null) => {
     // 핀의 검색어는 입력칸 글이 아니라 이 결과를 찾은 검색어다. 다시 찾을 때 같은 결과가 나와야 한다.
     const query = searchState.pinQuery;
     if (!query) {
       return;
     }
     resolver.remember(place);
-    const id = createKakaoPin(doc, { placeId: place.placeId, query }, ctx);
+    const found = { placeId: place.placeId, query };
+    const id =
+      day === null
+        ? createKakaoPin(doc, found, ctx)
+        : addPlaceToDay(doc, found, day, ctx);
     setPanel({ type: "pin", id });
     focusPlace(place, id);
   };
@@ -1069,7 +1079,10 @@ export function TripMapScreen({
         )
       }
     >
-      정할 것{decisionsLeft > 0 && ` ${decisionsLeft}`}
+      정할 것{" "}
+      {decisionsLeft > 0 && (
+        <span className="toolbar-count">{decisionsLeft}</span>
+      )}
     </button>
   );
 
@@ -1283,10 +1296,17 @@ export function TripMapScreen({
     );
   };
 
-  const hint = toolbarHint({ undoNote, pastePlacing, mobile, board });
+  const hint = toolbarHint({
+    undoNote,
+    pastePlacing,
+    mobile,
+    board,
+    settled: pins.length >= SETTLED_PINS,
+  });
   const tripHeader = (
     <TripHeader
       trip={trip}
+      status={!mobile && <ConnectionBadge state={state} />}
       {...((canEdit && onSaveTrip) || owner
         ? { onOpenSettings: () => setPanel({ type: "settings" }) }
         : {})}
@@ -1301,6 +1321,44 @@ export function TripMapScreen({
     >
       {board ? "지도 보기" : "보드 보기"}
     </button>
+  );
+  const lodgingButton = (
+    <button
+      type="button"
+      className="btn"
+      aria-expanded={panel?.type === "lodging"}
+      title={shortcuts.hint("lodging")}
+      onClick={() => toggleLodging()}
+    >
+      숙소
+    </button>
+  );
+  const pasteButton = canEdit && (
+    <button
+      type="button"
+      className="btn"
+      aria-expanded={panel?.type === "paste"}
+      title={shortcuts.hint("paste")}
+      onClick={() => (panel?.type === "paste" ? setPanel(null) : openPaste())}
+    >
+      붙여넣기
+    </button>
+  );
+  const undoButtons = canEdit && (
+    <div className="toolbar-group">
+      <UndoButton
+        kind="undo"
+        disabled={!canUndo}
+        hint={shortcuts.hint("undo")}
+        onClick={() => runUndo("undo")}
+      />
+      <UndoButton
+        kind="redo"
+        disabled={!canRedo}
+        hint={shortcuts.hint("redo")}
+        onClick={() => runUndo("redo")}
+      />
+    </div>
   );
   // 휴대폰에서 화면 가득 여는 패널은 지도 위 상태 띠를 덮는다. 패널 안에 같은 상태를 둔다.
   const panelStatus = mobile && (
@@ -1317,7 +1375,9 @@ export function TripMapScreen({
       pinnedByPlace={pinnedByPlace}
       onText={changeSearch}
       onFocusPlace={focusPlace}
-      onAdd={addPlace}
+      onAdd={(place) => addPlace(place)}
+      day={days.some((day) => day.number === tab) ? tab : null}
+      onAddToDay={addPlace}
       onShowPin={showPin}
       onMore={() => searchBox.loadMore()}
       onRetry={() => searchBox.retry()}
@@ -1386,7 +1446,7 @@ export function TripMapScreen({
           />
         )}
         {tripHeader}
-        <ConnectionBadge state={state} />
+        {mobile && <ConnectionBadge state={state} />}
         {!mobile && searchView}
         {mobile && todayNumber !== null && (
           <TodaySwitch mode={sheetMode} onMode={setSheetMode} />
@@ -1441,6 +1501,7 @@ export function TripMapScreen({
                   <p className="sheet-summary">
                     {daySummary({
                       day: day.number,
+                      date: formatDate(day.date),
                       places: rows.length,
                       meters:
                         legs.end !== null || legs.legs.some((l) => l !== null)
@@ -1511,12 +1572,7 @@ export function TripMapScreen({
 
       {board && (
         <TripBoard
-          header={
-            <>
-              {tripHeader}
-              <ConnectionBadge state={state} />
-            </>
-          }
+          header={tripHeader}
           days={days}
           candidates={candidateRows}
           unscheduled={unscheduledRows}
@@ -1948,15 +2004,7 @@ export function TripMapScreen({
               후보 보기
             </button>
           )}
-          <button
-            type="button"
-            className="btn"
-            aria-expanded={panel?.type === "lodging"}
-            title={shortcuts.hint("lodging")}
-            onClick={() => toggleLodging()}
-          >
-            숙소
-          </button>
+          {lodgingButton}
           {decisionsButton}
           {packingButton}
           {viewToggle}
@@ -1965,55 +2013,34 @@ export function TripMapScreen({
       )}
       {(canEdit || mobile) && (
         <div className="trip-toolbar" role="toolbar" aria-label="편집">
-          {/* 휴대폰은 단추 줄이 넘쳐 옆으로 민다. 짐을 쌀 때 바로 보이게 맨 앞에 둔다 */}
-          {mobile && packingButton}
-          {mobile && decisionsButton}
-          {canEdit && (
+          {/* 휴대폰은 단추 줄이 넘쳐 옆으로 민다. 짐을 쌀 때 바로 보이게 준비물을 맨 앞에, 되돌리기를 맨 뒤에 둔다 */}
+          {mobile ? (
             <>
-              <button
-                type="button"
-                className="btn"
-                disabled={!canUndo}
-                title={shortcuts.hint("undo")}
-                onClick={() => runUndo("undo")}
-              >
-                되돌리기
-              </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={!canRedo}
-                title={shortcuts.hint("redo")}
-                onClick={() => runUndo("redo")}
-              >
-                다시 하기
-              </button>
-              <button
-                type="button"
-                className="btn"
-                aria-expanded={panel?.type === "paste"}
-                title={shortcuts.hint("paste")}
-                onClick={() =>
-                  panel?.type === "paste" ? setPanel(null) : openPaste()
-                }
-              >
-                붙여넣기
-              </button>
+              <div className="toolbar-group">
+                {packingButton}
+                {decisionsButton}
+                {lodgingButton}
+                {pasteButton}
+              </div>
+              {undoButtons}
+            </>
+          ) : (
+            <>
+              {undoButtons}
+              {pasteButton && (
+                <div className="toolbar-group">{pasteButton}</div>
+              )}
+              <div className="toolbar-group">
+                {lodgingButton}
+                {decisionsButton}
+                {packingButton}
+              </div>
+              <div className="toolbar-group">
+                {viewToggle}
+                <ShortcutHelpButton shortcuts={shortcuts} />
+              </div>
             </>
           )}
-          <button
-            type="button"
-            className="btn"
-            aria-expanded={panel?.type === "lodging"}
-            title={shortcuts.hint("lodging")}
-            onClick={() => toggleLodging()}
-          >
-            숙소
-          </button>
-          {!mobile && decisionsButton}
-          {!mobile && packingButton}
-          {viewToggle}
-          {!mobile && <ShortcutHelpButton shortcuts={shortcuts} />}
           {!mobile && (
             <span className="faint" role="status">
               {hint}
@@ -2067,19 +2094,69 @@ function LodgingNote({
   );
 }
 
+/** 되돌리기와 다시 하기. 자리를 적게 쓰게 화살표만 그리고 이름은 낭독기와 도움말로 준다 */
+function UndoButton({
+  kind,
+  disabled,
+  hint,
+  onClick,
+}: {
+  kind: "undo" | "redo";
+  disabled: boolean;
+  hint: string | undefined;
+  onClick: () => void;
+}) {
+  const label = kind === "undo" ? "되돌리기" : "다시 하기";
+  return (
+    <button
+      type="button"
+      className="btn toolbar-undo"
+      aria-label={label}
+      title={hint ? `${label} · ${hint}` : label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        style={kind === "redo" ? { transform: "scaleX(-1)" } : undefined}
+      >
+        <path d="M9 14L4 9l5-5" />
+        <path d="M4 9h10a6 6 0 010 12h-3" />
+      </svg>
+    </button>
+  );
+}
+
+/** 핀이 이만큼 있으면 툴바에서 지도에 찍는 방법을 더 알리지 않는다 */
+const SETTLED_PINS = 3;
+
 /** 여행 제목, 기간, 지역. 편집 권한이나 만든 사람이면 `설정`으로 여행 설정을 연다(결정 0033, 0036) */
 function TripHeader({
   trip,
+  status,
   onOpenSettings,
 }: {
   trip: Trip;
+  /** 첫 줄 오른쪽의 연결 상태 */
+  status: ReactNode;
   onOpenSettings?: () => void;
 }) {
   return (
-    <div>
-      <Link className="back-link" to="/">
-        ← 내 여행
-      </Link>
+    <div className="trip-head">
+      <div className="trip-head-top">
+        <Link className="back-link" to="/">
+          ← 내 여행
+        </Link>
+        {status}
+      </div>
       <div className="row spread head-row">
         <h1 className="trip-title">{trip.title}</h1>
         {onOpenSettings && (

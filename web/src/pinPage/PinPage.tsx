@@ -12,6 +12,7 @@ import type { Awareness } from "y-protocols/awareness";
 import type { Address, Participant, Place } from "../api/endpoints";
 import type { Category, Pin } from "../collab/pins";
 import { pageFragment, pageHasContent } from "../collab/pinPage";
+import { CloseButton } from "../components/ui";
 import type { LatLng } from "../geo/latLng";
 import { setPresenceField } from "../presence/awareness";
 import { createPagePeopleStore } from "../presence/pageEditors";
@@ -118,9 +119,7 @@ export function PinPage({
           카드로
         </button>
         {awareness && <PagePeople awareness={awareness} meId={me?.id ?? ""} />}
-        <button type="button" className="btn small" onClick={onClose}>
-          닫기
-        </button>
+        <CloseButton onClick={onClose} />
       </div>
       <h2 id={`${id}-title`} className="pin-page-title">
         {label}

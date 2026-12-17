@@ -402,7 +402,9 @@ describe("휴대폰 화면 (F-10)", () => {
     await map();
 
     const panel = within(sheet()).getByRole("tabpanel");
-    expect(within(panel).getByText("Day 1 · 2곳 · 직선 1.1km")).toBeTruthy();
+    expect(
+      within(panel).getByText("Day 1 · 3월 14일(토) · 2곳 · 직선 1.1km"),
+    ).toBeTruthy();
     expect(
       within(panel).queryByRole("button", { name: "부산역 순서 바꾸기" }),
     ).toBeNull();

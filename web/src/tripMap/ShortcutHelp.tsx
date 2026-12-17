@@ -51,6 +51,11 @@ export function ShortcutHelp({
       </p>
       {shortcuts.helpOpen && (
         <Dialog title="단축키" onClose={shortcuts.closeHelp}>
+          {canEdit && (
+            <p className="sub">
+              지도를 우클릭하거나 길게 누르면 그 자리에 장소를 넣어요.
+            </p>
+          )}
           <KeyList
             title="한 글자 키"
             rows={SHORTCUTS.filter((s) => canEdit || !s.edit)

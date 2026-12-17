@@ -107,8 +107,15 @@ export function MyTrips({
           )}
         </div>
 
+        {trips.status === "ok" && trips.trips.length === 0 && (
+          <p className="sub">
+            아직 만든 여행이 없어요. 첫 여행을 만들어 보세요.
+          </p>
+        )}
+
         {showForm && (
           <NewTripForm
+            autoFocus={formOpen}
             canCancel={trips.status === "ok" && trips.trips.length > 0}
             onCancel={() => setFormOpen(false)}
             onCreated={(created) => {
@@ -137,11 +144,6 @@ export function MyTrips({
               다시 시도
             </button>
           </Notice>
-        )}
-        {trips.status === "ok" && trips.trips.length === 0 && (
-          <p className="sub">
-            아직 만든 여행이 없어요. 첫 여행을 만들어 보세요.
-          </p>
         )}
         {trips.status === "ok" && trips.trips.length > 0 && (
           <TripSections

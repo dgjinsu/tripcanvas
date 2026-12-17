@@ -150,7 +150,7 @@ describe("투표로 정할 자리", () => {
     await userEvent.type(memo, "4명 예약{Enter}");
     expect(slotPin(doc)).toMatchObject({ arriveAt: 1080, memo: "4명 예약" });
     expect(dayRoute().textContent).toContain(
-      "저녁 밥집투표로 정할 자리 · 아직 후보가 없어요방문 시각 18:00",
+      "저녁 밥집방문 시각 18:00정할 자리 · 후보 없음",
     );
   });
 

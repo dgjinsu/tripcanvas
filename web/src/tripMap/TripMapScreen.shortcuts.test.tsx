@@ -320,7 +320,7 @@ describe("데스크톱 단축키", () => {
 
     expect(board.title).toBe("");
     expect(screen.getByRole("button", { name: "되돌리기" }).title).toMatch(
-      /^단축키 /,
+      /^되돌리기 · 단축키 /,
     );
     press("?", { shiftKey: true });
     press("b");

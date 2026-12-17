@@ -180,6 +180,10 @@
   gap: 12px;
 }
 
+.start-guide-head > .icon-button {
+  margin: -6px -8px 0 0;
+}
+
 .start-guide-title {
   flex: 1;
   display: flex;
@@ -189,24 +193,6 @@
 
 .start-guide-title strong {
   font-size: 18px;
-}
-
-.icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-sub);
-  cursor: pointer;
-}
-
-.icon-btn:hover {
-  background: var(--field);
 }
 
 .start-ways {
@@ -337,11 +323,6 @@
     overflow-y: auto;
     padding: 16px;
     transform: none;
-  }
-
-  .icon-btn {
-    width: 44px;
-    height: 44px;
   }
 
   .start-ways li {

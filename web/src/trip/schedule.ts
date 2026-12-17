@@ -212,34 +212,23 @@ export function momentText({ at, atLeast }: Moment): string {
   return `${atLeast ? "빨라도 " : ""}${formatClock(at)}`;
 }
 
-/** 방문 시각이 있으면 그것을, 없으면 계산한 도착 시각을 적는다. 시각을 모르면 null이다 */
-export function arriveText({
-  fixed,
-  arrive,
-}: Pick<DaySchedule["stops"][number], "fixed" | "arrive">): string | null {
-  if (fixed !== null) {
-    return `방문 시각 ${formatClock(fixed)}`;
+/**
+ * 시각 칸 옆에 적는 글. 머무는 시간과 출발 시각이다. 적을 것이 없으면 null이다.
+ * `told`는 시각 칸에 이미 "빨라도"가 보인다는 뜻이다. 한 줄에 두 번 적지 않는다.
+ */
+export function stayText(
+  { stay, depart }: Pick<DaySchedule["stops"][number], "stay" | "depart">,
+  told: boolean,
+): string | null {
+  if (stay === null) {
+    return null;
   }
-  return arrive && `${momentText(arrive)} 도착`;
-}
-
-/** 장소 한 줄의 글. 시각을 모르면 머무는 시간만, 그것도 없으면 null이다 */
-export function stopText(stop: DaySchedule["stops"][number]): string | null {
-  const { fixed, stay, depart } = stop;
-  const arrive = arriveText(stop);
-  if (arrive === null) {
-    return stay === null ? null : `${formatMinutes(stay)} 머물러요`;
+  if (depart === null) {
+    return `${formatMinutes(stay)} 머물러요`;
   }
   return [
-    arrive,
-    stay !== null
-      ? formatMinutes(stay)
-      : fixed === null
-        ? "시간 안 적음"
-        : null,
-    // 계산한 도착이면 바로 앞에 "빨라도"가 있다. 한 줄에 두 번 적지 않는다.
-    depart &&
-      `${fixed === null ? formatClock(depart.at) : momentText(depart)} 출발`,
+    formatMinutes(stay),
+    `${told ? formatClock(depart.at) : momentText(depart)} 출발`,
   ]
     .filter(Boolean)
     .join(" · ");

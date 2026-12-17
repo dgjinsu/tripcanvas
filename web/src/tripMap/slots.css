@@ -148,6 +148,7 @@
 
 .decision-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
 }
@@ -163,6 +164,21 @@
   background: var(--warn-bg);
   color: var(--warn-text);
   font-size: 12px;
+}
+
+.decision-row.done .decision-text strong {
+  color: var(--text-faint);
+  font-weight: 500;
+}
+
+/* 펼치면 아래를 본다 */
+.decision-chevron {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.decision-row[aria-expanded="true"] .decision-chevron {
+  transform: rotate(90deg);
 }
 
 .decision-state.done {

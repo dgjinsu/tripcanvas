@@ -16,6 +16,8 @@ export function SearchBox({
   onText,
   onFocusPlace,
   onAdd,
+  day = null,
+  onAddToDay,
   onShowPin,
   onMore,
   onRetry,
@@ -27,7 +29,11 @@ export function SearchBox({
   onText: (text: string) => void;
   /** 결과 줄을 눌렀다. 지도를 그 장소로 옮긴다 */
   onFocusPlace: (place: Place) => void;
+  /** 후보로 넣는다 */
   onAdd: (place: Place) => void;
+  /** 보고 있는 Day. 있으면 그 Day 동선에 바로 넣는 단추를 함께 둔다 */
+  day?: number | null;
+  onAddToDay?: (place: Place, day: number) => void;
   onShowPin: (pinId: string) => void;
   onMore: () => void;
   onRetry: () => void;
@@ -91,14 +97,28 @@ export function SearchBox({
                       </span>
                     </button>
                     {pinId === undefined ? (
-                      <button
-                        type="button"
-                        className="btn primary small"
-                        aria-label={`${name} 추가`}
-                        onClick={() => onAdd(place)}
-                      >
-                        추가
-                      </button>
+                      <span className="result-actions">
+                        {day !== null && onAddToDay && (
+                          <button
+                            type="button"
+                            className="btn small"
+                            aria-label={`${name} Day ${day}에 바로 넣기`}
+                            title={`Day ${day} 동선에 바로 넣어요`}
+                            onClick={() => onAddToDay(place, day)}
+                          >
+                            Day {day}에
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn primary small"
+                          aria-label={`${name} 추가`}
+                          title="후보에 넣어요"
+                          onClick={() => onAdd(place)}
+                        >
+                          추가
+                        </button>
+                      </span>
                     ) : (
                       <button
                         type="button"

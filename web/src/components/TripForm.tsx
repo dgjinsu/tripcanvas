@@ -1,8 +1,16 @@
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { errorMessage, type ErrorContext } from "../api/errorMessages";
 import { Notice } from "./ui";
 import { dayCount, formatDateRange } from "../trip/days";
 import {
+  followStart,
   MAX_DAYS,
   REGION_MAX,
   TITLE_MAX,
@@ -25,7 +33,9 @@ export function TripForm({
   onCancel,
   submit,
   note,
+  daysText = (days) => `Day ${days}개가 만들어져요.`,
   className = "card",
+  autoFocus = false,
 }: {
   heading: string;
   initial: TripFormValues;
@@ -38,10 +48,22 @@ export function TripForm({
   submit: (values: TripFormValues) => Promise<void>;
   /** 기간 아래에 붙이는 안내. 지금 입력값을 받는다 */
   note?: (values: TripFormValues) => ReactNode;
+  /** 기간 뒤에 붙는 말. 처음 만들 때의 말이 기본이다 */
+  daysText?: (days: number) => string;
   className?: string;
+  /** 열리면 첫 칸에 초점을 둔다 */
+  autoFocus?: boolean;
 }) {
   const id = useId();
   const [values, setValues] = useState(initial);
+  /** 끝 날짜를 사람이 골랐는지. 고르기 전에는 시작 날짜를 따라간다 */
+  const endChosen = useRef(initial.endDate !== "");
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (autoFocus) {
+      form.current?.querySelector("input")?.focus();
+    }
+  }, [autoFocus]);
   const [submitted, setSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -51,8 +73,17 @@ export function TripForm({
   const errors: TripFormErrors = submitted && !result.ok ? result.errors : {};
   const days = dayCount(values.startDate, values.endDate);
 
-  const set = (name: keyof TripFormValues) => (value: string) =>
-    setValues((v) => ({ ...v, [name]: value }));
+  const set = (name: keyof TripFormValues) => (value: string) => {
+    if (name === "endDate") {
+      endChosen.current = value !== "";
+    }
+    const chosen = endChosen.current;
+    setValues((v) =>
+      name === "startDate"
+        ? followStart(v, value, chosen)
+        : { ...v, [name]: value },
+    );
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -115,6 +146,7 @@ export function TripForm({
 
   return (
     <form
+      ref={form}
       className={className}
       aria-labelledby={`${id}-heading`}
       noValidate
@@ -140,7 +172,7 @@ export function TripForm({
       })}
       <p className="faint" aria-live="polite">
         {days > 0 && days <= MAX_DAYS
-          ? `${formatDateRange(values.startDate, values.endDate)} · Day ${days}개가 만들어져요.`
+          ? `${formatDateRange(values.startDate, values.endDate)} · ${daysText(days)}`
           : `기간은 ${MAX_DAYS}일까지 정할 수 있어요.`}
       </p>
       {note?.(values)}

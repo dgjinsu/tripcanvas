@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { formatMinutes, parseStay } from "../trip/schedule";
 import "./schedule.css";
 
@@ -26,9 +26,23 @@ export function StaySection({
   }
   return (
     <div className="pin-section" role="group" aria-label="머무는 시간">
-      <span className="field-label" aria-hidden="true">
-        머무는 시간
-      </span>
+      <div className="stay-head">
+        <span className="field-label" aria-hidden="true">
+          머무는 시간
+        </span>
+        <StayField minutes={minutes} onCommit={onCommit}>
+          {minutes !== null && (
+            <button
+              type="button"
+              className="category-pick"
+              aria-label="머무는 시간 지우기"
+              onClick={() => onCommit(null)}
+            >
+              지우기
+            </button>
+          )}
+        </StayField>
+      </div>
       <div className="category-picks">
         {PICKS.map((pick) => (
           <button
@@ -41,18 +55,7 @@ export function StaySection({
             {formatMinutes(pick)}
           </button>
         ))}
-        {minutes !== null && (
-          <button
-            type="button"
-            className="category-pick"
-            aria-label="머무는 시간 지우기"
-            onClick={() => onCommit(null)}
-          >
-            지우기
-          </button>
-        )}
       </div>
-      <StayField minutes={minutes} onCommit={onCommit} />
     </div>
   );
 }
@@ -61,9 +64,12 @@ export function StaySection({
 function StayField({
   minutes,
   onCommit,
+  children,
 }: {
   minutes: number | null;
   onCommit: (minutes: number | null) => void;
+  /** 칸 바로 뒤에 둘 단추 */
+  children?: ReactNode;
 }) {
   const errorId = useId();
   const [draft, setDraft] = useState<string | null>(null);
@@ -90,7 +96,7 @@ function StayField({
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? errorId : undefined}
         value={draft ?? (minutes === null ? "" : formatMinutes(minutes))}
-        placeholder="직접 적기. 예: 1시간 20분"
+        placeholder="예: 1시간 20분"
         maxLength={20}
         onChange={(e) => {
           setInvalid(false);
@@ -113,6 +119,7 @@ function StayField({
           }
         }}
       />
+      {children}
       {invalid && (
         <span id={errorId} className="field-error" role="alert">
           24시간까지 적을 수 있어요. 예: 90분, 1시간 20분
