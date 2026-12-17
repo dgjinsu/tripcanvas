@@ -230,7 +230,8 @@ export type PanelType =
   | "packing"
   | "ledger"
   | "decisions"
-  | "settings";
+  | "settings"
+  | "export";
 
 export function mobileLayer({
   panel,
