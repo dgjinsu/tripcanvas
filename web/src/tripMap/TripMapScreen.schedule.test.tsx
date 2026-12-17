@@ -322,6 +322,27 @@ describe("하루 시간표", () => {
     expect(screen.queryByLabelText("시작 시각")).toBeNull();
   });
 
+  it("시작 시각을 치는 동안 남이 첫 장소에 방문 시각을 적어도 치던 값이 남는다", async () => {
+    let id = "";
+    const { doc } = await open((doc) => {
+      id = addPin(doc, "가", 0);
+    });
+    const field = startField();
+    act(() => field.focus());
+    fireEvent.change(field, { target: { value: "10:00" } });
+    act(() => void setPinArriveAt(doc, id, 660, REMOTE));
+    expect(startField()).toBe(field);
+    expect(field.value).toBe("10:00");
+    act(() => field.blur());
+    expect(readDayStarts(doc, 3).get(1)).toBe(600);
+
+    // 쓴 것을 지우고 나가면 쓸모없는 칸은 사라진다.
+    act(() => field.focus());
+    fireEvent.change(field, { target: { value: "" } });
+    act(() => field.blur());
+    expect(screen.queryByLabelText("시작 시각")).toBeNull();
+  });
+
   it("시작만 알면 머무는 시간을 적으라고 알린다", async () => {
     await open((doc) => {
       setPinArriveAt(doc, addPin(doc, "가", 0), 510, REMOTE);

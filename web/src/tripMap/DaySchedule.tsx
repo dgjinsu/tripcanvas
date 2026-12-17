@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { formatClock, type ScheduleInput } from "../trip/schedule";
 import type { LegTime, TravelLeg } from "../trip/travelTime";
 import { scheduleTexts, type ScheduleTexts } from "./scheduleViews";
@@ -22,6 +22,8 @@ export function DaySchedule({
   onStart: (minutes: number | null) => void;
   children: (texts: ScheduleTexts) => ReactNode;
 }) {
+  // 쓰는 동안 남이 첫 장소에 방문 시각을 적어도 칸을 치우지 않는다. 치던 값이 사라진다.
+  const [editing, setEditing] = useState(false);
   const texts = scheduleTexts(input, timeOf);
   const { start, fixed, stays, fromLodging, toLodging } = input;
   const first = fromLodging ? null : (fixed[0] ?? null);
@@ -29,22 +31,24 @@ export function DaySchedule({
   const planned = stays.length > 0 || (fromLodging && toLodging);
   return (
     <>
-      {canEdit && (start !== null || (planned && first === null)) && (
-        <TimeField
-          label="시작 시각"
-          value={start}
-          note={
-            first !== null
-              ? `첫 장소의 방문 시각 ${formatClock(first)}부터 세요`
-              : start === null
-                ? "적으면 도착 시각이 나와요"
-                : fromLodging
-                  ? "숙소에서 나가는 시각"
-                  : "첫 장소에 도착하는 시각"
-          }
-          onCommit={onStart}
-        />
-      )}
+      {canEdit &&
+        (start !== null || editing || (planned && first === null)) && (
+          <TimeField
+            label="시작 시각"
+            value={start}
+            note={
+              first !== null
+                ? `첫 장소의 방문 시각 ${formatClock(first)}부터 세요`
+                : start === null
+                  ? "적으면 도착 시각이 나와요"
+                  : fromLodging
+                    ? "숙소에서 나가는 시각"
+                    : "첫 장소에 도착하는 시각"
+            }
+            onCommit={onStart}
+            onFocused={setEditing}
+          />
+        )}
       {!canEdit && start !== null && planned && (
         <p className="schedule-start">
           <span className="field-label">시작 시각</span>

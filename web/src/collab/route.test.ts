@@ -159,6 +159,35 @@ describe("장소를 Day에 바로 넣기", () => {
     expect(dayList(a, 1)).toEqual(dayList(b, 1));
     expect([...dayList(a, 1)].sort()).toEqual([mine, theirs].sort());
   });
+
+  it("둘이 같은 장소를 동시에 넣으면 핀이 둘 남고 순서가 같다", () => {
+    const [a, b] = twoDocs(() => undefined);
+    const mine = addPlaceToDay(a, place("1"), 1, ctx("u1"));
+    const theirs = addPlaceToDay(b, place("1"), 1, ctx("u2"));
+    sync(a, b);
+    expect(mine).not.toBe(theirs);
+    expect(dayList(a, 1)).toEqual(dayList(b, 1));
+    expect(dayList(a, 1)).toHaveLength(2);
+  });
+
+  it("넣은 뒤 남이 Day를 바꿔도 되돌리면 핀과 동선 항목이 함께 사라진다", () => {
+    const [a, b] = twoDocs(() => undefined);
+    const undo = createTripUndo(a);
+    const id = addPlaceToDay(a, place("1"), 1, {
+      participantId: "u1",
+      origin: undo.origin,
+    });
+    sync(a, b);
+    setPinDay(b, id, 2, ORIGIN);
+    sync(a, b);
+    undo.undo();
+    sync(a, b);
+    for (const doc of [a, b]) {
+      expect(readPin(doc, id)).toBeNull();
+      expect(dayList(doc, 1)).toEqual([]);
+      expect(dayList(doc, 2)).toEqual([]);
+    }
+  });
 });
 
 describe("Day 바꾸기", () => {
