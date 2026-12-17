@@ -322,7 +322,7 @@ describe.each([
     expect(stayOf(a)).toBe(90);
   });
 
-  it("핀을 지우는 동안 고친 시간은 사라지고, 되돌린 핀은 시간이 빈다", () => {
+  it("핀을 지우는 동안 고친 시간은 사라지고, 되돌린 핀은 지우기 전 시간이다", () => {
     const { a, b, undoA, merge } = start();
     deletePin(a, "p1", undoA.origin);
     setPinStay(b, "p1", 90, "b");
@@ -331,7 +331,7 @@ describe.each([
     expect(undoA.undo()).toBe(true);
     merge();
     expect(readPin(b, "p1")).not.toBeNull();
-    expect(stayOf(b)).toBeUndefined();
+    expect(stayOf(b)).toBe(60);
     expect(readRoute(b, DAYS).dayOf.get("p1")).toBe(1);
   });
 
