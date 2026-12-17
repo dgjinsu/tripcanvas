@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import { tripMaps } from "./tripDoc";
-import { coverHiddenStops } from "./undoStops";
+import { settleStep } from "./undoValues";
 
 // 되돌리기는 결정 0016의 '되돌리기'를 따른다.
 // 이 기기에서 `origin`으로 쓴 변경만 되돌린다. 실시간 서버와 IndexedDB에서 온 변경은 출처가 달라서 들어가지 않는다.
@@ -85,7 +85,7 @@ export function createTripUndo(doc: Y.Doc): TripUndo {
     if (stack.length === 0) {
       return false;
     }
-    coverHiddenStops(stack.at(-1)!, tripMaps(doc).stops);
+    settleStep(stack.at(-1)!, doc);
     const below = stack.splice(0, stack.length - 1);
     hidden = { name, items: below };
     try {
