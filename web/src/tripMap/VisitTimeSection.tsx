@@ -1,18 +1,15 @@
 import { useEffect, useRef } from "react";
-import { formatClock } from "../trip/schedule";
 import { TimeField } from "./TimeField";
 import "./schedule.css";
 
-/** 핀 카드의 방문 시각(결정 0061). 예약처럼 그 시각에 가기로 한 때를 적는다 */
+/** 핀 카드에서 방문 시각을 고치는 자리(결정 0061). 예약처럼 그 시각에 가기로 한 때를 적는다 */
 export function VisitTimeSection({
   at,
-  canEdit,
   focus = 0,
   onCommit,
 }: {
   /** 자정부터 센 분 */
   at: number | null;
-  canEdit: boolean;
   /** 동선의 시계 단추로 열면 누를 때마다 다른 수다. 0이면 초점을 옮기지 않는다 */
   focus?: number;
   onCommit: (at: number | null) => void;
@@ -25,14 +22,6 @@ export function VisitTimeSection({
       box.current?.querySelector("input")?.focus({ preventScroll: true });
     }
   }, [focus]);
-  if (!canEdit) {
-    return at === null ? null : (
-      <div className="pin-section">
-        <span className="field-label">방문 시각</span>
-        <span>{formatClock(at)}</span>
-      </div>
-    );
-  }
   return (
     <div ref={box} className="pin-section">
       <TimeField

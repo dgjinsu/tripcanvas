@@ -5,25 +5,15 @@ import "./schedule.css";
 /** 자주 쓰는 머무는 시간(분) */
 const PICKS = [30, 60, 90, 120, 180];
 
-/** 핀 카드의 머무는 시간(결정 0058). 다른 시간은 칸에 적는다.
+/** 핀 카드에서 머무는 시간을 고치는 자리(결정 0058). 다른 시간은 칸에 적는다.
  * 단추를 다시 눌러 지우지 않는다. 남이 방금 같은 값을 적었으면 그 값을 지우게 되기 때문이다 */
 export function StaySection({
   minutes,
-  canEdit,
   onCommit,
 }: {
   minutes: number | null;
-  canEdit: boolean;
   onCommit: (minutes: number | null) => void;
 }) {
-  if (!canEdit) {
-    return minutes === null ? null : (
-      <div className="pin-section">
-        <span className="field-label">머무는 시간</span>
-        <span>{formatMinutes(minutes)}</span>
-      </div>
-    );
-  }
   return (
     <div className="pin-section" role="group" aria-label="머무는 시간">
       <div className="stay-head">

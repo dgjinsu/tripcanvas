@@ -377,6 +377,8 @@ describe("하루 시간표", () => {
     await userEvent.click(
       within(route()).getByRole("button", { name: /^1\s*가/ }),
     );
+    expect(screen.queryByRole("group", { name: "머무는 시간" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^머무는 시간/ }));
     const group = screen.getByRole("group", { name: "머무는 시간" });
     const stay = () => readPin(doc, id)?.stayMinutes;
     await userEvent.click(within(group).getByRole("button", { name: "2시간" }));
@@ -476,6 +478,8 @@ describe("하루 시간표", () => {
 
 describe("방문 시각", () => {
   const visitField = () => screen.getByLabelText<HTMLInputElement>("방문 시각");
+  const openVisit = () =>
+    userEvent.click(screen.getByRole("button", { name: /^방문 시각/ }));
   const visitOf = (doc: Y.Doc, id: string) => readPin(doc, id)?.arriveAt;
 
   it("핀 카드에서 적고 지운다. 시작 시각 없이도 동선에 나오고, 되돌리기 한 번에 사라진다", async () => {
@@ -486,7 +490,9 @@ describe("방문 시각", () => {
     await userEvent.click(
       within(route()).getByRole("button", { name: /^1\s*가/ }),
     );
-    expect(document.activeElement).not.toBe(visitField());
+    // 지금 값만 보이고, 누르면 고치는 칸이 열린다.
+    expect(screen.queryByLabelText("방문 시각")).toBeNull();
+    await openVisit();
     fireEvent.change(visitField(), { target: { value: "18:00" } });
     expect(visitOf(doc, id)).toBeUndefined();
     fireEvent.keyDown(visitField(), { key: "Enter" });
@@ -523,14 +529,19 @@ describe("방문 시각", () => {
     // 카드가 열려 있어도 다시 데려간다.
     await userEvent.click(clock("가"));
     expect(document.activeElement).toBe(visitField());
+    // 칸을 접은 뒤에 눌러도 다시 열고 데려간다.
+    await openVisit();
+    expect(screen.queryByLabelText("방문 시각")).toBeNull();
+    await userEvent.click(clock("가"));
+    expect(document.activeElement).toBe(visitField());
     await userEvent.click(
       within(route()).getByRole("button", { name: /^2\s*나/ }),
     );
-    expect(document.activeElement).not.toBe(visitField());
+    expect(screen.queryByLabelText("방문 시각")).toBeNull();
     await userEvent.click(
       within(route()).getByRole("button", { name: /^1\s*가/ }),
     );
-    expect(document.activeElement).not.toBe(visitField());
+    expect(screen.queryByLabelText("방문 시각")).toBeNull();
   });
 
   it("남이 적으면 바로 다시 센다. 늦거나 순서가 어긋나면 그 줄에 알린다", async () => {
@@ -559,6 +570,7 @@ describe("방문 시각", () => {
     await userEvent.click(
       within(route()).getByRole("button", { name: /^1\s*가/ }),
     );
+    await openVisit();
     expect(visitField().value).toBe("18:00");
     act(() => {
       unconfirmPin(doc, id, REMOTE);

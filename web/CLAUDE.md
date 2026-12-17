@@ -484,7 +484,9 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 - `tripMap/scheduleViews.ts`가 동선과 이동 시간을 계산에 잇는다. 이동 시간은 `legTime`으로 읽기만 한다. 여기서 `request`를 부르지 않는다.
 - 이동 시간 저장소를 시간표 때문에 구독할 때 `useTravelTimes`를 쓰지 않는다. 그 훅은 자기 구간에 없는 기다리는 줄을 뺀다.
 - 시작 시각과 방문 시각 칸(`TimeField.tsx`)은 Enter를 누르거나 칸을 벗어나면 한 번 쓴다. 손가락으로 고르는 기기(`pointer: coarse`)만 1초 동안 더 고치지 않아도 쓴다. 키보드로 칠 때 타이머를 쓰면 시만 고친 중간 값이 저장된다.
-- 방문 시각과 머무는 시간은 핀 카드의 `VisitTimeSection.tsx`, `StaySection.tsx`에서 고친다. 확정한 장소에만 나온다.
+- 날짜, 방문 시각, 머무는 시간은 핀 카드의 `PlanSection.tsx`가 세 칸에 지금 값을 보여 준다(결정 0072). 확정한 장소와 자리에만 나온다.
+  - 칸을 누르면 `DayPicks`, `VisitTimeSection`, `StaySection` 가운데 하나가 열린다. 시험에서 이 칸들을 찾으려면 먼저 `/^방문 시각/` 같은 단추를 누른다.
+  - `focusTime`이 바뀌면 방문 시각을 저절로 연다.
 - 동선의 시각 칸은 `StopTime.tsx`다. 값은 `scheduleTexts`의 `clocks`가 준다. 앞 줄과 같은 "빨라도"는 null이다. 칸의 글은 낭독기에 숨기고 이름 옆의 숨긴 글(`clock.full`)이 읽힌다.
 - 번호를 잇는 선의 자리는 `tripMap.css`의 `--route-axis`다. 시각 칸이나 손잡이의 폭을 바꾸면 같이 고친다.
 - 시각 칸을 누르면 패널 상태의 `time`으로 칸에 초점을 준다. 누를 때마다 다른 수라서 카드가 열려 있어도 다시 데려간다.
