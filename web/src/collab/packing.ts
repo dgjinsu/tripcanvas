@@ -111,7 +111,8 @@ export function readPacking(doc: Y.Doc): PackingItem[] {
     .map(({ item }) => item);
 }
 
-function compareOrder(a: string | null, b: string | null): number {
+/** 순서 키 비교. 틀린 키(null)는 맨 뒤다 */
+export function compareOrder(a: string | null, b: string | null): number {
   if (a === null || b === null) {
     return a === b ? 0 : a === null ? 1 : -1;
   }
