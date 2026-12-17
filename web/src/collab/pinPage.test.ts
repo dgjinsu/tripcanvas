@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import {
+  observePage,
   pageFragment,
   pageHasContent,
+  pageIsBlank,
   PAGE_SEED_CLIENT_ID,
   seedPage,
 } from "./pinPage";
@@ -77,5 +79,49 @@ describe("pageHasContent", () => {
     const group = pageFragment(doc).get(0) as Y.XmlElement;
     group.insert(1, [new Y.XmlElement("blockContainer")]);
     expect(pageHasContent(doc)).toBe(true);
+  });
+});
+
+describe("pageIsBlank", () => {
+  /** 씨앗 아래에 블록 하나를 더한 페이지 */
+  function pageWith(type: string, text?: string) {
+    const doc = new Y.Doc();
+    seedPage(doc);
+    const container = new Y.XmlElement("blockContainer");
+    const block = new Y.XmlElement(type);
+    (pageFragment(doc).get(0) as Y.XmlElement).insert(1, [container]);
+    container.insert(0, [block]);
+    if (text !== undefined) {
+      block.insert(0, [new Y.XmlText(text)]);
+    }
+    return { doc, block };
+  }
+
+  it("빈 문서, 씨앗만 든 문서, 빈 줄이 여럿인 문서는 비었다", () => {
+    const doc = new Y.Doc();
+    expect(pageIsBlank(doc)).toBe(true);
+    seedPage(doc);
+    expect(pageIsBlank(doc)).toBe(true);
+    expect(pageIsBlank(pageWith("paragraph").doc)).toBe(true);
+    expect(pageIsBlank(pageWith("paragraph", "").doc)).toBe(true);
+  });
+
+  it("글자가 있거나 글이 아닌 블록이 있으면 비지 않았다", () => {
+    expect(pageIsBlank(pageWith("paragraph", "메모").doc)).toBe(false);
+    for (const type of ["heading", "checkListItem", "image", "divider"]) {
+      expect(pageIsBlank(pageWith(type).doc), type).toBe(false);
+    }
+  });
+
+  it("글을 모두 지우면 다시 비고, 바뀔 때마다 알린다", () => {
+    const { doc, block } = pageWith("paragraph", "메모");
+    const changed = vi.fn();
+    const stop = observePage(doc, changed);
+    (block.get(0) as Y.XmlText).delete(0, 2);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(pageIsBlank(doc)).toBe(true);
+    stop();
+    (block.get(0) as Y.XmlText).insert(0, "새 글");
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 });
