@@ -24,7 +24,7 @@ import {
   renamePin,
   setPinMemo,
 } from "../collab/pins";
-import { confirmPin, moveStop } from "../collab/route";
+import { confirmPin, moveStop, setPinDay } from "../collab/route";
 import { tripMaps } from "../collab/tripDoc";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
@@ -1526,6 +1526,31 @@ describe("날짜별 동선 (F-07)", () => {
     await userEvent.click(screen.getByRole("tab", { name: "전체" }));
     expect(ids.every((id) => pinElement(id) !== null)).toBe(true);
     expect(fake.fitBounds.mock.lastCall?.[0]).toHaveLength(4);
+  });
+
+  it("끄는 중에 남이 다른 Day로 옮겨도 핀이 남고 놓은 자리가 써진다", async () => {
+    const { doc, map } = setup();
+    const fake = await map();
+    const id = addStop(doc, "초량", NORTH, 1, 1);
+    addStop(doc, "부산역", BUSAN, 1, 2);
+    await userEvent.click(screen.getByRole("tab", { name: "Day 1" }));
+    const from = fake.toPoint(NORTH);
+    const button = pinElement(id)!;
+    pointer(button, "pointerdown", from.x, from.y);
+    pointer(button, "pointermove", from.x + 50, from.y);
+    act(() => {
+      setPinDay(doc, id, 2, "remote");
+    });
+    const expected = fake.toLatLng({ x: from.x + 60, y: from.y });
+    pointer(button, "pointermove", from.x + 60, from.y);
+    pointer(button, "pointerup", from.x + 60, from.y);
+    const moved = readPins(doc).find((p) => p.id === id);
+    expect(moved?.kind === "dropped" && moved.position?.lng).toBeCloseTo(
+      expected.lng,
+    );
+    expect(tripMaps(doc).stops.get(id)).toMatchObject({ day: 2 });
+    // 손을 떼면 Day 1의 지도에서 사라진다.
+    expect(pinElement(id)).toBeNull();
   });
 
   it("손잡이에서 화살표를 누르면 한 칸 옮기고, 포커스를 지키고, 되돌리기 한 번에 돌아간다", async () => {

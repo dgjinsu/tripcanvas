@@ -176,6 +176,7 @@ function pinLook(
 function dayFilter(
   day: number,
   pins: readonly Pin[],
+  places: ReadonlyMap<string, PlaceLookup>,
   route: Route,
   lodging: Lodging | null,
   lodgingStates: ReadonlyMap<string, LodgingState>,
@@ -186,7 +187,10 @@ function dayFilter(
     ends?.start ?? null,
     ends?.end ?? null,
   ]);
-  if (pins.some((pin) => ids.has(pin.id) && !isOpenSlot(pin))) {
+  // 아직 찾는 중인 장소는 곧 그릴 것으로 본다. 후보가 잠깐 나왔다 사라지지 않게 한다.
+  const drawable = (pin: Pin) =>
+    pinPosition(pin, places) !== null || pinLocated(pin, places) === "loading";
+  if (pins.some((pin) => ids.has(pin.id) && drawable(pin))) {
     return (pin) => ids.has(pin.id);
   }
   return (pin) =>
@@ -196,39 +200,40 @@ function dayFilter(
 
 /**
  * Day를 골랐어도 지도에 남길, 지금 보고 있는 핀(결정 0071).
- * 연 카드의 핀, 펼친 자리의 후보, 숙소 비교를 여는 동안의 숙소, 내가 따라가는 사람이 연 핀이다.
+ * 연 카드의 핀, 내가 끄는 핀, 펼친 자리의 후보, 숙소 비교를 여는 동안의 숙소, 내가 따라가는 사람이 연 핀이다.
+ * 끄는 핀을 빼면 남이 그사이 Day를 바꿀 때 핀이 사라지고 끌기가 버려진다.
  */
 export function watchedPins({
   pins,
   openId,
+  dragId,
   slotId,
   lodging,
-  selections,
-  leaderColor,
+  leaderPins,
 }: {
   pins: readonly Pin[];
   openId: string | null;
+  /** 내가 끄는 핀 */
+  dragId: string | null;
   /** 카드나 '정할 것'에서 펼친 자리 */
   slotId: string | null;
   /** 숙소 비교를 열었는지 */
   lodging: boolean;
-  /** 남이 고른 핀. 핀 id → 고른 사람 색 */
-  selections: ReadonlyMap<string, string>;
-  /** 내가 따라가는 사람의 색 */
-  leaderColor: string | null;
+  /** 내가 따라가는 사람이 연 핀들 */
+  leaderPins: readonly string[];
 }): Set<string> {
-  const ids = new Set(pins.find((pin) => pin.id === slotId)?.slot?.picks ?? []);
-  if (openId !== null) {
-    ids.add(openId);
+  const ids = new Set([
+    ...(pins.find((pin) => pin.id === slotId)?.slot?.picks ?? []),
+    ...leaderPins,
+  ]);
+  for (const id of [openId, dragId]) {
+    if (id !== null) {
+      ids.add(id);
+    }
   }
   for (const pin of lodging ? pins : []) {
     if (pin.category === "lodging") {
       ids.add(pin.id);
-    }
-  }
-  for (const [pinId, color] of selections) {
-    if (color === leaderColor) {
-      ids.add(pinId);
     }
   }
   return ids;
@@ -303,7 +308,7 @@ export function buildPinViews({
   const inDay =
     focusDay === null || onlyLodging
       ? () => true
-      : dayFilter(focusDay, pins, route, lodging, lodgingStates);
+      : dayFilter(focusDay, pins, places, route, lodging, lodgingStates);
   for (const pin of pins) {
     if (!inDay(pin) && !keep.has(pin.id)) {
       continue;

@@ -337,6 +337,32 @@ describe("투표와 확정", () => {
       ]);
     });
 
+    it("위치를 찾지 못한 장소만 있는 Day도 빈 Day로 본다. 찾는 중이면 기다린다", () => {
+      const lost: KakaoPin = {
+        ...kakaoPin("k", "place-k"),
+        confirmed,
+      };
+      const withLost = {
+        pins: [...pins, lost],
+        route: {
+          ...route,
+          days: new Map([...route.days, [1, ["k"]]]),
+          dayOf: new Map([...route.dayOf, ["k", 1]]),
+        },
+      };
+      const placesOf = (status: "missing" | "loading") =>
+        new Map([["place-k", { status }]]);
+      expect(shown(1, { ...withLost, places: placesOf("missing") })).toEqual([
+        "a",
+        "b",
+        "c",
+        "e",
+      ]);
+      expect(shown(1, { ...withLost, places: placesOf("loading") })).toEqual(
+        [],
+      );
+    });
+
     it("지금 보고 있는 핀은 남기고, 연 카드의 핀에 이름표를 보인다", () => {
       expect(shown(2, { keep: new Set(["b"]) })).toEqual(["b", "d"]);
       const open = buildPinViews({
@@ -362,21 +388,17 @@ describe("투표와 확정", () => {
       const base = {
         pins: [...pins, slot, hotel],
         openId: null,
+        dragId: null,
         slotId: null,
         lodging: false,
-        selections: new Map([
-          ["d", "#DB2777"],
-          ["e", "#047857"],
-        ]),
-        leaderColor: null,
+        leaderPins: [],
       };
       expect([...watchedPins(base)]).toEqual([]);
       expect([...watchedPins({ ...base, openId: "b" })]).toEqual(["b"]);
       expect([...watchedPins({ ...base, slotId: "s" })]).toEqual(["a", "c"]);
       expect([...watchedPins({ ...base, lodging: true })]).toEqual(["h"]);
-      expect([...watchedPins({ ...base, leaderColor: "#DB2777" })]).toEqual([
-        "d",
-      ]);
+      expect([...watchedPins({ ...base, dragId: "c" })]).toEqual(["c"]);
+      expect([...watchedPins({ ...base, leaderPins: ["d"] })]).toEqual(["d"]);
     });
   });
 

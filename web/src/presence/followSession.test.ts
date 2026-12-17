@@ -647,6 +647,14 @@ describe("카카오 좌표는 접속 상태로 나가지 않는다(결정 0007, 
     expectClean(seen());
   });
 
+  it("고른 Day로 열면 모두 맞췄다고 보내지 않는다", () => {
+    const { minji, junho, seen } = record();
+    minji.session.move.fitFirstDay([KAKAO]);
+    tick();
+    expect(stateOf(minji, junho)?.view ?? null).toBeNull();
+    expectClean(seen());
+  });
+
   it("살짝 끌었다 놓고 확대해도 끈 것으로 세지 않는다", () => {
     const { minji, junho, seen } = record();
     minji.session.move.toPin("pin-a", KAKAO, 4);

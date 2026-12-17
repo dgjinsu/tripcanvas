@@ -687,12 +687,14 @@ export function TripMapScreen({
     (state.localLoaded &&
       state.status !== "connecting" &&
       state.status !== "connected");
-  /** 탭에 맞춰 지도에 담을 자리들. 고른 Day에 아는 자리가 없으면 모든 핀이다 */
+  /** 탭에 맞춰 지도에 담을 자리들. 고른 Day에 아는 자리가 없으면 모든 핀이다(`part`가 거짓) */
   const tabPositions = useCallback(
     (day: number | null) => {
       const own =
         day === null ? [] : dayPositions(route, lodging, day, pins, places);
-      return own.length > 0 ? own : drawablePositions(pins, places);
+      return own.length > 0
+        ? { positions: own, part: true }
+        : { positions: drawablePositions(pins, places), part: false };
     },
     [route, lodging, pins, places],
   );
@@ -701,8 +703,9 @@ export function TripMapScreen({
   useEffect(() => {
     // 누르는 중이면 건너뛴다. 다음 장소를 찾았을 때 다시 본다.
     if (map && fitsEarly && !earlyView.current && !press.current.down) {
-      moveMap.fitFirst(
-        tabPositions(focusDay),
+      const { positions, part } = tabPositions(focusDay);
+      (part ? moveMap.fitFirstDay : moveMap.fitFirst)(
+        positions,
         mobile ? sheetFitPadding(sheet, window.innerHeight) : undefined,
       );
       earlyView.current = map.getView();
@@ -720,9 +723,9 @@ export function TripMapScreen({
     ) {
       return;
     }
-    const positions = tabPositions(focusDay);
+    const { positions, part } = tabPositions(focusDay);
     if (positions.length > 0) {
-      moveMap.fitFirst(
+      (part ? moveMap.fitFirstDay : moveMap.fitFirst)(
         positions,
         mobile ? sheetFitPadding(sheet, window.innerHeight) : undefined,
       );
@@ -819,25 +822,28 @@ export function TripMapScreen({
     return [...byPlace.values()];
   }, [pastePlacing, searchState.places, panel?.type, pasteState.rows]);
 
+  /** 지금 내가 지도에서 끄는 핀 */
+  const [dragId, setDragId] = useState<string | null>(null);
   const lodgingOpen = panel?.type === "lodging";
   const center = useMemo(() => routeCenter(pins, places), [pins, places]);
-  // Day를 골랐어도 지금 보고 있는 것은 지도에 남긴다. 연 카드의 핀, 펼친 자리의 후보, 숙소 비교의 숙소,
+  // Day를 골랐어도 지금 보고 있는 것은 지도에 남긴다. 연 카드의 핀, 끄는 핀, 펼친 자리의 후보, 숙소 비교의 숙소,
   // 따라가는 사람이 연 핀이다(결정 0071).
   const openId =
     panel?.type === "pin" || panel?.type === "page" ? panel.id : null;
   const shownSlotId = panel?.type === "decisions" ? openSlotId : openId;
-  const leaderColor = follow.state.leader?.color ?? null;
+  const leaderId = follow.state.leader?.id;
   const keep = useMemo(
     () =>
       watchedPins({
         pins,
         openId,
+        dragId,
         slotId: shownSlotId,
         lodging: lodgingOpen,
-        selections: remote.selections,
-        leaderColor,
+        leaderPins:
+          leaderId === undefined ? [] : (remote.openPins.get(leaderId) ?? []),
       }),
-    [pins, openId, shownSlotId, lodgingOpen, remote.selections, leaderColor],
+    [pins, openId, dragId, shownSlotId, lodgingOpen, remote.openPins, leaderId],
   );
   const views = useMemo(
     () =>
@@ -984,9 +990,24 @@ export function TripMapScreen({
         isLatLng(latlng) && movePin(doc, pinId, latlng, undo.origin),
     );
     // 끄는 도중 보기 권한이 되면 핀 층이 끌기를 취소한다. 그때도 drag를 비워 남의 화면에 흐린 핀이 남지 않게 한다.
+    const onDragCancel = (pinId: string) => {
+      setDragId(null);
+      handlers.onDragCancel(pinId);
+    };
     return canEdit
-      ? { ...handlers, onDragStart: clearSearch }
-      : { onDragCancel: handlers.onDragCancel };
+      ? {
+          ...handlers,
+          onDragStart: (pinId: string) => {
+            setDragId(pinId);
+            clearSearch();
+          },
+          onDragEnd: (pinId: string, latlng: LatLng) => {
+            setDragId(null);
+            return handlers.onDragEnd(pinId, latlng);
+          },
+          onDragCancel,
+        }
+      : { onDragCancel };
   }, [dragPresence, doc, undo, canEdit, clearSearch]);
 
   // 렌더마다 같은 함수여야 한다. 핀 카드가 이 함수가 바뀔 때 주소를 다시 찾는다.
@@ -1394,11 +1415,11 @@ export function TripMapScreen({
     ) {
       return;
     }
-    const positions = tabPositions(isDay ? next : null);
+    const { positions, part } = tabPositions(isDay ? next : null);
     if (positions.length === 0) {
       return;
     }
-    (isDay ? moveMap.toDay : moveMap.toAll)(
+    (part ? moveMap.toDay : moveMap.toAll)(
       positions,
       mobile
         ? sheetFitPadding(sheet, window.innerHeight)
