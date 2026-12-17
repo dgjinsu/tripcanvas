@@ -36,14 +36,22 @@ public class PhotoCleanup {
         this.interval = properties.cleanupInterval();
     }
 
-    /** 이 여행의 파일을 지울 일을 적는다. 반드시 여행을 지우는 {@code @Transactional} 안에서 부른다. */
+    /**
+     * 이 여행의 파일을 지울 일을 적는다. 반드시 여행을 지우는 {@code @Transactional} 안에서, 여행 행을 지우기 전에 부른다.
+     *
+     * <p>사진 크기의 합도 적는다. 파일을 지울 때까지 저장소 전체 상한에 센다(결정 0053). 여행 행을 먼저 잠가서,
+     * 겹친 올리기가 넣은 사진이 합에서 빠지지 않게 한다.
+     */
     public void schedule(UUID tripId) {
+        jdbc.sql("select id from trip where id = ? for update").param(tripId).query(UUID.class).optional();
         jdbc.sql("""
-                        insert into trip_photo_cleanup (trip_id, run_after)
-                        values (:tripId, now() + :delay * interval '1 millisecond')
+                        insert into trip_photo_cleanup (trip_id, run_after, size_bytes)
+                        values (:tripId, now() + :delay * interval '1 millisecond',
+                                (select coalesce(sum(size_bytes), 0) from photo where trip_id = :tripId))
                         on conflict (trip_id) do update
                            set deleted_at = excluded.deleted_at,
-                               run_after = excluded.run_after
+                               run_after = excluded.run_after,
+                               size_bytes = excluded.size_bytes
                         """)
                 .param("tripId", tripId)
                 .param("delay", delay.toMillis())

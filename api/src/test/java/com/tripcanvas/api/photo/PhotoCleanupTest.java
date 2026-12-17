@@ -15,6 +15,8 @@ import com.tripcanvas.api.error.ApiException;
 import com.tripcanvas.api.error.ErrorCode;
 import com.tripcanvas.api.trip.TripRepository;
 import com.tripcanvas.api.trip.TripService;
+import java.io.ByteArrayInputStream;
+import java.nio.file.Path;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -78,7 +80,7 @@ class PhotoCleanupTest {
         String second = upload(trip);
         // 행 없이 남은 파일도 같은 접두사 아래라 함께 지운다.
         String orphan = PhotoStorage.tripPrefix(trip.id()) + "orphan.jpg";
-        storage.put(orphan, jpeg(), "image/jpeg");
+        PhotoFiles.put(storage, orphan, jpeg());
         TestTrip other = newTrip();
         String kept = upload(other);
 
@@ -86,10 +88,10 @@ class PhotoCleanupTest {
         makeDue(trip);
         cleanup.run();
 
-        assertThat(storage.get(first)).isNull();
-        assertThat(storage.get(second)).isNull();
-        assertThat(storage.get(orphan)).isNull();
-        assertThat(storage.get(kept)).isNotNull();
+        assertThat(PhotoFiles.read(storage, first)).isNull();
+        assertThat(PhotoFiles.read(storage, second)).isNull();
+        assertThat(PhotoFiles.read(storage, orphan)).isNull();
+        assertThat(PhotoFiles.read(storage, kept)).isNotNull();
         assertThat(pending(trip)).isFalse();
     }
 
@@ -97,7 +99,7 @@ class PhotoCleanupTest {
     @DisplayName("한 번에 받는 목록(1000개)보다 파일이 많아도 모두 지운다")
     void deletesMoreThanOnePage() {
         java.util.stream.IntStream.range(0, 1005).parallel().forEach(i ->
-                storage.put(PhotoStorage.tripPrefix(trip.id()) + i + ".jpg", jpeg(), "image/jpeg"));
+                PhotoFiles.put(storage, PhotoStorage.tripPrefix(trip.id()) + i + ".jpg", jpeg()));
 
         assertThat(storage.deleteTrip(trip.id())).isEqualTo(1005);
         assertThat(storage.deleteTrip(trip.id())).isZero();
@@ -111,7 +113,7 @@ class PhotoCleanupTest {
 
         cleanup.run();
 
-        assertThat(storage.get(key)).isNotNull();
+        assertThat(PhotoFiles.read(storage, key)).isNotNull();
         assertThat(pending(trip)).isTrue();
         long minutes = jdbc.sql("""
                         select (extract(epoch from run_after - deleted_at) / 60)::bigint
@@ -136,7 +138,7 @@ class PhotoCleanupTest {
         }, jdbc, properties);
         failing.run();
 
-        assertThat(storage.get(key)).isNotNull();
+        assertThat(PhotoFiles.read(storage, key)).isNotNull();
         assertThat(pending(trip)).isTrue();
 
         // 실패한 여행은 뒤로 밀린다. 다른 여행은 바로 지워진다.
@@ -145,12 +147,12 @@ class PhotoCleanupTest {
         delete(other);
         makeDue(other);
         cleanup.run();
-        assertThat(storage.get(otherKey)).isNull();
-        assertThat(storage.get(key)).isNotNull();
+        assertThat(PhotoFiles.read(storage, otherKey)).isNull();
+        assertThat(PhotoFiles.read(storage, key)).isNotNull();
 
         makeDue(trip);
         cleanup.run();
-        assertThat(storage.get(key)).isNull();
+        assertThat(PhotoFiles.read(storage, key)).isNull();
         assertThat(pending(trip)).isFalse();
     }
 
@@ -174,7 +176,7 @@ class PhotoCleanupTest {
 
         cleanup.run();
 
-        assertThat(storage.get(second)).isNull();
+        assertThat(PhotoFiles.read(storage, second)).isNull();
         assertThat(pending(trip)).isFalse();
     }
 
@@ -192,7 +194,7 @@ class PhotoCleanupTest {
         assertThat(trips.existsById(trip.id())).isTrue();
         assertThat(pending(trip)).isFalse();
         cleanup.run();
-        assertThat(storage.get(key)).isNotNull();
+        assertThat(PhotoFiles.read(storage, key)).isNotNull();
     }
 
     @Test
@@ -204,7 +206,7 @@ class PhotoCleanupTest {
 
         cleanup.run();
 
-        assertThat(storage.get(key)).isNotNull();
+        assertThat(PhotoFiles.read(storage, key)).isNotNull();
     }
 
     @Test
@@ -213,10 +215,10 @@ class PhotoCleanupTest {
         String[] late = new String[1];
         PhotoService overlapping = new PhotoService(new WrappedStorage(storage) {
             @Override
-            public void put(String key, byte[] bytes, String contentType) {
+            public void put(String key, Path file, String contentType) {
                 // 올리기가 여행을 확인한 뒤, 파일이 들어가기 전에 여행이 지워진다.
                 assertThat(PhotoCleanupTest.this.delete(trip)).hasStatus(HttpStatus.NO_CONTENT);
-                super.put(key, bytes, contentType);
+                super.put(key, file, contentType);
                 late[0] = key;
             }
 
@@ -226,16 +228,29 @@ class PhotoCleanupTest {
             }
         }, photos, trips, jdbc, transaction, properties);
 
-        assertThatThrownBy(() -> overlapping.upload(trip.id(), trip.ownerId(), jpeg()))
+        assertThatThrownBy(() -> overlapping.upload(trip.id(), trip.ownerId(), new ByteArrayInputStream(jpeg())))
                 .isInstanceOfSatisfying(ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_FOUND));
-        assertThat(storage.get(late[0])).isNotNull();
+        assertThat(PhotoFiles.read(storage, late[0])).isNotNull();
 
         makeDue(trip);
         cleanup.run();
 
-        assertThat(storage.get(late[0])).isNull();
+        assertThat(PhotoFiles.read(storage, late[0])).isNull();
         assertThat(pending(trip)).isFalse();
+    }
+
+    @Test
+    @DisplayName("할 일에는 그 여행의 사진 크기의 합이 적힌다. 파일을 지울 때까지 저장소 전체 상한에 센다")
+    void recordsSize() {
+        upload(trip);
+        upload(trip);
+        upload(newTrip());
+
+        delete(trip);
+
+        assertThat(jdbc.sql("select size_bytes from trip_photo_cleanup where trip_id = ?").param(trip.id())
+                .query(Long.class).single()).isEqualTo(2 * 1024);
     }
 
     private record TestTrip(UUID id, long owner, UUID ownerId, String token) {
@@ -267,7 +282,7 @@ class PhotoCleanupTest {
         assertThat(uploaded).hasStatus(HttpStatus.CREATED);
         String key = jdbc.sql("select object_key from photo where id = ?").param(readUuid(uploaded, "$.id"))
                 .query(String.class).single();
-        assertThat(storage.get(key)).isNotNull();
+        assertThat(PhotoFiles.read(storage, key)).isNotNull();
         return key;
     }
 
@@ -294,35 +309,5 @@ class PhotoCleanupTest {
         bytes[1] = (byte) 0xD8;
         bytes[2] = (byte) 0xFF;
         return bytes;
-    }
-
-    /** 실제 저장소에 넘기되 일부만 바꿔 실패를 흉내 낸다. */
-    private static class WrappedStorage implements PhotoStorage {
-
-        private final PhotoStorage real;
-
-        WrappedStorage(PhotoStorage real) {
-            this.real = real;
-        }
-
-        @Override
-        public void put(String key, byte[] bytes, String contentType) {
-            real.put(key, bytes, contentType);
-        }
-
-        @Override
-        public byte[] get(String key) {
-            return real.get(key);
-        }
-
-        @Override
-        public void delete(String key) {
-            real.delete(key);
-        }
-
-        @Override
-        public int deleteTrip(UUID tripId) {
-            return real.deleteTrip(tripId);
-        }
     }
 }
