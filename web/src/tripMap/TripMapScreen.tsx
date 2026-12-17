@@ -371,7 +371,9 @@ export function TripMapScreen({
   const [sheet, setSheet] = useState<SheetSize>(
     showToday ? "expanded" : "collapsed",
   );
-  const sheetDrag = useSheetDrag(sheet, setSheet);
+  /** 지도 위 상태 띠의 아래 끝(px). 띠가 없으면 0이다 */
+  const [statusBottom, setStatusBottom] = useState(0);
+  const sheetDrag = useSheetDrag(sheet, setSheet, statusBottom);
   const [searchOpen, setSearchOpen] = useState(false);
   // 보드 보기(F-07). 데스크톱에만 있다. 지도는 그대로 두고 위를 덮는다(결정 0038).
   const [view, setView] = useState<"map" | "board">("map");
@@ -384,8 +386,6 @@ export function TripMapScreen({
     searchOpen,
     pastePlacing,
   });
-  /** 지도 위 상태 띠의 아래 끝(px). 띠가 없으면 0이다 */
-  const [statusBottom, setStatusBottom] = useState(0);
   const cursorInsets = useCallback(
     (size: { height: number }) =>
       mobileEdgeInsets(layer, sheet, size.height, statusBottom),
@@ -416,7 +416,7 @@ export function TripMapScreen({
         : null;
     },
   });
-  const moveMap = follow.move;
+  const { move: moveMap, afterRelease } = follow;
 
   const ctx: PinWriteContext = useMemo(
     () => ({ participantId: meId, origin: undo.origin }),
@@ -574,29 +574,6 @@ export function TripMapScreen({
     setSearchText("");
     searchBox.setInput("");
   }, [searchBox]);
-
-  // 붙여넣기에서 '지도에서 직접 찍기'를 고른 줄이 있으면 그 줄의 자리로 쓴다(F-11).
-  const placeForPaste = useEffectEvent(
-    (latlng: LatLng) => panel?.type === "paste" && pasteReview.placeAt(latlng),
-  );
-
-  // 우클릭하거나 길게 누르면 그 자리에 직접 핀을 만든다(F-04).
-  useEffect(() => {
-    if (!map || !canEdit) {
-      return;
-    }
-    return map.onContextMenu((latlng) => {
-      if (!isLatLng(latlng)) {
-        return;
-      }
-      clearSearch();
-      if (placeForPaste(latlng)) {
-        return;
-      }
-      const id = createDroppedPin(doc, { position: latlng }, ctx);
-      setPanel({ type: "pin", id });
-    });
-  }, [map, canEdit, doc, ctx, clearSearch]);
 
   // 되돌리기가 효과 없이 끝나면(남이 이미 바꾼 단계) 잠깐 알린다(결정 0017).
   const [undoNote, setUndoNote] = useState<string | null>(null);
@@ -794,6 +771,15 @@ export function TripMapScreen({
     searchBox.setInput(text);
   };
 
+  /**
+   * 휴대폰의 검색 화면을 아무것도 고르지 않고 닫는다. 지도의 미리보기도 지운다.
+   * 미리보기는 누를 수 없고, 지도에는 치우는 단추가 없다. 결과를 골라 닫을 때는 그 자리를 보여 주려고 남긴다
+   */
+  const closeSearch = () => {
+    setSearchOpen(false);
+    clearSearch();
+  };
+
   /** 휴대폰에서 지도를 옮긴 뒤 떠 있을 것이 덮는 자리. 넓은 화면은 가운데로 옮긴다 */
   const coverOf = (view: MapView, next: "card" | "sheet") =>
     mobile
@@ -911,6 +897,38 @@ export function TripMapScreen({
     setPanel({ type: "pin", id: pinId });
   };
 
+  // 붙여넣기에서 '지도에서 직접 찍기'를 고른 줄이 있으면 그 줄의 자리로 쓴다(F-11).
+  const placeForPaste = useEffectEvent(
+    (latlng: LatLng) => panel?.type === "paste" && pasteReview.placeAt(latlng),
+  );
+
+  // 휴대폰에서 방금 찍은 핀이 카드에 가려질 자리면 지도를 옮긴다. 그사이 카드를 닫았으면 그대로 둔다.
+  const revealPin = useEffectEvent((pinId: string) => {
+    if (mobile && panel?.type === "pin" && panel.id === pinId) {
+      openPin(pinId);
+    }
+  });
+
+  // 우클릭하거나 길게 누르면 그 자리에 직접 핀을 만든다(F-04).
+  useEffect(() => {
+    if (!map || !canEdit) {
+      return;
+    }
+    return map.onContextMenu((latlng) => {
+      if (!isLatLng(latlng)) {
+        return;
+      }
+      clearSearch();
+      if (placeForPaste(latlng)) {
+        return;
+      }
+      const id = createDroppedPin(doc, { position: latlng }, ctx);
+      setPanel({ type: "pin", id });
+      // 누르는 동안에는 지도를 옮기지 않는다. 손을 뗀 뒤에 본다(결정 0048).
+      afterRelease(() => revealPin(id));
+    });
+  }, [map, canEdit, doc, ctx, clearSearch, afterRelease]);
+
   /** 붙여넣기를 연다. 앞의 결과에 할 일이 남지 않았으면 입력칸부터 보여 준다 */
   const openPaste = (category?: Category) => {
     setPasteSummary(null);
@@ -994,9 +1012,12 @@ export function TripMapScreen({
       data-layer={mobile ? layer : undefined}
       data-view={board ? "board" : undefined}
       style={
-        sheetDrag.height !== null
-          ? ({ "--sheet-h": `${sheetDrag.height}px` } as CSSProperties)
-          : undefined
+        {
+          ...(mobile ? { "--status-bottom": `${statusBottom}px` } : {}),
+          ...(sheetDrag.height !== null
+            ? { "--sheet-h": `${sheetDrag.height}px` }
+            : {}),
+        } as CSSProperties
       }
     >
       <div className="trip-map">
@@ -1184,7 +1205,7 @@ export function TripMapScreen({
             {hint}
           </p>
         )}
-        {!board && <FollowStatus state={follow.state} onStop={follow.stop} />}
+        <FollowStatus state={follow.state} onStop={follow.stop} />
       </TripStatus>
       <FollowFrame leader={follow.state.leader} />
       {shouldShowStartGuide({
@@ -1276,14 +1297,11 @@ export function TripMapScreen({
               event.key === "Escape" &&
               !(isTextTarget(event.target) && searchText !== "")
             ) {
-              setSearchOpen(false);
+              closeSearch();
             }
           }}
         >
-          <MobileScreenHead
-            title="장소 검색"
-            onBack={() => setSearchOpen(false)}
-          />
+          <MobileScreenHead title="장소 검색" onBack={closeSearch} />
           {panelStatus}
           {searchView}
           <p className="faint">

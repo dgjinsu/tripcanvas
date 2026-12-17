@@ -372,14 +372,16 @@ perf/
 - 배치는 CSS가 한다(`tripMap.css`, `lodging.css`, `index.css`의 휴대폰 구역). 화면 코드는 넓은 화면과 같다. `useIsMobile`로 휴대폰에서만 다른 동작만 고른다.
 - 상태와 계산은 `mobileSheet.ts`의 순수 함수다. 시트 높이와 끌기(`sheetHeights`, `dragSheetHeight`, `snapSheet`), 떠 있는 것(`mobileLayer`), 그날 요약(`daySummary`), 툴바 안내(`toolbarHint`).
 - 휴대폰에서만 그리는 조각은 `MobileChrome.tsx`에 있다. 머리줄, 시트 손잡이, `+`, 화면 머리줄이다. 시트 끌기는 `useSheetDrag`다.
-- 넓은 화면의 왼쪽 카드(`.trip-card`)가 아래 시트다. `data-sheet`가 `collapsed`나 `expanded`다. 시트 높이는 `--sheet-h`이고 끄는 동안은 `.trip-screen`의 인라인 스타일로 넣는다.
+- 넓은 화면의 왼쪽 카드(`.trip-card`)가 아래 시트다. `data-sheet`가 `collapsed`나 `expanded`다. 시트 높이는 `--sheet-h`이고 끄는 동안은 `.trip-screen`의 인라인 스타일로 넣는다. 펼친 높이는 CSS와 `sheetHeights`가 같은 식으로 센다. 상태 띠의 아래 끝은 `--status-bottom`이다. 하나를 고치면 같이 고친다.
 - `.trip-screen`의 `data-layer`가 지금 떠 있는 것이다(`sheet`, `card`, `screen`, `placing`). 가려진 것은 CSS로 숨기기만 한다. 언마운트하지 않아 초안과 상태가 남는다.
 - 오른쪽 패널(`.trip-panel`)은 아래 카드, 넓은 패널(`.wide`, `.lodging-wide`, `.pin-page-panel`, `.screen`)은 화면 가득이다. 새 패널을 만들면 이 둘 중 하나에 넣는다.
 - 휴대폰에서는 동선 끌기 손잡이를 그리지 않는다. 동선은 보기만 한다.
 - 화면 가득 여는 패널은 지도 위 상태 띠를 덮는다. 패널 첫머리에 `PanelStatus`를 둬 끊김과 보기 전용을 알린다. 이 띠가 있으면 지도 위 띠(`.trip-status`)는 숨긴다. 핀 페이지는 끊김을 스스로 알리므로 보기 전용만 둔다.
 - 휴대폰의 툴바 안내(`toolbarHint`)는 툴바가 아니라 `TripStatus` 안에 끊김 띠와 쌓아 보여 준다.
 - 화면 밖에 있는 남의 커서 이름표는 `mobileEdgeInsets`로 머리줄과 아래에 뜬 것을 피해 붙인다. 이름표는 누를 수 있어 겹치면 단추를 가로챈다. 지도 위 띠가 있으면 그 아래에 둔다(`TripStatus`의 `onBottom`). 둘 높이가 없으면 `null`을 돌려주고 이름표를 감춘다.
-- 핀으로 옮길 때는 `mobilePinPadding`으로 덮인 만큼 비운다. 지도의 핀을 누르면 `isPinClear`가 거짓일 때만 지도를 옮기고, 남을 따라가는 중이면 옮기지 않는다.
+- 넓은 화면은 `EDGE_INSETS`를 쓴다. 아래는 툴바 위에 붙인다. 툴바 높이를 바꾸면 같이 고친다.
+- 휴대폰 검색을 고르지 않고 닫으면(`closeSearch`) 미리보기를 지운다. 결과를 골라 닫으면 남긴다.
+- 핀으로 옮길 때는 `mobilePinPadding`으로 덮인 만큼 비운다. 지도의 핀을 누르면 `isPinClear`가 거짓일 때만 지도를 옮기고, 남을 따라가는 중이면 옮기지 않는다. 길게 눌러 만든 핀은 `useFollow`의 `afterRelease`로 손을 뗀 뒤에 본다.
 - 처음 지도를 맞출 때는 `sheetFitPadding`으로 시트가 덮는 만큼 아래를 비운다. 펼친 시트(오늘 모드)도 셈에 넣는다.
 - 휴대폰 화면 테스트는 `TripMapScreen.mobile.test.tsx`다. `matchMedia`를 바꿔 끼운다. jsdom은 CSS를 모르니 숨긴 요소도 DOM에 있다.
 - 실제 배치는 브라우저 도구의 `resize_window`(mobile 프리셋)로 본다.

@@ -92,6 +92,11 @@ export interface FollowSession {
   stop(): void;
   /** 저절로 멈췄다는 안내를 닫는다 */
   clearStopped(): void;
+  /**
+   * 지도를 누르던 손을 다 떼고 RELEASE_DELAY_MS 뒤에 한 번 부른다. 누르는 동안에는 지도를 옮기지 않으려고 쓴다.
+   * 마지막에 맡긴 것만 부른다. 그 전에 사람이 지도를 움직이면 부르지 않는다
+   */
+  afterRelease: (run: () => void) => void;
   readonly move: MapMoves;
 }
 
@@ -135,6 +140,8 @@ export function createFollowSession(options: {
   /** 지도를 누르고 있는 포인터. 손가락 하나를 떼도 남은 손가락이 있으면 누르는 중이다 */
   const pressed = new Set<number>();
   let releaseTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 손을 뗀 뒤에 부를 것 */
+  let released: (() => void) | null = null;
 
   const setState = (patch: Partial<FollowState>) => {
     const next = { ...state, ...patch };
@@ -214,6 +221,16 @@ export function createFollowSession(options: {
           }
         : null,
     );
+  };
+
+  const waitRelease = () => {
+    releaseTimer = setTimeout(() => {
+      releaseTimer = null;
+      apply();
+      const run = released;
+      released = null;
+      run?.();
+    }, RELEASE_DELAY_MS);
   };
 
   const readLeaderView = () => {
@@ -350,7 +367,10 @@ export function createFollowSession(options: {
         },
       });
       glide = createMapGlide(next);
-      const offUser = next.onUserMove(() => end(null));
+      const offUser = next.onUserMove(() => {
+        released = null;
+        end(null);
+      });
 
       // 핀과 지도를 누르는 동안은 지도를 옮기지 않는다. 핀이 이벤트를 멈추므로 캡처 단계에서 받는다.
       const onDown = (event: PointerEvent) => {
@@ -368,10 +388,7 @@ export function createFollowSession(options: {
         if (!pressed.delete(event.pointerId) || pressed.size > 0) {
           return;
         }
-        releaseTimer = setTimeout(() => {
-          releaseTimer = null;
-          apply();
-        }, RELEASE_DELAY_MS);
+        waitRelease();
       };
       // 창 밖에서 손을 떼면 pointerup이 오지 않는다. 누르지 않은 채 움직이면 뗀 것으로 본다.
       const onMove = (event: PointerEvent) => {
@@ -406,6 +423,7 @@ export function createFollowSession(options: {
           clearTimeout(releaseTimer);
           releaseTimer = null;
         }
+        released = null;
         pressed.clear();
         setState({ followers: [] });
       };
@@ -451,6 +469,16 @@ export function createFollowSession(options: {
     stop: () => end(null),
 
     clearStopped: () => setState({ stopped: null }),
+
+    afterRelease(run) {
+      if (!map) {
+        return;
+      }
+      released = run;
+      if (pressed.size === 0 && releaseTimer === null) {
+        waitRelease();
+      }
+    },
 
     move: {
       fitFirst(positions, padding) {
