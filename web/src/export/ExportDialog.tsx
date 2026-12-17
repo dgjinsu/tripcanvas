@@ -133,7 +133,7 @@ export function ExportDialog({
                 <span className="sub small">
                   {events.length === 0
                     ? "Day에 장소를 넣거나 숙소를 정하면 받을 수 있어요."
-                    : "방문 시각이 없는 장소는 그날의 종일 일정에 모아 적어요. 다시 받아 넣으면 같은 일정을 덮어써요."}
+                    : "방문 시각이 없는 장소는 그날의 종일 일정에 모아 적어요. 다시 넣으면 같은 일정이 바뀌어요. 앱에 따라 하나 더 생길 수도 있어요."}
                 </span>
               </div>
               <button

@@ -121,13 +121,13 @@ describe("글로 복사", () => {
         "3월 14일(일) – 16일(화) · 부산",
         "",
         "[Day 1 · 3월 14일(일)]",
-        "1. 08:30 파도카페 (1시간 30분 머물기)",
+        "1. 08:30 부산 파도카페 (1시간 30분 머물기)",
         "   메모: 주차가 안 돼요",
         "   https://place.map.kakao.com/9a",
         "2. 바다 계단 (빨라도 10:00 도착)",
         `   https://map.kakao.com/link/map/${encodeURIComponent("바다 계단")},35.1,129.2`,
         "3. 18:00 정할 자리: 저녁 밥집",
-        "묵는 숙소: 달빛스테이",
+        "묵는 숙소: 부산 달빛스테이",
         "   https://place.map.kakao.com/9h",
         "",
         "[Day 2 · 3월 15일(월)]",
@@ -171,24 +171,29 @@ describe("글로 복사", () => {
 });
 
 describe("내보낼 이름(결정 0007)", () => {
-  it("카카오 핀은 사람이 쓴 이름, 없으면 지역을 뗀 검색어를 쓴다", () => {
+  it("카카오 핀은 사람이 쓴 이름, 없으면 검색어를 쓴다", () => {
     const { itinerary } = exported((w) => {
       w.kakao("a", "부산 스타벅스", 1);
       w.kakao("b", "부산 스타벅스", 1, { name: "우리 만나는 곳" });
       w.dropped("c", null, 1);
     });
     expect(itinerary.days[0]?.stops.map((s) => [s.name, s.where])).toEqual([
-      ["스타벅스", "부산 스타벅스"],
+      ["부산 스타벅스", "부산 스타벅스"],
       ["우리 만나는 곳", "부산 스타벅스"],
       ["이름 없는 장소", "이름 없는 장소"],
     ]);
   });
 
   it("지역은 낱말이 통째로 같을 때만 뗀다", () => {
-    expect(withoutRegion("부산  자갈치시장", "부산")).toBe("자갈치시장");
+    expect(withoutRegion("부산  해운대 파도호텔", "부산")).toBe(
+      "해운대 파도호텔",
+    );
+    expect(withoutRegion("부산 타워", "부산")).toBe("부산 타워");
     expect(withoutRegion("부산역", "부산")).toBe("부산역");
     expect(withoutRegion("부산", "부산")).toBe("부산");
-    expect(withoutRegion("제주 시 흑돼지", " 제주  시 ")).toBe("흑돼지");
+    expect(withoutRegion("제주 시 흑돼지 골목", " 제주  시 ")).toBe(
+      "흑돼지 골목",
+    );
     expect(withoutRegion("서울 숲", "")).toBe("서울 숲");
   });
 
@@ -200,7 +205,7 @@ describe("내보낼 이름(결정 0007)", () => {
       w.choose("s", "p");
     });
     expect(event("place-s")).toMatchObject({
-      summary: "횟집",
+      summary: "부산 횟집",
       url: "https://place.map.kakao.com/9p",
       tentative: false,
     });
@@ -272,8 +277,18 @@ describe("캘린더 일정", () => {
       w.stay("h", "부산 달빛스테이", [1, 2]);
     });
     expect(events.map((e) => [e.uid, e.start, e.end, e.summary])).toEqual([
-      ["night-1@t-1.tripcanvas", "20270314", "20270315", "숙소: 달빛스테이"],
-      ["night-2@t-1.tripcanvas", "20270315", "20270316", "숙소: 달빛스테이"],
+      [
+        "night-1@t-1.tripcanvas",
+        "20270314",
+        "20270315",
+        "숙소: 부산 달빛스테이",
+      ],
+      [
+        "night-2@t-1.tripcanvas",
+        "20270315",
+        "20270316",
+        "숙소: 부산 달빛스테이",
+      ],
     ]);
     expect(file).toContain("DTSTART;VALUE=DATE:20270314\r\n");
   });

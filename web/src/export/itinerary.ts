@@ -83,14 +83,15 @@ const noTime = (): LegTime => ({ kind: "unknown" });
 const oneLine = (text: string) => text.trim().replace(/\s+/g, " ");
 
 /**
- * 검색어에서 앞에 붙은 여행 지역을 뗀다(결정 0040). "부산 스타벅스" → "스타벅스".
- * 낱말이 통째로 같을 때만 뗀다. "부산역"은 그대로다.
+ * 검색어에서 앞에 붙은 여행 지역을 뗀다(결정 0040). "부산 해운대 파도호텔" → "해운대 파도호텔".
+ * 한 낱말만 남으면 떼지 않는다. "부산 타워"가 "타워"가 되면 알아볼 수 없다. "부산역"도 그대로다.
  */
 export function withoutRegion(query: string, region: string): string {
   const text = oneLine(query);
   const prefix = `${oneLine(region)} `;
-  return prefix !== " " && text.startsWith(prefix)
-    ? text.slice(prefix.length)
+  const rest = text.slice(prefix.length);
+  return prefix !== " " && text.startsWith(prefix) && rest.includes(" ")
+    ? rest
     : text;
 }
 
