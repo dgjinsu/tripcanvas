@@ -100,9 +100,62 @@ export function SlotCandidates({
           )}
         </div>
       ) : (
-        <span className="field-label" tabIndex={-1} data-focus-next>
-          후보 {rows.length}곳
-        </span>
+        <div className="row spread">
+          <span className="field-label" tabIndex={-1} data-focus-next>
+            후보 {rows.length}곳
+          </span>
+          {canEdit && (
+            <button
+              type="button"
+              className="btn small slot-add-toggle"
+              aria-expanded={adding}
+              onClick={() => {
+                setFilter("");
+                setAdding(!adding);
+              }}
+            >
+              {adding ? "다 골랐어요" : "후보 고르기"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {canEdit && choice === null && adding && (
+        <div className="slot-options" role="group" aria-label="넣을 장소">
+          {options.length > FILTER_FROM && (
+            <input
+              id={`${id}-filter`}
+              className="input"
+              value={filter}
+              aria-label="장소 이름으로 거르기"
+              placeholder="이름으로 찾기"
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          )}
+          <div className="category-picks">
+            {shown.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                className="category-pick"
+                aria-pressed={picked.has(option.id)}
+                onClick={() =>
+                  actions.pick(slot.id, option.id, !picked.has(option.id))
+                }
+              >
+                <CategoryIcon category={option.category} />
+                <span className="slot-option-name">{option.label}</span>
+              </button>
+            ))}
+          </div>
+          {options.length > 0 && shown.length === 0 && (
+            <span className="faint">그런 이름의 장소가 없어요.</span>
+          )}
+          <span className="faint">
+            새 장소는 검색이나 붙여넣기로 넣은 뒤, 그 장소 카드에서 이 자리를
+            골라요.
+          </span>
+        </div>
       )}
 
       {tie.length > 0 && (
@@ -170,59 +223,6 @@ export function SlotCandidates({
             ? "아직 후보가 없어요. 넣어 둔 장소에서 골라 주세요."
             : "아직 후보가 없어요."}
         </span>
-      )}
-
-      {canEdit && choice === null && (
-        <>
-          <button
-            type="button"
-            className="btn small slot-add-toggle"
-            aria-expanded={adding}
-            onClick={() => {
-              setFilter("");
-              setAdding(!adding);
-            }}
-          >
-            {adding ? "다 골랐어요" : "후보 고르기"}
-          </button>
-          {adding && (
-            <div className="slot-options" role="group" aria-label="넣을 장소">
-              {options.length > FILTER_FROM && (
-                <input
-                  id={`${id}-filter`}
-                  className="input"
-                  value={filter}
-                  aria-label="장소 이름으로 거르기"
-                  placeholder="이름으로 찾기"
-                  onChange={(e) => setFilter(e.target.value)}
-                />
-              )}
-              <div className="category-picks">
-                {shown.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    className="category-pick"
-                    aria-pressed={picked.has(option.id)}
-                    onClick={() =>
-                      actions.pick(slot.id, option.id, !picked.has(option.id))
-                    }
-                  >
-                    <CategoryIcon category={option.category} />
-                    <span className="slot-option-name">{option.label}</span>
-                  </button>
-                ))}
-              </div>
-              {options.length > 0 && shown.length === 0 && (
-                <span className="faint">그런 이름의 장소가 없어요.</span>
-              )}
-              <span className="faint">
-                새 장소는 검색이나 붙여넣기로 넣은 뒤, 그 장소 카드에서 이
-                자리를 골라요.
-              </span>
-            </div>
-          )}
-        </>
       )}
     </div>
   );

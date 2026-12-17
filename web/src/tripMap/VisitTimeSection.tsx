@@ -38,7 +38,7 @@ export function VisitTimeSection({
       <TimeField
         label="방문 시각"
         value={at}
-        note="예약처럼 시각이 정해진 곳에 적어요"
+        note={at === null ? "예약처럼 시각이 정해진 곳에 적어요" : ""}
         onCommit={onCommit}
       >
         {at !== null && (

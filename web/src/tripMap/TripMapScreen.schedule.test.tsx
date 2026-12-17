@@ -418,7 +418,8 @@ describe("하루 시간표", () => {
       { phone: true, now: Date.parse("2027-03-15T12:00:00+09:00") },
     );
     const card = screen.getByRole("group", { name: "다음 장소" });
-    expect(card.textContent).toContain("계획 빨라도 10:00 도착");
+    // 숙소에서 가는 시간을 몰라 새로 아는 것이 없다. 나선 시각을 되풀이하지 않는다.
+    expect(card.textContent).not.toContain("빨라도");
     const list = screen.getByRole("list", { name: "오늘 동선" });
     expect(list.textContent).toContain("10:00 출발");
     expect(list.textContent).toContain("빨라도 11:00 도착");
@@ -466,7 +467,6 @@ describe("방문 시각", () => {
     fireEvent.keyDown(visitField(), { key: "Enter" });
     expect(visitOf(doc, id)).toBe(1080);
     expect(rowOf("가")).toContain("방문 시각 18:00");
-    expect(rowOf("가")).not.toContain("시간 안 적음");
     expect(readDayStarts(doc, 3).size).toBe(0);
 
     await userEvent.click(

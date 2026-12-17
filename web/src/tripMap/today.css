@@ -156,21 +156,6 @@
 }
 
 /* 시각 칸. 폭을 고정해 숫자가 세로로 맞는다 */
-.today-time {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  width: 42px;
-  color: var(--text-sub);
-  font-variant-numeric: tabular-nums;
-  line-height: 18px;
-}
-
-.today-time.fixed {
-  color: var(--text);
-  font-weight: 700;
-}
-
 .today-time-note {
   color: var(--text-faint);
   font-size: 11px;
@@ -182,13 +167,13 @@
   padding: 6px 0;
 }
 
-/* 구간 거리는 이름 줄에 맞춘다: 번호 26 + 사이 8. 시각 칸이 있으면 42 + 8을 더한다 */
-.today-list .route-gap {
-  padding-left: 34px;
+/* 번호를 잇는 선의 자리(tripMap.css의 --route-axis). 번호 반 13. 시각 칸이 있으면 48 + 8을 더한다 */
+.today-list {
+  --route-axis: 13px;
 }
 
-.today-timed .route-gap {
-  padding-left: 84px;
+.today-timed {
+  --route-axis: 69px;
 }
 
 .today-done strong {

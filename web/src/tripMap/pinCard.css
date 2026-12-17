@@ -1,0 +1,197 @@
+/* 핀 카드(F-05, F-12). 자주 하는 일을 위에 두고, 머리는 밀어도 위에 남는다 */
+
+/* 카드를 열면 낭독기를 위해 패널이 코드로 초점을 받는다. 그때 카드 전체에 테두리를 두르지 않는다 */
+.trip-panel:has(> .pin-card):focus-visible {
+  outline: none;
+}
+
+.card.pin-card {
+  gap: 14px;
+  padding: 0 16px 14px;
+}
+
+.pin-card-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 0 -16px;
+  padding: 12px 8px 10px 16px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 14px 14px 0 0;
+  background: var(--card);
+}
+
+.pin-card-titles {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.btn.pin-card-page {
+  height: 36px;
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.btn.pin-card-page:hover {
+  border-color: var(--accent);
+}
+
+.pin-card .field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pin-card .field-label {
+  margin-bottom: 0;
+}
+
+.pin-card .input {
+  height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+/* 한 줄 칸은 이름표를 왼쪽에 두어 높이를 줄인다 */
+.pin-card div.field,
+.stay-head {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.pin-card div.field > .field-label,
+.stay-head > .field-label,
+.pin-card-times .schedule-start > .field-label {
+  flex: none;
+  width: 64px;
+}
+
+.pin-card div.field > .input,
+.stay-head > .input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+.stay-head > .field-error {
+  flex-basis: 100%;
+}
+
+.pin-card fieldset.field .field-label {
+  margin-bottom: 6px;
+}
+
+.pin-card-voters {
+  flex: 1;
+  min-width: 0;
+  gap: 4px 8px;
+}
+
+.pin-card-times {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pin-card-times .category-pick {
+  height: 28px;
+  padding: 0 9px;
+}
+
+/* 장소 정보는 자주 고치지 않는다. 줄로 나눠 아래에 둔다 */
+.pin-card-info {
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.pin-card-info > h3.field-label {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.pin-card-info .pin-facts {
+  grid-template-columns: 64px 1fr;
+  column-gap: 8px;
+}
+
+/* 되돌리고 지우는 단추. 글만 두어 위의 일보다 눈에 덜 띈다 */
+.pin-card-undo,
+.pin-card-delete {
+  flex: none;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pin-card-undo {
+  margin: -4px -6px;
+  color: var(--text-sub);
+  text-decoration: underline;
+}
+
+.pin-card-delete {
+  align-self: flex-end;
+  margin-right: -6px;
+  color: var(--danger-text);
+}
+
+.pin-card-delete:hover {
+  background: var(--danger-bg);
+}
+
+.confirmed-box .pin-card-undo:hover {
+  color: var(--text);
+}
+
+.btn.pin-card-cancel {
+  align-self: flex-start;
+}
+
+@media (max-width: 767px) {
+  .trip-screen .trip-panel > .card.pin-card {
+    padding-top: 0;
+  }
+
+  .pin-card-head {
+    border-radius: 16px 16px 0 0;
+  }
+
+  .btn.pin-card-page,
+  .btn.pin-card-cancel,
+  .pin-card .input,
+  .pin-card-times .category-pick,
+  .pin-card-undo,
+  .pin-card-delete {
+    height: 44px;
+  }
+
+  .pin-card .input {
+    font-size: 16px;
+  }
+
+  .pin-card-times .category-pick {
+    padding: 0 12px;
+  }
+
+  .pin-card-undo {
+    margin-block: -12px;
+  }
+
+  .pin-card-delete {
+    padding-inline: 12px;
+  }
+}

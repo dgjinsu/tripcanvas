@@ -259,13 +259,6 @@
   gap: 6px;
 }
 
-/* 핀 카드 */
-.pin-card .field {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
 .field-label {
   margin-bottom: 4px;
   padding: 0;

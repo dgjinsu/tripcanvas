@@ -182,7 +182,7 @@ export function PinComments({
           })}
         </ul>
       ) : (
-        <span className="faint">아직 댓글이 없어요.</span>
+        !canEdit && <span className="faint">아직 댓글이 없어요.</span>
       )}
       {canEdit && (
         <form

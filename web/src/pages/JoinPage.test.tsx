@@ -94,9 +94,8 @@ describe("입장 화면", () => {
       matches: query === "(pointer: fine)",
     }));
     setup({ "GET /api/invites/code-a": invite() });
-    expect(await screen.findByLabelText("지도에 보일 이름")).toBe(
-      document.activeElement,
-    );
+    const name = await screen.findByLabelText("지도에 보일 이름");
+    await waitFor(() => expect(document.activeElement).toBe(name));
   });
 
   it("보기용 링크면 보기 전용으로 들어간다고 알린다", async () => {
