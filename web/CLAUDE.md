@@ -13,7 +13,7 @@
 | `npm run build` | 타입 검사 후 `dist/`로 빌드 |
 | `npm run preview` | 빌드 결과를 띄워 보기 |
 | `npm test` | Vitest 한 번 실행 |
-| `npm run e2e` | 숙소 고르기 E2E 한 번 실행. 아래 'E2E'를 본다 |
+| `npm run e2e` | 브라우저 E2E 두 장면 실행. 아래 'E2E'를 본다 |
 | `npm run perf` | 핀 300개, 접속 10대로 화면 속도 재기. 아래 '성능 재기'를 본다 |
 | `npm run lint` | ESLint와 Prettier 검사 |
 | `npm run format` | Prettier로 고치기 |
@@ -75,11 +75,13 @@ src/
   *.test.ts(x)    테스트. 소스 옆에 둔다
 e2e/
   lodging.e2e.ts  숙소 고르기 장면
+  owner.e2e.ts    로그인과 여행 관리 장면
+  browser.ts      두 장면이 같이 쓰는 브라우저 열기와 입장
   stack.ts        DB와 서버를 띄우고 치운다(Playwright globalSetup)
   settings.ts     E2E 포트와 가짜 값
   seed.ts         여행과 초대를 테스트 DB에 넣기
   vite.config.ts  E2E용 화면 설정
-  fakes/          가짜 카카오 로컬 서버, 가짜 지도 SDK, 지어낸 장소
+  fakes/          가짜 카카오 서버(로그인, 장소 검색), 가짜 지도 SDK, 지어낸 장소
 perf/
   pins300.perf.ts 재는 장면과 기기(데스크톱, 느린 노트북, 휴대폰)
   trip.ts         핀 300개와 표, 동선, 숙소가 든 여행 만들기
@@ -225,7 +227,8 @@ perf/
   - 만든 사람에게만 링크, 링크 새로 만들기·켜고 끄기, 내보내기, 여행 삭제가 있다. `TripView`가 초대 코드를 받으면 만든 사람으로 보고 `OwnerTools`(`tripManage.ts`)를 넘긴다.
   - 참여자 줄은 `trip/members.ts`의 `buildMemberRows`로 만든다. 내보낸 사람(`removed`)은 빼고 나를 맨 앞에 둔다. 접속 여부는 접속 상태의 참여자 id(`useOnlineIds`)로 본다.
   - 내보내기와 여행 삭제는 한 번 더 묻는다. 여행을 지우면 이 기기의 토큰과 초대 코드를 지우고 첫 화면으로 간다.
-  - 내보낸 사람의 화면은 실시간 서버가 문서 연결을 닫는다. 다시 인증할 때 `permission-denied`를 받아 토큰을 버린다.
+  - 내보낸 사람의 화면은 실시간 서버가 문서 연결을 닫는다. 다시 인증할 때 `permission-denied`를 받아 토큰을 버린다. 입장 화면은 거절된 토큰의 참여자가 목록에 없으면 내보낸 사람으로 보고 "처음 왔어요"를 연다(`JoinRedirectState.rejectedId`).
+  - 내보낸 사람의 색은 서버가 계속 차지하지만 초대의 참여자 목록에는 없다. 입장 화면은 `COLOR_TAKEN`을 받은 색을 쓰는 색으로 적어 둔다(`refusedColors`).
   - 내보내면 만든 사람이 접속 상태에 `tripRevision`을 보낸다. 다른 기기는 여행과 함께 참여자 목록도 다시 받는다.
   - 참여자의 `removed`는 이름을 찾는 데만 쓴다. 참여자 목록과 아바타에서는 뺀다.
 - `TripMapScreen`이 문서, 접속 상태, 검색, 지도를 잇는다. 계산은 `pinViews.ts`, 구독은 `stores.ts`에 두고 테스트한다.
@@ -440,17 +443,18 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 
 ## E2E (`e2e/`)
 
-브라우저 E2E는 숙소 고르기 장면 하나만 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에 있다.
+브라우저 E2E는 숙소 고르기와 여행 관리, 장면 두 개만 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에, 가짜 카카오 로그인은 [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)에 있다.
 
 - 처음 한 번은 `web/`과 `realtime/`에서 `npm ci`를 하고, `web/`에서 `npx playwright install --only-shell chromium`으로 브라우저를 받는다. Docker가 켜져 있고 JDK 21이 있어야 한다.
 - `npm run e2e`가 PostgreSQL 컨테이너, 가짜 카카오, API 서버, 실시간 서버, 화면을 띄우고 끝나면 치운다. 개발 DB와 루트 `.env`는 쓰지 않는다.
 - 포트는 화면 5177, API 8094, 실시간 1244, 가짜 카카오 8194, DB 5444다. 이미 쓰고 있으면 시작하지 않는다.
+- 한 장면만 돌릴 때는 `npm run e2e -- owner`처럼 파일 이름을 준다.
 - 실패하면 `npx playwright show-report`로 trace와 화면 사진을 본다. 서버 로그는 `e2e/logs/`에 있다.
 - 파일 이름은 `*.e2e.ts`다. Vitest는 `src/`의 `*.test.ts(x)`만 돌린다.
 - 요소는 역할과 이름으로 찾는다. 고정된 시간을 기다리지 않고 화면 상태를 기다린다.
 - 화면 글을 바꾸면 이 테스트의 글도 같이 바꾼다.
 - 카카오 SDK에서 새로 쓰는 것이 생기면 `kakao.d.ts`와 함께 `e2e/fakes/kakaoMapSdk.js`에도 더한다.
-- 새 바깥 주소를 부르면 테스트가 실패한다. `lodging.e2e.ts`의 `replaceOutside`에 가짜를 더한다.
+- 새 바깥 주소를 부르면 테스트가 실패한다. `browser.ts`의 `replaceOutside`에 가짜를 더한다.
 
 ## 성능 재기 (`perf/`)
 
