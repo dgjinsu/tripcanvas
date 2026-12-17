@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { isChatKey, hearsSingleKey } from "./shortcutKeys";
+import { setSingleKeys } from "./shortcutSetting";
 
 type ChatKeyEvent = Parameters<typeof isChatKey>[0];
 
@@ -26,6 +27,7 @@ function put(html: string): Element {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  setSingleKeys(true);
 });
 
 describe("글자 하나짜리 단축키", () => {
@@ -80,6 +82,13 @@ describe("커서 채팅을 여는 키", () => {
     '<div role="dialog"><button data-target></button></div>',
   ])("%s에서는 열지 않는다", (html) => {
     expect(isChatKey(key({ target: put(html) }))).toBe(false);
+  });
+
+  it("한 글자 키를 꺼 두었으면 열지 않는다", () => {
+    setSingleKeys(false);
+    expect(isChatKey(key())).toBe(false);
+    setSingleKeys(true);
+    expect(isChatKey(key())).toBe(true);
   });
 
   it("다른 글자와 ?는 아니다", () => {

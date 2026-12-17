@@ -2,11 +2,14 @@
 export function VoteButton({
   voted,
   label,
+  hint,
   onVote,
 }: {
   voted: boolean;
   /** 목록처럼 장소가 여럿인 자리에서 단추 이름에 넣을 장소 이름 */
   label?: string;
+  /** 단축키를 알리는 툴팁 */
+  hint?: string | undefined;
   onVote: (on: boolean) => void;
 }) {
   const text = voted ? "투표함" : "투표";
@@ -16,6 +19,7 @@ export function VoteButton({
       className={voted ? "btn small vote voted" : "btn small vote"}
       aria-pressed={voted}
       aria-label={label === undefined ? undefined : `${label}에 ${text}`}
+      title={hint}
       onClick={() => onVote(!voted)}
     >
       <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">

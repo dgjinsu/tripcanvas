@@ -129,6 +129,8 @@ import { SearchBox } from "./SearchBox";
 import { StartGuide } from "./StartGuide";
 import { shouldShowStartGuide } from "./emptyTrip";
 import { TripBoard } from "./TripBoard";
+import { ShortcutHelp, ShortcutHelpButton } from "./ShortcutHelp";
+import { isDialogOpen } from "./shortcutKeys";
 import { PanelStatus, TripStatus } from "./TripStatus";
 import {
   buildCandidateRows,
@@ -170,6 +172,7 @@ import { useCursorChat } from "./useCursorChat";
 import { useFollow } from "./useFollow";
 import { useIsMobile } from "./useIsMobile";
 import { useRouteDrag } from "./useRouteDrag";
+import { useShortcuts } from "./useShortcuts";
 import { useSheetDrag } from "./useSheetDrag";
 import { useToday } from "./useToday";
 
@@ -616,7 +619,7 @@ export function TripMapScreen({
       if (onChatKey(event)) {
         return;
       }
-      const action = canEdit ? undoKeyAction(event) : null;
+      const action = canEdit && !isDialogOpen() ? undoKeyAction(event) : null;
       if (action) {
         event.preventDefault();
         runUndo(action);
@@ -950,6 +953,35 @@ export function TripMapScreen({
     setPanel({ type: "paste", ...(category ? { category } : {}) });
   };
 
+  // 한 글자 단축키(결정 0057). 단추가 하는 일을 부르기만 한다. 붙여넣기를 닫으면 적던 글이 사라져서 P와 L은 닫지 않는다.
+  const cardVoted = (votes.get(selectedPin?.id ?? "") ?? []).some(
+    (v) => v.participantId === meId,
+  );
+  const shortcuts = useShortcuts({
+    mobile,
+    canEdit,
+    board,
+    pageOpen: panel?.type === "page",
+    tabs: [...days.map((d) => d.number), CANDIDATES_TAB],
+    candidatesTab: CANDIDATES_TAB,
+    tab,
+    onTab: setTab,
+    onView: setView,
+    onPaste: () => panel?.type !== "paste" && openPaste(),
+    onLodging: () =>
+      panel?.type !== "lodging" && panel?.type !== "paste" && toggleLodging(),
+    onVote:
+      selectedPin && selectedPin.confirmed === undefined
+        ? () => {
+            voteRow(selectedPin.id, !cardVoted);
+            const label = pinLabel(selectedPin, places);
+            return cardVoted
+              ? `${label} 투표를 취소했어요.`
+              : `${label}에 투표했어요.`;
+          }
+        : null,
+  });
+
   const renderToday = (day: TripDay) => {
     const plan = dayPlan(route, lodging, day.number);
     return (
@@ -991,6 +1023,7 @@ export function TripMapScreen({
     <button
       type="button"
       className="btn"
+      title={shortcuts.hint("board")}
       onClick={() => setView(board ? "map" : "board")}
     >
       {board ? "지도 보기" : "보드 보기"}
@@ -1500,6 +1533,7 @@ export function TripMapScreen({
               setPinCategory(doc, selectedPin.id, category, undo.origin)
             }
             onVote={(on) => voteRow(selectedPin.id, on)}
+            voteHint={shortcuts.hint("vote")}
             onConfirm={(day) =>
               confirmPin(doc, selectedPin.id, day, {
                 participantId: meId,
@@ -1545,11 +1579,13 @@ export function TripMapScreen({
             type="button"
             className="btn"
             aria-expanded={panel?.type === "lodging"}
+            title={shortcuts.hint("lodging")}
             onClick={() => toggleLodging()}
           >
             숙소
           </button>
           {viewToggle}
+          <ShortcutHelpButton shortcuts={shortcuts} />
         </div>
       )}
       {(canEdit || mobile) && (
@@ -1560,6 +1596,7 @@ export function TripMapScreen({
                 type="button"
                 className="btn"
                 disabled={!canUndo}
+                title={shortcuts.hint("undo")}
                 onClick={() => runUndo("undo")}
               >
                 되돌리기
@@ -1568,6 +1605,7 @@ export function TripMapScreen({
                 type="button"
                 className="btn"
                 disabled={!canRedo}
+                title={shortcuts.hint("redo")}
                 onClick={() => runUndo("redo")}
               >
                 다시 하기
@@ -1576,6 +1614,7 @@ export function TripMapScreen({
                 type="button"
                 className="btn"
                 aria-expanded={panel?.type === "paste"}
+                title={shortcuts.hint("paste")}
                 onClick={() =>
                   panel?.type === "paste" ? setPanel(null) : openPaste()
                 }
@@ -1588,11 +1627,13 @@ export function TripMapScreen({
             type="button"
             className="btn"
             aria-expanded={panel?.type === "lodging"}
+            title={shortcuts.hint("lodging")}
             onClick={() => toggleLodging()}
           >
             숙소
           </button>
           {viewToggle}
+          {!mobile && <ShortcutHelpButton shortcuts={shortcuts} />}
           {!mobile && (
             <span className="faint" role="status">
               {hint}
@@ -1609,6 +1650,7 @@ export function TripMapScreen({
           )}
         </div>
       )}
+      <ShortcutHelp shortcuts={shortcuts} canEdit={canEdit} />
     </div>
   );
 }

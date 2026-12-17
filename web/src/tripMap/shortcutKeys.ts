@@ -1,4 +1,5 @@
-// 한 글자 단축키를 들을 때인지 정한다. 커서 채팅의 `/`도 여기서 알아본다(결정 0056).
+// 한 글자 단축키를 들을 때인지 정한다(결정 0057). 커서 채팅의 `/`도 여기서 알아본다(결정 0056).
+import { singleKeysOn } from "./shortcutSetting";
 import { isTextTarget } from "./undoKeys";
 
 export interface SingleKeyEvent {
@@ -38,13 +39,14 @@ export function hearsSingleKey(event: SingleKeyEvent): boolean {
 const OWN_KEYS = '[role="dialog"], .pin-page-panel';
 
 /**
- * 커서 채팅을 여는 `/`인가.
+ * 커서 채팅을 여는 `/`인가. 한 글자 키를 꺼 두었으면 듣지 않는다.
  * 자판마다 `/`의 자리가 달라 글자(key)로 본다. 한글 입력기가 키를 먼저 가져가면 key가 "Process"라 자리(code)로 본다.
  */
 export function isChatKey(
   event: SingleKeyEvent & { key: string; code: string; shiftKey: boolean },
 ): boolean {
   return (
+    singleKeysOn() &&
     hearsSingleKey(event) &&
     !(event.target instanceof Element && event.target.closest(OWN_KEYS)) &&
     (event.key === "/" ||
