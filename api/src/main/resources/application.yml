@@ -68,6 +68,9 @@ tripcanvas:
     # 이동 시간(결정 0050). 카카오 길찾기를 종류(걷기, 대중교통)마다 하루에 부르는 횟수다. 넘으면 429 ROUTE_QUOTA_EXCEEDED다.
     # 무료는 종류마다 하루 1,000건이다. 유료 설정을 켠 앱이면 그 뒤로 건당 10원이 든다.
     daily-limit: 900
+  trips:
+    # 한 사람이 가질 수 있는 여행의 수(결정 0053). 넘으면 409 TRIP_LIMIT_EXCEEDED다. 지우면 다시 만들 수 있다.
+    max-per-owner: 50
   link-preview:
     # 링크 하나를 읽는 전체 시간. DNS, 연결, 리다이렉트, 본문을 모두 포함한다. 넘으면 링크만 남긴다(F-11).
     timeout: 3s
@@ -86,6 +89,9 @@ tripcanvas:
     max-size: 5MB
     # 여행 하나에 올릴 수 있는 사진 크기의 합. 넘으면 409 PHOTO_QUOTA_EXCEEDED다.
     trip-quota: 500MB
+    # 모든 여행의 사진 크기의 합(결정 0053). 지운 여행의 아직 지우지 않은 파일도 센다. 넘으면 409 PHOTO_STORAGE_FULL이다.
+    # 백업이 한 벌 더 두므로 서버 디스크는 이 값의 두 배보다 넉넉해야 한다.
+    total-quota: ${PHOTO_TOTAL_QUOTA:10GB}
     # 저장소에 연결하고 답을 받는 시간. 넘으면 502 STORAGE_UNAVAILABLE이다.
     timeout: 10s
     # 여행을 지운 뒤 사진 파일을 지우기까지 기다리는 시간(결정 0042). 지우기와 겹친 올리기와 진행 중인 백업이 끝날 만큼 둔다.
