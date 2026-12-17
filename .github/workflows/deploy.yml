@@ -98,7 +98,7 @@ jobs:
         # 서버의 .env와 backups/는 건드리지 않는다. 개발용 파일은 올리지 않는다.
         run: |
           tar -czf - -C infra \
-            compose.prod.yml deploy.sh nginx certbot backup prometheus loki alloy grafana \
+            compose.prod.yml deploy.sh nginx certbot backup prometheus loki alloy grafana heartbeat \
             | ssh deploy "mkdir -p '$DEPLOY_PATH' && tar -xzf - -C '$DEPLOY_PATH'"
 
       - name: 배포

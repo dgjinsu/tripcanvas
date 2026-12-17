@@ -403,6 +403,31 @@ describe("따라가기", () => {
     expect(center(junho)).toEqual(stopped);
   });
 
+  it("손을 뗀 뒤에 할 일은 떼고 나서 한 번만 하고, 그 전에 지도를 움직이면 버린다", () => {
+    const [me] = open(0) as [Device];
+    const run = vi.fn();
+
+    press(me.map, "pointerdown");
+    me.session.afterRelease(run);
+    tick(1000);
+    press(me.map, "pointerup");
+    expect(run).not.toHaveBeenCalled();
+    tick(RELEASE_DELAY_MS);
+    expect(run).toHaveBeenCalledTimes(1);
+
+    press(me.map, "pointerdown");
+    me.session.afterRelease(run);
+    me.map.userDrag(FAR);
+    press(me.map, "pointerup");
+    tick(1000);
+    expect(run).toHaveBeenCalledTimes(1);
+
+    // 우클릭처럼 누르고 있지 않으면 잠깐 뒤에 한다.
+    me.session.afterRelease(run);
+    tick(RELEASE_DELAY_MS);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
   it("손가락 둘 중 하나만 떼면 아직 누르는 중이다", () => {
     const [minji, junho] = open(0, 1) as [Device, Device];
     junho.session.start("p-minji");
@@ -689,6 +714,107 @@ describe("카카오 좌표는 접속 상태로 나가지 않는다(결정 0007, 
     minji.session.move.toCursor(FAR);
     tick();
     expect(stateOf(minji, junho)?.cursor).toBeNull();
+  });
+
+  it("화면 키보드로 지도 높이가 바뀌어 옮겨진 가운데는 사람이 끈 것으로 보지 않는다", () => {
+    const { minji, junho, seen } = record();
+    const away = { lat: 35.2, lng: 129.1 };
+    const moves = [
+      () => minji.session.move.toPin("pin-a", KAKAO, 1),
+      () => minji.session.move.fitFirst([KAKAO]),
+    ];
+    for (const move of moves) {
+      minji.map.resizeHeight(600);
+      move();
+      tick();
+      const before: unknown = stateOf(minji, junho)?.view;
+      // 끌었다가 돌아온 뒤 키보드가 올라오고 내려간다.
+      minji.map.userDrag(away, KAKAO);
+      tick();
+      for (const height of [300, 600, 300, 600]) {
+        minji.map.resizeHeight(height);
+        tick();
+        expect(stateOf(minji, junho)?.view).toEqual(before);
+        expect(JSON.stringify(seen())).not.toContain(
+          `"lat":${center(minji).lat}`,
+        );
+      }
+
+      // 끌기 시작한 뒤 움직이기 전에 높이가 바뀐다.
+      move();
+      minji.map.userDragStart();
+      minji.map.resizeHeight(300);
+      tick();
+      expect(stateOf(minji, junho)?.view).toEqual(before);
+    }
+    expectClean(seen());
+
+    // 그 뒤 정말 끌면 보낸다.
+    minji.map.userDrag(away);
+    tick();
+    expect(stateOf(minji, junho)?.view).toMatchObject({ kind: "free" });
+  });
+
+  it("끌어 둔 자리는 화면 높이가 바뀌며 핀 자리를 지나가도 다시 보낸다", () => {
+    const { minji, junho } = record();
+    minji.session.move.toPin("pin-a", KAKAO, 1);
+    const { map } = minji;
+    const point = map.toPoint(KAKAO);
+    // 높이를 300 줄이면 가운데가 150px 올라가 핀 자리에 온다.
+    const spot = map.toLatLng({ x: point.x, y: point.y + 150 });
+    map.userDrag(spot);
+    tick();
+    expect(stateOf(minji, junho)?.view).toMatchObject({ kind: "free" });
+    map.resizeHeight(300);
+    tick();
+    expect(stateOf(minji, junho)?.view).toMatchObject({ kind: "pin" });
+    map.resizeHeight(600);
+    tick();
+    expect(stateOf(minji, junho)?.view).toMatchObject({ kind: "free" });
+  });
+
+  it("카카오 자리로 돌아온 뒤 확대해도 가운데를 보내지 않는다", () => {
+    const { minji, junho } = record();
+    const { map } = minji;
+    const away = { lat: 35.2, lng: 129.1 };
+    for (const keyboard of [false, true]) {
+      map.resizeHeight(600);
+      minji.session.move.toPin("pin-a", KAKAO, 3);
+      const point = map.toPoint(KAKAO);
+      map.userDrag(away, map.toLatLng({ x: point.x + 10, y: point.y }));
+      if (keyboard) {
+        map.resizeHeight(300);
+      }
+      tick();
+      expect(stateOf(minji, junho)?.view).toMatchObject({ kind: "pin" });
+      map.userZoom(1);
+      tick();
+      expect(stateOf(minji, junho)?.view).toEqual({
+        kind: "pin",
+        pinId: "pin-a",
+        level: 1,
+      });
+      map.userZoom(2, map.toLatLng({ x: 300, y: 100 }));
+      tick();
+      expect(stateOf(minji, junho)?.view).toMatchObject({ kind: "pin" });
+    }
+  });
+
+  it("지도 상자가 먼저 줄고 지도가 나중에 알아도 사람이 끈 것으로 보지 않는다", () => {
+    const { minji, junho } = record();
+    const { map } = minji;
+    minji.session.move.toPin("pin-a", KAKAO, 1);
+    tick();
+    map.userDragStart();
+    Object.defineProperty(map.container, "clientHeight", {
+      configurable: true,
+      value: 300,
+    });
+    const point = map.toPoint(KAKAO);
+    map.moveTo(map.toLatLng({ x: point.x, y: point.y + 4 }));
+    map.resizeHeight(300);
+    tick();
+    expect(stateOf(minji, junho)?.view).toMatchObject({ kind: "pin" });
   });
 
   it("핀을 비켜 둔 지도 가운데도 보내지 않는다. 끌어서 그리로 돌아와도 같다", () => {
