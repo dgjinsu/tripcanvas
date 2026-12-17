@@ -55,6 +55,7 @@
 | [0050](0050-travel-time-kakao-route-daily-cap.md) | 이동 시간은 카카오 길찾기로 구하고, 종류마다 하루 900번까지만 DB에 세어 부른다 | 2026-12-16 |
 | [0051](0051-realtime-limits-origin-and-log-masking.md) | 실시간 서버에 상한을 두고 Origin을 확인하고, 로그에서 초대 코드를 가린다 | 2026-12-16 |
 | [0054](0054-csp-config-redeploy-and-heartbeat.md) | 스크립트 CSP는 먼저 적기만 하고, 설정이 바뀐 모니터링만 새로 만들고, 바깥 감시에 살아 있다고 알린다 | 2026-12-17 |
+| [0055](0055-page-template-inserted-above-blank-line.md) | 페이지 틀은 빈 페이지의 빈 줄 위에 끼워 넣고, 되돌려도 남이 쓴 블록은 남긴다 | 2026-12-17 |
 | [0059](0059-pin-comments-flat-keys-no-edit.md) | 핀 댓글은 댓글마다 한 키로 쓰고 고치기를 두지 않는다. 읽은 표시는 이 기기에만 둔다 | 2026-12-17 |
 
 ## 쓰는 방법

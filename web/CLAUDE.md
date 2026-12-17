@@ -68,7 +68,7 @@ src/
   map/            지도 어댑터(MapView)와 카카오 구현, 핀 그리기
   presence/       접속 상태(awareness) 보내기, 남의 커서와 아바타 그리기
   tripMap/        여행 지도 화면. 위 폴더들을 잇는다
-  pinPage/        핀 페이지(F-06). BlockNote 편집기, 스키마, 페이지 머리, 남의 글 커서
+  pinPage/        핀 페이지(F-06). BlockNote 편집기, 스키마, 페이지 머리, 남의 글 커서, 틀
   share/          공유받기(F-11). 공유 글 읽기, 여행 고르기, 후보로 넣기
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
@@ -158,6 +158,7 @@ perf/
   - `readLodging(doc, Day 수)`는 기간 밖 밤, 숙소가 아닌 핀, 모양이 틀린 키를 걸러 낸다. 지우지 않는다.
   - 탈락과 Day의 시작·끝 숙소는 `lodgingStates`, `dayLodging`으로 계산한다. 문서에 쓰지 않는다.
 - 1박 가격은 `setPinPrice`로 쓴다. 0부터 `PRICE_MAX`(1억)까지의 정수다. 화면 글은 `trip/price.ts`의 `formatWon`·`parseWon`으로 바꾼다.
+- 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`만 안다(결정 0028, 0055).
 - 댓글은 `collab/comments.ts`가 쓴다(결정 0059).
   - `addComment`만 출처를 받지 않는다. 되돌리기에 담기지 않는 출처로 쓴다. 지우기(`deleteComment`)는 다른 쓰기처럼 `undo.origin`을 받는다.
   - 고치기 함수를 만들지 않는다. 남이 동시에 지운 댓글이 되살아난다.
@@ -369,6 +370,12 @@ perf/
   - 보기 권한이면 `uploadFile`을 넘기지 않는다. 사진 패널에 올리기 탭이 없다.
   - 올리기가 실패하면 페이지 위에 `errorMessage(오류, "photo")` 글을 띄운다. BlockNote 패널의 짧은 오류와 같이 나온다.
   - jsdom에는 canvas가 없다. 줄이는 크기 계산(`fitLongSide`)과 올리기·보기 흐름(`createPhotoFiles`의 `deps`)을 따로 시험한다.
+- 빈 페이지면 편집기 아래에 틀 고르기(`PageTemplatePicker`)를 보인다(결정 0055).
+  - 틀의 내용과 순서는 `pageTemplates.ts`에 있다. 글을 바꾸면 `docs/product.md`의 표도 고친다. 카카오에서 찾은 값은 넣지 않는다.
+  - 비었는지는 편집기가 아니라 문서로 본다(`collab/pinPage.ts`의 `pageIsBlank`). 글이 있는 페이지를 열 때 단추가 잠깐 보이지 않게 한다.
+  - `insertPageTemplate`은 첫 줄 **위에** 끼워 넣는다. 첫 줄을 `updateBlock`이나 `replaceBlocks`로 바꾸지 않는다. 남이 그 줄에 쓰던 글이 사라진다.
+  - 넣은 뒤 `collab/pageUndo.ts`의 `protectLastStep`을 부른다. 그 단계를 되돌릴 때만 남이 글을 쓴 블록을 남기고, 블록이 하나는 남게 한다. 다른 되돌리기는 거르지 않는다.
+  - 편집 권한이고 `synced`일 때만 보인다.
 - 머리에 이름, 주소, 전화(`tel:`), 카카오맵 링크를 보여 준다(`pageFacts.ts`). 카카오 핀은 다시 찾은 값, 직접 핀은 위치로 찾은 주소를 쓴다. 페이지 문서에 쓰지 않는다(결정 0007).
 - 페이지 문서의 접속 상태로 `participant`를 보낸다. BlockNote가 `user`(이름표)와 `cursor`를 보낸다.
   - 머리에 페이지를 연 사람을 참여자 id로 묶어 보여 준다(`presence/pageEditors.ts`). `cursor`가 있으면 "편집 중", 없으면 "보는 중"이다.
@@ -433,7 +440,7 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 - jsdom에는 카카오 SDK가 없다. 지도는 `src/test/fakeMapView.ts`의 `fakeMapLoader()`로 바꿔 끼운다.
   - 여행 화면 전체를 띄우는 테스트는 `vi.mock("../map/kakaoMapView")`로 `loadKakaoMap`을 바꾼다.
 - 접속 상태는 `src/test/awarenessPair.ts`의 `createAwarenessGroup(n)`으로 기기 여러 대를 흉내 낸다. 끝에 `destroyAwareness`를 부른다.
-- 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`). 사진 블록의 주소 채우기와 지우기도 여기서 본다.
+- 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`). 사진 블록의 주소 채우기와 지우기도 여기서 본다. 틀 넣기와 되돌리기는 `pinPage/pageTemplates.test.ts`에 있다.
 
 ## E2E (`e2e/`)
 
