@@ -19,7 +19,7 @@ Nginx가 맨 앞에서 화면 빌드 결과를 내주고, API와 WebSocket 요�
 | 일 | 맡는 곳 |
 | --- | --- |
 | 핀, 동선, 투표, 숙소 확정, 핀 페이지 | 브라우저가 Yjs 문서에 바로 쓴다. 실시간 서버가 퍼뜨리고 저장한다 |
-| 커서, 보는 영역, 드래그 중 위치 | 접속 상태(awareness)로만 주고받는다. 저장하지 않는다 |
+| 커서, 커서 옆의 글, 보는 영역, 드래그 중 위치 | 접속 상태(awareness)로만 주고받는다. 저장하지 않는다 |
 | 로그인, 여행·참여자·초대 관리 | API 서버 |
 | 카카오 장소 검색, 이동 시간, 링크 미리보기 | API 서버가 대신 부른다. 키를 브라우저에 두지 않는다 |
 | 사진 | 브라우저가 줄여서 API 서버에 올리고, API 서버가 파일 저장소에 넣는다. 볼 때도 API 서버를 거친다([결정 0034](decisions/0034-photo-upload-through-api-rustfs.md)) |
@@ -400,7 +400,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 접속한 주소 | Nginx가 `X-Forwarded-For`를 접속한 IP로 덮어쓰고, API 서버가 그것으로 호출을 센다. `Forwarded` 머리글은 읽지 않는다 | [0045](decisions/0045-api-rate-limit-in-memory.md) |
 | 실시간 연결 | 다른 사이트의 화면(`Origin`)은 403으로 거절한다. 소켓 수, 메시지 크기와 속도, 접속 상태의 크기와 수에 상한이 있다. 한 주소는 200개까지 연다 | [0051](decisions/0051-realtime-limits-origin-and-log-masking.md) |
 | 빌드·배포 | `main`에 들어오면 GitHub Actions가 이미지 셋을 GHCR에 올리고 SSH로 서버의 `deploy.sh`를 부른다 | [0031](decisions/0031-nginx-certbot-ghcr-ssh-deploy.md) |
-| 지표·로그 | Prometheus(Actuator, postgres-exporter), Loki(Alloy가 컨테이너 로그를 모음), Grafana. 서버 안에만 열고 SSH 터널로 본다. 문제가 생기면 Discord로 알린다 | [0030](decisions/0030-monitoring-inside-server-only.md), [0044](decisions/0044-grafana-alerts-to-discord-webhook.md) |
+| 지표·로그 | Prometheus(Actuator, postgres-exporter), Loki(Alloy가 컨테이너 로그를 모음), Grafana. 서버 안에만 열고 SSH 터널로 본다. 문제가 생기면 Discord로 알린다. 서버가 통째로 멈추면 바깥 감시 서비스가 알린다 | [0030](decisions/0030-monitoring-inside-server-only.md), [0044](decisions/0044-grafana-alerts-to-discord-webhook.md), [0054](decisions/0054-csp-config-redeploy-and-heartbeat.md) |
 | 로그에 남기지 않는 것 | 초대 코드, API 주소의 `?` 뒤(검색어, 좌표, 로그인 코드), 공유받은 글. Nginx가 가리거나 남기지 않는다 | [0051](decisions/0051-realtime-limits-origin-and-log-masking.md) |
 | 백업 | 매일 `pg_dump`를 뜨고, 그 덤프에 든 사진 중 새것만 S3 API로 받는다. 서버에 14일 둔다 | [0032](decisions/0032-daily-pg-dump-on-server.md), [0042](decisions/0042-trip-photo-cleanup-and-backup.md) |
 

@@ -69,8 +69,11 @@ export function createViewTracker(options: {
   let origin: ViewOrigin = { kind: "held", last: null };
   /** 끌기 시작할 때의 가운데. 끄는 동안만 있다 */
   let dragFrom: LatLng | null = null;
-  /** 카카오에서 받은 자리들. 끌어서 여기로 돌아와도 가운데를 보내지 않는다 */
-  let hidden: LatLng[] = [];
+  /**
+   * 카카오에서 받은 자리들. 끌어서 여기로 돌아와도 가운데를 보내지 않는다.
+   * shifted는 지도 상자 크기가 바뀐 만큼 place를 옮긴 자리다
+   */
+  let hidden: { place: LatLng; shifted: LatLng }[] = [];
   /** 끌기 전의 이유. 가운데를 보낼 수 없을 때 쓴다 */
   let beforeDrag: ViewOrigin = origin;
   let active = false;
@@ -81,10 +84,61 @@ export function createViewTracker(options: {
     const b = map.toPoint(map.getView().center);
     return Math.hypot(a.x - b.x, a.y - b.y) >= MIN_DRAG_PX;
   };
+  const hide = (place: LatLng) => {
+    hidden.push({ place, shifted: place });
+  };
+  /** 끌어서 카카오 자리로 돌아와 있는가 */
+  const isBack = () =>
+    origin.kind === "dragged" &&
+    hidden.some(({ place, shifted }) => !farFrom(place) || !farFrom(shifted));
+
+  /**
+   * 지도 상자의 절반 크기. 지도에게 물어 읽는다. 상자 요소의 크기는 지도가 새 크기를 알기 전에 먼저 바뀐다.
+   */
+  const readHalf = () => map.toPoint(map.getView().center);
+  let half = readHalf();
+  let level = map.getView().level;
+  let wasBack = false;
+
+  /**
+   * 지도 상자 크기가 바뀌면(화면 키보드, 창 크기) 지도는 왼쪽 위를 지키고 가운데를 절반만큼 옮긴다.
+   * 사람이 끈 것이 아니다. 견주는 자리도 같은 만큼 옮겨, 끈 거리로 세지 않는다.
+   */
+  const followResize = () => {
+    const next = readHalf();
+    const x = next.x - half.x;
+    const y = next.y - half.y;
+    // 1px은 반올림 오차다.
+    if (Math.hypot(x, y) <= 1) {
+      return;
+    }
+    half = next;
+    const shift = (position: LatLng) => {
+      const point = map.toPoint(position);
+      return map.toLatLng({ x: point.x + x, y: point.y + y });
+    };
+    if (dragFrom) {
+      dragFrom = shift(dragFrom);
+    }
+    hidden = hidden.map(({ place, shifted }) => ({
+      place,
+      shifted: shift(shifted),
+    }));
+  };
+
+  /** 카카오 자리에서 확대하면 가운데가 그 자리에서 나온 값으로 바뀐다. 새 가운데도 숨긴다 */
+  const followZoom = () => {
+    const view = map.getView();
+    if (view.level !== level) {
+      level = view.level;
+      if (wasBack) {
+        hide(view.center);
+      }
+    }
+  };
 
   /** 지금 자리의 이유. 끌어서 카카오 자리로 돌아왔으면 끌기 전의 이유다 */
-  const effective = () =>
-    origin.kind === "dragged" && !hidden.every(farFrom) ? beforeDrag : origin;
+  const effective = () => (isBack() ? beforeDrag : origin);
   const current = () => viewToSend(effective(), map.getView());
 
   const flush = () => {
@@ -102,16 +156,19 @@ export function createViewTracker(options: {
     if (kind === "dragstart" && origin.kind !== "dragged") {
       dragFrom = map.getView().center;
       if (!isPublicCenter(origin)) {
-        hidden.push(dragFrom);
+        hide(dragFrom);
       }
     }
   });
   const offView = map.onViewChange(() => {
+    followResize();
+    followZoom();
     if (dragFrom && farFrom(dragFrom)) {
       dragFrom = null;
       beforeDrag = origin;
       origin = { kind: "dragged" };
     }
+    wasBack = isBack();
     if (active) {
       schedule();
     }
@@ -126,7 +183,11 @@ export function createViewTracker(options: {
     const open = isPublicCenter(effective()) && isPublicCenter(next);
     origin = next;
     dragFrom = null;
-    hidden = kakao ? [kakao] : [];
+    wasBack = false;
+    hidden = [];
+    if (kakao) {
+      hide(kakao);
+    }
     if (move) {
       if (!open) {
         onAppMove?.();
@@ -148,10 +209,10 @@ export function createViewTracker(options: {
         () => {
           if (level === undefined) {
             const center = centerFor(map, position, padding);
-            hidden.push(center);
+            hide(center);
             map.panTo(center);
           } else {
-            hidden.push(setViewFor(map, position, level, padding));
+            hide(setViewFor(map, position, level, padding));
           }
         },
         position,
@@ -160,7 +221,7 @@ export function createViewTracker(options: {
       moveWith(
         { kind: "held", last: current() },
         () => {
-          hidden.push(setViewFor(map, position, level, padding));
+          hide(setViewFor(map, position, level, padding));
         },
         position,
       ),
