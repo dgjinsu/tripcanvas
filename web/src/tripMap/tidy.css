@@ -1,0 +1,117 @@
+/* 동선 정리 제안(결정 0066). Day 동선 아래의 한 줄과 펼친 견주기 */
+.tidy-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+
+.tidy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.tidy:focus,
+.tidy-done:focus {
+  outline: none;
+}
+
+.tidy-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-right: -8px;
+}
+
+.tidy .faint,
+.tidy-done {
+  font-size: 12px;
+}
+
+.tidy-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tidy-side p {
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.tidy-side p strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.tidy-side ol {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tidy-side li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+/* 옮기는 곳. 나머지는 서로의 앞뒤가 그대로다 */
+.tidy-side li.moved {
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+
+.tidy-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tidy-name {
+  display: -webkit-box;
+  overflow: hidden;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.tidy-stale {
+  color: var(--warn-text);
+  font-size: 12px;
+}
+
+.tidy-stale:empty {
+  display: none;
+}
+
+/* 휴대폰에서는 누르는 자리가 44px 이상이다(design-rules.md). */
+@media (max-width: 767px) {
+  .tidy-bar .btn,
+  .tidy > .btn {
+    height: 44px;
+  }
+}

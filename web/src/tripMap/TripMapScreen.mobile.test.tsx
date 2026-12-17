@@ -410,12 +410,12 @@ describe("휴대폰 화면 (F-10)", () => {
     ).toBeNull();
     expect(
       within(panel).getByText(
-        "휴대폰에서는 순서를 보기만 해요. 순서는 넓은 화면에서 바꿔요.",
+        "휴대폰에서는 줄을 끌어 옮길 수 없어요. 순서는 넓은 화면에서 바꿔요.",
       ),
     ).toBeTruthy();
   });
 
-  it("보기 권한이면 +가 없고, 툴바에 준비물과 정할 것과 숙소만 있다", async () => {
+  it("보기 권한이면 +가 없고, 툴바에 준비물과 가계부와 정할 것과 숙소만 있다", async () => {
     const { map } = setup({ role: "VIEW" });
     await map();
 
@@ -427,7 +427,7 @@ describe("휴대폰 화면 (F-10)", () => {
       within(toolbar)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["준비물", "정할 것 2", "숙소"]);
+    ).toEqual(["준비물", "가계부", "정할 것 2", "숙소"]);
     await userEvent.click(
       within(toolbar).getByRole("button", { name: "숙소" }),
     );

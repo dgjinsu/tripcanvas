@@ -216,7 +216,7 @@ export function snapSheet(
  * 휴대폰에서 지도 위에 무엇이 떠 있는지.
  * - `sheet`: 지도와 아래 시트
  * - `card`: 지도와 아래 핀 카드·참여자 카드. 시트는 숨긴다
- * - `screen`: 검색, 붙여넣기, 숙소 비교, 준비물, 핀 페이지, 여행 설정을 화면 가득 연다
+ * - `screen`: 검색, 붙여넣기, 숙소 비교, 준비물, 가계부, 핀 페이지, 여행 설정을 화면 가득 연다
  * - `placing`: 붙여 넣은 장소의 자리를 찍는 동안. 지도만 보인다
  */
 export type MobileLayer = "sheet" | "card" | "screen" | "placing";
@@ -228,9 +228,11 @@ export type PanelType =
   | "paste"
   | "lodging"
   | "packing"
+  | "ledger"
   | "decisions"
   | "news"
-  | "settings";
+  | "settings"
+  | "export";
 
 export function mobileLayer({
   panel,
