@@ -103,12 +103,21 @@ describe("errorMessage", () => {
     expect(errorMessage(e(409, "PHOTO_QUOTA_EXCEEDED"), "photo")).toBe(
       "이 여행의 사진 용량을 다 썼어요. 더 올릴 수 없어요.",
     );
+    expect(errorMessage(e(409, "PHOTO_STORAGE_FULL"), "photo")).toBe(
+      "서버의 사진 자리가 다 찼어요. 지금은 사진을 더 올릴 수 없어요.",
+    );
     expect(errorMessage(e(403, "FORBIDDEN"), "photo")).toBe(
       "보기 권한으로는 사진을 올릴 수 없어요.",
     );
     // 502지만 API 서버는 살아 있다.
     expect(errorMessage(e(502, "STORAGE_UNAVAILABLE"), "photo")).toBe(
       "지금은 사진을 다룰 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+    );
+  });
+
+  it("가질 수 있는 여행 수를 다 채우면 지우라고 안내한다(결정 0053)", () => {
+    expect(errorMessage(e(409, "TRIP_LIMIT_EXCEEDED"), "createTrip")).toBe(
+      "가질 수 있는 여행 수를 다 채웠어요. 쓰지 않는 여행을 지우면 다시 만들 수 있어요.",
     );
   });
 

@@ -4,7 +4,13 @@ import com.tripcanvas.api.error.ApiException;
 import com.tripcanvas.api.error.ErrorCode;
 import com.tripcanvas.api.photo.PhotoDtos.UploadedPhoto;
 import com.tripcanvas.api.photo.PhotoStorage.StorageException;
+import com.tripcanvas.api.photo.PhotoStorage.StoredFile;
 import com.tripcanvas.api.trip.TripRepository;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,13 +21,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 사진을 저장소에 넣고 꺼낸다(결정 0034). 권한은 컨트롤러가 먼저 본다.
  *
- * <p>여행의 용량 상한은 한 트랜잭션에서 여행 행을 잠그고 합을 다시 세어 지킨다. 같은 여행에 동시에 올려도 넘지 않는다.
+ * <p>사진을 통째로 메모리에 올리지 않는다(결정 0053). 올릴 때는 본문을 임시 파일로 받고 그 파일을 저장소로 보낸다.
+ * 크기와 형식을 다 확인한 뒤에야 저장소를 부르고, 저장소가 실패하면 SDK가 파일을 처음부터 다시 읽는다. 볼 때는 저장소에서 읽는 대로 내준다.
+ *
+ * <p>용량 상한은 둘이다. 여행의 상한은 한 트랜잭션에서 여행 행을 잠그고 합을 다시 세어 지킨다.
+ * 저장소 전체의 상한은 이어서 모든 올리기를 한 줄로 세우고 합을 다시 세어 지킨다. 동시에 올려도 넘지 않는다.
  * 파일을 먼저 넣고 행을 넣는다. 행을 넣지 못하면 넣은 파일을 지운다.
  */
 @Service
 class PhotoService {
 
     private static final Logger log = LoggerFactory.getLogger(PhotoService.class);
+
+    /** 올리는 동안만 있는 임시 파일의 앞 이름. */
+    static final String TEMP_PREFIX = "tripcanvas-photo-";
+
+    private static final int BUFFER_BYTES = 16 * 1024;
 
     private final PhotoStorage storage;
     private final PhotoRepository photos;
@@ -44,14 +59,38 @@ class PhotoService {
         return properties.maxSize().toBytes();
     }
 
-    UploadedPhoto upload(UUID tripId, UUID participantId, byte[] bytes) {
-        if (bytes.length == 0) {
+    /** 본문을 끝까지 읽어 사진으로 넣는다. 본문은 부른 쪽이 닫는다. */
+    UploadedPhoto upload(UUID tripId, UUID participantId, InputStream body) throws IOException {
+        Path file = Files.createTempFile(TEMP_PREFIX, ".tmp");
+        try {
+            return store(tripId, participantId, file, receive(body, file));
+        } finally {
+            deleteQuietly(file);
+        }
+    }
+
+    /** 본문을 임시 파일에 적고 크기를 준다. {@code Content-Length}가 없거나 틀려도 상한을 넘으면 그만 읽는다. */
+    private long receive(InputStream body, Path file) throws IOException {
+        long max = maxSize();
+        long size = 0;
+        try (OutputStream out = Files.newOutputStream(file)) {
+            byte[] buffer = new byte[BUFFER_BYTES];
+            for (int count = body.read(buffer); count != -1; count = body.read(buffer)) {
+                size += count;
+                if (size > max) {
+                    throw tooLarge();
+                }
+                out.write(buffer, 0, count);
+            }
+        }
+        return size;
+    }
+
+    private UploadedPhoto store(UUID tripId, UUID participantId, Path file, long size) throws IOException {
+        if (size == 0) {
             throw new ApiException(ErrorCode.VALIDATION, "사진이 비었다.");
         }
-        if (bytes.length > maxSize()) {
-            throw tooLarge();
-        }
-        PhotoType type = PhotoType.detect(bytes);
+        PhotoType type = PhotoType.detect(header(file));
         if (type == null) {
             throw new ApiException(ErrorCode.UNSUPPORTED_PHOTO, "JPEG, PNG, WebP 사진만 올릴 수 있다.");
         }
@@ -60,13 +99,14 @@ class PhotoService {
         }
         long quota = properties.tripQuota().toBytes();
         // 저장소에 넣기 전에 한 번 본다. 넘을 사진을 저장소에 올렸다 지우지 않게 한다.
-        if (photos.totalSize(tripId) + bytes.length > quota) {
+        if (photos.totalSize(tripId) + size > quota) {
             throw quotaExceeded();
         }
+        requireStorageRoom(size);
 
         String key = PhotoStorage.tripPrefix(tripId) + UUID.randomUUID() + "." + type.extension;
         try {
-            storage.put(key, bytes, type.contentType);
+            storage.put(key, file, type.contentType);
         } catch (StorageException e) {
             throw unavailable(e);
         }
@@ -78,12 +118,16 @@ class PhotoService {
                 jdbc.sql("select id from trip where id = ? for update").param(tripId).query(UUID.class).optional()
                         .orElseThrow(PhotoService::tripNotFound);
                 long used = photos.totalSize(tripId);
-                if (used + bytes.length > quota) {
+                if (used + size > quota) {
                     throw quotaExceeded();
                 }
-                Photo photo = photos.save(new Photo(tripId, participantId, key, type.contentType, bytes.length));
-                return new UploadedPhoto(photo.getId(), photoUrl(tripId, photo.getId()), bytes.length,
-                        used + bytes.length, quota);
+                // 여기서부터 커밋까지는 다른 여행의 올리기도 기다린다. 파일은 이미 넣었으므로 짧다.
+                // 잠근 뒤에 새 문장으로 세어야 앞 올리기가 커밋한 행이 보인다.
+                jdbc.sql("select pg_advisory_xact_lock(hashtextextended('photo-total', 0))")
+                        .query((row, number) -> true).single();
+                requireStorageRoom(size);
+                Photo photo = photos.save(new Photo(tripId, participantId, key, type.contentType, size));
+                return new UploadedPhoto(photo.getId(), photoUrl(tripId, photo.getId()), size, used + size, quota);
             });
         } catch (RuntimeException e) {
             deleteQuietly(key);
@@ -91,28 +135,49 @@ class PhotoService {
         }
     }
 
-    /** 사진 파일과 형식. 이 여행의 사진이 아니면 404다. */
-    StoredPhoto load(UUID tripId, UUID photoId) {
+    /**
+     * 저장소 전체 상한을 확인한다. 지운 여행의 파일은 {@link PhotoCleanup}이 지울 때까지 디스크에 있으므로 함께 센다.
+     * 한 문장으로 읽는다. 여행을 지우는 순간에도 크기가 두 곳 중 한 곳에서만 세어진다.
+     */
+    private void requireStorageRoom(long size) {
+        long used = jdbc.sql("""
+                        select ((select coalesce(sum(size_bytes), 0) from photo)
+                              + (select coalesce(sum(size_bytes), 0) from trip_photo_cleanup))::bigint
+                        """).query(Long.class).single();
+        long quota = properties.totalQuota().toBytes();
+        if (used + size > quota) {
+            log.warn("저장소 전체의 사진 상한에 닿아 올리기를 거절했다: {} / {}바이트", used, quota);
+            throw new ApiException(ErrorCode.PHOTO_STORAGE_FULL, "서버의 사진 자리가 다 찼다.");
+        }
+    }
+
+    /** 사진 파일과 형식. 쓰고 나서 닫는다. 이 여행의 사진이 아니면 404다. */
+    StoredPhoto open(UUID tripId, UUID photoId) {
         Photo photo = photos.findByIdAndTripId(photoId, tripId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "사진이 없다."));
-        byte[] bytes;
+        StoredFile file;
         try {
-            bytes = storage.get(photo.getObjectKey());
+            file = storage.open(photo.getObjectKey());
         } catch (StorageException e) {
             throw unavailable(e);
         }
-        if (bytes == null) {
+        if (file == null) {
             log.warn("사진 행은 있는데 파일이 없다: {}", photo.getId());
             throw new ApiException(ErrorCode.NOT_FOUND, "사진이 없다.");
         }
-        return new StoredPhoto(bytes, photo.getContentType());
+        return new StoredPhoto(file, photo.getContentType());
     }
 
     static String photoUrl(UUID tripId, UUID photoId) {
         return "/api/trips/" + tripId + "/photos/" + photoId;
     }
 
-    record StoredPhoto(byte[] bytes, String contentType) {
+    record StoredPhoto(StoredFile file, String contentType) implements AutoCloseable {
+
+        @Override
+        public void close() throws IOException {
+            file.close();
+        }
     }
 
     ApiException tooLarge() {
@@ -129,9 +194,23 @@ class PhotoService {
         return new ApiException(ErrorCode.NOT_FOUND, "여행이 없다.");
     }
 
-    private static ApiException unavailable(StorageException e) {
+    static ApiException unavailable(StorageException e) {
         log.warn(e.getMessage());
         return new ApiException(ErrorCode.STORAGE_UNAVAILABLE, "파일 저장소에 닿지 못했다.");
+    }
+
+    private static byte[] header(Path file) throws IOException {
+        try (InputStream in = Files.newInputStream(file)) {
+            return in.readNBytes(PhotoType.HEADER_BYTES);
+        }
+    }
+
+    private static void deleteQuietly(Path file) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            log.warn("사진을 받은 임시 파일을 지우지 못했다: {}", e.getClass().getSimpleName());
+        }
     }
 
     private void deleteQuietly(String key) {

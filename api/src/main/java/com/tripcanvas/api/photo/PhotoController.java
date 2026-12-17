@@ -8,7 +8,9 @@ import com.tripcanvas.api.limit.RateLimitGroup;
 import com.tripcanvas.api.limit.RateLimited;
 import com.tripcanvas.api.photo.PhotoDtos.UploadedPhoto;
 import com.tripcanvas.api.photo.PhotoService.StoredPhoto;
+import com.tripcanvas.api.photo.PhotoStorage.StorageException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -17,7 +19,6 @@ import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -55,33 +56,44 @@ class PhotoController {
         if (token.role() != InviteRole.EDIT) {
             throw new ApiException(ErrorCode.FORBIDDEN, "보기 권한으로는 사진을 올릴 수 없다.");
         }
-        long max = service.maxSize();
-        if (request.getContentLengthLong() > max) {
+        if (request.getContentLengthLong() > service.maxSize()) {
             throw service.tooLarge();
         }
-        byte[] bytes;
-        try (InputStream in = request.getInputStream()) {
-            // Content-Length가 없거나 틀려도 상한 + 1바이트까지만 읽는다.
-            bytes = in.readNBytes((int) max + 1);
+        try (InputStream body = request.getInputStream()) {
+            UploadedPhoto photo = service.upload(id, token.participantId(), body);
+            return ResponseEntity.created(URI.create(photo.url())).body(photo);
         }
-        UploadedPhoto photo = service.upload(id, token.participantId(), bytes);
-        return ResponseEntity.created(URI.create(photo.url())).body(photo);
     }
 
+    /**
+     * 저장소에서 읽는 대로 내준다(결정 0053). 응답에 직접 쓴다. 도중에 실패했을 때 무엇을 할지 여기서 정해야 한다.
+     *
+     * <ul>
+     *   <li>아직 아무것도 보내지 않았으면 머리글을 지우고 502를 준다. 1년 캐시 머리글이 오류에 남지 않는다.
+     *   <li>이미 보내기 시작했으면 오류 본문을 덧붙이지 않고 연결을 끊는다. 브라우저는 {@code Content-Length}보다 짧은 응답을 버린다.
+     * </ul>
+     */
     @GetMapping("/api/trips/{id}/photos/{photoId}")
-    ResponseEntity<byte[]> view(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
-            @PathVariable UUID photoId) {
+    void view(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID photoId,
+            HttpServletResponse response) throws IOException {
         sameTrip(jwt, id);
-        StoredPhoto photo = service.load(id, photoId);
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(photo.contentType()))
-                .cacheControl(PHOTO_CACHE)
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
-                        .filename(photoId + "." + PhotoType.fromContentType(photo.contentType()).extension)
-                        .build().toString())
-                // 주소를 직접 열어도 문서로 돌지 않게 한다. 형식은 올릴 때 바이트로 확인했다.
-                .header("Content-Security-Policy", "default-src 'none'; sandbox")
-                .body(photo.bytes());
+        try (StoredPhoto photo = service.open(id, photoId)) {
+            response.setContentType(photo.contentType());
+            response.setContentLengthLong(photo.file().size());
+            response.setHeader(HttpHeaders.CACHE_CONTROL, PHOTO_CACHE.getHeaderValue());
+            response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
+                    .filename(photoId + "." + PhotoType.fromContentType(photo.contentType()).extension)
+                    .build().toString());
+            // 주소를 직접 열어도 문서로 돌지 않게 한다. 형식은 올릴 때 바이트로 확인했다.
+            response.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+            photo.file().content().transferTo(response.getOutputStream());
+        } catch (StorageException e) {
+            if (response.isCommitted()) {
+                throw new IOException("사진을 내주다 저장소가 끊겼다.", e);
+            }
+            response.reset();
+            throw PhotoService.unavailable(e);
+        }
     }
 
     private static ParticipantToken sameTrip(Jwt jwt, UUID tripId) {

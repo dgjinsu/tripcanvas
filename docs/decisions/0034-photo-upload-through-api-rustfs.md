@@ -1,6 +1,6 @@
 # 0034. 사진은 API 서버를 거쳐 S3 호환 저장소(RustFS)에 올리고, 토큰으로 받아 본다
 
-- 상태: 결정. 여행을 지울 때의 파일 정리와 사진 백업은 [0042](0042-trip-photo-cleanup-and-backup.md)로 바뀜
+- 상태: 결정. 여행을 지울 때의 파일 정리와 사진 백업은 [0042](0042-trip-photo-cleanup-and-backup.md)로, 메모리에 올리던 것은 [0053](0053-photo-streaming-and-total-limits.md)으로 바뀜
 - 날짜: 2026-12-15
 
 ## 배경
@@ -63,7 +63,7 @@ M5의 사진 올리기(#21)를 만든다. 핀 페이지(BlockNote)에 사진 블
 
 ## 감수하는 것
 
-- 사진이 API 서버를 지나간다. 한 장 5MB까지 메모리에 잠깐 든다. Nginx는 이 경로만 6MB까지 받는다.
+- 사진이 API 서버를 지나간다. 한 장 5MB까지 메모리에 잠깐 든다. Nginx는 이 경로만 6MB까지 받는다. (메모: 이제 메모리에 통째로 올리지 않는다. [0053](0053-photo-streaming-and-total-limits.md))
 - 사진 블록을 지워도 용량은 돌아오지 않는다. 쓰지 않는 사진을 지우는 일은 나중에 한다.
 - 여행을 지우면 `photo` 행은 함께 지워지지만(`on delete cascade`) 저장소의 파일은 남는다. 여행 지우기에서 `trips/{여행 id}/`를 함께 지워야 한다. (메모: [0042](0042-trip-photo-cleanup-and-backup.md)에서 한다.)
 - 매일 백업(`pg_dump`, [결정 0032](0032-daily-pg-dump-on-server.md))에 사진 파일은 들어가지 않는다. 파일은 서버의 `rustfs-data` 볼륨에 있고, README의 방법으로 손으로 받아 둔다. (메모: 이제 매일 백업이 사진도 받는다. [0042](0042-trip-photo-cleanup-and-backup.md))
