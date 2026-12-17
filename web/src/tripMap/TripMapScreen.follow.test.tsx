@@ -215,6 +215,13 @@ describe("따라가기", () => {
     expect(bar()).toBeTruthy();
   });
 
+  it("내가 보드를 보는 동안에도 나를 따라오는 사람을 알린다", async () => {
+    const { followMe } = await setup();
+    followMe();
+    await userEvent.click(screen.getByRole("button", { name: "보드 보기" }));
+    expect(bar()?.textContent).toBe("진수가 내 화면을 보고 있어요");
+  });
+
   it("상대가 나가면 멈추고 알린다", async () => {
     const { jinsu } = await setup();
     const mine = groups[0]![0]!;

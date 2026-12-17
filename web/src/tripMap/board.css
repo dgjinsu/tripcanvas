@@ -27,6 +27,11 @@
   padding: 10px 260px 6px 16px;
 }
 
+/* 제목이 길어도 연결 표시는 한 줄이다. 줄이 늘면 아래의 따라오는 사람 띠와 겹친다 */
+.board-head > .connection {
+  flex: none;
+}
+
 /* 아래 가운데 툴바를 가리지 않게 밑을 비운다 */
 .board-columns {
   display: flex;
@@ -40,6 +45,19 @@
 /* 가운데 위의 끊김 띠가 칸 머리를 가리지 않게 내린다 */
 .trip-board:has(~ .trip-status .offline-banner) .board-columns {
   padding-top: 32px;
+}
+
+/* 나를 따라오는 사람이 있다는 띠는 여행 제목과 연결 표시 아래에 둔다. 칸과 오른쪽 패널도 그만큼 내린다 */
+.trip-screen[data-view="board"] .trip-status > .follow-status:first-child {
+  margin-top: 48px;
+}
+
+.trip-screen[data-view="board"]:has(.follow-status) {
+  --push-bar: 48px;
+}
+
+.trip-board:has(~ .trip-status .follow-status) .board-columns {
+  padding-top: 20px;
 }
 
 /* 오른쪽 패널을 열면 그만큼 줄인다. 가려진 Day는 옆으로 밀어 본다 */

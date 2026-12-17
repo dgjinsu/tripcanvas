@@ -15,12 +15,13 @@ export interface EdgeInsets {
 
 /**
  * 가장자리 커서를 지도 테두리에서 띄우는 거리(px).
- * 아래는 카카오 로고와 저작권 표시가 있어 더 띄운다. 가리지 않는다.
+ * 아래는 가운데 툴바(아래 여백 24 + 높이 52) 위에 붙인다. 이름표는 누를 수 있어 겹치면 단추를 가로챈다.
+ * 카카오 로고와 저작권 표시도 가리지 않는다. 휴대폰은 mobileSheet.ts의 mobileEdgeInsets를 쓴다.
  */
 export const EDGE_INSETS: EdgeInsets = {
   top: 18,
   right: 18,
-  bottom: 40,
+  bottom: 94,
   left: 18,
 };
 
