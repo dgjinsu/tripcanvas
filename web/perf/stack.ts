@@ -18,6 +18,6 @@ export default function startPerfStack() {
     viteConfig: fileURLToPath(new URL("vite.config.ts", import.meta.url)),
     web: WEB_MODE,
     webEnv: FAKE_MAP ? { VITE_KAKAO_JS_KEY: KAKAO_JS_KEY } : {},
-    kakaoLocal: { places: PERF_PLACES, delayMs: KAKAO_DELAY_MS },
+    kakaoPlaces: { places: PERF_PLACES, delayMs: KAKAO_DELAY_MS },
   });
 }
