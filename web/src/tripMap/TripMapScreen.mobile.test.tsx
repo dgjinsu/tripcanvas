@@ -413,7 +413,7 @@ describe("휴대폰 화면 (F-10)", () => {
     ).toBeTruthy();
   });
 
-  it("보기 권한이면 +가 없고, 툴바에 준비물과 숙소만 있다", async () => {
+  it("보기 권한이면 +가 없고, 툴바에 준비물과 정할 것과 숙소만 있다", async () => {
     const { map } = setup({ role: "VIEW" });
     await map();
 
@@ -425,7 +425,7 @@ describe("휴대폰 화면 (F-10)", () => {
       within(toolbar)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["준비물", "숙소"]);
+    ).toEqual(["준비물", "정할 것 2", "숙소"]);
     await userEvent.click(
       within(toolbar).getByRole("button", { name: "숙소" }),
     );

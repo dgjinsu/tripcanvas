@@ -159,7 +159,7 @@ export interface ConfirmContext {
 /**
  * 후보를 확정한다. `day`가 null이면 `나중에 정하기`다. 한 트랜잭션에서 확정과 동선 항목을 쓴다.
  * 이미 확정한 핀이면 확정한 사람과 시각을 새로 쓰고 Day를 맞춘다.
- * 핀이 없거나 숙소 핀이면 false고 아무것도 쓰지 않는다. 숙소 핀은 `lodging`으로 확정한다.
+ * 핀이 없거나 숙소 핀이나 자리면 false고 아무것도 쓰지 않는다. 숙소 핀은 `lodging`으로 확정하고, 자리는 늘 확정이다.
  */
 export function confirmPin(
   doc: Y.Doc,
@@ -173,7 +173,7 @@ export function confirmPin(
   }
   const pin = readPin(doc, pinId);
   const map = pinMapOf(doc, pinId);
-  if (pin === null || map === null || pin.category === "lodging") {
+  if (pin === null || map === null || pin.category === "lodging" || pin.slot) {
     return false;
   }
   const at = ctx.now ? ctx.now() : Date.now();
@@ -347,7 +347,7 @@ export function placePin(
 
 /**
  * 확정을 되돌려 후보로 만든다. 한 트랜잭션에서 확정과 동선 항목을 지운다.
- * 핀이 없으면 false다. 확정이 아니어도 남은 동선 항목이 있으면 지운다.
+ * 핀이 없거나 자리면 false다. 확정이 아니어도 남은 동선 항목이 있으면 지운다.
  */
 export function unconfirmPin(
   doc: Y.Doc,
@@ -355,7 +355,7 @@ export function unconfirmPin(
   origin: WriteOrigin,
 ): boolean {
   const map = pinMapOf(doc, pinId);
-  if (map === null) {
+  if (map === null || readPin(doc, pinId)?.slot) {
     return false;
   }
   const { stops } = tripMaps(doc);

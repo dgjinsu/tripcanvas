@@ -113,6 +113,12 @@ export function formatMoment(ms: number): string {
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${half} ${h12}:${minute}`;
 }
 
+/** N박째 밤의 날짜 글. N박째는 Day N의 밤이다 */
+export function nightText(days: readonly TripDay[], night: number): string {
+  const day = days.find((d) => d.number === night);
+  return day ? `${night}박째 · ${formatDate(day.date)} 밤` : `${night}박째`;
+}
+
 /**
  * 휴대폰 머리줄의 짧은 기간 `3/14 – 3/16`. 하루짜리는 `3/14`다.
  * 해가 바뀌면 둘 다 해를 앞에 쓴다(`2026/12/31 – 2027/1/2`).

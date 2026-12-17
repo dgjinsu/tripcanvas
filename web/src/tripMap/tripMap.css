@@ -92,6 +92,18 @@
   white-space: nowrap;
 }
 
+/* 좁은 데스크톱. 단추가 여덟 개라 좁혀야 안내 글이 두 줄을 넘지 않는다 */
+@media (min-width: 768px) and (max-width: 900px) {
+  .trip-toolbar {
+    gap: 6px;
+  }
+
+  .trip-toolbar .btn {
+    padding-right: 9px;
+    padding-left: 9px;
+  }
+}
+
 /* 장소 검색 */
 .search {
   display: flex;

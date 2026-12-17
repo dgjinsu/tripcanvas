@@ -5,6 +5,7 @@ import { CategoryIcon } from "../map/CategoryIcon";
 import { formatDate, type TripDay } from "../trip/days";
 import { NextTravel } from "./DayTravel";
 import { LOCATED_TEXT, type PinRow } from "./pinViews";
+import { StopNumber } from "./StopNumber";
 import type { PlanLegs, PlanSegments } from "./routeViews";
 import {
   kakaoRouteLink,
@@ -256,14 +257,22 @@ export function TodayPanel({
                     className="pin-row-main"
                     onClick={() => onSelect(row.id)}
                   >
-                    <span
-                      className="pin-row-icon pin-row-number"
-                      style={done ? undefined : { background: color }}
-                    >
-                      {done ? <CheckIcon /> : index + 1}
-                    </span>
+                    {done ? (
+                      <span className="pin-row-icon pin-row-number">
+                        <CheckIcon />
+                      </span>
+                    ) : (
+                      <StopNumber
+                        number={index + 1}
+                        color={color}
+                        open={row.slot?.open ?? false}
+                      />
+                    )}
                     <span className="pin-row-text">
                       <strong>{row.label}</strong>
+                      {row.slot && (
+                        <span className="faint">{row.slot.note}</span>
+                      )}
                       {times.stops[index] && (
                         <span className="sub">{times.stops[index]}</span>
                       )}
@@ -344,12 +353,11 @@ function PlaceHead({
         onClick={() => onSelect(row.id)}
       >
         {number !== null ? (
-          <span
-            className="pin-row-icon pin-row-number"
-            style={{ background: color }}
-          >
-            {number}
-          </span>
+          <StopNumber
+            number={number}
+            color={color}
+            open={row.slot?.open ?? false}
+          />
         ) : (
           <span className="pin-row-icon pin-row-stay">
             <CategoryIcon category="lodging" />
@@ -358,6 +366,7 @@ function PlaceHead({
         <span className="today-place-text">
           <span className="today-note">{note}</span>
           <strong>{row.label}</strong>
+          {row.slot && <span className="today-note">{row.slot.note}</span>}
           {row.located !== "ok" && (
             <span className="today-note">{LOCATED_TEXT[row.located]}</span>
           )}

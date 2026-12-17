@@ -22,6 +22,8 @@ export interface TripMaps {
   packingAssignees: Y.Map<unknown>;
   /** 함께 챙길 것은 준비물 id → `{ by, at }`, 각자 챙길 것은 `{준비물 id}:{참여자 id}` → 체크한 시각 */
   packingChecks: Y.Map<unknown>;
+  /** `{자리 핀 id}:{후보 핀 id}` → 후보로 넣은 시각(밀리초, 결정 0062) */
+  slotPicks: Y.Map<unknown>;
 }
 
 /** 최상위 맵은 이름으로 꺼낼 때 생기고 모든 문서에서 같은 맵으로 합쳐진다. 중첩 맵과 달리 동시에 만들어도 사라지지 않는다. */
@@ -36,6 +38,7 @@ export function tripMaps(doc: Y.Doc): TripMaps {
     packingItems: doc.getMap<unknown>("packingItems"),
     packingAssignees: doc.getMap<unknown>("packingAssignees"),
     packingChecks: doc.getMap<unknown>("packingChecks"),
+    slotPicks: doc.getMap<unknown>("slotPicks"),
   };
 }
 
@@ -47,6 +50,11 @@ export function voteKeyPrefix(pinId: string): string {
 /** 한 핀의 댓글 키는 모두 이 앞부분으로 시작한다(결정 0059). */
 export function commentKeyPrefix(pinId: string): string {
   return `${pinId}:`;
+}
+
+/** 한 자리의 후보 키는 모두 이 앞부분으로 시작한다(결정 0062). */
+export function slotPickPrefix(slotId: string): string {
+  return `${slotId}:`;
 }
 
 /** 쓰기 함수가 `doc.transact(fn, origin)`에 넘기는 출처 값이다. null과 undefined는 받지 않는다. 되돌리기에 들어가지 않기 때문이다. */

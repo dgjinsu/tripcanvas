@@ -334,7 +334,8 @@ function PageFacts({
         ? "찾는 중이에요"
         : "위치를 찾지 못함";
   } else if (!position) {
-    addressText = "위치를 찾지 못함";
+    addressText =
+      pin.slot?.choice === null ? "아직 정하지 않았어요" : "위치를 찾지 못함";
   } else if (address?.key !== key) {
     addressText = "찾는 중이에요";
   } else {

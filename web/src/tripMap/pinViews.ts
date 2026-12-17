@@ -11,6 +11,7 @@ import type { RemoteDrag } from "../presence/awareness";
 import { dayColor } from "../trip/dayColors";
 import { formatWon } from "../trip/price";
 import { NO_COMMENTS, type CommentCount } from "./commentsSeen";
+import { candidatesText, slotTitle } from "./decisions";
 
 /** 카카오 핀을 다시 찾은 결과. 화면 메모리에만 둔다 */
 export type PlaceLookup =
@@ -30,7 +31,7 @@ export function isPreviewPinId(id: string): boolean {
   return id.startsWith(PREVIEW_PREFIX);
 }
 
-/** 위치를 못 찾았거나 아직 찾는 중인 핀의 상태 */
+/** 위치를 못 찾았거나 아직 찾는 중인 핀의 상태. 아직 정하지 않은 자리는 위치가 없는 것이 맞으므로 "ok"다 */
 export type PinLocated = "ok" | "loading" | "missing" | "error";
 
 /** 목록에 적는 위치 상태. 찾았으면 적지 않는다 */
@@ -39,6 +40,11 @@ export const LOCATED_TEXT: Record<Exclude<PinLocated, "ok">, string> = {
   missing: "위치를 찾지 못함",
   error: "위치를 찾지 못했어요",
 };
+
+/** 아직 정하지 않은 자리인지(결정 0062). 정한 자리는 그 장소처럼 다룬다 */
+export function isOpenSlot(pin: Pin): boolean {
+  return pin.slot !== undefined && pin.slot.choice === null;
+}
 
 /** 핀의 지금 위치. 직접 핀은 문서의 위치, 카카오 핀은 찾은 위치다 */
 export function pinPosition(
@@ -59,7 +65,7 @@ export function pinLocated(
   places: ReadonlyMap<string, PlaceLookup>,
 ): PinLocated {
   if (pin.kind === "dropped") {
-    return pin.position ? "ok" : "missing";
+    return pin.position || isOpenSlot(pin) ? "ok" : "missing";
   }
   const lookup = places.get(pin.kakao.placeId);
   if (!lookup || lookup.status === "loading") {
@@ -85,6 +91,9 @@ export function pinLabel(
   pin: Pin,
   places: ReadonlyMap<string, PlaceLookup>,
 ): string {
+  if (isOpenSlot(pin)) {
+    return slotTitle(pin);
+  }
   if (pin.name) {
     return pin.name;
   }
@@ -96,7 +105,7 @@ export function pinLabel(
 
 /**
  * 핀의 상태. 숙소 핀은 확정 필드를 읽지 않고 `lodging`으로 판단한다(결정 0021).
- * `lodgingStates`를 주지 않으면 숙소 핀은 후보다.
+ * `lodgingStates`를 주지 않으면 숙소 핀은 후보다. 자리에 정한 장소는 확정으로 본다(결정 0062).
  */
 export type PinStatus = "candidate" | "confirmed";
 
@@ -109,7 +118,7 @@ export function pinStatus(
       ? "confirmed"
       : "candidate";
   }
-  return pin.confirmed ? "confirmed" : "candidate";
+  return pin.confirmed || pin.takenBy !== undefined ? "confirmed" : "candidate";
 }
 
 /** 지도 이름표. 후보는 표 수를 붙이고, 숙소 후보는 1박 가격도 붙인다(design-rules.md의 '핀') */
@@ -216,6 +225,7 @@ export const CENTER_PIN_ID = "center:route";
  * 지도에 그릴 핀. 위치를 모르는 핀은 뺀다(목록에 '위치를 찾지 못함'으로 남는다).
  * 남이 끄는 직접 핀은 문서 위치 대신 끄는 위치에 흐리게 그린다(결정 0016).
  * 이미 핀이 된 장소는 미리보기로 다시 그리지 않는다.
+ * 자리에 정한 장소는 자리가 같은 곳에 그리므로 따로 그리지 않는다(결정 0062).
  */
 export function buildPinViews({
   pins,
@@ -241,6 +251,9 @@ export function buildPinViews({
     if (onlyLodging && pin.category !== "lodging") {
       continue;
     }
+    if (pin.takenBy !== undefined && pin.confirmed === undefined) {
+      continue;
+    }
     const drag = pin.kind === "dropped" ? drags.get(pin.id) : undefined;
     const position = drag?.position ?? pinPosition(pin, places);
     if (!position) {
@@ -260,7 +273,9 @@ export function buildPinViews({
       ...pinLook(pin, route, focusDay, lodging, lodgingStates),
       ...(drag ? { ghost: true } : {}),
       ...(selectedColor ? { selectedColor } : {}),
-      ...(canEdit && pin.kind === "dropped" ? { draggable: true } : {}),
+      ...(canEdit && pin.kind === "dropped" && !pin.slot
+        ? { draggable: true }
+        : {}),
     });
   }
   for (const place of previews) {
@@ -299,6 +314,8 @@ export interface PinRow {
   voters: string[];
   /** 댓글 수와 안 읽음(결정 0059) */
   comments: CommentCount;
+  /** 투표로 정할 자리면 있다. 정했으면 `open`이 false고 `note`는 자리 제목이다(결정 0062) */
+  slot: { open: boolean; note: string } | null;
 }
 
 function toRow(
@@ -317,6 +334,14 @@ function toRow(
     status: pinStatus(pin, lodgingStates),
     voters: (votes.get(pin.id) ?? []).map((v) => v.participantId),
     comments: comments?.get(pin.id) ?? NO_COMMENTS,
+    slot: pin.slot
+      ? isOpenSlot(pin)
+        ? {
+            open: true,
+            note: `투표로 정할 자리 · ${candidatesText(pin.slot.picks, votes)}`,
+          }
+        : { open: false, note: slotTitle(pin) }
+      : null,
   };
 }
 

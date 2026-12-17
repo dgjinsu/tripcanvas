@@ -44,6 +44,7 @@ import { dayPlan, planLegs } from "./routeViews";
 import { boardDayTexts, visitTimes } from "./scheduleViews";
 import { SCROLL_COLUMN, useEdgeScroll } from "./useEdgeScroll";
 import { CARD_MAIN, useRouteDrag } from "./useRouteDrag";
+import { StopNumber } from "./StopNumber";
 import { VoterAvatars } from "./VoterAvatars";
 import "./board.css";
 
@@ -380,14 +381,16 @@ export function TripBoard({
                 )}
                 {renderCard(row, {
                   badge: (
-                    <span
-                      className="pin-row-icon pin-row-number"
-                      style={{ background: color }}
-                    >
-                      {index + 1}
-                    </span>
+                    <StopNumber
+                      number={index + 1}
+                      color={color}
+                      open={row.slot?.open ?? false}
+                    />
                   ),
-                  note: [CATEGORY_LABELS[row.category], arriveAt.get(row.id)]
+                  note: [
+                    row.slot?.note ?? CATEGORY_LABELS[row.category],
+                    arriveAt.get(row.id),
+                  ]
                     .filter(Boolean)
                     .join(" · "),
                   inDay: true,

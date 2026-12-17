@@ -2,6 +2,7 @@ import * as Y from "yjs";
 import { isLatLng, type LatLng } from "../geo/latLng";
 import {
   commentKeyPrefix,
+  slotPickPrefix,
   tripMaps,
   voteKeyPrefix,
   type WriteOrigin,
@@ -53,6 +54,23 @@ export interface Confirmation {
   at: number | null;
 }
 
+/** 자리를 무엇으로 정했는지. 정한 사람과 시각은 모양이 틀리면 null이다 */
+export interface SlotChoice {
+  pinId: string;
+  by: string | null;
+  at: number | null;
+}
+
+/** 투표로 정할 자리(결정 0062) */
+export interface PinSlot {
+  /** 사람이 쓴 제목. 정한 뒤에는 핀 이름이 장소 이름이 되므로 따로 둔다 */
+  title: string;
+  /** 정한 장소. 없으면 아직 정하지 않았다 */
+  choice: SlotChoice | null;
+  /** 후보 핀 id. `readTripPins`만 채운다. 핀만 읽는 함수에서는 비어 있다 */
+  picks: readonly string[];
+}
+
 /** 카카오 연결. 장소 id와 사람이 친 검색어만 둔다(결정 0007). */
 export interface KakaoLink {
   placeId: string;
@@ -82,6 +100,10 @@ interface PinBase {
   stayMinutes?: number;
   /** 방문 시각(자정부터 센 분). 사람이 적는다. 0~CLOCK_MAX의 정수만 읽는다(결정 0061) */
   arriveAt?: number;
+  /** 있으면 장소가 아니라 투표로 정할 자리다. 늘 확정이고 위치가 없다(결정 0062) */
+  slot?: PinSlot;
+  /** 이 장소로 정한 자리의 핀 id. 저장하지 않고 `readTripPins`가 계산한다 */
+  takenBy?: string;
 }
 
 /** 장소 검색으로 넣은 핀. 위치는 문서에 없고 화면이 검색어로 다시 찾는다. */
@@ -168,7 +190,7 @@ export function isPrice(value: unknown): value is number {
   );
 }
 
-/** 머무는 시간으로 쓸 수 있는 값. 0~STAY_MAX의 정수(분)다 */
+/** 시각으로 쓸 수 있는 값. 0~CLOCK_MAX의 정수(분)다 */
 export function isClock(value: unknown): value is number {
   return (
     typeof value === "number" &&
@@ -178,6 +200,7 @@ export function isClock(value: unknown): value is number {
   );
 }
 
+/** 머무는 시간으로 쓸 수 있는 값. 0~STAY_MAX의 정수(분)다 */
 export function isStayMinutes(value: unknown): value is number {
   return (
     typeof value === "number" &&
@@ -283,6 +306,21 @@ function toPin(id: string, value: unknown): Pin | null {
   if (isClock(arriveAt)) {
     base.arriveAt = arriveAt;
   }
+  if (map.get("slot") === true) {
+    // 자리는 만들 때부터 동선에 있다. 확정을 따로 쓰지 않고 늘 확정으로 읽는다. 숙소는 밤마다 정하므로 자리가 될 수 없다.
+    return {
+      ...base,
+      category: base.category === "lodging" ? "other" : base.category,
+      confirmed: { by: base.createdBy, at: base.createdAt },
+      slot: {
+        title: base.name ?? "",
+        choice: readSlotChoice(map.get("choice")),
+        picks: [],
+      },
+      kind: "dropped",
+      position: null,
+    };
+  }
   if (base.category !== "lodging") {
     const confirmed = readConfirmation(map.get("confirmed"));
     if (confirmed !== null) {
@@ -322,6 +360,14 @@ function readConfirmation(value: unknown): Confirmation | null {
         ? record.at
         : null,
   };
+}
+
+function readSlotChoice(value: unknown): SlotChoice | null {
+  if (!isRecord(value) || typeof value.pinId !== "string") {
+    return null;
+  }
+  const { by = null, at = null } = readConfirmation(value) ?? {};
+  return { pinId: value.pinId, by, at };
 }
 
 function comparePins(a: Pin, b: Pin): number {
@@ -585,6 +631,10 @@ export function setPinCategory(
   if (pin === null) {
     return false;
   }
+  // 자리는 숙소가 될 수 없다. 숙소는 밤마다 `lodging`으로 정한다(결정 0062).
+  if (value === "lodging" && readPin(doc, pinId)?.slot) {
+    return false;
+  }
   if (pin.get("category") !== value) {
     doc.transact(() => pin.set("category", value), origin);
   }
@@ -594,7 +644,7 @@ export function setPinCategory(
 /**
  * 직접 핀을 옮긴다. 손을 뗄 때 한 번만 부른다. 끄는 동안의 위치는 접속 상태의 `drag`로만 보낸다.
  * 위도와 경도는 한 값으로 통째로 쓴다. 위치가 없는 직접 핀에도 쓸 수 있다.
- * 핀이 없거나 `kakao` 키가 있으면(모양이 틀려도) false다.
+ * 핀이 없거나 자리이거나 `kakao` 키가 있으면(모양이 틀려도) false다.
  */
 export function movePin(
   doc: Y.Doc,
@@ -604,7 +654,7 @@ export function movePin(
 ): boolean {
   const next = checkLatLng(position);
   const pin = pinMapOf(doc, pinId);
-  if (pin === null || pin.has("kakao")) {
+  if (pin === null || pin.has("kakao") || pin.get("slot") === true) {
     return false;
   }
   const current = pin.get("position");
@@ -631,7 +681,7 @@ export function deletePin(
   pinId: string,
   origin: WriteOrigin,
 ): boolean {
-  const { pins, stops, votes, lodging, comments } = tripMaps(doc);
+  const { pins, stops, votes, lodging, comments, slotPicks } = tripMaps(doc);
   // Y.Map이 아닌 값은 핀이 아니므로 지우지 않는다. 그것을 가리키는 항목은 읽는 쪽이 고아로 거른다.
   if (pinMapOf(doc, pinId) === null) {
     return false;
@@ -657,6 +707,21 @@ export function deletePin(
     for (const key of Array.from(comments.keys())) {
       if (key.startsWith(commentPrefix)) {
         comments.delete(key);
+      }
+    }
+    // 자리를 지우면 그 자리의 후보가, 장소를 지우면 그 장소를 후보로 둔 것이 사라진다. 장소 핀은 남는다.
+    for (const key of Array.from(slotPicks.keys())) {
+      if (key.startsWith(slotPickPrefix(pinId)) || key.endsWith(`:${pinId}`)) {
+        slotPicks.delete(key);
+      }
+    }
+    // 이 장소로 정한 자리는 다시 정할 자리가 된다.
+    for (const value of pins.values()) {
+      if (value instanceof Y.Map) {
+        const choice: unknown = value.get("choice");
+        if (isRecord(choice) && choice.pinId === pinId) {
+          value.delete("choice");
+        }
       }
     }
   }, origin);

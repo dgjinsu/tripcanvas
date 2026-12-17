@@ -11,9 +11,10 @@ import {
   readPacking,
   type PackingItem,
 } from "../collab/packing";
-import { observePins, readPins, type Pin } from "../collab/pins";
+import type { Pin } from "../collab/pins";
 import { observeRoute, readRoute, type Route } from "../collab/route";
 import { observeDayStarts, readDayStarts } from "../collab/schedule";
+import { observeTripPins, readTripPins } from "../collab/slots";
 import { observeVotes, readVotes, type Voter } from "../collab/votes";
 import {
   otherDevices,
@@ -65,11 +66,11 @@ function createDocStore<T>(
   };
 }
 
-/** 여행 문서의 핀 목록 */
+/** 여행 문서의 핀 목록. 자리는 후보와 정한 장소를 채워 준다(결정 0062) */
 export function createPinsStore(doc: Y.Doc): Store<Pin[]> {
   return createDocStore(
-    (listener) => observePins(doc, listener),
-    () => readPins(doc),
+    (listener) => observeTripPins(doc, listener),
+    () => readTripPins(doc),
     (pins) => JSON.stringify(pins),
   );
 }

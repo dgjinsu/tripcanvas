@@ -1,0 +1,185 @@
+/* 투표로 정할 자리와 '정할 것' 목록(결정 0062) */
+
+/* 아직 정하지 않은 자리의 번호. Day 색 테두리만 그려 정한 장소(채운 동그라미)와 나눈다 */
+.pin-row-icon.pin-row-open {
+  border-style: dashed;
+  border-color: var(--day-color);
+  background: #fff;
+  color: var(--day-color);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.slot-add {
+  margin-top: 4px;
+}
+
+.slot-add form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.slot-add .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.slot-add .btn {
+  flex: none;
+}
+
+.slot-chosen {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ok-bg);
+}
+
+.slot-tie {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 13px;
+}
+
+.slot-list,
+.decision-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slot-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* .pin-row-main은 가로 줄 안에서 늘어나는 단추다. 여기서는 세로로 놓여 높이가 늘지 않게 한다 */
+.slot-item .pin-row-main {
+  flex: none;
+  width: 100%;
+}
+
+.slot-item.chosen .pin-row-text strong {
+  color: var(--ok-text);
+}
+
+.slot-actions {
+  display: flex;
+  gap: 6px;
+  padding-left: 42px;
+}
+
+.slot-add-toggle {
+  align-self: flex-start;
+}
+
+.slot-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.slot-options .category-picks {
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.slot-options .category-pick,
+.slot-pick {
+  max-width: 100%;
+}
+
+.slot-option-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slot-pick .faint {
+  flex: none;
+}
+
+.decision-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.decision-list > li {
+  border-bottom: 1px solid var(--line);
+}
+
+.decision-list .slot-candidates {
+  padding: 10px 8px 12px;
+}
+
+.decision-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.decision-row:hover,
+.decision-row[aria-expanded="true"] {
+  background: var(--field);
+}
+
+.decision-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.decision-text strong {
+  overflow-wrap: anywhere;
+}
+
+.decision-state {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 12px;
+}
+
+.decision-state.done {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+@media (max-width: 767px) {
+  .slot-actions .btn,
+  .slot-add .btn,
+  .slot-add-toggle,
+  .slot-chosen .btn {
+    min-height: 44px;
+  }
+
+  .slot-options .category-pick,
+  .slot-pick {
+    min-height: 40px;
+  }
+}

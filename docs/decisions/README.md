@@ -64,6 +64,7 @@
 | [0059](0059-pin-comments-flat-keys-no-edit.md) | 핀 댓글은 댓글마다 한 키로 쓰고 고치기를 두지 않는다. 읽은 표시는 이 기기에만 둔다 | 2026-12-17 |
 | [0060](0060-packing-list-three-flat-maps.md) | 준비물 목록은 여행 문서의 맵 세 개에 나눠 쓰고, "각자"와 맡은 사람은 한 키에 둔다 | 2026-12-17 |
 | [0061](0061-visit-time-on-pin-resets-clock.md) | 방문 시각은 핀의 `arriveAt`에 쓰고, 거기서부터 시각을 다시 센다 | 2026-12-17 |
+| [0062](0062-vote-slot-is-a-pin-with-choice.md) | 투표로 정할 자리는 핀의 한 종류이고, 정한 장소는 자리의 `choice`에 쓴다 | 2026-12-17 |
 
 ## 쓰는 방법
 

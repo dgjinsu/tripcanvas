@@ -5,7 +5,7 @@ import { PIN_TEXT_MAX } from "../collab/pins";
 import { formatKm } from "../geo/distance";
 import type { LatLng } from "../geo/latLng";
 import { hasFinalConsonant, withSubject } from "../text/korean";
-import { formatDate, formatDateRange, type TripDay } from "../trip/days";
+import { formatDateRange, nightText, type TripDay } from "../trip/days";
 import { formatWon, parseWon } from "../trip/price";
 import { CommentCountText } from "./CommentCountText";
 import {
@@ -25,12 +25,6 @@ const LOCATED_TEXT = {
   missing: "위치를 찾지 못함",
   error: "위치를 찾지 못했어요",
 } as const;
-
-/** N박째 밤의 날짜 글. N박째는 Day N의 밤이다 */
-function nightText(days: readonly TripDay[], night: number): string {
-  const day = days.find((d) => d.number === night);
-  return day ? `${night}박째 · ${formatDate(day.date)} 밤` : `${night}박째`;
-}
 
 /**
  * 숙소 비교(F-13, 시안 W30~W33). 숙소 후보를 표로 나란히 보고, 투표하고, 밤을 골라 확정한다.

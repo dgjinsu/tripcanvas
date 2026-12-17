@@ -12,7 +12,7 @@ import { CategoryIcon } from "../map/CategoryIcon";
 import { CATEGORY_LABELS } from "../map/pinIcons";
 import { withSubject } from "../text/korean";
 import { formatDate, formatMoment, type TripDay } from "../trip/days";
-import type { PinLocated } from "./pinViews";
+import { isOpenSlot, type PinLocated } from "./pinViews";
 import { LockIcon } from "./StateIcons";
 import { StaySection } from "./StaySection";
 import { VisitTimeSection } from "./VisitTimeSection";
@@ -53,6 +53,7 @@ export function PinCard({
   onOpenPage,
   commentCount,
   comments,
+  slotSection,
 }: {
   pin: Pin;
   /** 지도와 목록에 보이는 이름 */
@@ -96,6 +97,8 @@ export function PinCard({
   commentCount: number;
   /** 댓글 칸 */
   comments: ReactNode;
+  /** 자리면 후보 칸, 장소면 어느 자리의 후보인지 고르는 칸(결정 0062) */
+  slotSection?: ReactNode;
 }) {
   const id = useId();
   const creator = participants.find((p) => p.id === pin.createdBy);
@@ -106,6 +109,7 @@ export function PinCard({
   // 묻는 동안 남이 표와 댓글을 모두 지우거나 확정하면 묻지 않은 상태로 돌아간다. 조건은 렌더할 때마다 다시 본다.
   const needsAsk =
     (voters.length > 0 && pin.confirmed === undefined) || commentCount > 0;
+  const openSlot = isOpenSlot(pin);
   // 묻지 않은 상태로 돌려놓는다. 두면 남이 다시 투표하거나 댓글을 쓸 때 누르지 않은 확인 칸이 뜬다.
   if (askDelete && !needsAsk) {
     setAskDelete(false);
@@ -134,34 +138,41 @@ export function PinCard({
 
       <TextField
         key={`name:${pin.id}`}
-        label="이름"
-        value={pin.name ?? ""}
+        label={pin.slot ? "자리 이름" : "이름"}
+        value={(pin.slot ? pin.slot.title : pin.name) ?? ""}
         placeholder={
-          pin.kind === "kakao"
-            ? (place?.name ?? pin.kakao.query)
-            : "이름을 적어 주세요"
+          pin.slot
+            ? "예: 점심 밥집"
+            : pin.kind === "kakao"
+              ? (place?.name ?? pin.kakao.query)
+              : "이름을 적어 주세요"
         }
         disabled={!canEdit}
         onCommit={onRename}
       />
 
-      <fieldset className="field" disabled={!canEdit}>
-        <legend className="field-label">카테고리</legend>
-        <div className="category-picks">
-          {CATEGORIES.map((category) => (
-            <button
-              key={category}
-              type="button"
-              className="category-pick"
-              aria-pressed={pin.category === category}
-              onClick={() => onCategory(category)}
-            >
-              <CategoryIcon category={category} />
-              {CATEGORY_LABELS[category]}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      {/* 정한 자리의 카테고리는 그 장소의 것이다. 숙소는 밤마다 정하므로 자리로 둘 수 없다 */}
+      {(!pin.slot || openSlot) && (
+        <fieldset className="field" disabled={!canEdit}>
+          <legend className="field-label">카테고리</legend>
+          <div className="category-picks">
+            {CATEGORIES.filter((c) => !pin.slot || c !== "lodging").map(
+              (category) => (
+                <button
+                  key={category}
+                  type="button"
+                  className="category-pick"
+                  aria-pressed={pin.category === category}
+                  onClick={() => onCategory(category)}
+                >
+                  <CategoryIcon category={category} />
+                  {CATEGORY_LABELS[category]}
+                </button>
+              ),
+            )}
+          </div>
+        </fieldset>
+      )}
 
       <TextField
         key={`memo:${pin.id}`}
@@ -183,7 +194,7 @@ export function PinCard({
       )}
 
       <dl className="pin-facts">
-        {pin.kind === "kakao" ? (
+        {openSlot ? null : pin.kind === "kakao" ? (
           <KakaoFacts
             placeId={pin.kakao.placeId}
             place={place}
@@ -210,18 +221,25 @@ export function PinCard({
         )}
       </dl>
 
-      <VoteSection
-        pin={pin}
-        voters={voters}
-        participants={participants}
-        meId={meId}
-        canEdit={canEdit}
-        onVote={onVote}
-        hint={voteHint}
-      />
+      {!pin.slot && (
+        <VoteSection
+          pin={pin}
+          voters={voters}
+          participants={participants}
+          meId={meId}
+          canEdit={canEdit}
+          onVote={onVote}
+          hint={voteHint}
+        />
+      )}
+
+      {slotSection}
 
       {pin.category === "lodging" && lodging}
-      {pin.category !== "lodging" && (
+      {pin.slot && (
+        <SlotDay day={day} days={days} canEdit={canEdit} onSetDay={onSetDay} />
+      )}
+      {pin.category !== "lodging" && !pin.slot && !isTaken(pin) && (
         <ConfirmSection
           pin={pin}
           day={day}
@@ -250,7 +268,7 @@ export function PinCard({
           />
         </>
       )}
-      {!canEdit && pin.confirmed === undefined && (
+      {!canEdit && pin.confirmed === undefined && !isTaken(pin) && (
         <p className="view-only-note">
           <LockIcon />
           보기 전용이라 투표와 확정은 할 수 없어요.
@@ -259,7 +277,7 @@ export function PinCard({
 
       {comments}
 
-      {canEdit && pin.kind === "dropped" && position && (
+      {canEdit && pin.kind === "dropped" && !pin.slot && position && (
         <p className="faint">핀을 끌어서 옮길 수 있어요.</p>
       )}
       {canEdit && (
@@ -268,7 +286,7 @@ export function PinCard({
             <div
               className="ask-box"
               role="alertdialog"
-              aria-label="장소 지우기"
+              aria-label={pin.slot ? "자리 지우기" : "장소 지우기"}
               tabIndex={-1}
               data-focus-next
             >
@@ -317,12 +335,40 @@ export function PinCard({
                 }
               }}
             >
-              장소 지우기
+              {pin.slot ? "자리 지우기" : "장소 지우기"}
             </button>
           )}
         </div>
       )}
     </section>
+  );
+}
+
+/** 자리에 정한 장소인지. 따로 확정하기도 한 장소는 확정 장소로 다룬다(결정 0062) */
+const isTaken = (pin: Pin) =>
+  pin.takenBy !== undefined && pin.confirmed === undefined;
+
+/** 자리가 들어갈 Day. 자리는 늘 확정이라 Day만 고른다(결정 0062) */
+function SlotDay({
+  day,
+  days,
+  canEdit,
+  onSetDay,
+}: {
+  day: number | null;
+  days: readonly TripDay[];
+  canEdit: boolean;
+  onSetDay: (day: number | null) => void;
+}) {
+  return (
+    <div className="pin-section" role="group" aria-label="Day">
+      <span className="field-label">들어갈 Day</span>
+      {canEdit ? (
+        <DayPicks days={days} current={day} onPick={onSetDay} />
+      ) : (
+        <span>{day === null ? "Day를 정하지 않았어요." : `Day ${day}`}</span>
+      )}
+    </div>
   );
 }
 
@@ -356,7 +402,7 @@ function VoteSection({
     <div className="pin-section">
       <div className="row spread">
         <span className="field-label">투표 {voters.length}표</span>
-        {canEdit && pin.confirmed === undefined && (
+        {canEdit && pin.confirmed === undefined && !isTaken(pin) && (
           <VoteButton voted={voted} hint={hint} onVote={onVote} />
         )}
       </div>

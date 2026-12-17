@@ -160,6 +160,10 @@ perf/
   - `readLodging(doc, Day 수)`는 기간 밖 밤, 숙소가 아닌 핀, 모양이 틀린 키를 걸러 낸다. 지우지 않는다.
   - 탈락과 Day의 시작·끝 숙소는 `lodgingStates`, `dayLodging`으로 계산한다. 문서에 쓰지 않는다.
 - 1박 가격은 `setPinPrice`로 쓴다. 0부터 `PRICE_MAX`(1억)까지의 정수다. 화면 글은 `trip/price.ts`의 `formatWon`·`parseWon`으로 바꾼다.
+- 투표로 정할 자리는 `collab/slots.ts`가 쓴다(결정 0062).
+  - **화면은 `readTripPins`로 읽은 핀을 쓴다.** 자리(`pin.slot`)에 후보와 정한 장소가 채워지고, 정한 장소 핀에는 `takenBy`가 붙는다. `collab/`의 다른 함수는 합치지 않은 `readPins`를 본다.
+  - 합친 핀의 id는 자리다. 이름, 카테고리, 위치를 고치는 함수에 장소의 값이 들어가지 않게 한다. 자리 이름은 `pin.name`이 아니라 `pin.slot.title`이다.
+  - 자리에는 `confirmPin`, `unconfirmPin`, `vote`, `movePin`이 false를 돌려준다. Day는 `setPinDay`로 바꾼다.
 - 준비물은 `collab/packing.ts`가 쓴다(결정 0060).
   - 맡은 사람 자리의 `EACH`("each")가 각자 챙길 것이다. `setPacked`는 지금 종류를 보고 함께 체크나 내 체크를 바꾼다.
   - 항목마다 맵을 두지 않는다. 글과 순서 키는 한 값이고 맡은 사람과 체크는 다른 맵이다.
@@ -334,6 +338,8 @@ perf/
   - "지도에 숙소만 보기"는 화면 상태다. 패널을 열면 켠다.
   - Day 탭은 `routeViews.ts`의 `dayPlan`·`planLegs`로 시작·끝 숙소와 구간 거리를 넣는다. 지도 선(`buildRouteLines`)도 같다. 시작과 끝이 같은 숙소이고 장소가 없는 Day는 끝을 넣지 않는다.
   - 지도에서 확정된 숙소는 검은 이름표(`stay`), 탈락한 숙소는 흐리게 줄을 그어 그린다.
+- 정할 자리와 '정할 것' 목록(결정 0062)은 `decisions.ts`가 계산한다. 자리 카드와 `DecisionPanel`이 `SlotCandidates`를 함께 쓴다. 후보를 넣거나 정하는 화면은 여기 한 곳만 고친다.
+  - 정하지 않은 자리는 `isOpenSlot(pin)`으로 가린다. 위치가 없는 것이 맞으므로 "위치를 찾지 못함"을 적지 않는다.
 - 준비물 목록(결정 0060)은 툴바의 `준비물`로 `PackingPanel`을 연다. 묶음과 안내 글은 `packingViews.ts`가 만든다.
   - 내보낸 사람이 맡은 것은 `buildPackingGroups`가 맡은 사람 없음으로 계산한다. 문서는 고치지 않는다.
   - 초안은 줄이 아니라 패널에 둔다. 맡은 사람이 바뀌면 줄이 다른 묶음으로 옮겨 가며 새로 그려진다.
