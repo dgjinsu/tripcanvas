@@ -46,10 +46,11 @@ describe("placeCursor", () => {
     expect(up.angle).toBeCloseTo(-Math.PI / 2);
   });
 
-  it("아래쪽은 카카오 로고와 저작권 표시를 가리지 않게 더 띄운다", () => {
+  it("아래쪽은 화면 아래 툴바에 이름표가 걸치지 않게 더 띄운다", () => {
     const down = outside(placeCursor({ x: 30, y: 900 }, size));
     expect(down.y).toBe(600 - EDGE_INSETS.bottom);
-    expect(EDGE_INSETS.bottom).toBeGreaterThan(EDGE_INSETS.top);
+    // 툴바의 위끝은 아래에서 76px이다. 화살표 반지름 10을 더한다.
+    expect(EDGE_INSETS.bottom).toBeGreaterThanOrEqual(76 + 10);
     expect(down.angle).toBeGreaterThan(0);
     expect(down.angle).toBeLessThan(Math.PI);
   });

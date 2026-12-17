@@ -24,6 +24,8 @@ services:
       DOMAIN: ${DOMAIN:?.env에 DOMAIN을 넣는다}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?.env에 PUBLIC_ORIGIN을 넣는다}
       CERT_MODE: ${CERT_MODE:-letsencrypt}
+      # 스크립트 CSP. report는 브라우저 콘솔에 적기만 하고 enforce는 막는다(결정 0054).
+      CSP_MODE: ${CSP_MODE:-report}
     ports:
       - "${HTTP_PORT:-80}:8080"
       - "${HTTPS_PORT:-443}:8443"
@@ -242,7 +244,38 @@ services:
     mem_limit: 128m
     restart: unless-stopped
 
+  # 앱이 정상이면 1분마다 바깥 감시 서비스에 알린다(heartbeat/heartbeat.sh, 결정 0054).
+  # 서버가 통째로 멈추면 Grafana도 멈춘다. 그때는 이 알림이 끊긴 것을 보고 감시 서비스가 알린다.
+  heartbeat:
+    image: curlimages/curl:8.24.0
+    entrypoint: ["/bin/sh", "/opt/tripcanvas/heartbeat.sh"]
+    # sh가 1번 프로세스면 멈추라는 신호를 듣지 않아 10초를 기다린다.
+    init: true
+    environment:
+      # 비면 알리지 않는다.
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
+      CERT_MODE: ${CERT_MODE:-letsencrypt}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./heartbeat/heartbeat.sh:/opt/tripcanvas/heartbeat.sh:ro
+    depends_on:
+      - nginx
+      - realtime
+    networks: [edge]
+    labels:
+      <<: *collect-logs
+      tripcanvas.config: ${HEARTBEAT_CONFIG:-}
+    logging: *logging
+    mem_limit: 32m
+    restart: unless-stopped
+
   # --- 모니터링: 모두 내부망에만 있다. Grafana만 서버 안(127.0.0.1)에 연다. ---
+  # 라벨 tripcanvas.config는 설정 파일의 해시다. deploy.sh가 넣는다.
+  # Compose는 파일 내용이 바뀐 것을 모르지만, 라벨이 바뀌면 그 컨테이너만 새로 만든다(결정 0054).
 
   prometheus:
     image: prom/prometheus:v3.17.0
@@ -256,6 +289,8 @@ services:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     networks: [monitoring]
+    labels:
+      tripcanvas.config: ${PROMETHEUS_CONFIG:-}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
       interval: 10s
@@ -286,6 +321,8 @@ services:
       - ./loki/loki.yml:/etc/loki/loki.yml:ro
       - loki-data:/loki
     networks: [monitoring]
+    labels:
+      tripcanvas.config: ${LOKI_CONFIG:-}
     logging: *logging
     mem_limit: 512m
     restart: unless-stopped
@@ -307,6 +344,8 @@ services:
     depends_on:
       - loki
     networks: [monitoring, probe]
+    labels:
+      tripcanvas.config: ${ALLOY_CONFIG:-}
     logging: *logging
     mem_limit: 256m
     restart: unless-stopped
@@ -339,6 +378,8 @@ services:
       - prometheus
       - loki
     networks: [monitoring, grafana]
+    labels:
+      tripcanvas.config: ${GRAFANA_CONFIG:-}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
       interval: 10s

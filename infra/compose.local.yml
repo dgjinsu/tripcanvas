@@ -14,3 +14,16 @@ services:
   realtime:
     image: tripcanvas-local/realtime
     build: ../realtime
+  # 바깥 감시 서비스 흉내. 누가 불렀는지 첫 줄만 로그에 적고 늘 200을 준다.
+  heartbeat-sink:
+    image: curlimages/curl:8.24.0
+    init: true
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        while :; do
+          printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK' | nc -l -p 8080 | head -n 1
+        done
+    networks: [edge]
+    mem_limit: 32m
