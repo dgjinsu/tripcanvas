@@ -54,7 +54,12 @@
 | [0049](0049-today-mode-on-this-device.md) | 오늘 모드는 휴대폰 시트에 두고, 다녀온 표시는 이 기기에만 적는다 | 2026-12-16 |
 | [0050](0050-travel-time-kakao-route-daily-cap.md) | 이동 시간은 카카오 길찾기로 구하고, 종류마다 하루 900번까지만 DB에 세어 부른다 | 2026-12-16 |
 | [0051](0051-realtime-limits-origin-and-log-masking.md) | 실시간 서버에 상한을 두고 Origin을 확인하고, 로그에서 초대 코드를 가린다 | 2026-12-16 |
+| [0054](0054-csp-config-redeploy-and-heartbeat.md) | 스크립트 CSP는 먼저 적기만 하고, 설정이 바뀐 모니터링만 새로 만들고, 바깥 감시에 살아 있다고 알린다 | 2026-12-17 |
+| [0055](0055-page-template-inserted-above-blank-line.md) | 페이지 틀은 빈 페이지의 빈 줄 위에 끼워 넣고, 되돌려도 남이 쓴 블록은 남긴다 | 2026-12-17 |
+| [0056](0056-cursor-chat-awareness-only.md) | 커서 채팅은 접속 상태로만 보내고, 커서의 마지막 자리에 붙인다 | 2026-12-17 |
+| [0057](0057-single-key-shortcuts.md) | 데스크톱 단축키는 한 글자 키로 두고, 기기마다 끌 수 있게 한다 | 2026-12-17 |
 | [0058](0058-day-schedule-stay-on-pin-and-day-starts.md) | 머무는 시간은 핀에, 시작 시각은 `dayStarts`에 쓰고, 모르는 시간은 빼고 "빨라도"로 적는다 | 2026-12-17 |
+| [0060](0060-packing-list-three-flat-maps.md) | 준비물 목록은 여행 문서의 맵 세 개에 나눠 쓰고, "각자"와 맡은 사람은 한 키에 둔다 | 2026-12-17 |
 
 ## 쓰는 방법
 

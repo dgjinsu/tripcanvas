@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 
-// 여행 문서 `trip:{여행 id}`의 맵들이다(docs/realtime.md의 '문서 구성').
+// 여행 문서 `trip:{여행 id}`의 최상위 맵이다(docs/realtime.md의 '문서 구성').
 // 맵 이름은 이 파일에만 적는다. 다른 파일은 tripMaps()로 꺼낸다.
 
 export interface TripMaps {
@@ -14,6 +14,12 @@ export interface TripMaps {
   lodging: Y.Map<unknown>;
   /** Day 번호("1", "2") → 시작 시각(자정부터 센 분, 결정 0058) */
   dayStarts: Y.Map<unknown>;
+  /** 준비물 id → `{ text, order }` 한 값(결정 0060) */
+  packingItems: Y.Map<unknown>;
+  /** 준비물 id → `"each"`(각자)나 맡은 참여자 id. 없으면 맡은 사람이 없다 */
+  packingAssignees: Y.Map<unknown>;
+  /** 함께 챙길 것은 준비물 id → `{ by, at }`, 각자 챙길 것은 `{준비물 id}:{참여자 id}` → 체크한 시각 */
+  packingChecks: Y.Map<unknown>;
 }
 
 /** 최상위 맵은 이름으로 꺼낼 때 생기고 모든 문서에서 같은 맵으로 합쳐진다. 중첩 맵과 달리 동시에 만들어도 사라지지 않는다. */
@@ -24,6 +30,9 @@ export function tripMaps(doc: Y.Doc): TripMaps {
     votes: doc.getMap<unknown>("votes"),
     lodging: doc.getMap<unknown>("lodging"),
     dayStarts: doc.getMap<unknown>("dayStarts"),
+    packingItems: doc.getMap<unknown>("packingItems"),
+    packingAssignees: doc.getMap<unknown>("packingAssignees"),
+    packingChecks: doc.getMap<unknown>("packingChecks"),
   };
 }
 

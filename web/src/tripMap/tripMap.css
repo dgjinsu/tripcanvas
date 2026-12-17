@@ -671,8 +671,12 @@
     --float-shadow: 0 2px 8px rgba(16, 24, 40, 0.18);
   }
 
+  /* 낮은 화면에서는 시트 위의 툴바와 +가 머리줄과 상태 띠를 덮지 않을 만큼만 편다(mobileSheet.ts의 sheetHeights) */
   .trip-screen:has(.trip-card[data-sheet="expanded"]) {
-    --sheet-h: min(560px, calc(100dvh - 72px));
+    --sheet-h: min(
+      560px,
+      max(212px, 100dvh - max(72px, var(--status-bottom, 0px) + 8px) - 72px)
+    );
   }
 
   /* 빈 여행의 시작 안내는 화면 가운데를 넓게 쓴다. 화면 밖 커서의 이름표가 안내의 단추를 가로채지 않게 한다 */

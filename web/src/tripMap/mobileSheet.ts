@@ -12,7 +12,7 @@ export type SheetSize = "collapsed" | "expanded";
 
 /** 접은 시트 높이(px). design-rules.md의 '휴대폰 배치' */
 export const SHEET_COLLAPSED = 212;
-/** 펼친 시트 높이(px). 화면이 낮으면 위 머리줄 아래까지만 편다 */
+/** 펼친 시트 높이(px). 화면이 낮으면 덜 편다(sheetHeights) */
 export const SHEET_EXPANDED = 560;
 /** 지도 위 머리줄(위 여백 12 + 높이 44 + 아래 여백 16)이 차지하는 높이 */
 export const SHEET_TOP_GAP = 72;
@@ -21,14 +21,37 @@ export const SHEET_TAP_PX = 8;
 /** 이보다 빠르게 놓으면(px/ms) 움직인 쪽으로 넘긴다 */
 export const SHEET_FLICK = 0.5;
 
-/** 화면 높이에 맞춘 시트 높이. 펼친 높이는 접은 높이보다 작지 않다 */
-export function sheetHeights(viewportHeight: number): {
+/** 시트 바로 위에 뜬 툴바와 `+`가 차지하는 높이(아래 여백 16 + `+` 56) */
+const ABOVE_SHEET = 72;
+/** 상태 띠와 그 아래에 두는 것 사이 */
+const BELOW_STATUS = 8;
+
+/** 위에서 가려지는 높이. 머리줄과 그 아래 상태 띠다. statusBottom은 띠의 아래 끝이고 없으면 0이다 */
+function coveredTop(statusBottom: number): number {
+  return Math.max(
+    SHEET_TOP_GAP,
+    statusBottom > 0 ? statusBottom + BELOW_STATUS : 0,
+  );
+}
+
+/**
+ * 화면 높이에 맞춘 시트 높이. 펼친 높이는 접은 높이보다 작지 않다.
+ * 낮은 화면에서는 시트 위의 툴바와 `+`가 머리줄과 상태 띠를 덮지 않을 만큼만 편다.
+ * tripMap.css의 펼친 --sheet-h와 같은 식이다
+ */
+export function sheetHeights(
+  viewportHeight: number,
+  statusBottom = 0,
+): {
   collapsed: number;
   expanded: number;
 } {
   const expanded = Math.min(
     SHEET_EXPANDED,
-    Math.max(SHEET_COLLAPSED, viewportHeight - SHEET_TOP_GAP),
+    Math.max(
+      SHEET_COLLAPSED,
+      viewportHeight - coveredTop(statusBottom) - ABOVE_SHEET,
+    ),
   );
   return { collapsed: SHEET_COLLAPSED, expanded };
 }
@@ -72,15 +95,11 @@ export function sheetFitPadding(
   };
 }
 
-/** 시트 바로 위에 뜬 툴바와 `+`가 차지하는 높이(아래 여백 16 + `+` 56) */
-const ABOVE_SHEET = 72;
 /** 자리를 찍는 동안 남는 `취소`가 차지하는 높이(아래 여백 24 + 높이 44) */
 const PLACING_BAR = 68;
 /** 핀 카드와 참여자 카드의 가장 큰 높이. tripMap.css의 60dvh와 같다 */
 const CARD_MAX_RATIO = 0.6;
 
-/** 상태 띠와 그 아래에 두는 것 사이 */
-const BELOW_STATUS = 8;
 /**
  * 화면 밖 커서의 이름표를 둘 높이.
  * 가장자리 여백 18 + 화살표에서 이름표까지 14 + 이름표 24다. 위쪽과 아래쪽이 같다
@@ -89,26 +108,19 @@ const EDGE_ROOM = EDGE_INSETS.top + 14 + 24;
 /** 핀 하나가 보이는 높이 */
 const PIN_ROOM = 32;
 
-/** 위에서 가려지는 높이. 머리줄과 그 아래 상태 띠다. statusBottom은 띠의 아래 끝이고 없으면 0이다 */
-function coveredTop(statusBottom: number): number {
-  return Math.max(
-    SHEET_TOP_GAP,
-    statusBottom > 0 ? statusBottom + BELOW_STATUS : 0,
-  );
-}
-
 /** 아래에서 가려지는 높이. 시트 위에 뜬 툴바와 `+`도 센다 */
 function coveredBottom(
   layer: MobileLayer,
   sheet: SheetSize,
   viewportHeight: number,
+  statusBottom: number,
 ): number {
   if (layer === "card") {
     return viewportHeight * CARD_MAX_RATIO;
   }
   return layer === "placing"
     ? PLACING_BAR
-    : sheetHeights(viewportHeight)[sheet] + ABOVE_SHEET;
+    : sheetHeights(viewportHeight, statusBottom)[sheet] + ABOVE_SHEET;
 }
 
 /**
@@ -123,7 +135,7 @@ export function mobileEdgeInsets(
   statusBottom = 0,
 ): EdgeInsets | null {
   const top = coveredTop(statusBottom);
-  const bottom = coveredBottom(layer, sheet, viewportHeight);
+  const bottom = coveredBottom(layer, sheet, viewportHeight, statusBottom);
   if (viewportHeight - top - bottom < EDGE_ROOM) {
     return null;
   }
@@ -146,7 +158,7 @@ export function mobilePinPadding(
   statusBottom = 0,
 ): FitPadding {
   const top = coveredTop(statusBottom);
-  const bottom = coveredBottom(layer, sheet, viewportHeight);
+  const bottom = coveredBottom(layer, sheet, viewportHeight, statusBottom);
   const toolbar =
     layer !== "card" &&
     layer !== "placing" &&
@@ -204,13 +216,13 @@ export function snapSheet(
  * 휴대폰에서 지도 위에 무엇이 떠 있는지.
  * - `sheet`: 지도와 아래 시트
  * - `card`: 지도와 아래 핀 카드·참여자 카드. 시트는 숨긴다
- * - `screen`: 검색, 붙여넣기, 숙소 비교, 핀 페이지, 여행 설정을 화면 가득 연다
+ * - `screen`: 검색, 붙여넣기, 숙소 비교, 준비물, 핀 페이지, 여행 설정을 화면 가득 연다
  * - `placing`: 붙여 넣은 장소의 자리를 찍는 동안. 지도만 보인다
  */
 export type MobileLayer = "sheet" | "card" | "screen" | "placing";
 
 export type PanelType =
-  "pin" | "page" | "people" | "paste" | "lodging" | "settings";
+  "pin" | "page" | "people" | "paste" | "lodging" | "packing" | "settings";
 
 export function mobileLayer({
   panel,

@@ -1,6 +1,6 @@
 # web/
 
-화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06), 따라가기, 오늘 모드, 구간 이동 시간, 하루 시간표를 쓴다. 휴대폰의 공유하기로 받은 링크를 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
+화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06), 따라가기, 오늘 모드, 구간 이동 시간, 하루 시간표, 준비물 목록, 단축키, 커서 채팅을 쓴다. 휴대폰의 공유하기로 받은 링크를 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
 
 ## 명령
 
@@ -46,6 +46,7 @@
 
 - `Dockerfile`이 빌드 결과를 Nginx 이미지(루트가 아닌 사용자)에 담는다. 혼자 띄우면 8080에서 화면만 내준다(`nginx.conf`).
 - 운영에서는 `infra/nginx/`의 설정이 `nginx.conf`를 덮어써 HTTPS와 API·실시간 서버 넘기기를 더한다.
+- 화면이 새 바깥 주소의 스크립트, 스타일, 글꼴, API를 부르면 `infra/nginx/nginx-start.sh`의 CSP에 그 주소를 더한다(결정 0054). 빠뜨리면 개발에서는 되고 운영에서만 막힌다.
 - `VITE_KAKAO_JS_KEY`는 빌드 인자로 받아 빌드 결과에 박힌다. 배포 워크플로는 저장소 변수에서 넣는다.
 
 ## 폴더
@@ -67,7 +68,7 @@ src/
   map/            지도 어댑터(MapView)와 카카오 구현, 핀 그리기
   presence/       접속 상태(awareness) 보내기, 남의 커서와 아바타 그리기
   tripMap/        여행 지도 화면. 위 폴더들을 잇는다
-  pinPage/        핀 페이지(F-06). BlockNote 편집기, 스키마, 페이지 머리, 남의 글 커서
+  pinPage/        핀 페이지(F-06). BlockNote 편집기, 스키마, 페이지 머리, 남의 글 커서, 틀
   share/          공유받기(F-11). 공유 글 읽기, 여행 고르기, 후보로 넣기
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
@@ -157,7 +158,11 @@ perf/
   - `readLodging(doc, Day 수)`는 기간 밖 밤, 숙소가 아닌 핀, 모양이 틀린 키를 걸러 낸다. 지우지 않는다.
   - 탈락과 Day의 시작·끝 숙소는 `lodgingStates`, `dayLodging`으로 계산한다. 문서에 쓰지 않는다.
 - 1박 가격은 `setPinPrice`로 쓴다. 0부터 `PRICE_MAX`(1억)까지의 정수다. 화면 글은 `trip/price.ts`의 `formatWon`·`parseWon`으로 바꾼다.
-- 핀 페이지 문서는 `collab/pinPage.ts`만 안다(결정 0028).
+- 준비물은 `collab/packing.ts`가 쓴다(결정 0060).
+  - 맡은 사람 자리의 `EACH`("each")가 각자 챙길 것이다. `setPacked`는 지금 종류를 보고 함께 체크나 내 체크를 바꾼다.
+  - 항목마다 맵을 두지 않는다. 글과 순서 키는 한 값이고 맡은 사람과 체크는 다른 맵이다.
+  - 100개가 있으면 `addPackingItem`이 `null`이다. 동시에 넣어 넘은 것은 모두 읽는다.
+- 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`만 안다(결정 0028, 0055).
   - 내용은 BlockNote가 조각 `document-store`(`pageFragment(doc)`)에 쓴다. 다른 코드는 페이지 문서에 쓰지 않는다.
   - 편집기를 붙이기 전에 `seedPage(doc)`로 씨앗을 넣는다. 빈 페이지를 둘이 따로 처음 고쳐도 글이 사라지지 않는다. 씨앗의 모양과 clientID는 바꾸지 않는다.
 - 되돌리기는 `createTripUndo`로만 한다. 한 번에 한 단계만 꺼낸다. 효과가 없어진 단계면 `undo()`가 `false`이고 아무것도 바뀌지 않는다(결정 0017).
@@ -195,11 +200,15 @@ perf/
 - 카카오 지도는 화면 밖 핀의 요소를 페이지에서 뺀다. `[data-pin-id]` 요소가 없다고 핀이 없는 것이 아니다.
 - 핀 층은 문서도 접속 상태도 쓰지 않는다. 끄는 동안은 접속 상태로만 보낸다. 손을 떼면 문서에 한 번 쓴 뒤 `drag`를 `null`로 보낸다(결정 0018).
 - 끌기는 `pinDragHandlers(useMapPresence(map, awareness), commit)`로 잇는다. `commit`은 문서에 썼으면 `true`를 돌려준다.
-- 커서와 `drag`는 `startLocalPointer`의 한 제한기로 보낸다. 따로 `setLocalStateField`로 보내지 않는다.
+- 커서와 `drag`, `chat`은 `startLocalPointer`의 한 제한기로 보낸다. 따로 `setLocalStateField`로 보내지 않는다.
 - 따라가기는 `presence/followView.ts`(순수 함수), `viewTracker.ts`(움직인 이유와 보내기), `mapGlide.ts`(매 프레임 옮기기), `followSession.ts`(따라가기와 멈추기), `tripMap/useFollow.ts`(화면에 잇기)다(결정 0048).
   - 화면에서 지도를 옮길 때는 `map.panTo`, `setView`, `fitBounds`를 바로 부르지 않고 `useFollow`의 `move`를 쓴다. 바로 부르면 카카오 좌표가 접속 상태로 나갈 수 있다.
   - 휴대폰에서 핀이나 장소로 옮길 때는 `move.toPin`, `move.toPlace`에 비울 자리(`padding`)를 넘긴다. 지도 가운데는 `map/centerFor.ts`가 셈한다. 남을 따라 핀으로 옮길 때 비울 자리는 `useFollow`의 `pinPadding`이다.
   - `MapView.onUserMove`는 사람이 끌거나 확대할 때만 부른다. 가짜 지도는 `userDrag`, `userZoom`으로 흉내 낸다.
+- 커서 채팅은 `presence/chatText.ts`(글 규칙), `chatSession.ts`(여닫기와 시간), `chatCursors.ts`(마지막 자리), `chatExpiry.ts`(받은 글의 만료), `chatAnnouncer.ts`(낭독기), `CursorChat.tsx`(내 입력칸), `tripMap/useCursorChat.ts`(화면에 잇기)다(결정 0056).
+  - 글도 `startLocalPointer`의 제한기로 보낸다(`say`). 글자를 칠 때 `TripMapScreen`을 다시 그리지 않는다. `CursorChat`만 구독한다.
+  - 한글을 조합하는 중의 Enter는 조합이 끝난 뒤에 닫는다. 닫은 뒤에 늦게 온 입력은 버린다.
+- 한 글자 키를 들을 때인지는 `tripMap/shortcutKeys.ts`의 `hearsSingleKey`가 정한다. 커서 채팅의 `/`는 `isChatKey`로 알아본다.
 - 받은 접속 상태는 `parsePresence`로만 읽는다. 참여자 색은 `#RRGGBB`만 받는다. CSS로 바깥 주소를 부르는 값을 막는다.
 - 커서는 기기마다 그리고, 아바타는 참여자 id마다 그린다.
 - `MapCanvas`는 부모를 가득 채운다. 크기는 부모가 정한다.
@@ -252,7 +261,7 @@ perf/
   - 고치지 않는 칸은 문서 값을 바로 보여 준다.
   - 입력칸의 `key`에 문서 값을 넣지 않는다. 값이 바뀔 때 칸이 새로 만들어져 초안과 포커스가 사라진다.
 - 열어 둔 핀이 사라지면(남이 지움) 카드를 닫는다. 남이 되돌려 핀이 돌아와도 다시 열지 않는다.
-- 되돌리기 단축키는 입력칸 밖에서만 받는다. `Ctrl+Y`도 다시 하기다.
+- 되돌리기 단축키는 입력칸 밖에서만 받는다. `Ctrl+Y`도 다시 하기다. 대화상자가 열려 있으면 받지 않는다.
 - 되돌리기가 효과 없이 끝나면 "다른 사람이 이미 바꾼 내용이라 그대로 뒀어요."를 잠깐 보여 준다.
 - 문서나 접속 상태에서 목록에 없는 참여자 id를 처음 만나면 `onUnknownParticipant`를 부른다. `TripView`가 참여자 목록을 다시 받는다(결정 0008).
   - 받는 중에 온 요청은 끝난 뒤 한 번 더 받는다.
@@ -310,6 +319,10 @@ perf/
   - "지도에 숙소만 보기"는 화면 상태다. 패널을 열면 켠다.
   - Day 탭은 `routeViews.ts`의 `dayPlan`·`planLegs`로 시작·끝 숙소와 구간 거리를 넣는다. 지도 선(`buildRouteLines`)도 같다. 시작과 끝이 같은 숙소이고 장소가 없는 Day는 끝을 넣지 않는다.
   - 지도에서 확정된 숙소는 검은 이름표(`stay`), 탈락한 숙소는 흐리게 줄을 그어 그린다.
+- 준비물 목록(결정 0060)은 툴바의 `준비물`로 `PackingPanel`을 연다. 묶음과 안내 글은 `packingViews.ts`가 만든다.
+  - 내보낸 사람이 맡은 것은 `buildPackingGroups`가 맡은 사람 없음으로 계산한다. 문서는 고치지 않는다.
+  - 초안은 줄이 아니라 패널에 둔다. 맡은 사람이 바뀌면 줄이 다른 묶음으로 옮겨 가며 새로 그려진다.
+  - 지운 뒤의 `되돌리기`는 여행 문서의 되돌리기 한 단계다. `observeLocalChanges`로 이 기기의 다른 변경을 보면 치우고, 누를 때 `undo.lastStep()`이 그 지우기인지 다시 본다. 다른 것을 되돌리지 않게 한다.
 - 키보드 초점은 이렇게 옮긴다.
   - 지도 위에 여는 패널은 `FocusPanel`로 감싼다. 열면 패널이 초점을 받고, 닫으면 연 단추로 돌아간다. 카드에서 페이지로 넘어가도 처음 연 단추를 기억한다. 연 단추가 없으면 여행 카드로 간다(`panelFocus.ts`).
   - 초점이 패널 안에 있었을 때만 돌려준다. 남이 핀을 지워 카드가 닫혀도 쓰던 칸에서 초점을 뺏지 않는다.
@@ -317,6 +330,11 @@ perf/
   - `Dialog`는 열려 있는 동안 Tab을 안에서만 돌린다.
   - Day와 후보 탭은 왼쪽·오른쪽 화살표와 Home, End로 옮긴다(`tabKeys.ts`). Tab은 고른 탭에만 멈춘다.
   - 폼을 보냈는데 틀린 칸이 있으면 첫 칸으로 초점을 옮긴다(`TripForm`, `JoinPage`).
+- 한 글자 단축키(결정 0057)는 데스크톱에만 있다.
+  - 키는 `shortcuts.ts`의 표에만 적는다. 키 받기(`useShortcuts.ts`), 도움말(`ShortcutHelp.tsx`), 툴팁이 이 표를 읽는다.
+  - 새 키는 화면의 단추가 부르는 함수를 그대로 부른다. 문서를 쓰는 새 길을 만들지 않는다.
+  - 들을 때인지는 `shortcutKeys.ts`의 `hearsSingleKey`, 어느 글자인지는 `keyChar.ts`의 `keyChar`로 본다. `event.key`를 바로 견주지 않는다. 한글을 켜 두면 `ㅍ`이나 `Process`로 온다.
+  - 켜고 끄는 설정은 `shortcutSetting.ts`다. 표 밖에서 한 글자 키를 받는 코드도 `singleKeysOn()`을 먼저 본다.
 - 같은 글의 단추가 줄마다 있으면 `aria-label`에 장소 이름을 앞에 붙인다(예: `국제시장 다시 찾기`). 보이는 글을 그대로 담는다.
 - 투표 단추는 `VoteButton` 하나를 쓴다. 후보 목록, 핀 카드, 숙소 비교가 같은 모양이다.
 - 사람이 쓴 이름과 단추가 한 줄에 서면 `row spread head-row`를 쓴다. 띄어쓰기 없는 긴 이름은 줄을 바꾸고 단추를 밀어내지 않는다.
@@ -356,6 +374,12 @@ perf/
   - 보기 권한이면 `uploadFile`을 넘기지 않는다. 사진 패널에 올리기 탭이 없다.
   - 올리기가 실패하면 페이지 위에 `errorMessage(오류, "photo")` 글을 띄운다. BlockNote 패널의 짧은 오류와 같이 나온다.
   - jsdom에는 canvas가 없다. 줄이는 크기 계산(`fitLongSide`)과 올리기·보기 흐름(`createPhotoFiles`의 `deps`)을 따로 시험한다.
+- 빈 페이지면 편집기 아래에 틀 고르기(`PageTemplatePicker`)를 보인다(결정 0055).
+  - 틀의 내용과 순서는 `pageTemplates.ts`에 있다. 글을 바꾸면 `docs/product.md`의 표도 고친다. 카카오에서 찾은 값은 넣지 않는다.
+  - 비었는지는 편집기가 아니라 문서로 본다(`collab/pinPage.ts`의 `pageIsBlank`). 글이 있는 페이지를 열 때 단추가 잠깐 보이지 않게 한다.
+  - `insertPageTemplate`은 첫 줄 **위에** 끼워 넣는다. 첫 줄을 `updateBlock`이나 `replaceBlocks`로 바꾸지 않는다. 남이 그 줄에 쓰던 글이 사라진다.
+  - 넣은 뒤 `collab/pageUndo.ts`의 `protectLastStep`을 부른다. 그 단계를 되돌릴 때만 남이 글을 쓴 블록을 남기고, 블록이 하나는 남게 한다. 다른 되돌리기는 거르지 않는다.
+  - 편집 권한이고 `synced`일 때만 보인다.
 - 머리에 이름, 주소, 전화(`tel:`), 카카오맵 링크를 보여 준다(`pageFacts.ts`). 카카오 핀은 다시 찾은 값, 직접 핀은 위치로 찾은 주소를 쓴다. 페이지 문서에 쓰지 않는다(결정 0007).
 - 페이지 문서의 접속 상태로 `participant`를 보낸다. BlockNote가 `user`(이름표)와 `cursor`를 보낸다.
   - 머리에 페이지를 연 사람을 참여자 id로 묶어 보여 준다(`presence/pageEditors.ts`). `cursor`가 있으면 "편집 중", 없으면 "보는 중"이다.
@@ -371,14 +395,16 @@ perf/
 - 배치는 CSS가 한다(`tripMap.css`, `lodging.css`, `index.css`의 휴대폰 구역). 화면 코드는 넓은 화면과 같다. `useIsMobile`로 휴대폰에서만 다른 동작만 고른다.
 - 상태와 계산은 `mobileSheet.ts`의 순수 함수다. 시트 높이와 끌기(`sheetHeights`, `dragSheetHeight`, `snapSheet`), 떠 있는 것(`mobileLayer`), 그날 요약(`daySummary`), 툴바 안내(`toolbarHint`).
 - 휴대폰에서만 그리는 조각은 `MobileChrome.tsx`에 있다. 머리줄, 시트 손잡이, `+`, 화면 머리줄이다. 시트 끌기는 `useSheetDrag`다.
-- 넓은 화면의 왼쪽 카드(`.trip-card`)가 아래 시트다. `data-sheet`가 `collapsed`나 `expanded`다. 시트 높이는 `--sheet-h`이고 끄는 동안은 `.trip-screen`의 인라인 스타일로 넣는다.
+- 넓은 화면의 왼쪽 카드(`.trip-card`)가 아래 시트다. `data-sheet`가 `collapsed`나 `expanded`다. 시트 높이는 `--sheet-h`이고 끄는 동안은 `.trip-screen`의 인라인 스타일로 넣는다. 펼친 높이는 CSS와 `sheetHeights`가 같은 식으로 센다. 상태 띠의 아래 끝은 `--status-bottom`이다. 하나를 고치면 같이 고친다.
 - `.trip-screen`의 `data-layer`가 지금 떠 있는 것이다(`sheet`, `card`, `screen`, `placing`). 가려진 것은 CSS로 숨기기만 한다. 언마운트하지 않아 초안과 상태가 남는다.
 - 오른쪽 패널(`.trip-panel`)은 아래 카드, 넓은 패널(`.wide`, `.lodging-wide`, `.pin-page-panel`, `.screen`)은 화면 가득이다. 새 패널을 만들면 이 둘 중 하나에 넣는다.
 - 휴대폰에서는 동선 끌기 손잡이를 그리지 않는다. 동선은 보기만 한다.
 - 화면 가득 여는 패널은 지도 위 상태 띠를 덮는다. 패널 첫머리에 `PanelStatus`를 둬 끊김과 보기 전용을 알린다. 이 띠가 있으면 지도 위 띠(`.trip-status`)는 숨긴다. 핀 페이지는 끊김을 스스로 알리므로 보기 전용만 둔다.
 - 휴대폰의 툴바 안내(`toolbarHint`)는 툴바가 아니라 `TripStatus` 안에 끊김 띠와 쌓아 보여 준다.
 - 화면 밖에 있는 남의 커서 이름표는 `mobileEdgeInsets`로 머리줄과 아래에 뜬 것을 피해 붙인다. 이름표는 누를 수 있어 겹치면 단추를 가로챈다. 지도 위 띠가 있으면 그 아래에 둔다(`TripStatus`의 `onBottom`). 둘 높이가 없으면 `null`을 돌려주고 이름표를 감춘다.
-- 핀으로 옮길 때는 `mobilePinPadding`으로 덮인 만큼 비운다. 지도의 핀을 누르면 `isPinClear`가 거짓일 때만 지도를 옮기고, 남을 따라가는 중이면 옮기지 않는다.
+- 넓은 화면은 `EDGE_INSETS`를 쓴다. 아래는 툴바 위에 붙인다. 툴바 높이를 바꾸면 같이 고친다.
+- 휴대폰 검색을 고르지 않고 닫으면(`closeSearch`) 미리보기를 지운다. 결과를 골라 닫으면 남긴다.
+- 핀으로 옮길 때는 `mobilePinPadding`으로 덮인 만큼 비운다. 지도의 핀을 누르면 `isPinClear`가 거짓일 때만 지도를 옮기고, 남을 따라가는 중이면 옮기지 않는다. 길게 눌러 만든 핀은 `useFollow`의 `afterRelease`로 손을 뗀 뒤에 본다.
 - 처음 지도를 맞출 때는 `sheetFitPadding`으로 시트가 덮는 만큼 아래를 비운다. 펼친 시트(오늘 모드)도 셈에 넣는다.
 - 휴대폰 화면 테스트는 `TripMapScreen.mobile.test.tsx`다. `matchMedia`를 바꿔 끼운다. jsdom은 CSS를 모르니 숨긴 요소도 DOM에 있다.
 - 실제 배치는 브라우저 도구의 `resize_window`(mobile 프리셋)로 본다.
@@ -427,7 +453,7 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 - jsdom에는 카카오 SDK가 없다. 지도는 `src/test/fakeMapView.ts`의 `fakeMapLoader()`로 바꿔 끼운다.
   - 여행 화면 전체를 띄우는 테스트는 `vi.mock("../map/kakaoMapView")`로 `loadKakaoMap`을 바꾼다.
 - 접속 상태는 `src/test/awarenessPair.ts`의 `createAwarenessGroup(n)`으로 기기 여러 대를 흉내 낸다. 끝에 `destroyAwareness`를 부른다.
-- 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`). 사진 블록의 주소 채우기와 지우기도 여기서 본다.
+- 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`). 사진 블록의 주소 채우기와 지우기도 여기서 본다. 틀 넣기와 되돌리기는 `pinPage/pageTemplates.test.ts`에 있다.
 
 ## E2E (`e2e/`)
 

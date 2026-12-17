@@ -1,6 +1,11 @@
 // 여행 지도 화면이 useSyncExternalStore로 구독하는 저장소들. React 없이 쓰고 테스트한다.
 import type * as Y from "yjs";
 import { observeLodging, readLodging, type Lodging } from "../collab/lodging";
+import {
+  observePacking,
+  readPacking,
+  type PackingItem,
+} from "../collab/packing";
 import { observePins, readPins, type Pin } from "../collab/pins";
 import { observeRoute, readRoute, type Route } from "../collab/route";
 import { observeDayStarts, readDayStarts } from "../collab/schedule";
@@ -111,6 +116,15 @@ export function createDayStartsStore(
     (listener) => observeDayStarts(doc, listener),
     () => readDayStarts(doc, dayCount),
     (starts) => JSON.stringify([...starts]),
+  );
+}
+
+/** 준비물 목록(결정 0060) */
+export function createPackingStore(doc: Y.Doc): Store<PackingItem[]> {
+  return createDocStore(
+    (listener) => observePacking(doc, listener),
+    () => readPacking(doc),
+    (items) => JSON.stringify(items),
   );
 }
 

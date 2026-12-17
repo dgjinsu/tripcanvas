@@ -27,6 +27,14 @@ import {
   type LodgingState,
 } from "../collab/lodging";
 import {
+  addPackingItem,
+  deletePackingItem,
+  observeLocalChanges,
+  renamePackingItem,
+  setPacked,
+  setPackingAssignee,
+} from "../collab/packing";
+import {
   createDroppedPin,
   createKakaoPin,
   deletePin,
@@ -63,6 +71,7 @@ import {
   type MapView,
   type MapViewState,
 } from "../map/mapView";
+import { CursorChat } from "../presence/CursorChat";
 import { CursorLayer } from "../presence/CursorLayer";
 import { PresenceAvatars } from "../presence/PresenceAvatars";
 import { setPresenceField } from "../presence/awareness";
@@ -90,6 +99,8 @@ import {
 } from "../trip/days";
 import { CandidatesTab } from "./CandidatesTab";
 import { ConnectionBadge } from "./ConnectionBadge";
+import { PackingPanel, type PackingActions } from "./PackingPanel";
+import { packingPeople } from "./packingViews";
 import { PastePanel } from "./PastePanel";
 import {
   createPasteReview,
@@ -130,6 +141,8 @@ import { SearchBox } from "./SearchBox";
 import { StartGuide } from "./StartGuide";
 import { shouldShowStartGuide } from "./emptyTrip";
 import { TripBoard } from "./TripBoard";
+import { ShortcutHelp, ShortcutHelpButton } from "./ShortcutHelp";
+import { isDialogOpen } from "./shortcutKeys";
 import { PanelStatus, TripStatus } from "./TripStatus";
 import {
   buildCandidateRows,
@@ -149,6 +162,7 @@ import { scheduleInput } from "./scheduleViews";
 import {
   createDayStartsStore,
   createLodgingStore,
+  createPackingStore,
   createPinsStore,
   createPlaceLookupStore,
   createRemotePinStore,
@@ -169,9 +183,11 @@ import { createTravelTimeStore } from "./travelTimeStore";
 import { todayDayNumber, type SheetMode } from "./todayViews";
 import "./tripMap.css";
 import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
+import { useCursorChat } from "./useCursorChat";
 import { useFollow } from "./useFollow";
 import { useIsMobile } from "./useIsMobile";
 import { useRouteDrag } from "./useRouteDrag";
+import { useShortcuts } from "./useShortcuts";
 import { useSheetDrag } from "./useSheetDrag";
 import { useToday } from "./useToday";
 
@@ -185,6 +201,8 @@ type Panel =
   /** 숙소 비교에서 열면 줄마다 처음 고를 카테고리가 숙소다 */
   | { type: "paste"; category?: Category }
   | { type: "lodging" }
+  /** 준비물 목록(결정 0060) */
+  | { type: "packing" }
   | null;
 
 /** 지도를 처음 맞출 때 핀 둘레에 둘 여백(px) */
@@ -253,6 +271,7 @@ export function TripMapScreen({
   const [pinsStore] = useState(() => createPinsStore(doc));
   const [remoteStore] = useState(() => createRemotePinStore(awareness));
   const [votesStore] = useState(() => createVotesStore(doc));
+  const [packingStore] = useState(() => createPackingStore(doc));
   // 붙여넣기(F-11). 패널을 닫아도 확인 중인 줄을 지킨다.
   const [pasteReview] = useState(() =>
     createPasteReview({
@@ -282,6 +301,10 @@ export function TripMapScreen({
   const votes = useSyncExternalStore(
     votesStore.subscribe,
     votesStore.getSnapshot,
+  );
+  const packing = useSyncExternalStore(
+    packingStore.subscribe,
+    packingStore.getSnapshot,
   );
   const route = useSyncExternalStore(
     routeStore.subscribe,
@@ -384,7 +407,9 @@ export function TripMapScreen({
   const [sheet, setSheet] = useState<SheetSize>(
     showToday ? "expanded" : "collapsed",
   );
-  const sheetDrag = useSheetDrag(sheet, setSheet);
+  /** 지도 위 상태 띠의 아래 끝(px). 띠가 없으면 0이다 */
+  const [statusBottom, setStatusBottom] = useState(0);
+  const sheetDrag = useSheetDrag(sheet, setSheet, statusBottom);
   const [searchOpen, setSearchOpen] = useState(false);
   // 보드 보기(F-07). 데스크톱에만 있다. 지도는 그대로 두고 위를 덮는다(결정 0038).
   const [view, setView] = useState<"map" | "board">("map");
@@ -397,8 +422,6 @@ export function TripMapScreen({
     searchOpen,
     pastePlacing,
   });
-  /** 지도 위 상태 띠의 아래 끝(px). 띠가 없으면 0이다 */
-  const [statusBottom, setStatusBottom] = useState(0);
   const cursorInsets = useCallback(
     (size: { height: number }) =>
       mobileEdgeInsets(layer, sheet, size.height, statusBottom),
@@ -429,7 +452,14 @@ export function TripMapScreen({
         : null;
     },
   });
-  const moveMap = follow.move;
+  const { move: moveMap, afterRelease } = follow;
+  const chat = useCursorChat({
+    presence: dragPresence,
+    online: state.status === "synced" || state.status === "connected",
+    mobile,
+    mapHidden: board,
+  });
+  const onChatKey = chat.onKey;
 
   const ctx: PinWriteContext = useMemo(
     () => ({ participantId: meId, origin: undo.origin }),
@@ -456,6 +486,7 @@ export function TripMapScreen({
       ...[...votes.values()].flatMap((voters) =>
         voters.map((v) => v.participantId),
       ),
+      ...packingPeople(packing),
       ...remote.participantIds,
     ].filter(
       (id): id is string =>
@@ -467,7 +498,7 @@ export function TripMapScreen({
       }
       reportUnknown(fresh);
     }
-  }, [pins, votes, lodging, remote.participantIds, participants]);
+  }, [pins, votes, lodging, packing, remote.participantIds, participants]);
   const selectedPin =
     panel?.type === "pin" || panel?.type === "page"
       ? (pins.find((p) => p.id === panel.id) ?? null)
@@ -588,29 +619,6 @@ export function TripMapScreen({
     searchBox.setInput("");
   }, [searchBox]);
 
-  // 붙여넣기에서 '지도에서 직접 찍기'를 고른 줄이 있으면 그 줄의 자리로 쓴다(F-11).
-  const placeForPaste = useEffectEvent(
-    (latlng: LatLng) => panel?.type === "paste" && pasteReview.placeAt(latlng),
-  );
-
-  // 우클릭하거나 길게 누르면 그 자리에 직접 핀을 만든다(F-04).
-  useEffect(() => {
-    if (!map || !canEdit) {
-      return;
-    }
-    return map.onContextMenu((latlng) => {
-      if (!isLatLng(latlng)) {
-        return;
-      }
-      clearSearch();
-      if (placeForPaste(latlng)) {
-        return;
-      }
-      const id = createDroppedPin(doc, { position: latlng }, ctx);
-      setPanel({ type: "pin", id });
-    });
-  }, [map, canEdit, doc, ctx, clearSearch]);
-
   // 되돌리기가 효과 없이 끝나면(남이 이미 바꾼 단계) 잠깐 알린다(결정 0017).
   const [undoNote, setUndoNote] = useState<string | null>(null);
   const runUndo = useCallback(
@@ -640,7 +648,10 @@ export function TripMapScreen({
         }
         return;
       }
-      const action = canEdit ? undoKeyAction(event) : null;
+      if (onChatKey(event)) {
+        return;
+      }
+      const action = canEdit && !isDialogOpen() ? undoKeyAction(event) : null;
       if (action) {
         event.preventDefault();
         runUndo(action);
@@ -648,7 +659,7 @@ export function TripMapScreen({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [canEdit, runUndo]);
+  }, [canEdit, runUndo, onChatKey]);
 
   // 붙여넣기에서 고른 장소도 점선 미리보기로 그린다. 자리를 찍는 동안에는 그리지 않는다(결정 0007).
   const previews = useMemo(() => {
@@ -807,6 +818,15 @@ export function TripMapScreen({
     searchBox.setInput(text);
   };
 
+  /**
+   * 휴대폰의 검색 화면을 아무것도 고르지 않고 닫는다. 지도의 미리보기도 지운다.
+   * 미리보기는 누를 수 없고, 지도에는 치우는 단추가 없다. 결과를 골라 닫을 때는 그 자리를 보여 주려고 남긴다
+   */
+  const closeSearch = () => {
+    setSearchOpen(false);
+    clearSearch();
+  };
+
   /** 휴대폰에서 지도를 옮긴 뒤 떠 있을 것이 덮는 자리. 넓은 화면은 가운데로 옮긴다 */
   const coverOf = (view: MapView, next: "card" | "sheet") =>
     mobile
@@ -898,6 +918,44 @@ export function TripMapScreen({
     );
   };
 
+  const packingActions: PackingActions = useMemo(
+    () => ({
+      add: (text, each) => addPackingItem(doc, { text, each }, ctx),
+      rename: (id, text) => renamePackingItem(doc, id, text, ctx.origin),
+      assign: (id, assignee) =>
+        setPackingAssignee(
+          doc,
+          id,
+          assignee === "" ? null : assignee,
+          ctx.origin,
+        ),
+      check: (id, on) => setPacked(doc, id, on, ctx),
+      remove: (id) =>
+        deletePackingItem(doc, id, ctx.origin) ? undo.lastStep() : null,
+      undoRemove: (step) => {
+        if (undo.lastStep() === step) {
+          runUndo("undo");
+        }
+      },
+      onLocalChange: (listener) => observeLocalChanges(doc, listener),
+    }),
+    [doc, ctx, undo, runUndo],
+  );
+  const packingButton = (
+    <button
+      type="button"
+      className="btn"
+      aria-expanded={panel?.type === "packing"}
+      onClick={() =>
+        setPanel((current) =>
+          current?.type === "packing" ? null : { type: "packing" },
+        )
+      }
+    >
+      준비물
+    </button>
+  );
+
   const showPin = (pinId: string) => {
     setSearchOpen(false);
     setPanel({ type: "pin", id: pinId });
@@ -924,6 +982,38 @@ export function TripMapScreen({
     setPanel({ type: "pin", id: pinId });
   };
 
+  // 붙여넣기에서 '지도에서 직접 찍기'를 고른 줄이 있으면 그 줄의 자리로 쓴다(F-11).
+  const placeForPaste = useEffectEvent(
+    (latlng: LatLng) => panel?.type === "paste" && pasteReview.placeAt(latlng),
+  );
+
+  // 휴대폰에서 방금 찍은 핀이 카드에 가려질 자리면 지도를 옮긴다. 그사이 카드를 닫았으면 그대로 둔다.
+  const revealPin = useEffectEvent((pinId: string) => {
+    if (mobile && panel?.type === "pin" && panel.id === pinId) {
+      openPin(pinId);
+    }
+  });
+
+  // 우클릭하거나 길게 누르면 그 자리에 직접 핀을 만든다(F-04).
+  useEffect(() => {
+    if (!map || !canEdit) {
+      return;
+    }
+    return map.onContextMenu((latlng) => {
+      if (!isLatLng(latlng)) {
+        return;
+      }
+      clearSearch();
+      if (placeForPaste(latlng)) {
+        return;
+      }
+      const id = createDroppedPin(doc, { position: latlng }, ctx);
+      setPanel({ type: "pin", id });
+      // 누르는 동안에는 지도를 옮기지 않는다. 손을 뗀 뒤에 본다(결정 0048).
+      afterRelease(() => revealPin(id));
+    });
+  }, [map, canEdit, doc, ctx, clearSearch, afterRelease]);
+
   /** 붙여넣기를 연다. 앞의 결과에 할 일이 남지 않았으면 입력칸부터 보여 준다 */
   const openPaste = (category?: Category) => {
     setPasteSummary(null);
@@ -932,6 +1022,35 @@ export function TripMapScreen({
     }
     setPanel({ type: "paste", ...(category ? { category } : {}) });
   };
+
+  // 한 글자 단축키(결정 0057). 단추가 하는 일을 부르기만 한다. 붙여넣기를 닫으면 적던 글이 사라져서 P와 L은 닫지 않는다.
+  const cardVoted = (votes.get(selectedPin?.id ?? "") ?? []).some(
+    (v) => v.participantId === meId,
+  );
+  const shortcuts = useShortcuts({
+    mobile,
+    canEdit,
+    board,
+    pageOpen: panel?.type === "page",
+    tabs: [...days.map((d) => d.number), CANDIDATES_TAB],
+    candidatesTab: CANDIDATES_TAB,
+    tab,
+    onTab: setTab,
+    onView: setView,
+    onPaste: () => panel?.type !== "paste" && openPaste(),
+    onLodging: () =>
+      panel?.type !== "lodging" && panel?.type !== "paste" && toggleLodging(),
+    onVote:
+      selectedPin && selectedPin.confirmed === undefined
+        ? () => {
+            voteRow(selectedPin.id, !cardVoted);
+            const label = pinLabel(selectedPin, places);
+            return cardVoted
+              ? `${label} 투표를 취소했어요.`
+              : `${label}에 투표했어요.`;
+          }
+        : null,
+  });
 
   const renderToday = (day: TripDay) => {
     const plan = dayPlan(route, lodging, day.number);
@@ -981,6 +1100,7 @@ export function TripMapScreen({
     <button
       type="button"
       className="btn"
+      title={shortcuts.hint("board")}
       onClick={() => setView(board ? "map" : "board")}
     >
       {board ? "지도 보기" : "보드 보기"}
@@ -1014,9 +1134,12 @@ export function TripMapScreen({
       data-layer={mobile ? layer : undefined}
       data-view={board ? "board" : undefined}
       style={
-        sheetDrag.height !== null
-          ? ({ "--sheet-h": `${sheetDrag.height}px` } as CSSProperties)
-          : undefined
+        {
+          ...(mobile ? { "--status-bottom": `${statusBottom}px` } : {}),
+          ...(sheetDrag.height !== null
+            ? { "--sheet-h": `${sheetDrag.height}px` }
+            : {}),
+        } as CSSProperties
       }
     >
       <div className="trip-map">
@@ -1042,6 +1165,12 @@ export function TripMapScreen({
                   insets={mobile ? cursorInsets : undefined}
                 />
               )}
+              <CursorChat
+                map={view}
+                session={chat.session}
+                at={dragPresence.at}
+                color={me?.color ?? "var(--accent)"}
+              />
             </>
           )}
         </MapCanvas>
@@ -1216,12 +1345,17 @@ export function TripMapScreen({
         onReconnect={() => connection.reconnect()}
         onBottom={setStatusBottom}
       >
+        {chat.note !== null && (
+          <p className="follow-note" role="status" aria-label="커서 채팅">
+            {chat.note}
+          </p>
+        )}
         {mobile && (
           <p className="map-hint" role="status">
             {hint}
           </p>
         )}
-        {!board && <FollowStatus state={follow.state} onStop={follow.stop} />}
+        <FollowStatus state={follow.state} onStop={follow.stop} />
       </TripStatus>
       <FollowFrame leader={follow.state.leader} />
       {shouldShowStartGuide({
@@ -1313,14 +1447,11 @@ export function TripMapScreen({
               event.key === "Escape" &&
               !(isTextTarget(event.target) && searchText !== "")
             ) {
-              setSearchOpen(false);
+              closeSearch();
             }
           }}
         >
-          <MobileScreenHead
-            title="장소 검색"
-            onBack={() => setSearchOpen(false)}
-          />
+          <MobileScreenHead title="장소 검색" onBack={closeSearch} />
           {panelStatus}
           {searchView}
           <p className="faint">
@@ -1435,6 +1566,20 @@ export function TripMapScreen({
           />
         </FocusPanel>
       )}
+      {panel?.type === "packing" && (
+        <FocusPanel focus={panelFocus} label="준비물 목록" className="wide">
+          {panelStatus}
+          <PackingPanel
+            items={packing}
+            ready={docReady}
+            participants={participants}
+            meId={meId}
+            canEdit={canEdit}
+            actions={packingActions}
+            onClose={() => setPanel(null)}
+          />
+        </FocusPanel>
+      )}
       {selectedPin && panel?.type === "page" && (
         <FocusPanel
           key={`page:${selectedPin.id}`}
@@ -1496,6 +1641,7 @@ export function TripMapScreen({
               setPinCategory(doc, selectedPin.id, category, undo.origin)
             }
             onVote={(on) => voteRow(selectedPin.id, on)}
+            voteHint={shortcuts.hint("vote")}
             onConfirm={(day) =>
               confirmPin(doc, selectedPin.id, day, {
                 participantId: meId,
@@ -1544,21 +1690,27 @@ export function TripMapScreen({
             type="button"
             className="btn"
             aria-expanded={panel?.type === "lodging"}
+            title={shortcuts.hint("lodging")}
             onClick={() => toggleLodging()}
           >
             숙소
           </button>
+          {packingButton}
           {viewToggle}
+          <ShortcutHelpButton shortcuts={shortcuts} />
         </div>
       )}
       {(canEdit || mobile) && (
         <div className="trip-toolbar" role="toolbar" aria-label="편집">
+          {/* 휴대폰은 단추 줄이 넘쳐 옆으로 민다. 짐을 쌀 때 바로 보이게 맨 앞에 둔다 */}
+          {mobile && packingButton}
           {canEdit && (
             <>
               <button
                 type="button"
                 className="btn"
                 disabled={!canUndo}
+                title={shortcuts.hint("undo")}
                 onClick={() => runUndo("undo")}
               >
                 되돌리기
@@ -1567,6 +1719,7 @@ export function TripMapScreen({
                 type="button"
                 className="btn"
                 disabled={!canRedo}
+                title={shortcuts.hint("redo")}
                 onClick={() => runUndo("redo")}
               >
                 다시 하기
@@ -1575,6 +1728,7 @@ export function TripMapScreen({
                 type="button"
                 className="btn"
                 aria-expanded={panel?.type === "paste"}
+                title={shortcuts.hint("paste")}
                 onClick={() =>
                   panel?.type === "paste" ? setPanel(null) : openPaste()
                 }
@@ -1587,11 +1741,14 @@ export function TripMapScreen({
             type="button"
             className="btn"
             aria-expanded={panel?.type === "lodging"}
+            title={shortcuts.hint("lodging")}
             onClick={() => toggleLodging()}
           >
             숙소
           </button>
+          {!mobile && packingButton}
           {viewToggle}
+          {!mobile && <ShortcutHelpButton shortcuts={shortcuts} />}
           {!mobile && (
             <span className="faint" role="status">
               {hint}
@@ -1608,6 +1765,7 @@ export function TripMapScreen({
           )}
         </div>
       )}
+      <ShortcutHelp shortcuts={shortcuts} canEdit={canEdit} />
     </div>
   );
 }
