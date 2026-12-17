@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { formatKm } from "../geo/distance";
 import { CategoryIcon } from "../map/CategoryIcon";
+import { CommentCountText } from "./CommentCountText";
 import type { RouteTravel } from "./DayTravel";
 import { LOCATED_TEXT, type PinRow } from "./pinViews";
 import type { ScheduleTexts } from "./scheduleViews";
@@ -59,6 +60,12 @@ function LodgingStop({
           <span className="faint">
             {note}
             {row.located !== "ok" && ` · ${LOCATED_TEXT[row.located]}`}
+            {row.comments.count > 0 && (
+              <>
+                {" · "}
+                <CommentCountText comments={row.comments} />
+              </>
+            )}
           </span>
         </span>
       </button>
@@ -260,6 +267,11 @@ export function DayRoute({
                     )}
                     {row.located !== "ok" && (
                       <span className="faint">{LOCATED_TEXT[row.located]}</span>
+                    )}
+                    {row.comments.count > 0 && (
+                      <span className="faint">
+                        <CommentCountText comments={row.comments} />
+                      </span>
                     )}
                   </span>
                 </button>

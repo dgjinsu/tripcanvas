@@ -28,6 +28,7 @@ import { useTripConnection } from "../realtime/useTripConnection";
 import type { TripFormValues } from "../trip/tripForm";
 import { createTripRefresher, type TripRefresher } from "../trip/tripRefresh";
 import { TripMapScreen } from "../tripMap/TripMapScreen";
+import { commentsSeenKey } from "../tripMap/commentsSeen";
 import { visitedKey } from "../tripMap/todayVisited";
 import type { OwnerTools } from "../tripMap/tripManage";
 import { NotFoundPage } from "./NotFoundPage";
@@ -236,6 +237,7 @@ export function TripView({
         removeToken(localStorage, tripId);
         localStorage.removeItem(inviteKey(tripId));
         localStorage.removeItem(visitedKey(tripId));
+        localStorage.removeItem(commentsSeenKey(tripId));
         void navigate("/", { replace: true });
       },
     };

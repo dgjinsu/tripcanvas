@@ -12,6 +12,8 @@ export interface TripMaps {
   votes: Y.Map<unknown>;
   /** 밤 번호("1", "2") → `{ pinId, ... }` 한 값 */
   lodging: Y.Map<unknown>;
+  /** `{핀 id}:{댓글 id}` → `{ by, at, text }` 한 값(결정 0059) */
+  comments: Y.Map<unknown>;
   /** Day 번호("1", "2") → 시작 시각(자정부터 센 분, 결정 0058) */
   dayStarts: Y.Map<unknown>;
   /** 준비물 id → `{ text, order }` 한 값(결정 0060) */
@@ -29,6 +31,7 @@ export function tripMaps(doc: Y.Doc): TripMaps {
     stops: doc.getMap<unknown>("stops"),
     votes: doc.getMap<unknown>("votes"),
     lodging: doc.getMap<unknown>("lodging"),
+    comments: doc.getMap<unknown>("comments"),
     dayStarts: doc.getMap<unknown>("dayStarts"),
     packingItems: doc.getMap<unknown>("packingItems"),
     packingAssignees: doc.getMap<unknown>("packingAssignees"),
@@ -38,6 +41,11 @@ export function tripMaps(doc: Y.Doc): TripMaps {
 
 /** 한 핀의 표 키는 모두 이 앞부분으로 시작한다. 구분자까지 넣어야 `p1`이 `p10`의 표를 잡지 않는다. */
 export function voteKeyPrefix(pinId: string): string {
+  return `${pinId}:`;
+}
+
+/** 한 핀의 댓글 키는 모두 이 앞부분으로 시작한다(결정 0059). */
+export function commentKeyPrefix(pinId: string): string {
   return `${pinId}:`;
 }
 

@@ -48,6 +48,8 @@ export function PinCard({
   onClose,
   lodging,
   onOpenPage,
+  commentCount,
+  comments,
 }: {
   pin: Pin;
   /** 지도와 목록에 보이는 이름 */
@@ -83,14 +85,24 @@ export function PinCard({
   lodging?: ReactNode;
   /** 핀 페이지를 연다(F-06). 페이지를 열 수 없는 핀이면 주지 않는다 */
   onOpenPage?: () => void;
+  /** 이 핀의 댓글 수. 지우기 전에 묻는다(결정 0059) */
+  commentCount: number;
+  /** 댓글 칸 */
+  comments: ReactNode;
 }) {
   const id = useId();
   const creator = participants.find((p) => p.id === pin.createdBy);
   const position = pin.kind === "dropped" ? pin.position : null;
   const [askDelete, setAskDelete] = useState(false);
   const [deleteBox, handoffDelete] = useFocusHandoff<HTMLDivElement>();
-  // 묻는 동안 남이 표를 모두 취소하거나 확정하면 묻지 않은 상태로 돌아간다. 묻는 조건은 렌더할 때마다 다시 본다.
-  const needsAsk = voters.length > 0 && pin.confirmed === undefined;
+  // 표가 있는 후보와 댓글이 있는 핀은 한 번 더 묻는다.
+  // 묻는 동안 남이 표와 댓글을 모두 지우거나 확정하면 묻지 않은 상태로 돌아간다. 조건은 렌더할 때마다 다시 본다.
+  const needsAsk =
+    (voters.length > 0 && pin.confirmed === undefined) || commentCount > 0;
+  // 묻지 않은 상태로 돌려놓는다. 두면 남이 다시 투표하거나 댓글을 쓸 때 누르지 않은 확인 칸이 뜬다.
+  if (askDelete && !needsAsk) {
+    setAskDelete(false);
+  }
   const voterNames = voters.map(
     (voterId) =>
       participants.find((p) => p.id === voterId)?.nickname ?? "알 수 없는 사람",
@@ -229,12 +241,14 @@ export function PinCard({
         </p>
       )}
 
+      {comments}
+
       {canEdit && pin.kind === "dropped" && position && (
         <p className="faint">핀을 끌어서 옮길 수 있어요.</p>
       )}
       {canEdit && (
         <div ref={deleteBox} className="contents">
-          {askDelete && needsAsk ? (
+          {askDelete ? (
             <div
               className="ask-box"
               role="alertdialog"
@@ -243,9 +257,20 @@ export function PinCard({
               data-focus-next
             >
               <strong>
-                {withSubject(voterNames.join(", "))} 투표한 장소예요.
+                {voters.length > 0 &&
+                  `${withSubject(voterNames.join(", "))} 투표한 장소예요.`}
+                {voters.length > 0 && commentCount > 0 && " "}
+                {commentCount > 0 && `댓글이 ${commentCount}개 있어요.`}
               </strong>
-              <span>지우면 표도 함께 지워져요. 그래도 지울까요?</span>
+              <span>
+                지우면{" "}
+                {voters.length === 0
+                  ? "댓글도"
+                  : commentCount === 0
+                    ? "표도"
+                    : "표와 댓글도"}{" "}
+                함께 지워져요. 그래도 지울까요?
+              </span>
               <div className="row">
                 <button type="button" className="btn danger" onClick={onDelete}>
                   지우기

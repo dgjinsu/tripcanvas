@@ -5,6 +5,7 @@ import type { Pin } from "../collab/pins";
 import type { Voter } from "../collab/votes";
 import { distanceMeters } from "../geo/distance";
 import type { LatLng } from "../geo/latLng";
+import { NO_COMMENTS, type CommentCount } from "./commentsSeen";
 import {
   pinLabel,
   pinLocated,
@@ -29,6 +30,8 @@ export interface LodgingRow {
   createdBy: string | null;
   /** 투표한 참여자 id. 먼저 투표한 사람부터 */
   voters: string[];
+  /** 댓글 수와 안 읽음(결정 0059) */
+  comments: CommentCount;
   state: LodgingState;
   /** 동선 중심까지 직선 거리(m). 중심이나 위치를 모르면 null이다 */
   centerDistance: number | null;
@@ -74,12 +77,14 @@ export function buildLodgingRows({
   votes,
   states,
   center,
+  comments,
 }: {
   pins: readonly Pin[];
   places: ReadonlyMap<string, PlaceLookup>;
   votes: ReadonlyMap<string, readonly Voter[]>;
   states: ReadonlyMap<string, LodgingState>;
   center: LatLng | null;
+  comments?: ReadonlyMap<string, CommentCount>;
 }): LodgingRow[] {
   return pins.flatMap((pin) => {
     if (pin.category !== "lodging") {
@@ -99,6 +104,7 @@ export function buildLodgingRows({
         memo: pin.memo ?? "",
         createdBy: pin.createdBy,
         voters: (votes.get(pin.id) ?? []).map((v) => v.participantId),
+        comments: comments?.get(pin.id) ?? NO_COMMENTS,
         state: states.get(pin.id) ?? { status: "candidate" },
         centerDistance:
           center && position ? distanceMeters(center, position) : null,

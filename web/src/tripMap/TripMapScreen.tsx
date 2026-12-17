@@ -19,6 +19,12 @@ import {
   type Place,
   type Trip,
 } from "../api/endpoints";
+import {
+  addComment,
+  canDeleteComment,
+  deleteComment,
+  type PinComment,
+} from "../collab/comments";
 import { addCandidates } from "../collab/candidates";
 import {
   confirmLodging,
@@ -128,6 +134,12 @@ import {
   toolbarHint,
   type SheetSize,
 } from "./mobileSheet";
+import {
+  countComments,
+  createCommentDrafts,
+  createCommentsSeenStore,
+  isUnread,
+} from "./commentsSeen";
 import { buildLodgingRows, routeCenter } from "./lodgingViews";
 import { FocusPanel } from "./FocusPanel";
 import { FollowFrame, FollowStatus } from "./FollowStatus";
@@ -136,6 +148,7 @@ import { TripSettingsDialog } from "./TripSettingsDialog";
 import type { OwnerTools } from "./tripManage";
 import { createPanelFocus } from "./panelFocus";
 import { PinCard } from "./PinCard";
+import { PinComments } from "./PinComments";
 import { PinPageLoader } from "./PinPageLoader";
 import { SearchBox } from "./SearchBox";
 import { StartGuide } from "./StartGuide";
@@ -167,6 +180,7 @@ import {
   createPlaceLookupStore,
   createRemotePinStore,
   createRouteStore,
+  createCommentsStore,
   createVotesStore,
   type Store,
 } from "./stores";
@@ -211,6 +225,9 @@ const FIT_PADDING = 80;
 const FOCUS_LEVEL = 4;
 /** 핀이 없을 때 여행 지역을 보여 주는 레벨 */
 const REGION_LEVEL = 8;
+/** 댓글이 없는 핀. 렌더마다 같은 배열이어야 읽은 표시가 다시 돌지 않는다 */
+const NO_PIN_COMMENTS: readonly PinComment[] = [];
+
 /** 되돌리기 안내를 보여 주는 시간 */
 const UNDO_NOTE_MS = 4000;
 
@@ -271,6 +288,10 @@ export function TripMapScreen({
   const [pinsStore] = useState(() => createPinsStore(doc));
   const [remoteStore] = useState(() => createRemotePinStore(awareness));
   const [votesStore] = useState(() => createVotesStore(doc));
+  // 댓글(결정 0059). 읽은 댓글은 이 기기에만, 쓰다 만 글은 이 화면의 메모리에만 둔다.
+  const [commentsStore] = useState(() => createCommentsStore(doc));
+  const [commentsSeen] = useState(() => createCommentsSeenStore(trip.id));
+  const [commentDrafts] = useState(createCommentDrafts);
   const [packingStore] = useState(() => createPackingStore(doc));
   // 붙여넣기(F-11). 패널을 닫아도 확인 중인 줄을 지킨다.
   const [pasteReview] = useState(() =>
@@ -301,6 +322,18 @@ export function TripMapScreen({
   const votes = useSyncExternalStore(
     votesStore.subscribe,
     votesStore.getSnapshot,
+  );
+  const comments = useSyncExternalStore(
+    commentsStore.subscribe,
+    commentsStore.getSnapshot,
+  );
+  const seenComments = useSyncExternalStore(
+    commentsSeen.subscribe,
+    commentsSeen.getSnapshot,
+  );
+  const commentCounts = useMemo(
+    () => countComments(comments, seenComments, meId),
+    [comments, seenComments, meId],
   );
   const packing = useSyncExternalStore(
     packingStore.subscribe,
@@ -486,6 +519,7 @@ export function TripMapScreen({
       ...[...votes.values()].flatMap((voters) =>
         voters.map((v) => v.participantId),
       ),
+      ...[...comments.values()].flatMap((list) => list.map((c) => c.by)),
       ...packingPeople(packing),
       ...remote.participantIds,
     ].filter(
@@ -498,11 +532,21 @@ export function TripMapScreen({
       }
       reportUnknown(fresh);
     }
-  }, [pins, votes, lodging, packing, remote.participantIds, participants]);
+  }, [
+    pins,
+    votes,
+    comments,
+    lodging,
+    packing,
+    remote.participantIds,
+    participants,
+  ]);
   const selectedPin =
     panel?.type === "pin" || panel?.type === "page"
       ? (pins.find((p) => p.id === panel.id) ?? null)
       : null;
+  const pinComments =
+    (selectedPin && comments.get(selectedPin.id)) ?? NO_PIN_COMMENTS;
   // 열어 둔 핀이 사라지면(남이 지움) 카드나 페이지를 닫는다. 남이 되돌려 핀이 돌아와도 다시 열지 않는다.
   // 페이지 문서는 지우지 않는다. 되돌려 핀이 돌아오면 페이지도 그대로 열린다(결정 0029).
   // 선택은 사람이 고를 때만 보낸다(결정 0016).
@@ -729,28 +773,39 @@ export function TripMapScreen({
     [route, lodging, pins, places, remote.drags, focusDay],
   );
   const candidateRows = useMemo(
-    () => buildCandidateRows(pins, places, votes, stayStates),
-    [pins, places, votes, stayStates],
+    () => buildCandidateRows(pins, places, votes, stayStates, commentCounts),
+    [pins, places, votes, stayStates, commentCounts],
   );
   const lodgingRows = useMemo(
-    () => buildLodgingRows({ pins, places, votes, states: stayStates, center }),
-    [pins, places, votes, stayStates, center],
+    () =>
+      buildLodgingRows({
+        pins,
+        places,
+        votes,
+        states: stayStates,
+        center,
+        comments: commentCounts,
+      }),
+    [pins, places, votes, stayStates, center, commentCounts],
   );
   // 렌더마다 같은 함수여야 한다. 숙소 비교가 이 함수가 바뀔 때 가까운 역을 다시 찾는다.
   const findStation = useCallback(
     (latlng: LatLng) => nearestStation(token, latlng),
     [token],
   );
-  const unscheduledRows = useMemo(
-    () => buildRowsFor(route.unscheduled, pins, places, votes),
-    [route, pins, places, votes],
+  // 숙소 핀의 상태는 숙소 줄만 쓴다. 동선 줄에는 숙소가 없어 넘겨도 같다.
+  const rowsFor = useCallback(
+    (ids: readonly string[]) =>
+      buildRowsFor(ids, pins, places, votes, stayStates, commentCounts),
+    [pins, places, votes, stayStates, commentCounts],
   );
-  const dayRows = (day: number) =>
-    buildRowsFor(route.days.get(day) ?? [], pins, places, votes);
+  const unscheduledRows = useMemo(
+    () => rowsFor(route.unscheduled),
+    [route, rowsFor],
+  );
+  const dayRows = (day: number) => rowsFor(route.days.get(day) ?? []);
   const lodgingRow = (pinId: string | null) =>
-    pinId === null
-      ? null
-      : (buildRowsFor([pinId], pins, places, votes, stayStates)[0] ?? null);
+    pinId === null ? null : (rowsFor([pinId])[0] ?? null);
   const pinIds = useMemo(() => new Set(pins.map((pin) => pin.id)), [pins]);
 
   // 동선 끌기(F-07). 끄는 동안은 화면 상태로만 두고, 손을 뗄 때 한 번만 문서에 쓴다.
@@ -1023,7 +1078,7 @@ export function TripMapScreen({
     setPanel({ type: "paste", ...(category ? { category } : {}) });
   };
 
-  // 한 글자 단축키(결정 0057). 단추가 하는 일을 부르기만 한다. 붙여넣기를 닫으면 적던 글이 사라져서 P와 L은 닫지 않는다.
+  // 한 글자 단축키(결정 0057). 단추가 하는 일을 부르기만 한다. 붙여넣기와 준비물은 닫으면 적던 글이 사라져서 P와 L이 바꾸지 않는다.
   const cardVoted = (votes.get(selectedPin?.id ?? "") ?? []).some(
     (v) => v.participantId === meId,
   );
@@ -1037,9 +1092,13 @@ export function TripMapScreen({
     tab,
     onTab: setTab,
     onView: setView,
-    onPaste: () => panel?.type !== "paste" && openPaste(),
+    onPaste: () =>
+      panel?.type !== "paste" && panel?.type !== "packing" && openPaste(),
     onLodging: () =>
-      panel?.type !== "lodging" && panel?.type !== "paste" && toggleLodging(),
+      panel?.type !== "lodging" &&
+      panel?.type !== "paste" &&
+      panel?.type !== "packing" &&
+      toggleLodging(),
     onVote:
       selectedPin && selectedPin.confirmed === undefined
         ? () => {
@@ -1323,6 +1382,7 @@ export function TripMapScreen({
           pins={pins}
           places={places}
           votes={votes}
+          comments={commentCounts}
           participants={participants}
           selections={remote.selections}
           selectedId={selectedId}
@@ -1662,6 +1722,27 @@ export function TripMapScreen({
               <LodgingNote
                 state={stayStates.get(selectedPin.id) ?? null}
                 onOpen={() => setPanel({ type: "lodging" })}
+              />
+            }
+            commentCount={pinComments.length}
+            comments={
+              <PinComments
+                comments={pinComments}
+                isUnread={(comment) => isUnread(comment, seenComments, meId)}
+                participants={participants}
+                canEdit={canEdit}
+                canDelete={(comment) =>
+                  canEdit && canDeleteComment(comment, meId, me?.owner === true)
+                }
+                draft={commentDrafts.get(selectedPin.id)}
+                onDraft={(text) => commentDrafts.set(selectedPin.id, text)}
+                onAdd={(text) =>
+                  addComment(doc, selectedPin.id, text, { participantId: meId })
+                }
+                onDelete={(comment) =>
+                  deleteComment(doc, comment.pinId, comment.id, undo.origin)
+                }
+                onSeen={commentsSeen.mark}
               />
             }
             {...(pageDocumentName(trip.id, selectedPin.id) !== null

@@ -1,6 +1,11 @@
 import * as Y from "yjs";
 import { isLatLng, type LatLng } from "../geo/latLng";
-import { tripMaps, voteKeyPrefix, type WriteOrigin } from "./tripDoc";
+import {
+  commentKeyPrefix,
+  tripMaps,
+  voteKeyPrefix,
+  type WriteOrigin,
+} from "./tripDoc";
 
 export { isLatLng, type LatLng };
 
@@ -599,7 +604,7 @@ export function movePin(
 // --- 지우기 ---
 
 /**
- * 핀과 그 핀의 동선 항목, 숙소 확정, 표를 한 트랜잭션에서 지운다. 되돌리면 모두 돌아온다.
+ * 핀과 그 핀의 동선 항목, 숙소 확정, 표, 댓글을 한 트랜잭션에서 지운다. 되돌리면 모두 돌아온다.
  * 동시에 다른 사람이 그 핀에 쓴 항목은 남는다(고아). 읽는 쪽이 readPin으로 걸러 낸다.
  * 핀이 없거나 값이 Y.Map이 아니면 false고 아무것도 지우지 않는다.
  */
@@ -608,12 +613,13 @@ export function deletePin(
   pinId: string,
   origin: WriteOrigin,
 ): boolean {
-  const { pins, stops, votes, lodging } = tripMaps(doc);
+  const { pins, stops, votes, lodging, comments } = tripMaps(doc);
   // Y.Map이 아닌 값은 핀이 아니므로 지우지 않는다. 그것을 가리키는 항목은 읽는 쪽이 고아로 거른다.
   if (pinMapOf(doc, pinId) === null) {
     return false;
   }
-  const prefix = voteKeyPrefix(pinId);
+  const votePrefix = voteKeyPrefix(pinId);
+  const commentPrefix = commentKeyPrefix(pinId);
   doc.transact(() => {
     pins.delete(pinId);
     // 동선 항목은 핀 id가 키다(결정 0021).
@@ -626,8 +632,13 @@ export function deletePin(
       }
     }
     for (const key of Array.from(votes.keys())) {
-      if (key.startsWith(prefix)) {
+      if (key.startsWith(votePrefix)) {
         votes.delete(key);
+      }
+    }
+    for (const key of Array.from(comments.keys())) {
+      if (key.startsWith(commentPrefix)) {
+        comments.delete(key);
       }
     }
   }, origin);

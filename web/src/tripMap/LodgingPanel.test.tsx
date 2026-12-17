@@ -11,6 +11,7 @@ import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { tripDays } from "../trip/days";
 import { LodgingPanel } from "./LodgingPanel";
+import { NO_COMMENTS } from "./commentsSeen";
 import type { LodgingRow } from "./lodgingViews";
 
 type Props = ComponentProps<typeof LodgingPanel>;
@@ -28,6 +29,7 @@ function row(id: string, patch: Partial<LodgingRow> = {}): LodgingRow {
     memo: "",
     createdBy: null,
     voters: [],
+    comments: NO_COMMENTS,
     state: { status: "candidate" },
     centerDistance: null,
     ...patch,

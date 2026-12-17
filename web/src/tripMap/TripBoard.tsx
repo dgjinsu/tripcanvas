@@ -25,6 +25,8 @@ import {
   sideStep,
   type BoardDrop,
 } from "./boardViews";
+import { CommentCountText } from "./CommentCountText";
+import type { CommentCount } from "./commentsSeen";
 import { GripIcon } from "./DayRoute";
 import {
   buildRowsFor,
@@ -64,6 +66,7 @@ export function TripBoard({
   pins,
   places,
   votes,
+  comments,
   participants,
   selections,
   selectedId,
@@ -89,6 +92,8 @@ export function TripBoard({
   pins: readonly Pin[];
   places: ReadonlyMap<string, PlaceLookup>;
   votes: ReadonlyMap<string, readonly Voter[]>;
+  /** 핀 id → 댓글 수(결정 0059) */
+  comments: ReadonlyMap<string, CommentCount>;
   participants: readonly Participant[];
   /** 남이 고른 핀. 핀 id → 고른 사람 색 */
   selections: ReadonlyMap<string, string>;
@@ -261,6 +266,12 @@ export function TripBoard({
             <span className="faint">
               {note}
               {row.located !== "ok" && ` · ${LOCATED_TEXT[row.located]}`}
+              {row.comments.count > 0 && (
+                <>
+                  {" · "}
+                  <CommentCountText comments={row.comments} />
+                </>
+              )}
             </span>
           </span>
           {row.status === "candidate" && (
@@ -291,7 +302,14 @@ export function TripBoard({
     const row =
       pinId === null
         ? undefined
-        : buildRowsFor([pinId], pins, places, votes, lodgingStates)[0];
+        : buildRowsFor(
+            [pinId],
+            pins,
+            places,
+            votes,
+            lodgingStates,
+            comments,
+          )[0];
     return row
       ? renderCard(row, {
           badge: iconBadge(row, "pin-row-stay"),
@@ -303,7 +321,14 @@ export function TripBoard({
 
   const renderDay = (day: TripDay) => {
     const plan = dayPlan(route, lodging, day.number);
-    const rows = buildRowsFor(plan.stops, pins, places, votes);
+    const rows = buildRowsFor(
+      plan.stops,
+      pins,
+      places,
+      votes,
+      undefined,
+      comments,
+    );
     const legs = planLegs(plan, pins, places);
     const times = boardDayTexts(plan, pins, dayStarts.get(day.number) ?? null);
     const color = dayColor(day.number);
