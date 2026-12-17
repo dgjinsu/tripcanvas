@@ -40,32 +40,32 @@
   color: inherit;
   font: inherit;
   cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
+  /* 동그라미 가운데가 그 자리다 */
+  transform: translate(-50%, -50%);
   user-select: none;
   -webkit-user-select: none;
 }
 
-/* 후보, 확정, 미리보기: 동그라미 가운데가 그 자리다. */
-.map-pin--candidate,
-.map-pin--stop,
-.map-pin--confirmed,
-.map-pin--preview {
-  transform: translate(-50%, -14px);
+/* 겹치면 동선 번호와 정한 숙소가 후보 위에, 이름표를 보이는 핀이 맨 위에 온다.
+   핀은 지도 라이브러리가 만든 상자 안에 있어 그 상자의 차례를 바꾼다.
+   보통 핀은 3이다(kakaoMapView.ts의 MARKER_Z_INDEX). */
+div:has(> .map-pin--stop),
+div:has(> .map-pin--stay) {
+  z-index: 4 !important;
+}
+
+div:has(> .map-pin--open) {
+  z-index: 5 !important;
+}
+
+div:has(> .map-pin:hover),
+div:has(> .map-pin:focus-visible) {
+  z-index: 6 !important;
 }
 
 /* 미리보기는 누를 일이 없다. 누르고 끌면 아래 지도가 받는다 */
 .map-pin--preview {
   pointer-events: none;
-}
-
-/* 숙소: 꼬리 끝이 그 자리다. */
-.map-pin--lodging,
-.map-pin--stay {
-  transform: translate(-50%, -100%);
-  gap: 0;
 }
 
 .map-pin--draggable {
@@ -77,9 +77,8 @@
   cursor: grabbing;
 }
 
-/* 남이 끄는 중인 핀, 고르지 않은 Day의 동선 핀 */
-.map-pin--ghost,
-.map-pin--dimmed {
+/* 남이 끄는 중인 핀 */
+.map-pin--ghost {
   opacity: 0.5;
 }
 
@@ -119,8 +118,30 @@
   color: #2563eb;
 }
 
+/* 숙소 후보: 검은 테두리 */
+.map-pin--lodging .map-pin-dot {
+  border-color: #1a1d23;
+  color: #1a1d23;
+}
+
+/* 확정한 숙소: 검은 동그라미 */
+.map-pin--stay .map-pin-dot {
+  border-color: #fff;
+  background: #1a1d23;
+  color: #fff;
+}
+
+/* 이름표는 핀 아래에 뜬다. 자리를 차지하지 않고 누르기도 받지 않는다(결정 0071) */
 .map-pin-label {
-  max-width: 180px;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  visibility: hidden;
+  pointer-events: none;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -133,61 +154,29 @@
   box-shadow: 0 1px 3px rgba(16, 24, 40, 0.18);
 }
 
-.map-pin-pill {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 200px;
-  padding: 2px 10px 2px 6px;
-  border: 2px solid #1a1d23;
-  border-radius: 999px;
-  background: #fff;
-  color: #1a1d23;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.25);
-}
-
-.map-pin-pill svg {
-  flex: none;
-}
-
-.map-pin-pill-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.map-pin-tail {
-  width: 0;
-  height: 0;
-  border-left: 6px solid transparent;
-  border-right: 6px solid transparent;
-  border-top: 7px solid #1a1d23;
-}
-
-/* 확정한 숙소: 검은 알약 */
-.map-pin--stay .map-pin-pill {
-  background: #1a1d23;
-  color: #fff;
+.map-pin:hover .map-pin-label,
+.map-pin:focus-visible .map-pin-label,
+.map-pin--open .map-pin-label,
+.map-pin--center .map-pin-label {
+  visibility: visible;
 }
 
 /* 탈락한 숙소 후보: 흐리게, 이름에 줄 */
-.map-pin--rejected {
+.map-pin--rejected .map-pin-dot {
   opacity: 0.5;
 }
 
-.map-pin--rejected .map-pin-pill-text {
+.map-pin--rejected .map-pin-label {
   text-decoration: line-through;
 }
 
 /* 동선 중심 점(F-13). 누를 수 없다 */
 .map-pin--center {
-  transform: translate(-50%, -7px);
   pointer-events: none;
 }
 
 .map-pin-center {
+  display: block;
   width: 14px;
   height: 14px;
   box-sizing: border-box;
@@ -198,8 +187,7 @@
 }
 
 /* 다른 사람이 고른 핀: 그 사람 색 테두리 */
-.map-pin--selected .map-pin-dot,
-.map-pin--selected .map-pin-pill {
+.map-pin--selected .map-pin-dot {
   box-shadow:
     0 0 0 2px #fff,
     0 0 0 4px var(--pin-ring);
@@ -209,8 +197,7 @@
   outline: none;
 }
 
-.map-pin:focus-visible .map-pin-dot,
-.map-pin:focus-visible .map-pin-pill {
+.map-pin:focus-visible .map-pin-dot {
   outline: 2px solid var(--accent, #2563eb);
   outline-offset: 3px;
 }

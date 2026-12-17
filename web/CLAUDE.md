@@ -319,7 +319,7 @@ perf/
   - 링크 사진은 `referrerPolicy="no-referrer"`로 그린다. 원본 링크와 사진 주소는 `isWebUrl`을 지난 값만 쓴다.
 - 왼쪽 일정 패널(결정 0070)은 1100px 이상에서 화면에 붙고, 그보다 좁으면 카드로 뜬다.
   - 붙인 너비는 `.trip-screen`의 `--dock`, 일정 패널을 피한 자리는 `--card-edge`다. 지도 위에 새로 띄우는 것은 화면이 아니라 이 값으로 자리를 잡는다. 가운데는 `calc(50% + var(--dock) / 2)`다.
-  - 탭은 `TripTabs`, 탭 번호는 `tabKeys.ts`다. `ALL_TAB`은 `전체`, `CANDIDATES_TAB`은 후보다. `전체`이면 `focusDay`가 null이라 지도의 선과 핀을 흐리게 하지 않는다.
+  - 탭은 `TripTabs`, 탭 번호는 `tabKeys.ts`다. `ALL_TAB`은 `전체`, `CANDIDATES_TAB`은 후보다. `전체`이면 `focusDay`가 null이라 지도에 모든 선과 핀을 그린다.
   - `전체`는 `TripOverview`가 Day마다 `DayRoute`의 `compact`로 그린다. 화면 높이를 쓰는 조절 단추는 Day 탭에만 둔다.
   - `TripOverview`에는 모든 Day의 구간을 `useTravelTimes`에 넘긴다. 일부만 넘기면 빠진 구간이 기다리는 줄에서 사라진다.
   - `장소 넣기`를 누른 Day는 `addDay`다. 검색을 비우거나 탭을 바꾸면 null로 돌린다.
@@ -331,8 +331,10 @@ perf/
   - 끄는 동안은 `useRouteDrag`의 화면 상태로만 둔다. 문서와 접속 상태에 쓰지 않는다. 놓을 자리는 `routeDrag.ts`의 `findDropTarget`이 `data-route-list`, `data-route-row`, `data-drop-day`, `data-drop-unscheduled`로 찾는다.
   - 누른 뒤의 포인터 이벤트는 창에서 받는다. 끄는 사이 남이 그 줄을 옮겨 손잡이가 사라져도 손을 떼면 끝난다. Esc는 끌기만 취소하고 카드를 닫지 않는다.
   - 놓을 때의 문서를 기준으로 쓴다. 끌기를 시작할 때의 Day는 보지 않는다(결정 0025).
-  - 지도는 Day마다 Day 색 선으로 잇는다(`buildRouteLines`). 고른 Day는 두께 4, 다른 Day는 두께 3에 투명도 0.3이다. 후보 탭과 전체 탭이면 모두 두께 3에 투명도 0.8이다.
-  - 고른 Day가 아닌 동선 핀은 흐리게(`dimmed`) 그린다.
+  - 지도는 Day마다 Day 색 선으로 잇는다(`buildRouteLines`). Day를 고르면 그 Day의 선만 두께 4로 그린다. 후보 탭과 전체 탭이면 모두 두께 3에 투명도 0.8이다.
+  - Day를 고르면 핀도 그 Day의 것만 그린다(결정 0071). 거르는 것은 `pinViews.ts`의 `dayFilter`다. 카드를 연 핀처럼 지금 보고 있는 것은 `watchedPins`가 남긴다. 지도에 장소를 보여 주는 화면을 새로 만들면 여기에 더한다.
+  - 탭을 누르면 `chooseTab`이 지도도 맞춘다. Day는 `move.toDay`, 전체는 `move.toAll`이다. `toDay`로 맞춘 자리는 카카오 좌표에서 나온 값이라 접속 상태로 보내지 않는다.
+  - 이름표(`.map-pin-label`)는 늘 DOM에 있고 CSS가 감춘다. 시험에서 글이 있다고 화면에 보이는 것은 아니다.
 - 보드 보기(F-07, W41)는 툴바의 `보드 보기`로 연다. 데스크톱에만 있다(결정 0038).
   - `TripBoard`가 지도를 덮는다. `.trip-screen`의 `data-view="board"`가 지도를 `visibility: hidden`으로, 여행 카드를 `display: none`으로 숨긴다. 둘 다 DOM에는 남는다. CSS는 `board.css`다.
   - 놓은 자리의 뜻은 `boardViews.ts`의 `boardDrop`(끌기)과 `sideStep`(키보드)이 정한다. 문서에는 `moveStop`, `placePin`, `setPinDay(null)` 가운데 하나를 한 번 부른다.
@@ -357,7 +359,7 @@ perf/
   - "숙소 링크 붙여넣기"는 붙여넣기 패널을 카테고리 숙소로 연다(`PastePanel`의 `category`).
   - "지도에 숙소만 보기"는 화면 상태다. 패널을 열면 켠다.
   - Day 탭은 `routeViews.ts`의 `dayPlan`·`planLegs`로 시작·끝 숙소와 구간 거리를 넣는다. 지도 선(`buildRouteLines`)도 같다. 시작과 끝이 같은 숙소이고 장소가 없는 Day는 끝을 넣지 않는다.
-  - 지도에서 확정된 숙소는 검은 이름표(`stay`), 탈락한 숙소는 흐리게 줄을 그어 그린다.
+  - 지도에서 확정된 숙소는 검은 동그라미(`stay`), 후보는 검은 테두리 동그라미(`lodging`), 탈락한 숙소는 흐리게 그린다.
 - 정할 자리와 '정할 것' 목록(결정 0062)은 `decisions.ts`가 계산한다. 자리 카드와 `DecisionPanel`이 `SlotCandidates`를 함께 쓴다. 후보를 넣거나 정하는 화면은 여기 한 곳만 고친다.
   - 정하지 않은 자리는 `isOpenSlot(pin)`으로 가린다. 위치가 없는 것이 맞으므로 "위치를 찾지 못함"을 적지 않는다.
 - 준비물 목록(결정 0060)은 툴바의 `준비물`로 `PackingPanel`을 연다. 묶음과 안내 글은 `packingViews.ts`가 만든다.

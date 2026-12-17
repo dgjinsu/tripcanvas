@@ -10,6 +10,7 @@ import {
   buildRouteLines,
   dayLegs,
   dayPlan,
+  dayPositions,
   planLegs,
   planSegments,
   planSequence,
@@ -97,7 +98,7 @@ describe("동선 연결선", () => {
     expect(lines[0]?.path).toEqual([A, C]);
   });
 
-  it("고른 Day는 진하게 맨 위에, 다른 Day는 흐리게 그린다", () => {
+  it("고른 Day의 선만 진하게 그린다", () => {
     const two: Route = {
       ...route,
       days: new Map([
@@ -107,10 +108,13 @@ describe("동선 연결선", () => {
     };
     const lines = buildRouteLines({ route: two, pins, places, focusDay: 1 });
     expect(lines.map((l) => [l.id, l.style.width, l.style.opacity])).toEqual([
-      ["day-2", 3, 0.3],
       ["day-1", 4, 1],
     ]);
-    expect(lines[0]?.style.color).toBe("#C2410C");
+  });
+
+  it("Day의 자리는 시작 숙소, 장소, 끝 숙소 차례이고 모르는 자리는 뺀다", () => {
+    expect(dayPositions(route, null, 1, pins, places)).toEqual([A, B, C]);
+    expect(dayPositions(route, null, 3, pins, places)).toEqual([]);
   });
 
   it("남이 끄는 직접 핀은 끄는 위치로 잇는다", () => {

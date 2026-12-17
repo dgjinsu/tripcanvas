@@ -103,25 +103,29 @@ describe("핀 층", () => {
       expect(markerOf("p1").latlng).toEqual(center);
     });
 
-    it("숙소 후보는 집 아이콘과 이름을 넣은 알약이다", () => {
-      layer.update([
-        pin({
-          kind: "lodging",
-          category: "lodging",
-          label: "서면 역세권 호텔",
-        }),
-      ]);
-      const element = elementOf("p1");
-      expect(element.classList).toContain("map-pin--lodging");
-      expect(
-        element
-          .querySelector(".map-pin-pill svg")
-          ?.getAttribute("data-category"),
-      ).toBe("lodging");
-      expect(element.querySelector(".map-pin-pill")?.textContent).toBe(
-        "서면 역세권 호텔",
-      );
-      expect(element.querySelector(".map-pin-tail")).not.toBeNull();
+    it("숙소도 동그라미에 집 아이콘이고, 이름은 이름표에만 있다", () => {
+      for (const kind of ["lodging", "stay"] as const) {
+        layer.update([
+          pin({ kind, category: "lodging", label: "서면 역세권 호텔" }),
+        ]);
+        const element = elementOf("p1");
+        expect(element.classList).toContain(`map-pin--${kind}`);
+        const dot = element.querySelector(".map-pin-dot");
+        expect(dot?.querySelector("svg")?.getAttribute("data-category")).toBe(
+          "lodging",
+        );
+        expect(dot?.textContent).toBe("");
+        expect(element.querySelector(".map-pin-label")?.textContent).toBe(
+          "서면 역세권 호텔",
+        );
+      }
+    });
+
+    it("내가 카드를 연 핀에 이름표를 보이는 클래스를 단다", () => {
+      layer.update([pin({ open: true })]);
+      expect(elementOf("p1").classList).toContain("map-pin--open");
+      layer.update([pin()]);
+      expect(elementOf("p1").classList).not.toContain("map-pin--open");
     });
 
     it("미리보기, 흐림, 남이 고른 테두리를 클래스와 색으로 단다", () => {

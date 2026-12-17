@@ -452,10 +452,28 @@ describe("남의 끌기와 선택 저장소", () => {
       lng: 128,
     });
     expect(store.getSnapshot().selections.get("c")).toBe("#DB2777");
+    expect([...store.getSnapshot().openPins]).toEqual([["p2", ["c"]]]);
 
     // 내 기기의 선택은 남의 선택이 아니다.
     me.setLocalStateField("selection", "d");
     expect(store.getSnapshot().selections.has("d")).toBe(false);
+  });
+
+  it("여럿이 같은 핀을 열어도 누가 열었는지 저마다 남긴다", () => {
+    const group = createAwarenessGroup(3);
+    groups.push(group);
+    const [me, ...others] = group;
+    others.forEach((other, i) => {
+      other.setLocalStateField("participant", {
+        id: `q${i}`,
+        nickname: `친구${i}`,
+        color: "#DB2777",
+      });
+      other.setLocalStateField("selection", "pin-1");
+    });
+    const { openPins } = createRemotePinStore(me!).getSnapshot();
+    expect(openPins.get("q0")).toEqual(["pin-1"]);
+    expect(openPins.get("q1")).toEqual(["pin-1"]);
   });
 
   it("처음 읽은 뒤 구독하기 전에 남이 핀을 고르면 구독할 때 알린다", () => {
