@@ -161,6 +161,8 @@ describe("핀 댓글", () => {
     expect(scrollIntoView).toHaveBeenCalled();
     await userEvent.type(input(), "버스로 가자");
     await userEvent.click(card().getByRole("button", { name: "남기기" }));
+    // 이어 친 글자가 단축키로 눌리지 않게 입력칸으로 돌아온다.
+    expect(document.activeElement).toBe(input());
     act(() => void say(doc, ids[0]!, "p-owner", "좋아"));
 
     expect(card().getByText("댓글 3")).toBeTruthy();

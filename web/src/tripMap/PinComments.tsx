@@ -191,6 +191,8 @@ export function PinComments({
           onSubmit={(event) => {
             event.preventDefault();
             send(draft);
+            // 보내면 단추가 꺼져 초점을 잃는다. 이어 친 글자가 단축키로 눌리지 않게 한다.
+            event.currentTarget.querySelector("textarea")?.focus();
           }}
         >
           {/* 같은 글을 뒤에 그려 높이를 잰다(tripMap.css의 .comment-input) */}

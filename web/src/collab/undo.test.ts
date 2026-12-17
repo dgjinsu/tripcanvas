@@ -26,14 +26,12 @@ function sync(a: Y.Doc, b: Y.Doc): void {
 }
 
 function snapshot(doc: Y.Doc) {
-  const { pins, stops, votes, lodging, dayStarts } = tripMaps(doc);
-  return {
-    pins: pins.toJSON(),
-    stops: stops.toJSON(),
-    votes: votes.toJSON(),
-    lodging: lodging.toJSON(),
-    dayStarts: dayStarts.toJSON(),
-  };
+  return Object.fromEntries(
+    Object.entries({ ...tripMaps(doc) }).map(([name, map]) => [
+      name,
+      map.toJSON(),
+    ]),
+  );
 }
 
 const undos: TripUndo[] = [];

@@ -33,6 +33,12 @@ describe("되돌리기 단축키", () => {
     ).toBe("redo");
   });
 
+  it("체크 칸은 글을 쓰는 칸이 아니다", () => {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    expect(undoKeyAction(key({ ctrlKey: true, target: box }))).toBe("undo");
+  });
+
   it("입력칸 안이거나 다른 조합이면 넘긴다", () => {
     expect(
       undoKeyAction(

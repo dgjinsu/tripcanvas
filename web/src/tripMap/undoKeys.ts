@@ -14,14 +14,14 @@ export interface KeyLike {
 
 export type UndoAction = "undo" | "redo";
 
-/** 글을 쓰는 칸이다. 이 안의 단축키는 칸이 먼저 쓴다 */
+/** 글을 쓰는 칸이다. 이 안의 단축키는 칸이 먼저 쓴다. 체크 칸은 글을 쓰지 않는다 */
 export function isTextTarget(target: EventTarget | null): boolean {
   if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) {
     return false;
   }
   return (
     target.isContentEditable ||
-    target.tagName === "INPUT" ||
+    (target instanceof HTMLInputElement && target.type !== "checkbox") ||
     target.tagName === "TEXTAREA" ||
     target.tagName === "SELECT"
   );

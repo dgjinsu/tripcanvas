@@ -1078,7 +1078,7 @@ export function TripMapScreen({
     setPanel({ type: "paste", ...(category ? { category } : {}) });
   };
 
-  // 한 글자 단축키(결정 0057). 단추가 하는 일을 부르기만 한다. 붙여넣기를 닫으면 적던 글이 사라져서 P와 L은 닫지 않는다.
+  // 한 글자 단축키(결정 0057). 단추가 하는 일을 부르기만 한다. 붙여넣기와 준비물은 닫으면 적던 글이 사라져서 P와 L이 바꾸지 않는다.
   const cardVoted = (votes.get(selectedPin?.id ?? "") ?? []).some(
     (v) => v.participantId === meId,
   );
@@ -1092,9 +1092,13 @@ export function TripMapScreen({
     tab,
     onTab: setTab,
     onView: setView,
-    onPaste: () => panel?.type !== "paste" && openPaste(),
+    onPaste: () =>
+      panel?.type !== "paste" && panel?.type !== "packing" && openPaste(),
     onLodging: () =>
-      panel?.type !== "lodging" && panel?.type !== "paste" && toggleLodging(),
+      panel?.type !== "lodging" &&
+      panel?.type !== "paste" &&
+      panel?.type !== "packing" &&
+      toggleLodging(),
     onVote:
       selectedPin && selectedPin.confirmed === undefined
         ? () => {

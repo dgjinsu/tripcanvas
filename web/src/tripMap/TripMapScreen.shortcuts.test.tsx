@@ -159,6 +159,13 @@ describe("데스크톱 단축키", () => {
     expect(within(group("붙여넣기")!).getByDisplayValue("적던 글")).toBe(box);
     press("Escape");
 
+    // 준비물도 바뀌면 적던 글이 사라진다.
+    fireEvent.click(screen.getByRole("button", { name: "준비물" }));
+    press("p");
+    press("l");
+    expect(group("준비물 목록")).toBeTruthy();
+    press("Escape");
+
     press("l");
     press("l");
     expect(group("숙소 비교")).toBeTruthy();
