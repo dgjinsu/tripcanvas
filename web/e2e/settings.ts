@@ -8,7 +8,7 @@ export interface StackPorts {
   web: number;
   api: number;
   realtime: number;
-  kakaoLocal: number;
+  kakao: number;
   postgres: number;
 }
 
@@ -24,7 +24,7 @@ export const PORTS = {
   web: 5177,
   api: 8094,
   realtime: 1244,
-  kakaoLocal: 8194,
+  kakao: 8194,
   postgres: 5444,
 } as const satisfies StackPorts;
 
@@ -43,6 +43,7 @@ export const POSTGRES = {
 /** API 서버와 실시간 서버가 함께 쓰는 참여자 토큰 서명 키. 이 테스트에서만 쓴다 */
 export const JWT_SECRET = "e2e-only-jwt-secret-not-for-real-use-0001";
 
-/** 가짜 지도 SDK와 가짜 로컬 서버를 부르는 데만 쓴다 */
+/** 가짜 지도 SDK와 가짜 카카오 서버를 부르는 데만 쓴다 */
 export const KAKAO_JS_KEY = "e2e-fake-js-key";
 export const KAKAO_REST_API_KEY = "e2e-fake-rest-key";
+export const KAKAO_CLIENT_SECRET = "e2e-fake-client-secret";

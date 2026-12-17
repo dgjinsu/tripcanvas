@@ -258,6 +258,58 @@ describe("여행 화면", () => {
     ).toHaveProperty("ariaPressed", "true");
   });
 
+  it("내보낸 손님에게는 남의 이름을 고르게 하지 않고 새 이름으로 들어오라고 알린다", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "removed" }),
+    );
+    localStorage.setItem("tripcanvas.invite.t-1", "code-a");
+    setup(
+      tripRoutes({
+        "GET /api/me": problem(401, "UNAUTHORIZED"),
+        "GET /api/invites/code-a": {
+          status: 200,
+          body: { trip, role: "EDIT", participants, pinCount: 0 },
+        },
+      }),
+    );
+    await screen.findByRole("heading", { name: "부산 2박 3일" });
+    fakeConnection.emit({ status: "rejected" });
+    expect(
+      await screen.findByText(
+        "참여자에서 빠져서 더 볼 수 없어요. 다시 들어오려면 새 이름을 적어 주세요.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByTestId("location").textContent).toBe("/join/code-a");
+    expect(screen.getByRole("button", { name: "처음 왔어요" })).toHaveProperty(
+      "ariaPressed",
+      "true",
+    );
+    expect(screen.queryByRole("radio", { name: "민지" })).toBeNull();
+  });
+
+  it("토큰이 거절돼도 참여자 목록에 있으면 내 이름을 고르게 한다", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji" }),
+    );
+    localStorage.setItem("tripcanvas.invite.t-1", "code-a");
+    setup(
+      tripRoutes({
+        "GET /api/me": problem(401, "UNAUTHORIZED"),
+        "GET /api/invites/code-a": {
+          status: 200,
+          body: { trip, role: "EDIT", participants, pinCount: 0 },
+        },
+      }),
+    );
+    await screen.findByRole("heading", { name: "부산 2박 3일" });
+    fakeConnection.emit({ status: "rejected" });
+    expect(
+      await screen.findByText(/입장 정보가 끝났어요. 내 이름을 골라/),
+    ).toBeTruthy();
+  });
+
   it("로그인도 초대 코드도 없으면 어떻게 들어오는지 안내한다", async () => {
     setup({ "GET /api/me": problem(401, "UNAUTHORIZED") });
     expect(
