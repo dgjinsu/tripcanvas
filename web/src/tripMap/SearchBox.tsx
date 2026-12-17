@@ -21,6 +21,7 @@ export function SearchBox({
   onShowPin,
   onMore,
   onRetry,
+  source = PLACE_SEARCH_ATTRIBUTION,
 }: {
   text: string;
   state: PlaceSearchState;
@@ -37,6 +38,8 @@ export function SearchBox({
   onShowPin: (pinId: string) => void;
   onMore: () => void;
   onRetry: () => void;
+  /** 결과 아래에 적는 출처 */
+  source?: string;
 }) {
   const id = useId();
   const showResults = state.status !== "idle";
@@ -139,7 +142,7 @@ export function SearchBox({
               더 보기
             </button>
           )}
-          <p className="attribution">{PLACE_SEARCH_ATTRIBUTION}</p>
+          <p className="attribution">{source}</p>
         </div>
       )}
     </div>

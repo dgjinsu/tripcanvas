@@ -29,6 +29,8 @@ export interface TravelTimes {
 }
 
 export interface TravelTimeStore extends Store<TravelTimes> {
+  /** 물어볼 곳이 있는지. 없으면 화면이 이동 방법과 `이동 시간 보기`를 그리지 않는다(결정 0068) */
+  readonly askable: boolean;
   /** 종류를 바꾼다. 부르지는 않는다 */
   setMode: (mode: TravelMode) => void;
   /** 고른 종류로 아직 모르거나 실패한 구간을 부른다. 사람이 누른 자리에서만 부른다 */
@@ -36,6 +38,12 @@ export interface TravelTimeStore extends Store<TravelTimes> {
   /** 차례를 기다리는 구간 가운데 여기(`legKey`) 없는 것을 뺀다 */
   keepWaiting: (keys: ReadonlySet<string>) => void;
 }
+
+export type FetchTravelTime = (
+  mode: TravelMode,
+  from: LatLng,
+  to: LatLng,
+) => Promise<TravelTime>;
 
 const timeKey = (mode: TravelMode, leg: TravelLeg) => `${mode}|${legKey(leg)}`;
 
@@ -47,12 +55,9 @@ export function legTime(
   return isSamePoint(leg) ? SAME : (times.get(timeKey(mode, leg)) ?? UNKNOWN);
 }
 
+/** `fetchTime`이 null이면 묻지 않는다. 모든 구간이 모르는 구간으로 남는다 */
 export function createTravelTimeStore(
-  fetchTime: (
-    mode: TravelMode,
-    from: LatLng,
-    to: LatLng,
-  ) => Promise<TravelTime>,
+  fetchTime: FetchTravelTime | null,
 ): TravelTimeStore {
   interface Job {
     key: string;
@@ -112,7 +117,7 @@ export function createTravelTimeStore(
     });
   };
 
-  const run = async (job: Job) => {
+  const run = async (job: Job, fetchTime: FetchTravelTime) => {
     try {
       const answer = await fetchTime(job.mode, job.leg.from, job.leg.to);
       const times = new Map(state.times);
@@ -127,17 +132,18 @@ export function createTravelTimeStore(
   };
 
   const pump = () => {
-    while (running < CONCURRENCY) {
+    while (fetchTime !== null && running < CONCURRENCY) {
       const job = waiting.shift();
       if (!job) {
         return;
       }
       running += 1;
-      void run(job);
+      void run(job, fetchTime);
     }
   };
 
   return {
+    askable: fetchTime !== null,
     getSnapshot: () => state,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -151,6 +157,9 @@ export function createTravelTimeStore(
       }
     },
     request: (legs) => {
+      if (fetchTime === null) {
+        return;
+      }
       const { mode } = state;
       const times = new Map(state.times);
       for (const leg of legs) {

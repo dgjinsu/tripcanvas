@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { KeyValueStorage } from "../auth/tokenStorage";
 import { groupNews, liveNews, type NewsEvent } from "./newsEvents";
 import { createNewsSeenStore, isSeen } from "./newsSeen";
 
@@ -52,6 +53,7 @@ export function useNews({
   seenComments,
   synced,
   open,
+  openStorage,
 }: {
   tripId: string;
   meId: string;
@@ -62,8 +64,12 @@ export function useNews({
   /** 서버와 문서를 맞췄는지 */
   synced: boolean;
   open: boolean;
+  /** 본 표시를 적을 저장소. 처음 것만 쓴다. 견본 여행은 메모리를 넘긴다(결정 0068) */
+  openStorage?: () => KeyValueStorage;
 }): News {
-  const [store] = useState(() => createNewsSeenStore(tripId, meId));
+  const [store] = useState(() =>
+    createNewsSeenStore(tripId, meId, openStorage),
+  );
   const seen = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const unseen = useMemo(
     () =>

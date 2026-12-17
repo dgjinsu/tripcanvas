@@ -11,14 +11,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
-import {
-  nearestStation,
-  travelTime,
-  previewCandidates,
-  type Participant,
-  type Place,
-  type Trip,
-} from "../api/endpoints";
+import type { Participant, Place, Trip } from "../api/endpoints";
 import {
   addComment,
   canDeleteComment,
@@ -98,7 +91,6 @@ import { pinDragHandlers } from "../presence/senders";
 import { useMapPresence, useOnlineIds } from "../presence/usePresence";
 import { createPlaceResolver } from "../places/placeResolver";
 import { createTripArea } from "../places/tripArea";
-import { createApiPlaceSearch } from "../places/placeSearch";
 import {
   createPlaceSearchBox,
   type PlaceSearchState,
@@ -136,6 +128,7 @@ import { ledgerPeople } from "./ledgerViews";
 import { PackingPanel, type PackingActions } from "./PackingPanel";
 import { packingPeople } from "./packingViews";
 import { PastePanel } from "./PastePanel";
+import { PasteUnavailable } from "./PasteUnavailable";
 import {
   createPasteReview,
   isPasteDone,
@@ -229,6 +222,7 @@ import { tidyLine } from "./tidyViews";
 import { TodayPanel, TodaySwitch } from "./TodayPanel";
 import { createVisitedStore } from "./todayVisited";
 import { createTravelTimeStore } from "./travelTimeStore";
+import { createApiServices, type TripServices } from "./tripServices";
 import { todayDayNumber, type SheetMode } from "./todayViews";
 import "./tripMap.css";
 import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
@@ -290,6 +284,7 @@ export function TripMapScreen({
   owner,
   onUnknownParticipant,
   onSaveTrip,
+  services: givenServices,
   loadMap = loadKakaoMap,
   now = Date.now,
 }: {
@@ -309,6 +304,8 @@ export function TripMapScreen({
   onUnknownParticipant?: () => Promise<void>;
   /** 여행 정보를 고친다(결정 0033). 실패하면 던진다. 없으면 고치기 단추를 숨긴다 */
   onSaveTrip?: (values: TripFormValues) => Promise<void>;
+  /** 바깥에 맡기는 일을 바꿔 끼운다(결정 0068). 처음 것만 쓴다. 없으면 API 서버를 부른다 */
+  services?: TripServices;
   /** 테스트는 가짜 지도를 넘긴다 */
   loadMap?: MapLoader;
   /** 오늘이 며칠째인지 보는 시계. 테스트가 바꿔 끼운다. 렌더마다 같은 함수여야 한다 */
@@ -320,7 +317,10 @@ export function TripMapScreen({
   // 화면 하나에 하나씩. 토큰이 바뀌면 TripPage가 key로 TripView째 새로 만들어 연결도 새것이 된다.
   // 되돌리기는 따로 치우지 않는다. 연결을 닫으면 문서가 없어지고 그때 함께 없어진다.
   const [undo] = useState(() => createTripUndo(doc));
-  const [search] = useState(() => createApiPlaceSearch(() => token));
+  const [services] = useState(
+    () => givenServices ?? createApiServices(trip.id, token),
+  );
+  const { search } = services;
   // 여행 지역에서 가까운 장소를 먼저 찾는다(결정 0040). 지역의 좌표는 이 객체의 메모리에만 있다.
   const [area] = useState(() => createTripArea(search, trip.region));
   useEffect(() => area.setRegion(trip.region), [area, trip.region]);
@@ -334,23 +334,23 @@ export function TripMapScreen({
   const [votesStore] = useState(() => createVotesStore(doc));
   // 댓글(결정 0059). 읽은 댓글은 이 기기에만, 쓰다 만 글은 이 화면의 메모리에만 둔다.
   const [commentsStore] = useState(() => createCommentsStore(doc));
-  const [commentsSeen] = useState(() => createCommentsSeenStore(trip.id));
+  const [commentsSeen] = useState(() =>
+    createCommentsSeenStore(trip.id, services.openStorage),
+  );
   const [commentDrafts] = useState(createCommentDrafts);
   const [packingStore] = useState(() => createPackingStore(doc));
   const [expensesStore] = useState(() => createExpensesStore(doc));
   // 붙여넣기(F-11). 패널을 닫아도 확인 중인 줄을 지킨다.
   const [pasteReview] = useState(() =>
     createPasteReview({
-      preview: (text) => previewCandidates(trip.id, token, text),
+      preview: services.preview ?? (() => Promise.resolve([])),
       search,
       nearby: area,
     }),
   );
   // 구간 이동 시간(결정 0050). 받은 값은 이 화면의 메모리에만 있다. 구독은 그리는 쪽이 한다.
   const [travelTimes] = useState(() =>
-    createTravelTimeStore((mode, from, to) =>
-      travelTime(token, mode, from, to),
-    ),
+    createTravelTimeStore(services.travelTime),
   );
   const days = useMemo(
     () => tripDays(trip.startDate, trip.endDate),
@@ -462,7 +462,9 @@ export function TripMapScreen({
   );
   const [sheetMode, setSheetMode] = useState<SheetMode>("today");
   const showToday = mobile && sheetMode === "today" && todayNumber !== null;
-  const [visitedStore] = useState(() => createVisitedStore(trip.id));
+  const [visitedStore] = useState(() =>
+    createVisitedStore(trip.id, services.openStorage),
+  );
   const visited = useSyncExternalStore(
     visitedStore.subscribe,
     visitedStore.getSnapshot,
@@ -850,11 +852,6 @@ export function TripMapScreen({
       }),
     [pins, places, votes, stayStates, center, commentCounts],
   );
-  // 렌더마다 같은 함수여야 한다. 숙소 비교가 이 함수가 바뀔 때 가까운 역을 다시 찾는다.
-  const findStation = useCallback(
-    (latlng: LatLng) => nearestStation(token, latlng),
-    [token],
-  );
   // 숙소 핀의 상태는 숙소 줄만 쓴다. 동선 줄에는 숙소가 없어 넘겨도 같다.
   const rowsFor = useCallback(
     (ids: readonly string[]) =>
@@ -1139,6 +1136,7 @@ export function TripMapScreen({
     seenComments,
     synced: state.status === "synced",
     open: panel?.type === "news",
+    openStorage: services.openStorage,
   });
   const newsBell = (
     <NewsBell
@@ -1356,6 +1354,9 @@ export function TripMapScreen({
         : null,
   });
 
+  const canOpenPage = (pinId: string) =>
+    services.pages && pageDocumentName(trip.id, pinId) !== null;
+
   const renderToday = (day: TripDay) => {
     const plan = dayPlan(route, lodging, day.number);
     const segments = planSegments(plan, pins, places);
@@ -1383,9 +1384,7 @@ export function TripMapScreen({
         onSelect={showPin}
         onRetry={retryRow}
         pageOpener={(id) =>
-          pageDocumentName(trip.id, id) === null
-            ? null
-            : () => setPanel({ type: "page", id })
+          canOpenPage(id) ? () => setPanel({ type: "page", id }) : null
         }
       />
     );
@@ -1474,6 +1473,7 @@ export function TripMapScreen({
       onAdd={(place) => addPlace(place)}
       day={days.some((day) => day.number === tab) ? tab : null}
       onAddToDay={addPlace}
+      source={services.searchSource}
       onShowPin={showPin}
       onMore={() => searchBox.loadMore()}
       onRetry={() => searchBox.retry()}
@@ -1880,7 +1880,7 @@ export function TripMapScreen({
           onClose={() => setPanel(null)}
         />
       )}
-      {panel?.type === "paste" && canEdit && (
+      {panel?.type === "paste" && canEdit && services.preview !== null && (
         <FocusPanel focus={panelFocus} label="붙여넣기" className="wide">
           {panelStatus}
           <PastePanel
@@ -1904,6 +1904,12 @@ export function TripMapScreen({
           />
         </FocusPanel>
       )}
+      {panel?.type === "paste" && canEdit && services.preview === null && (
+        <FocusPanel focus={panelFocus} label="붙여넣기">
+          {panelStatus}
+          <PasteUnavailable onClose={() => setPanel(null)} />
+        </FocusPanel>
+      )}
       {panel?.type === "lodging" && (
         <FocusPanel
           focus={panelFocus}
@@ -1922,7 +1928,7 @@ export function TripMapScreen({
             canEdit={canEdit}
             hasCenter={center !== null}
             onlyLodging={onlyLodging}
-            findStation={findStation}
+            findStation={services.nearestStation}
             onOnlyLodging={setOnlyLodging}
             onPaste={() => openPaste("lodging")}
             onSelect={showPin}
@@ -2150,7 +2156,7 @@ export function TripMapScreen({
                 onSeen={commentsSeen.mark}
               />
             }
-            {...(pageDocumentName(trip.id, selectedPin.id) !== null
+            {...(canOpenPage(selectedPin.id)
               ? {
                   onOpenPage: () =>
                     setPanel({ type: "page", id: selectedPin.id }),

@@ -654,6 +654,15 @@ p {
   text-wrap: balance;
 }
 
+/* 로그인이 먼저고, 견본 여행은 흰 단추로 그 아래에 둔다 */
+.landing-actions {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  align-items: center;
+  gap: 10px;
+}
+
 /* 문장 가운데보다 문장 사이에서 먼저 줄을 바꾼다 */
 .landing-hero .nobreak {
   display: inline-block;
@@ -746,7 +755,7 @@ p {
     padding: 28px 0 20px;
   }
 
-  .landing-hero .btn.kakao,
+  .landing-actions .btn,
   .landing-login .btn.kakao {
     width: 100%;
   }
