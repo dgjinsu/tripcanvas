@@ -114,9 +114,10 @@
   font-weight: 400;
 }
 
+/* 카드만큼만 높다. 하루 요약이 마지막 카드 바로 아래에 붙는다 */
 .board-cards {
   display: flex;
-  flex: 1;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: 6px;
   min-height: 0;
@@ -225,11 +226,32 @@
 .board-empty {
   flex: none;
   padding: 12px 4px;
+  color: var(--text-faint);
+  font-size: 12px;
   text-align: center;
+}
+
+/* 빈 Day 칸. 카드를 놓을 자리로 보이게 점선으로 두른다 */
+.board-empty-drop {
+  padding: 20px 8px;
+  border: 1px dashed #aab2bd;
+  border-radius: 10px;
+}
+
+/* 방문 시각. 이름보다 먼저 보인다 */
+.board-time {
+  margin-right: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-votes {
+  color: var(--text);
+  font-weight: 700;
 }
 
 .board-foot {
   flex: none;
+  margin-top: 4px;
   padding: 8px 4px 0;
   border-top: 1px solid var(--line);
   font-size: 12px;

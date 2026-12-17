@@ -207,12 +207,15 @@ export function TripBoard({
     {
       badge,
       note,
+      time,
       movable = canEdit,
       inDay = false,
       rejected = false,
     }: {
       badge: ReactNode;
-      note: string;
+      note: ReactNode;
+      /** 방문 시각. 이름보다 먼저 보인다 */
+      time?: string | undefined;
       movable?: boolean;
       inDay?: boolean;
       rejected?: boolean;
@@ -263,7 +266,15 @@ export function TripBoard({
         >
           {badge}
           <span className="pin-row-text">
-            <strong>{row.label}</strong>
+            <strong>
+              {time && (
+                <>
+                  <span className="visually-hidden">방문 시각 </span>
+                  <span className="board-time">{time}</span>{" "}
+                </>
+              )}
+              {row.label}
+            </strong>
             <span className="faint">
               {note}
               {row.located !== "ok" && ` · ${LOCATED_TEXT[row.located]}`}
@@ -387,12 +398,8 @@ export function TripBoard({
                       open={row.slot?.open ?? false}
                     />
                   ),
-                  note: [
-                    row.slot?.note ?? CATEGORY_LABELS[row.category],
-                    arriveAt.get(row.id),
-                  ]
-                    .filter(Boolean)
-                    .join(" · "),
+                  note: row.slot?.note ?? CATEGORY_LABELS[row.category],
+                  time: arriveAt.get(row.id),
                   inDay: true,
                 })}
               </Fragment>
@@ -400,7 +407,11 @@ export function TripBoard({
           })}
           {slot(shown.length)}
           {rows.length === 0 && at === null && (
-            <li className="board-empty faint">
+            <li
+              className={
+                canEdit ? "board-empty board-empty-drop" : "board-empty"
+              }
+            >
               {canEdit ? "카드를 여기로 끌어 넣어요." : "아직 장소가 없어요."}
             </li>
           )}
@@ -451,13 +462,22 @@ export function TripBoard({
                 <Fragment key={row.id}>
                   {renderCard(row, {
                     badge: iconBadge(row),
-                    note: [
-                      CATEGORY_LABELS[row.category],
-                      `${row.voters.length}표`,
-                      rejected && "탈락",
-                    ]
-                      .filter(Boolean)
-                      .join(" · "),
+                    note: (
+                      <>
+                        {CATEGORY_LABELS[row.category]}
+                        {" · "}
+                        <span
+                          className={
+                            row.voters.length > 0 && !rejected
+                              ? "board-votes"
+                              : undefined
+                          }
+                        >
+                          {row.voters.length}표
+                        </span>
+                        {rejected && " · 탈락"}
+                      </>
+                    ),
                     movable: canEdit && row.category !== "lodging",
                     rejected,
                   })}
@@ -465,7 +485,7 @@ export function TripBoard({
               );
             })}
             {candidates.length === 0 && (
-              <li className="board-empty faint">남은 후보가 없어요.</li>
+              <li className="board-empty">남은 후보가 없어요.</li>
             )}
           </ul>
           {canEdit && hasLodging && (

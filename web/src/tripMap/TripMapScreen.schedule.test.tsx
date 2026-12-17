@@ -418,10 +418,10 @@ describe("하루 시간표", () => {
       { phone: true, now: Date.parse("2027-03-15T12:00:00+09:00") },
     );
     const card = screen.getByRole("group", { name: "다음 장소" });
-    expect(card.textContent).toContain("다음 장소 · 계획 빨라도 10:00 도착");
+    expect(card.textContent).toContain("계획 빨라도 10:00 도착");
     const list = screen.getByRole("list", { name: "오늘 동선" });
-    expect(list.textContent).toContain("숙소에서 출발 · 10:00 출발");
-    expect(list.textContent).toContain("숙소에서 묵어요 · 빨라도 11:00 도착");
+    expect(list.textContent).toContain("10:00 출발");
+    expect(list.textContent).toContain("빨라도 11:00 도착");
     expect(screen.queryByLabelText("시작 시각")).toBeNull();
     expect(travelCalls()).toBe(0);
 
@@ -573,21 +573,21 @@ describe("방문 시각", () => {
     );
     expect(
       screen.getByRole("group", { name: "다음 장소" }).textContent,
-    ).toContain("다음 장소 · 방문 시각 18:00");
+    ).toContain("방문 시각 18:00");
     expect(
       screen.getByRole("list", { name: "오늘 동선" }).textContent,
     ).toContain("방문 시각 18:00");
     expect(screen.queryByRole("button", { name: /시간 적기/ })).toBeNull();
   });
 
-  it("보드는 카드에 방문 시각을, 첫 장소에 있으면 하루의 시작을 적는다", async () => {
+  it("보드는 카드의 이름 앞에 방문 시각을 적고, 첫 장소에 있으면 하루의 시작을 또 적지 않는다", async () => {
     await open((doc) => {
       setPinArriveAt(doc, addPin(doc, "가", 0), 660, REMOTE);
       addPin(doc, "나", 1);
     });
     await userEvent.click(screen.getByRole("button", { name: "보드 보기" }));
     const column = screen.getByRole("region", { name: "Day 1" });
-    expect(column.textContent).toContain("기타 · 방문 시각 11:00");
-    expect(column.textContent).toContain("11:00 시작");
+    expect(column.textContent).toContain("방문 시각 11:00 가기타");
+    expect(column.textContent).not.toContain("시작");
   });
 });

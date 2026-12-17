@@ -186,10 +186,12 @@ export function boardDayTexts(
     }),
   );
   const { begin, staySum, blankStays } = schedule;
+  // 첫 카드에 같은 방문 시각이 있으면 두 번 적지 않는다.
+  const onCard = plan.start === null && schedule.stops[0]?.fixed === begin;
   return {
     text:
       [
-        begin !== null && `${formatClock(begin)} 시작`,
+        begin !== null && !onCard && `${formatClock(begin)} 시작`,
         staySum > 0 &&
           `머무는 시간 합 ${formatMinutes(staySum)}${blankStays > 0 ? `(${blankStays}곳 빼고)` : ""}`,
       ]
@@ -199,7 +201,7 @@ export function boardDayTexts(
   };
 }
 
-/** 보드의 카드에 적을 방문 시각. 적은 핀만 있다 */
+/** 보드의 카드에서 이름 앞에 적을 방문 시각. `08:30` 꼴이고, 적은 핀만 있다 */
 export function visitTimes(
   stops: readonly string[],
   pins: readonly Pin[],
@@ -207,7 +209,7 @@ export function visitTimes(
   const texts = new Map<string, string>();
   for (const { id, arriveAt } of pins) {
     if (arriveAt !== undefined && stops.includes(id)) {
-      texts.set(id, `방문 시각 ${formatClock(arriveAt)}`);
+      texts.set(id, formatClock(arriveAt));
     }
   }
   return texts;

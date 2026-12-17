@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Pin } from "../collab/pins";
+import type { ScheduleInput } from "../trip/schedule";
 import {
   kakaoRouteLink,
   msUntilNextSeoulDay,
@@ -7,6 +8,7 @@ import {
   nextStopId,
   seoulDate,
   todayDayNumber,
+  todayTimes,
 } from "./todayViews";
 
 const at = (iso: string) => Date.parse(iso);
@@ -124,5 +126,79 @@ describe("길찾기 링크", () => {
     expect(
       naverSearchLink(dropped(undefined, { lat: 35, lng: 129 })),
     ).toBeNull();
+  });
+});
+
+describe("오늘 동선의 시각 칸", () => {
+  const input = (over: Partial<ScheduleInput>): ScheduleInput => ({
+    start: null,
+    fromLodging: false,
+    fixed: [],
+    stays: [],
+    legs: over.stays?.map(() => null) ?? [],
+    toLodging: false,
+    endLeg: null,
+    ...over,
+  });
+  const times = (over: Partial<ScheduleInput>) =>
+    todayTimes(input(over), () => ({ kind: "unknown" }));
+
+  it("적은 방문 시각은 숫자만, 계산한 시각은 도착이나 빨라도를 붙인다", () => {
+    const { stops } = times({
+      start: 600,
+      fixed: [null, null, 1080],
+      stays: [60, 30, 60],
+    });
+    expect(stops.map(({ time }) => time)).toEqual([
+      { clock: "10:00", note: "도착", fixed: false, text: "10:00 도착" },
+      {
+        clock: "11:00",
+        note: "빨라도",
+        fixed: false,
+        text: "빨라도 11:00 도착",
+      },
+      { clock: "18:00", note: null, fixed: true, text: "방문 시각 18:00" },
+    ]);
+    expect(stops.map(({ stay }) => stay)).toEqual([
+      "1시간 · 11:00 출발",
+      "30분 · 11:30 출발",
+      "1시간 · 19:00 출발",
+    ]);
+  });
+
+  it("다음 날 시각은 숫자 아래에 다음 날이라고 적는다", () => {
+    const { lodging } = times({
+      fixed: [1380],
+      stays: [120],
+      toLodging: true,
+    });
+    expect(lodging).toEqual({
+      clock: "01:00",
+      note: "다음 날 빨라도",
+      fixed: false,
+      text: "빨라도 다음 날 01:00 도착",
+    });
+  });
+
+  it("숙소에서 나서는 시각을 적고, 늦으면 까닭을 준다", () => {
+    const { leave, stops } = times({
+      start: 600,
+      fromLodging: true,
+      fixed: [540],
+      stays: [null],
+    });
+    expect(leave).toMatchObject({ clock: "10:00", note: "출발" });
+    expect(stops[0]?.late).toContain("늦어요");
+  });
+
+  it("시각을 모르면 칸은 비고 머무는 시간만 적는다", () => {
+    expect(times({ fixed: [null, null], stays: [60, null] })).toEqual({
+      stops: [
+        { time: null, stay: "1시간 머물러요", late: null },
+        { time: null, stay: null, late: null },
+      ],
+      leave: null,
+      lodging: null,
+    });
   });
 });
