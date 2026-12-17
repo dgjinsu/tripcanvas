@@ -25,6 +25,7 @@ import {
   unconfirmLodging,
   type LodgingState,
 } from "../collab/lodging";
+import { addExpense, deleteExpense, updateExpense } from "../collab/expenses";
 import {
   addPackingItem,
   deletePackingItem,
@@ -33,6 +34,7 @@ import {
   setPacked,
   setPackingAssignee,
 } from "../collab/packing";
+import { readPackingChecks } from "../collab/packingChecks";
 import {
   createDroppedPin,
   createKakaoPin,
@@ -62,12 +64,14 @@ import {
   unconfirmPin,
 } from "../collab/route";
 import { setDayStart, setPinArriveAt, setPinStay } from "../collab/schedule";
+import { reorderDay } from "../collab/tidy";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
 import type { TripFormValues } from "../trip/tripForm";
 import { Link } from "react-router";
 import { periodImpact } from "./periodEdit";
 import { nextTabIndex } from "./tabKeys";
+import { ExportDialog } from "../export/ExportDialog";
 import { isLatLng, type LatLng } from "../geo/latLng";
 import { LineLayer } from "../map/LineLayer";
 import { MapCanvas } from "../map/MapCanvas";
@@ -119,6 +123,8 @@ import { SlotAdd } from "./SlotAdd";
 import { SlotCandidates, type SlotActions } from "./SlotCandidates";
 import { SlotPicker } from "./SlotPicker";
 import { ConnectionBadge } from "./ConnectionBadge";
+import { LedgerPanel, type LedgerActions } from "./LedgerPanel";
+import { ledgerPeople } from "./ledgerViews";
 import { PackingPanel, type PackingActions } from "./PackingPanel";
 import { packingPeople } from "./packingViews";
 import { PastePanel } from "./PastePanel";
@@ -131,6 +137,7 @@ import {
 } from "./pasteReview";
 import { DayRoute, GripIcon } from "./DayRoute";
 import { DaySchedule } from "./DaySchedule";
+import { DayTidy } from "./DayTidy";
 import { DayTravel } from "./DayTravel";
 import { LodgingPanel } from "./LodgingPanel";
 import {
@@ -166,6 +173,10 @@ import { PinCard } from "./PinCard";
 import { PinComments } from "./PinComments";
 import { PinPageLoader } from "./PinPageLoader";
 import { SearchBox } from "./SearchBox";
+import { NewsBell } from "./NewsBell";
+import { readNews } from "./newsEvents";
+import { NewsPanel } from "./NewsPanel";
+import { useNews } from "./useNews";
 import { StartGuide } from "./StartGuide";
 import { shouldShowStartGuide } from "./emptyTrip";
 import { TripBoard } from "./TripBoard";
@@ -190,6 +201,7 @@ import { scheduleInput } from "./scheduleViews";
 import {
   createDayStartsStore,
   createLodgingStore,
+  createExpensesStore,
   createPackingStore,
   createPinsStore,
   createPlaceLookupStore,
@@ -206,6 +218,7 @@ import {
   type RouteDropTarget,
 } from "./routeDrag";
 import { buildRouteLines, dayPlan, planLegs, planSegments } from "./routeViews";
+import { tidyLine } from "./tidyViews";
 import { TodayPanel, TodaySwitch } from "./TodayPanel";
 import { createVisitedStore } from "./todayVisited";
 import { createTravelTimeStore } from "./travelTimeStore";
@@ -229,13 +242,19 @@ type Panel =
   | { type: "people" }
   /** 여행 설정 다이얼로그(W43) */
   | { type: "settings" }
+  /** 일정 내보내기 다이얼로그(결정 0065) */
+  | { type: "export" }
   /** 숙소 비교에서 열면 줄마다 처음 고를 카테고리가 숙소다 */
   | { type: "paste"; category?: Category }
   | { type: "lodging" }
   /** 준비물 목록(결정 0060) */
   | { type: "packing" }
+  /** 공동 가계부(결정 0064) */
+  | { type: "ledger" }
   /** 정할 것 목록(결정 0062) */
   | { type: "decisions" }
+  /** 새 소식(결정 0067) */
+  | { type: "news" }
   | null;
 
 /** 지도를 처음 맞출 때 핀 둘레에 둘 여백(px) */
@@ -320,6 +339,7 @@ export function TripMapScreen({
   );
   const [commentDrafts] = useState(createCommentDrafts);
   const [packingStore] = useState(() => createPackingStore(doc));
+  const [expensesStore] = useState(() => createExpensesStore(doc));
   // 붙여넣기(F-11). 패널을 닫아도 확인 중인 줄을 지킨다.
   const [pasteReview] = useState(() =>
     createPasteReview({
@@ -363,6 +383,10 @@ export function TripMapScreen({
   const packing = useSyncExternalStore(
     packingStore.subscribe,
     packingStore.getSnapshot,
+  );
+  const expenses = useSyncExternalStore(
+    expensesStore.subscribe,
+    expensesStore.getSnapshot,
   );
   const route = useSyncExternalStore(
     routeStore.subscribe,
@@ -551,6 +575,7 @@ export function TripMapScreen({
       ),
       ...[...comments.values()].flatMap((list) => list.map((c) => c.by)),
       ...packingPeople(packing),
+      ...ledgerPeople(expenses),
       ...remote.participantIds,
     ].filter(
       (id): id is string =>
@@ -568,6 +593,7 @@ export function TripMapScreen({
     comments,
     lodging,
     packing,
+    expenses,
     remote.participantIds,
     participants,
   ]);
@@ -794,9 +820,12 @@ export function TripMapScreen({
       center,
     ],
   );
+  // 펼쳐 본 동선 정리 제안(결정 0066). 화면 상태로만 둔다.
+  const [tidyPath, setTidyPath] = useState<LatLng[] | null>(null);
   const lines = useMemo(
-    () =>
-      buildRouteLines({
+    () => [
+      ...(tidyPath && focusDay !== null ? [tidyLine(focusDay, tidyPath)] : []),
+      ...buildRouteLines({
         route,
         lodging,
         pins,
@@ -804,7 +833,8 @@ export function TripMapScreen({
         drags: remote.drags,
         focusDay,
       }),
-    [route, lodging, pins, places, remote.drags, focusDay],
+    ],
+    [route, lodging, pins, places, remote.drags, focusDay, tidyPath],
   );
   const candidateRows = useMemo(
     () => buildCandidateRows(pins, places, votes, stayStates, commentCounts),
@@ -1050,6 +1080,32 @@ export function TripMapScreen({
     </button>
   );
 
+  const ledgerActions: LedgerActions = useMemo(
+    () => ({
+      add: (fields) => addExpense(doc, fields, ctx) !== null,
+      update: (id, changes) => updateExpense(doc, id, changes, ctx.origin),
+      remove: (id) =>
+        deleteExpense(doc, id, ctx.origin) ? undo.lastStep() : null,
+      undoRemove: packingActions.undoRemove,
+      onLocalChange: packingActions.onLocalChange,
+    }),
+    [doc, ctx, undo, packingActions],
+  );
+  const ledgerButton = (
+    <button
+      type="button"
+      className="btn"
+      aria-expanded={panel?.type === "ledger"}
+      onClick={() =>
+        setPanel((current) =>
+          current?.type === "ledger" ? null : { type: "ledger" },
+        )
+      }
+    >
+      가계부
+    </button>
+  );
+
   const showPin = (pinId: string) => {
     setSearchOpen(false);
     setPanel({ type: "pin", id: pinId });
@@ -1059,6 +1115,42 @@ export function TripMapScreen({
       moveMap.toPin(pinId, position, undefined, coverOf(map, "card"));
     }
   };
+
+  // 새 소식(결정 0067). 문서를 읽기만 한다. 커서나 남의 선택이 바뀔 때는 다시 계산하지 않는다.
+  const newsEvents = useMemo(
+    () =>
+      readNews({
+        pins,
+        votes,
+        comments,
+        lodging,
+        packing: readPackingChecks(doc, packing),
+        meId,
+      }),
+    [doc, pins, votes, comments, lodging, packing, meId],
+  );
+  const news = useNews({
+    tripId: trip.id,
+    meId,
+    events: newsEvents,
+    seenComments,
+    synced: state.status === "synced",
+    open: panel?.type === "news",
+    openStorage: services.openStorage,
+  });
+  const newsBell = (
+    <NewsBell
+      count={news.count}
+      open={panel?.type === "news"}
+      mobile={mobile}
+      onClick={() => {
+        news.onOpen();
+        setPanel((current) =>
+          current?.type === "news" ? null : { type: "news" },
+        );
+      }}
+    />
+  );
 
   const decisions = useMemo(
     () => buildDecisions({ pins, route, lodging, votes, dayCount: totalDays }),
@@ -1223,7 +1315,7 @@ export function TripMapScreen({
     setPanel({ type: "paste", ...(category ? { category } : {}) });
   };
 
-  // 한 글자 단축키(결정 0057). 단추가 하는 일을 부르기만 한다. 붙여넣기와 준비물은 닫으면 적던 글이 사라져서 P와 L이 바꾸지 않는다.
+  // 한 글자 단축키(결정 0057). 단추가 하는 일을 부르기만 한다. 붙여넣기와 준비물과 가계부는 닫으면 적던 글이 사라져서 P와 L이 바꾸지 않는다.
   const cardVoted = (votes.get(selectedPin?.id ?? "") ?? []).some(
     (v) => v.participantId === meId,
   );
@@ -1238,11 +1330,15 @@ export function TripMapScreen({
     onTab: setTab,
     onView: setView,
     onPaste: () =>
-      panel?.type !== "paste" && panel?.type !== "packing" && openPaste(),
+      panel?.type !== "paste" &&
+      panel?.type !== "packing" &&
+      panel?.type !== "ledger" &&
+      openPaste(),
     onLodging: () =>
       panel?.type !== "lodging" &&
       panel?.type !== "paste" &&
       panel?.type !== "packing" &&
+      panel?.type !== "ledger" &&
       toggleLodging(),
     onVote:
       selectedPin &&
@@ -1305,6 +1401,7 @@ export function TripMapScreen({
     <TripHeader
       trip={trip}
       status={!mobile && <ConnectionBadge state={state} />}
+      onExport={() => setPanel({ type: "export" })}
       {...((canEdit && onSaveTrip) || owner
         ? { onOpenSettings: () => setPanel({ type: "settings" }) }
         : {})}
@@ -1551,6 +1648,20 @@ export function TripMapScreen({
                   )}
                 </DayTravel>
                 {canEdit && (
+                  <DayTidy
+                    key={`tidy-${day.number}`}
+                    day={day.number}
+                    dayCount={totalDays}
+                    pins={pins}
+                    route={route}
+                    lodging={lodging}
+                    dayStarts={dayStarts}
+                    places={places}
+                    onPreview={setTidyPath}
+                    onApply={(tidy) => reorderDay(doc, tidy, undo.origin)}
+                  />
+                )}
+                {canEdit && (
                   <SlotAdd
                     key={`slot-${day.number}`}
                     day={day.number}
@@ -1559,7 +1670,7 @@ export function TripMapScreen({
                 )}
                 {mobile && canEdit && rows.length > 1 && (
                   <p className="faint">
-                    휴대폰에서는 순서를 보기만 해요. 순서는 넓은 화면에서
+                    휴대폰에서는 줄을 끌어 옮길 수 없어요. 순서는 넓은 화면에서
                     바꿔요.
                   </p>
                 )}
@@ -1665,6 +1776,7 @@ export function TripMapScreen({
             onFollow={follow.toggle}
           />
         )}
+        {!mobile && newsBell}
         <button
           type="button"
           className="btn"
@@ -1683,6 +1795,7 @@ export function TripMapScreen({
         <MobileTopBar
           trip={trip}
           awareness={awareness}
+          bell={newsBell}
           peopleLabel={owner !== null ? "초대" : "참여자"}
           peopleOpen={panel?.type === "people"}
           onPeople={() =>
@@ -1754,6 +1867,17 @@ export function TripMapScreen({
                   ),
               }
             : {})}
+        />
+      )}
+      {panel?.type === "export" && (
+        <ExportDialog
+          ready={docReady}
+          trip={trip}
+          pins={pins}
+          route={route}
+          lodging={lodging}
+          dayStarts={dayStarts}
+          onClose={() => setPanel(null)}
         />
       )}
       {panel?.type === "paste" && canEdit && services.preview !== null && (
@@ -1842,6 +1966,51 @@ export function TripMapScreen({
             meId={meId}
             canEdit={canEdit}
             actions={packingActions}
+            onClose={() => setPanel(null)}
+          />
+        </FocusPanel>
+      )}
+      {panel?.type === "ledger" && (
+        <FocusPanel focus={panelFocus} label="공동 가계부" className="wide">
+          {panelStatus}
+          <LedgerPanel
+            expenses={expenses}
+            ready={docReady}
+            title={trip.title}
+            days={days}
+            participants={participants}
+            meId={meId}
+            canEdit={canEdit}
+            actions={ledgerActions}
+            onClose={() => setPanel(null)}
+          />
+        </FocusPanel>
+      )}
+      {panel?.type === "news" && (
+        <FocusPanel focus={panelFocus} label="새 소식" className="wide">
+          {panelStatus}
+          <NewsPanel
+            news={news}
+            names={{
+              pinName: (pinId) => {
+                const pin = pins.find((p) => p.id === pinId);
+                return pin ? pinLabel(pin, places) : "지운 장소";
+              },
+              slotTitle: (pinId) => {
+                const pin = pins.find((p) => p.id === pinId);
+                return pin ? slotTitle(pin) : "";
+              },
+              participants,
+            }}
+            ready={docReady}
+            onPin={(pinId) => {
+              news.onVisit();
+              showPin(pinId);
+            }}
+            onPacking={() => {
+              news.onVisit();
+              setPanel({ type: "packing" });
+            }}
             onClose={() => setPanel(null)}
           />
         </FocusPanel>
@@ -2012,6 +2181,7 @@ export function TripMapScreen({
           {lodgingButton}
           {decisionsButton}
           {packingButton}
+          {ledgerButton}
           {viewToggle}
           <ShortcutHelpButton shortcuts={shortcuts} />
         </div>
@@ -2023,6 +2193,7 @@ export function TripMapScreen({
             <>
               <div className="toolbar-group">
                 {packingButton}
+                {ledgerButton}
                 {decisionsButton}
                 {lodgingButton}
                 {pasteButton}
@@ -2039,6 +2210,7 @@ export function TripMapScreen({
                 {lodgingButton}
                 {decisionsButton}
                 {packingButton}
+                {ledgerButton}
               </div>
               <div className="toolbar-group">
                 {viewToggle}
@@ -2143,15 +2315,17 @@ function UndoButton({
 /** 핀이 이만큼 있으면 툴바에서 지도에 찍는 방법을 더 알리지 않는다 */
 const SETTLED_PINS = 3;
 
-/** 여행 제목, 기간, 지역. 편집 권한이나 만든 사람이면 `설정`으로 여행 설정을 연다(결정 0033, 0036) */
+/** 여행 제목, 기간, 지역. 편집 권한이나 만든 사람이면 `설정`으로 여행 설정을 연다(결정 0033, 0036). 내보내기는 누구나 한다 */
 function TripHeader({
   trip,
   status,
+  onExport,
   onOpenSettings,
 }: {
   trip: Trip;
   /** 첫 줄 오른쪽의 연결 상태 */
   status: ReactNode;
+  onExport: () => void;
   onOpenSettings?: () => void;
 }) {
   return (
@@ -2164,11 +2338,25 @@ function TripHeader({
       </div>
       <div className="row spread head-row">
         <h1 className="trip-title">{trip.title}</h1>
-        {onOpenSettings && (
-          <button type="button" className="btn small" onClick={onOpenSettings}>
-            설정
+        <div className="trip-head-buttons">
+          <button
+            type="button"
+            className="btn small"
+            aria-label="일정 내보내기"
+            onClick={onExport}
+          >
+            내보내기
           </button>
-        )}
+          {onOpenSettings && (
+            <button
+              type="button"
+              className="btn small"
+              onClick={onOpenSettings}
+            >
+              설정
+            </button>
+          )}
+        </div>
       </div>
       <p className="row sub">
         <span>{formatDateRange(trip.startDate, trip.endDate)}</span>

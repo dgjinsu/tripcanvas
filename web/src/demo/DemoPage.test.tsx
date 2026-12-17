@@ -142,8 +142,10 @@ describe("견본 여행", () => {
     expect(screen.queryByRole("button", { name: /설정|공유|초대/ })).toBeNull();
     await click("참여자");
     expect(screen.getAllByText("민지(견본)").length).toBeGreaterThan(0);
+    // 여행 머리의 `내보내기`는 일정을 파일로 만드는 단추라 견본에도 있다.
+    const people = screen.getByRole("dialog");
     expect(
-      screen.queryByRole("button", { name: /복사|새로|내보내기/ }),
+      within(people).queryByRole("button", { name: /복사|새로|내보내기/ }),
     ).toBeNull();
   });
 
