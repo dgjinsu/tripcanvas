@@ -70,6 +70,7 @@ import {
   unconfirmPin,
 } from "../collab/route";
 import { setDayStart, setPinArriveAt, setPinStay } from "../collab/schedule";
+import { reorderDay } from "../collab/tidy";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
 import type { TripFormValues } from "../trip/tripForm";
@@ -142,6 +143,7 @@ import {
 } from "./pasteReview";
 import { DayRoute, GripIcon } from "./DayRoute";
 import { DaySchedule } from "./DaySchedule";
+import { DayTidy } from "./DayTidy";
 import { DayTravel } from "./DayTravel";
 import { LodgingPanel } from "./LodgingPanel";
 import {
@@ -218,6 +220,7 @@ import {
   type RouteDropTarget,
 } from "./routeDrag";
 import { buildRouteLines, dayPlan, planLegs, planSegments } from "./routeViews";
+import { tidyLine } from "./tidyViews";
 import { TodayPanel, TodaySwitch } from "./TodayPanel";
 import { createVisitedStore } from "./todayVisited";
 import { createTravelTimeStore } from "./travelTimeStore";
@@ -808,9 +811,12 @@ export function TripMapScreen({
       center,
     ],
   );
+  // 펼쳐 본 동선 정리 제안(결정 0066). 화면 상태로만 둔다.
+  const [tidyPath, setTidyPath] = useState<LatLng[] | null>(null);
   const lines = useMemo(
-    () =>
-      buildRouteLines({
+    () => [
+      ...(tidyPath && focusDay !== null ? [tidyLine(focusDay, tidyPath)] : []),
+      ...buildRouteLines({
         route,
         lodging,
         pins,
@@ -818,7 +824,8 @@ export function TripMapScreen({
         drags: remote.drags,
         focusDay,
       }),
-    [route, lodging, pins, places, remote.drags, focusDay],
+    ],
+    [route, lodging, pins, places, remote.drags, focusDay, tidyPath],
   );
   const candidateRows = useMemo(
     () => buildCandidateRows(pins, places, votes, stayStates, commentCounts),
@@ -1599,6 +1606,20 @@ export function TripMapScreen({
                   )}
                 </DayTravel>
                 {canEdit && (
+                  <DayTidy
+                    key={`tidy-${day.number}`}
+                    day={day.number}
+                    dayCount={totalDays}
+                    pins={pins}
+                    route={route}
+                    lodging={lodging}
+                    dayStarts={dayStarts}
+                    places={places}
+                    onPreview={setTidyPath}
+                    onApply={(tidy) => reorderDay(doc, tidy, undo.origin)}
+                  />
+                )}
+                {canEdit && (
                   <SlotAdd
                     key={`slot-${day.number}`}
                     day={day.number}
@@ -1607,7 +1628,7 @@ export function TripMapScreen({
                 )}
                 {mobile && canEdit && rows.length > 1 && (
                   <p className="faint">
-                    휴대폰에서는 순서를 보기만 해요. 순서는 넓은 화면에서
+                    휴대폰에서는 줄을 끌어 옮길 수 없어요. 순서는 넓은 화면에서
                     바꿔요.
                   </p>
                 )}

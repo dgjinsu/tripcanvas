@@ -410,7 +410,7 @@ describe("휴대폰 화면 (F-10)", () => {
     ).toBeNull();
     expect(
       within(panel).getByText(
-        "휴대폰에서는 순서를 보기만 해요. 순서는 넓은 화면에서 바꿔요.",
+        "휴대폰에서는 줄을 끌어 옮길 수 없어요. 순서는 넓은 화면에서 바꿔요.",
       ),
     ).toBeTruthy();
   });

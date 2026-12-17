@@ -467,6 +467,14 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 - 번호를 잇는 선의 자리는 `tripMap.css`의 `--route-axis`다. 시각 칸이나 손잡이의 폭을 바꾸면 같이 고친다.
 - 시각 칸을 누르면 패널 상태의 `time`으로 칸에 초점을 준다. 누를 때마다 다른 수라서 카드가 열려 있어도 다시 데려간다.
 
+## 동선 정리 제안 (결정 0066)
+
+- 가장 짧은 순서는 `geo/visitOrder.ts`, 알릴지와 방문 시각 규칙은 `trip/tidyRoute.ts`, 문서 읽기와 쓰기는 `collab/tidy.ts`, 화면은 `tripMap/DayTidy.tsx`다.
+- **`reorderDay`는 `basis`(제안의 근거)가 지금 문서와 다르면 `false`이고 아무것도 쓰지 않는다.** 제안에 영향을 주는 값을 새로 만들면 `dayBasis`에도 넣는다.
+- 계산을 시간으로 끊지 않는다. 기기마다 제안이 달라진다.
+- 카카오에서 받은 좌표는 계산과 지도의 선에만 쓴다. 문서와 접속 상태에 넣지 않는다.
+- `collab/undoStops.ts`는 Yjs `UndoManager`의 단계를 고친다. Yjs를 올리면 `undoStops.test.ts`를 먼저 본다.
+
 ## 오늘 모드 (결정 0049)
 
 휴대폰 시트에서 오늘 갈 곳만 본다. 코드는 `tripMap/today*`, `TodayPanel.tsx`, `useToday.ts`에 있다.
