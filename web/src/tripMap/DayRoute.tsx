@@ -21,6 +21,25 @@ export function GripIcon() {
   );
 }
 
+function ClockIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+  );
+}
+
 /** 구간 거리. `legs`는 줄마다 앞에서 온 거리, `end`는 마지막 장소에서 끝 숙소까지다 */
 export interface DayRouteLegs {
   legs: (number | null)[];
@@ -78,6 +97,7 @@ function LodgingStop({
  * 숙소가 정해진 밤이면 맨 앞에 전날 밤 숙소, 맨 뒤에 그날 밤 숙소를 둔다(F-13). 거리도 숙소까지 센다.
  * `travel`이 있으면 거리 뒤에 이동 시간을 붙인다(결정 0050).
  * `times`가 있으면 줄마다 도착과 출발 시각을 적는다(결정 0058).
+ * `onTime`이 있으면 줄 끝에 방문 시각과 머무는 시간을 적으러 가는 단추를 둔다(결정 0061).
  * 편집 권한이면 손잡이를 끌거나 손잡이에서 위·아래 화살표를 눌러 순서를 바꾼다.
  * 끄는 동안은 화면 상태로만 두고, 손을 뗄 때 부르는 쪽이 문서에 한 번 쓴다.
  */
@@ -96,6 +116,7 @@ export function DayRoute({
   grip,
   onStep,
   onSelect,
+  onTime,
   onRetry,
 }: {
   day: number;
@@ -115,6 +136,7 @@ export function DayRoute({
   /** 키보드로 한 칸 옮긴다. 옮겼으면 새 자리(0부터)를 돌려준다 */
   onStep: (pinId: string, delta: -1 | 1) => number | null;
   onSelect: (id: string) => void;
+  onTime?: ((id: string) => void) | undefined;
   onRetry: (row: PinRow) => void;
 }) {
   const [announce, setAnnounce] = useState("");
@@ -265,6 +287,9 @@ export function DayRoute({
                     {times?.stops[index] && (
                       <span className="sub">{times.stops[index]}</span>
                     )}
+                    {times?.late[index] && (
+                      <span className="schedule-late">{times.late[index]}</span>
+                    )}
                     {row.located !== "ok" && (
                       <span className="faint">{LOCATED_TEXT[row.located]}</span>
                     )}
@@ -283,6 +308,17 @@ export function DayRoute({
                     onClick={() => onRetry(row)}
                   >
                     다시 찾기
+                  </button>
+                )}
+                {onTime && (
+                  <button
+                    type="button"
+                    className="route-time"
+                    aria-label={`${row.label} 시간 적기`}
+                    title="시간 적기"
+                    onClick={() => onTime(row.id)}
+                  >
+                    <ClockIcon />
                   </button>
                 )}
               </li>

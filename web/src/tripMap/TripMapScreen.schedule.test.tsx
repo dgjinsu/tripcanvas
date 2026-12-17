@@ -21,7 +21,12 @@ import {
   setPinCategory,
 } from "../collab/pins";
 import { confirmPin, moveStop, unconfirmPin } from "../collab/route";
-import { readDayStarts, setDayStart, setPinStay } from "../collab/schedule";
+import {
+  readDayStarts,
+  setDayStart,
+  setPinArriveAt,
+  setPinStay,
+} from "../collab/schedule";
 import { tripMaps } from "../collab/tripDoc";
 import type {
   ConnectionState,
@@ -32,7 +37,7 @@ import { fakeFetch, type FakeReply } from "../test/helpers";
 import { MOBILE_QUERY } from "./mobileSheet";
 import { TripMapScreen } from "./TripMapScreen";
 
-// 하루 시간표(결정 0058)
+// 하루 시간표(결정 0058, 0061)
 const trip: Trip = {
   id: "t-1",
   title: "부산 2박 3일",
@@ -414,5 +419,149 @@ describe("하루 시간표", () => {
       "10:00 시작 · 머무는 시간 합 1시간 30분(1곳 빼고)",
     );
     expect(column.textContent).not.toMatch(/도착|빨라도/);
+  });
+});
+
+describe("방문 시각", () => {
+  const visitField = () => screen.getByLabelText<HTMLInputElement>("방문 시각");
+  const visitOf = (doc: Y.Doc, id: string) => readPin(doc, id)?.arriveAt;
+
+  it("핀 카드에서 적고 지운다. 시작 시각 없이도 동선에 나오고, 되돌리기 한 번에 사라진다", async () => {
+    let id = "";
+    const { doc } = await open((doc) => {
+      id = addPin(doc, "가", 0);
+    });
+    await userEvent.click(
+      within(route()).getByRole("button", { name: /^1\s*가/ }),
+    );
+    expect(document.activeElement).not.toBe(visitField());
+    fireEvent.change(visitField(), { target: { value: "18:00" } });
+    expect(visitOf(doc, id)).toBeUndefined();
+    fireEvent.keyDown(visitField(), { key: "Enter" });
+    expect(visitOf(doc, id)).toBe(1080);
+    expect(rowOf("가")).toContain("방문 시각 18:00");
+    expect(rowOf("가")).not.toContain("시간 안 적음");
+    expect(readDayStarts(doc, 3).size).toBe(0);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "방문 시각 지우기" }),
+    );
+    expect(visitOf(doc, id)).toBeUndefined();
+    // 단추가 사라져도 초점을 잃지 않는다.
+    expect(document.activeElement).toBe(visitField());
+    undo();
+    expect(visitOf(doc, id)).toBe(1080);
+    undo();
+    expect(visitOf(doc, id)).toBeUndefined();
+    expect(rowOf("가")).toBe("1가");
+  });
+
+  it("동선의 시계 단추는 카드를 열고 칸에 초점을 준다. 그냥 다시 열면 주지 않는다", async () => {
+    // jsdom에는 없다.
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    await open((doc) => {
+      addPin(doc, "가", 0);
+      addPin(doc, "나", 1);
+    });
+    const clock = (name: string) =>
+      within(route()).getByRole("button", { name: `${name} 시간 적기` });
+    await userEvent.click(clock("가"));
+    expect(document.activeElement).toBe(visitField());
+    expect(scroll).toHaveBeenCalled();
+    // 카드가 열려 있어도 다시 데려간다.
+    await userEvent.click(clock("가"));
+    expect(document.activeElement).toBe(visitField());
+    await userEvent.click(
+      within(route()).getByRole("button", { name: /^2\s*나/ }),
+    );
+    expect(document.activeElement).not.toBe(visitField());
+    await userEvent.click(
+      within(route()).getByRole("button", { name: /^1\s*가/ }),
+    );
+    expect(document.activeElement).not.toBe(visitField());
+  });
+
+  it("남이 적으면 바로 다시 센다. 늦거나 순서가 어긋나면 그 줄에 알린다", async () => {
+    let ids: string[] = [];
+    const { doc, travelCalls } = await open((doc) => {
+      ids = [addPin(doc, "가", 0), addPin(doc, "나", 1)];
+      setPinStay(doc, ids[0]!, 120, REMOTE);
+      setDayStart(doc, 1, 600, REMOTE);
+    });
+    act(() => void setPinArriveAt(doc, ids[1]!, 690, REMOTE));
+    expect(rowOf("나")).toContain("앞 일정 때문에 적어도 30분 늦어요.");
+    act(() => void setPinArriveAt(doc, ids[0]!, 780, REMOTE));
+    expect(rowOf("나")).toContain("순서를 확인해 주세요.");
+    expect(screen.getByText("첫 장소의 방문 시각 13:00부터 세요")).toBeTruthy();
+    act(() => void setPinArriveAt(doc, ids[1]!, 1080, REMOTE));
+    expect(rowOf("나")).not.toMatch(/늦어요|순서를/);
+    expect(travelCalls()).toBe(0);
+  });
+
+  it("후보와 숙소에는 칸이 없고, 확정을 되돌려도 값은 남는다", async () => {
+    let id = "";
+    const { doc } = await open((doc) => {
+      id = addPin(doc, "가", 0);
+      setPinArriveAt(doc, id, 1080, REMOTE);
+    });
+    await userEvent.click(
+      within(route()).getByRole("button", { name: /^1\s*가/ }),
+    );
+    expect(visitField().value).toBe("18:00");
+    act(() => {
+      unconfirmPin(doc, id, REMOTE);
+    });
+    expect(screen.queryByLabelText("방문 시각")).toBeNull();
+    expect(visitOf(doc, id)).toBe(1080);
+    act(() => {
+      setPinCategory(doc, id, "lodging", REMOTE);
+    });
+    expect(screen.queryByLabelText("방문 시각")).toBeNull();
+  });
+
+  it("보기 권한은 값만 보고 시계 단추가 없다", async () => {
+    await open(
+      (doc) => {
+        setPinArriveAt(doc, addPin(doc, "가", 0), 1080, REMOTE);
+      },
+      { role: "VIEW" },
+    );
+    expect(rowOf("가")).toContain("방문 시각 18:00");
+    expect(screen.queryByRole("button", { name: /시간 적기/ })).toBeNull();
+    await userEvent.click(
+      within(route()).getByRole("button", { name: /^1\s*가/ }),
+    );
+    expect(screen.queryByLabelText("방문 시각")).toBeNull();
+    expect(screen.getByText("방문 시각").parentElement?.textContent).toBe(
+      "방문 시각18:00",
+    );
+  });
+
+  it("오늘 모드의 다음 장소와 목록에 나온다", async () => {
+    await open(
+      (doc) => {
+        setPinArriveAt(doc, addPin(doc, "가", 1, 2), 1080, REMOTE);
+      },
+      { phone: true, now: Date.parse("2027-03-15T12:00:00+09:00") },
+    );
+    expect(
+      screen.getByRole("group", { name: "다음 장소" }).textContent,
+    ).toContain("다음 장소 · 방문 시각 18:00");
+    expect(
+      screen.getByRole("list", { name: "오늘 동선" }).textContent,
+    ).toContain("방문 시각 18:00");
+    expect(screen.queryByRole("button", { name: /시간 적기/ })).toBeNull();
+  });
+
+  it("보드는 카드에 방문 시각을, 첫 장소에 있으면 하루의 시작을 적는다", async () => {
+    await open((doc) => {
+      setPinArriveAt(doc, addPin(doc, "가", 0), 660, REMOTE);
+      addPin(doc, "나", 1);
+    });
+    await userEvent.click(screen.getByRole("button", { name: "보드 보기" }));
+    const column = screen.getByRole("region", { name: "Day 1" });
+    expect(column.textContent).toContain("기타 · 방문 시각 11:00");
+    expect(column.textContent).toContain("11:00 시작");
   });
 });

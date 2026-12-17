@@ -41,6 +41,9 @@ export const PRICE_MAX = 100_000_000;
 /** 머무는 시간(분)은 0부터 하루까지의 정수다(결정 0058). */
 export const STAY_MAX = 1440;
 
+/** 시각(자정부터 센 분)은 0부터 이 값까지의 정수다. 23시 59분이다 */
+export const CLOCK_MAX = 1439;
+
 /**
  * 확정. 값이 있으면 확정 핀이다. 확정한 사람과 시각은 모양이 틀리면 null이다.
  * 숙소 핀은 읽지 않는다. 숙소 확정은 `lodging`으로만 판단한다(결정 0005, 0021).
@@ -77,6 +80,8 @@ interface PinBase {
   pricePerNight?: number;
   /** 머무는 시간(분). 사람이 적는다. 0~STAY_MAX의 정수만 읽는다(결정 0058) */
   stayMinutes?: number;
+  /** 방문 시각(자정부터 센 분). 사람이 적는다. 0~CLOCK_MAX의 정수만 읽는다(결정 0061) */
+  arriveAt?: number;
 }
 
 /** 장소 검색으로 넣은 핀. 위치는 문서에 없고 화면이 검색어로 다시 찾는다. */
@@ -164,6 +169,15 @@ export function isPrice(value: unknown): value is number {
 }
 
 /** 머무는 시간으로 쓸 수 있는 값. 0~STAY_MAX의 정수(분)다 */
+export function isClock(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= CLOCK_MAX
+  );
+}
+
 export function isStayMinutes(value: unknown): value is number {
   return (
     typeof value === "number" &&
@@ -264,6 +278,10 @@ function toPin(id: string, value: unknown): Pin | null {
   const stay = map.get("stayMinutes");
   if (isStayMinutes(stay)) {
     base.stayMinutes = stay;
+  }
+  const arriveAt = map.get("arriveAt");
+  if (isClock(arriveAt)) {
+    base.arriveAt = arriveAt;
   }
   if (base.category !== "lodging") {
     const confirmed = readConfirmation(map.get("confirmed"));

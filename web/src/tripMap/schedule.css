@@ -1,4 +1,4 @@
-/* 하루 시간표(결정 0058). 동선 위의 시작 시각과 아래의 하루 요약 */
+/* 하루 시간표(결정 0058, 0061). 동선 위의 시작 시각과 아래의 하루 요약 */
 .schedule-start {
   display: flex;
   flex-wrap: wrap;
@@ -33,6 +33,34 @@
   font-weight: 500;
 }
 
+/* 방문 시각에 못 맞추는 까닭. 줄을 바꿔 끝까지 보여 준다 */
+.schedule-late {
+  color: var(--warn-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* 동선 줄 끝의 시계 단추. 핀 카드의 방문 시각 칸을 연다 */
+.route-time {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+
+.route-time:hover,
+.route-time:focus-visible {
+  background: var(--field);
+}
+
 .board-foot .schedule-long {
   display: block;
 }
@@ -40,6 +68,11 @@
 /* 휴대폰에서는 누르는 자리가 44px 이상이다(design-rules.md). */
 @media (max-width: 767px) {
   .schedule-start .schedule-time {
+    height: 44px;
+  }
+
+  .route-time {
+    width: 44px;
     height: 44px;
   }
 }

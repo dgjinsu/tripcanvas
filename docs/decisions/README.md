@@ -63,6 +63,7 @@
 | [0058](0058-day-schedule-stay-on-pin-and-day-starts.md) | 머무는 시간은 핀에, 시작 시각은 `dayStarts`에 쓰고, 모르는 시간은 빼고 "빨라도"로 적는다 | 2026-12-17 |
 | [0059](0059-pin-comments-flat-keys-no-edit.md) | 핀 댓글은 댓글마다 한 키로 쓰고 고치기를 두지 않는다. 읽은 표시는 이 기기에만 둔다 | 2026-12-17 |
 | [0060](0060-packing-list-three-flat-maps.md) | 준비물 목록은 여행 문서의 맵 세 개에 나눠 쓰고, "각자"와 맡은 사람은 한 키에 둔다 | 2026-12-17 |
+| [0061](0061-visit-time-on-pin-resets-clock.md) | 방문 시각은 핀의 `arriveAt`에 쓰고, 거기서부터 시각을 다시 센다 | 2026-12-17 |
 
 ## 쓰는 방법
 

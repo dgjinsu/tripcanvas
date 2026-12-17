@@ -1,4 +1,4 @@
-// 하루 시간표의 계산과 글(결정 0058). React와 Yjs 없이 계산만 한다.
+// 하루 시간표의 계산과 글(결정 0058, 0061). React와 Yjs 없이 계산만 한다.
 // 도착과 출발 시각은 저장하지 않는다. 사람이 적은 시각과 화면이 아는 이동 시간으로 그때그때 만든다.
 // 모르는 시간은 어림하지 않는다. 빼고 더한 뒤 "빨라도"를 붙인다.
 import type { LegTime, TravelLeg } from "./travelTime";
@@ -13,6 +13,8 @@ export interface ScheduleInput {
   start: number | null;
   /** 전날 밤 숙소에서 나서는지. 아니면 시작 시각은 첫 장소에 도착하는 시각이다 */
   fromLodging: boolean;
+  /** 장소마다 방문 시각(자정부터 센 분). 적지 않았으면 null이다 */
+  fixed: readonly (number | null)[];
   /** 장소마다 머무는 시간(분). 적지 않았으면 null이다 */
   stays: readonly (number | null)[];
   /** 장소마다 앞에서 오는 구간. 두 자리 가운데 하나라도 위치를 모르면 null이다 */
@@ -23,30 +25,52 @@ export interface ScheduleInput {
   endLeg: TravelLeg | null;
 }
 
-/** 하루의 시작에서 센 분. `atLeast`면 모르는 시간을 빼고 센 값이라 실제는 더 늦다 */
+/** 그 Day의 자정부터 센 분. `atLeast`면 모르는 시간을 빼고 센 값이라 실제는 더 늦다 */
 export interface Moment {
-  minutes: number;
+  at: number;
   atLeast: boolean;
 }
 
+/** 앞 일정 때문에 방문 시각에 못 맞춘다 */
+export interface Late {
+  minutes: number;
+  /** 모르는 시간을 빼고도 이만큼 늦는다 */
+  atLeast: boolean;
+  /** 앞 장소의 방문 시각보다 이르다. 늦은 것이 아니라 순서가 어긋났을 수 있다 */
+  order: boolean;
+}
+
+/** 시각은 시작 시각이나 방문 시각이 나오기 전까지 모두 null이다 */
 export interface DaySchedule {
   stops: {
-    arrive: Moment;
+    /** 사람이 적은 방문 시각 */
+    fixed: number | null;
+    arrive: Moment | null;
     stay: number | null;
     /** 머무는 시간을 모르면 null이다 */
     depart: Moment | null;
+    late: Late | null;
   }[];
+  /** 하루를 시작하는 시각. 앞부분의 시각을 모르면 null이다 */
+  begin: number | null;
   /** 그날 밤 숙소에 도착할 때. 숙소가 없으면 null이다 */
   lodging: Moment | null;
-  /** 하루가 끝날 때. 길이이기도 하다 */
-  end: Moment;
-  /** 시간을 모르는 구간 수 */
+  /** 하루가 끝날 때 */
+  end: Moment | null;
+  /** 아는 시간만 더한 하루의 길이(분) */
+  length: number;
+  /** 적은 시각에서 빼고 센 구간 수 */
   unknownLegs: number;
-  /** 머무는 시간을 적지 않은 장소 수 */
+  /** 적은 시각에서 빼고 센 장소 수. 다음 방문 시각에 맞춘 곳은 세지 않는다 */
   unknownStays: number;
+  /** 머무는 시간을 적지 않은 장소 수 */
+  blankStays: number;
   /** 적은 머무는 시간의 합(분) */
   staySum: number;
 }
+
+/** 이 시각 전의 방문 시각은 밤늦은 일정 뒤에 오면 다음 날로 본다 */
+const DAWN_MINUTES = 6 * 60;
 
 /** 구간의 분. 동선에 적는 글(`formatDuration`)과 같게 반올림해서 눈으로 더한 값과 맞는다 */
 function legMinutes(time: LegTime): number | null {
@@ -56,50 +80,106 @@ function legMinutes(time: LegTime): number | null {
   return time.kind === "ok" ? Math.max(1, Math.round(time.seconds / 60)) : null;
 }
 
-/** 하루를 처음부터 끝까지 더한다. `timeOf`는 그 구간의 이동 시간이다. 부르지 않고 아는 값만 준다 */
+/** 앞 일정이 끝나는 때를 보고 방문 시각이 어느 날인지 정한다. 새벽 시각만 다음 날일 수 있다 */
+function onDay(fixed: number, now: number): number {
+  return fixed < DAWN_MINUTES && now - fixed > DAY_MINUTES / 2
+    ? fixed + DAY_MINUTES * Math.round((now - fixed) / DAY_MINUTES)
+    : fixed;
+}
+
+/**
+ * 하루를 처음부터 끝까지 더한다. `timeOf`는 그 구간의 이동 시간이다. 부르지 않고 아는 값만 준다.
+ * 방문 시각을 적은 곳에서는 그 시각부터 다시 센다. 앞의 모르는 시간은 그 뒤로 넘어가지 않는다.
+ * 앞 일정이 방문 시각보다 늦게 끝나면 늦은 시각으로 이어 센다.
+ */
 export function buildSchedule(
   input: ScheduleInput,
   timeOf: (leg: TravelLeg) => LegTime,
 ): DaySchedule {
-  let minutes = 0;
+  // 숙소에서 나서지 않으면 첫 장소가 하루의 시작이다. 거기에 방문 시각이 있으면 시작 시각보다 먼저다.
+  const begin = (input.fromLodging ? null : input.fixed[0]) ?? input.start;
+  let at = begin;
+  let length = 0;
+  let atLeast = false;
+  /** 아직 적은 시각에 쓰이지 않은 모르는 시간 */
+  let legs = 0;
+  let blanks = 0;
   let unknownLegs = 0;
   let unknownStays = 0;
+  let blankStays = 0;
   let staySum = 0;
-  const now = (): Moment => ({
-    minutes,
-    atLeast: unknownLegs + unknownStays > 0,
-  });
+  let lastFixed: number | null = null;
+
+  const add = (minutes: number) => {
+    length += minutes;
+    if (at !== null) {
+      at += minutes;
+    }
+  };
+  const now = (): Moment | null => {
+    if (at === null) {
+      return null;
+    }
+    unknownLegs += legs;
+    unknownStays += blanks;
+    legs = blanks = 0;
+    return { at, atLeast };
+  };
   const travel = (leg: TravelLeg | null) => {
     const took = leg && legMinutes(timeOf(leg));
     if (took === null) {
-      unknownLegs += 1;
+      legs += 1;
+      atLeast = true;
     } else {
-      minutes += took;
+      add(took);
     }
+  };
+  /** 방문 시각에 맞춘다. 늦으면 얼마나 늦는지 돌려준다 */
+  const meet = (clock: number): { fixed: number; late: Late | null } => {
+    const fixed = at === null ? clock : onDay(clock, at);
+    const order = lastFixed !== null && fixed < lastFixed;
+    lastFixed = Math.max(fixed, lastFixed ?? fixed);
+    if (at !== null && at > fixed) {
+      return { fixed, late: { minutes: at - fixed, atLeast, order } };
+    }
+    length += at === null ? 0 : fixed - at;
+    at = fixed;
+    atLeast = false;
+    legs = blanks = 0;
+    return { fixed, late: null };
   };
 
   const stops = input.stays.map((stay, index) => {
     if (index > 0 || input.fromLodging) {
       travel(input.legs[index] ?? null);
     }
+    const clock = input.fixed[index] ?? null;
+    const { fixed, late } =
+      clock === null ? { fixed: null, late: null } : meet(clock);
     const arrive = now();
     if (stay === null) {
-      unknownStays += 1;
-      return { arrive, stay, depart: null };
+      blankStays += 1;
+      blanks += 1;
+      atLeast = true;
+      return { fixed, arrive, stay, depart: null, late };
     }
-    minutes += stay;
+    add(stay);
     staySum += stay;
-    return { arrive, stay, depart: now() };
+    return { fixed, arrive, stay, depart: now(), late };
   });
   if (input.toLodging && (stops.length > 0 || input.fromLodging)) {
     travel(input.endLeg);
   }
+  const end = now();
   return {
     stops,
-    lodging: input.toLodging ? now() : null,
-    end: now(),
+    begin,
+    lodging: input.toLodging ? end : null,
+    end,
+    length,
     unknownLegs,
     unknownStays,
+    blankStays,
     staySum,
   };
 }
@@ -127,42 +207,63 @@ export function formatClock(minutes: number): string {
     : `${days === 1 ? "다음 날" : `${days}일 뒤`} ${clock}`;
 }
 
-/** 시작 시각에 더한 시각. 모르는 시간을 뺐으면 "빨라도"를 앞에 붙인다 */
-export function momentText(start: number, moment: Moment): string {
-  return `${moment.atLeast ? "빨라도 " : ""}${formatClock(start + moment.minutes)}`;
+/** 모르는 시간을 뺐으면 "빨라도"를 앞에 붙인다 */
+export function momentText({ at, atLeast }: Moment): string {
+  return `${atLeast ? "빨라도 " : ""}${formatClock(at)}`;
 }
 
-/** 장소 한 줄의 글. 시작 시각이 없으면 머무는 시간만, 그것도 없으면 null이다 */
-export function stopText(
-  start: number | null,
-  { arrive, stay, depart }: DaySchedule["stops"][number],
-): string | null {
-  if (start === null) {
+/** 방문 시각이 있으면 그것을, 없으면 계산한 도착 시각을 적는다. 시각을 모르면 null이다 */
+export function arriveText({
+  fixed,
+  arrive,
+}: Pick<DaySchedule["stops"][number], "fixed" | "arrive">): string | null {
+  if (fixed !== null) {
+    return `방문 시각 ${formatClock(fixed)}`;
+  }
+  return arrive && `${momentText(arrive)} 도착`;
+}
+
+/** 장소 한 줄의 글. 시각을 모르면 머무는 시간만, 그것도 없으면 null이다 */
+export function stopText(stop: DaySchedule["stops"][number]): string | null {
+  const { fixed, stay, depart } = stop;
+  const arrive = arriveText(stop);
+  if (arrive === null) {
     return stay === null ? null : `${formatMinutes(stay)} 머물러요`;
   }
   return [
-    `${momentText(start, arrive)} 도착`,
-    stay === null ? "시간 안 적음" : formatMinutes(stay),
-    // 바로 앞의 도착에 "빨라도"가 있다. 한 줄에 두 번 적지 않는다.
-    depart && `${formatClock(start + depart.minutes)} 출발`,
+    arrive,
+    stay !== null
+      ? formatMinutes(stay)
+      : fixed === null
+        ? "시간 안 적음"
+        : null,
+    // 계산한 도착이면 바로 앞에 "빨라도"가 있다. 한 줄에 두 번 적지 않는다.
+    depart &&
+      `${fixed === null ? formatClock(depart.at) : momentText(depart)} 출발`,
   ]
     .filter(Boolean)
     .join(" · ");
 }
 
-/** 하루가 언제까지인지. 시작 시각이 없으면 머무는 시간의 합이다. 적을 것이 없으면 null이다 */
-export function dayText(
-  start: number | null,
-  { end, staySum }: DaySchedule,
-): string | null {
-  if (start !== null) {
-    // 아는 시간이 하나도 없으면 "10:00부터 빨라도 10:00까지"가 된다. 시작만 적는다.
-    if (end.minutes === 0) {
-      return `${formatClock(start)} 시작`;
-    }
-    return `${formatClock(start)}부터 ${momentText(start, end)}까지`;
+/** 방문 시각에 못 맞추는 까닭 */
+export function lateText({ minutes, atLeast, order }: Late): string {
+  return order
+    ? "앞 장소의 방문 시각보다 일러요. 순서를 확인해 주세요."
+    : `앞 일정 때문에 ${atLeast ? "적어도 " : ""}${formatMinutes(minutes)} 늦어요.`;
+}
+
+/** 하루가 언제까지인지. 시각을 모르면 머무는 시간의 합이다. 적을 것이 없으면 null이다 */
+export function dayText({ begin, end, staySum }: DaySchedule): string | null {
+  if (end === null) {
+    return staySum > 0 ? `머무는 시간 합 ${formatMinutes(staySum)}` : null;
   }
-  return staySum > 0 ? `머무는 시간 합 ${formatMinutes(staySum)}` : null;
+  if (begin === null) {
+    return `${momentText(end)}까지`;
+  }
+  // 아는 시간이 하나도 없으면 "10:00부터 빨라도 10:00까지"가 된다. 시작만 적는다.
+  return end.at === begin
+    ? `${formatClock(begin)} 시작`
+    : `${formatClock(begin)}부터 ${momentText(end)}까지`;
 }
 
 /** 빼고 센 시간. 없으면 null이다 */
@@ -181,13 +282,13 @@ export function missingText({
  * 하루가 길면 알리는 글. 모르는 시간을 빼고도 넘으면 알린다. 더하면 더 길어지기 때문이다.
  * 넘지 않았을 때 괜찮다고 하지 않는다. 아직 모르는 시간이 있을 수 있다.
  */
-export function longDayText(
-  start: number | null,
-  { end }: Pick<DaySchedule, "end">,
-): string | null {
+export function longDayText({
+  end,
+  length,
+}: Pick<DaySchedule, "end" | "length">): string | null {
   const reasons = [
-    end.minutes > LONG_DAY_MINUTES && "12시간을 넘어요",
-    start !== null && start + end.minutes > DAY_MINUTES && "자정을 넘어요",
+    length > LONG_DAY_MINUTES && "12시간을 넘어요",
+    end !== null && end.at > DAY_MINUTES && "자정을 넘어요",
   ].filter(Boolean);
   return reasons.length > 0 ? `하루가 길어요. ${reasons.join(". ")}.` : null;
 }
