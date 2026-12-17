@@ -5,6 +5,11 @@ import {
   readComments,
   type PinComment,
 } from "../collab/comments";
+import {
+  observeExpenses,
+  readExpenses,
+  type Expense,
+} from "../collab/expenses";
 import { observeLodging, readLodging, type Lodging } from "../collab/lodging";
 import {
   observePacking,
@@ -142,6 +147,15 @@ export function createPackingStore(doc: Y.Doc): Store<PackingItem[]> {
     (listener) => observePacking(doc, listener),
     () => readPacking(doc),
     (items) => JSON.stringify(items),
+  );
+}
+
+/** 가계부의 쓴 돈 목록(결정 0064) */
+export function createExpensesStore(doc: Y.Doc): Store<Expense[]> {
+  return createDocStore(
+    (listener) => observeExpenses(doc, listener),
+    () => readExpenses(doc),
+    (expenses) => JSON.stringify(expenses),
   );
 }
 

@@ -32,6 +32,7 @@ import {
   unconfirmLodging,
   type LodgingState,
 } from "../collab/lodging";
+import { addExpense, deleteExpense, updateExpense } from "../collab/expenses";
 import {
   addPackingItem,
   deletePackingItem,
@@ -127,6 +128,8 @@ import { SlotAdd } from "./SlotAdd";
 import { SlotCandidates, type SlotActions } from "./SlotCandidates";
 import { SlotPicker } from "./SlotPicker";
 import { ConnectionBadge } from "./ConnectionBadge";
+import { LedgerPanel, type LedgerActions } from "./LedgerPanel";
+import { ledgerPeople } from "./ledgerViews";
 import { PackingPanel, type PackingActions } from "./PackingPanel";
 import { packingPeople } from "./packingViews";
 import { PastePanel } from "./PastePanel";
@@ -197,6 +200,7 @@ import { scheduleInput } from "./scheduleViews";
 import {
   createDayStartsStore,
   createLodgingStore,
+  createExpensesStore,
   createPackingStore,
   createPinsStore,
   createPlaceLookupStore,
@@ -240,6 +244,8 @@ type Panel =
   | { type: "lodging" }
   /** 준비물 목록(결정 0060) */
   | { type: "packing" }
+  /** 공동 가계부(결정 0064) */
+  | { type: "ledger" }
   /** 정할 것 목록(결정 0062) */
   | { type: "decisions" }
   | null;
@@ -318,6 +324,7 @@ export function TripMapScreen({
   const [commentsSeen] = useState(() => createCommentsSeenStore(trip.id));
   const [commentDrafts] = useState(createCommentDrafts);
   const [packingStore] = useState(() => createPackingStore(doc));
+  const [expensesStore] = useState(() => createExpensesStore(doc));
   // 붙여넣기(F-11). 패널을 닫아도 확인 중인 줄을 지킨다.
   const [pasteReview] = useState(() =>
     createPasteReview({
@@ -363,6 +370,10 @@ export function TripMapScreen({
   const packing = useSyncExternalStore(
     packingStore.subscribe,
     packingStore.getSnapshot,
+  );
+  const expenses = useSyncExternalStore(
+    expensesStore.subscribe,
+    expensesStore.getSnapshot,
   );
   const route = useSyncExternalStore(
     routeStore.subscribe,
@@ -549,6 +560,7 @@ export function TripMapScreen({
       ),
       ...[...comments.values()].flatMap((list) => list.map((c) => c.by)),
       ...packingPeople(packing),
+      ...ledgerPeople(expenses),
       ...remote.participantIds,
     ].filter(
       (id): id is string =>
@@ -566,6 +578,7 @@ export function TripMapScreen({
     comments,
     lodging,
     packing,
+    expenses,
     remote.participantIds,
     participants,
   ]);
@@ -1053,6 +1066,32 @@ export function TripMapScreen({
     </button>
   );
 
+  const ledgerActions: LedgerActions = useMemo(
+    () => ({
+      add: (fields) => addExpense(doc, fields, ctx) !== null,
+      update: (id, changes) => updateExpense(doc, id, changes, ctx.origin),
+      remove: (id) =>
+        deleteExpense(doc, id, ctx.origin) ? undo.lastStep() : null,
+      undoRemove: packingActions.undoRemove,
+      onLocalChange: packingActions.onLocalChange,
+    }),
+    [doc, ctx, undo, packingActions],
+  );
+  const ledgerButton = (
+    <button
+      type="button"
+      className="btn"
+      aria-expanded={panel?.type === "ledger"}
+      onClick={() =>
+        setPanel((current) =>
+          current?.type === "ledger" ? null : { type: "ledger" },
+        )
+      }
+    >
+      가계부
+    </button>
+  );
+
   const showPin = (pinId: string) => {
     setSearchOpen(false);
     setPanel({ type: "pin", id: pinId });
@@ -1226,7 +1265,7 @@ export function TripMapScreen({
     setPanel({ type: "paste", ...(category ? { category } : {}) });
   };
 
-  // 한 글자 단축키(결정 0057). 단추가 하는 일을 부르기만 한다. 붙여넣기와 준비물은 닫으면 적던 글이 사라져서 P와 L이 바꾸지 않는다.
+  // 한 글자 단축키(결정 0057). 단추가 하는 일을 부르기만 한다. 붙여넣기와 준비물과 가계부는 닫으면 적던 글이 사라져서 P와 L이 바꾸지 않는다.
   const cardVoted = (votes.get(selectedPin?.id ?? "") ?? []).some(
     (v) => v.participantId === meId,
   );
@@ -1241,11 +1280,15 @@ export function TripMapScreen({
     onTab: setTab,
     onView: setView,
     onPaste: () =>
-      panel?.type !== "paste" && panel?.type !== "packing" && openPaste(),
+      panel?.type !== "paste" &&
+      panel?.type !== "packing" &&
+      panel?.type !== "ledger" &&
+      openPaste(),
     onLodging: () =>
       panel?.type !== "lodging" &&
       panel?.type !== "paste" &&
       panel?.type !== "packing" &&
+      panel?.type !== "ledger" &&
       toggleLodging(),
     onVote:
       selectedPin &&
@@ -1841,6 +1884,22 @@ export function TripMapScreen({
           />
         </FocusPanel>
       )}
+      {panel?.type === "ledger" && (
+        <FocusPanel focus={panelFocus} label="공동 가계부" className="wide">
+          {panelStatus}
+          <LedgerPanel
+            expenses={expenses}
+            ready={docReady}
+            title={trip.title}
+            days={days}
+            participants={participants}
+            meId={meId}
+            canEdit={canEdit}
+            actions={ledgerActions}
+            onClose={() => setPanel(null)}
+          />
+        </FocusPanel>
+      )}
       {panel?.type === "decisions" && (
         <FocusPanel focus={panelFocus} label="정할 것 목록" className="wide">
           {panelStatus}
@@ -2007,6 +2066,7 @@ export function TripMapScreen({
           {lodgingButton}
           {decisionsButton}
           {packingButton}
+          {ledgerButton}
           {viewToggle}
           <ShortcutHelpButton shortcuts={shortcuts} />
         </div>
@@ -2018,6 +2078,7 @@ export function TripMapScreen({
             <>
               <div className="toolbar-group">
                 {packingButton}
+                {ledgerButton}
                 {decisionsButton}
                 {lodgingButton}
                 {pasteButton}
@@ -2034,6 +2095,7 @@ export function TripMapScreen({
                 {lodgingButton}
                 {decisionsButton}
                 {packingButton}
+                {ledgerButton}
               </div>
               <div className="toolbar-group">
                 {viewToggle}

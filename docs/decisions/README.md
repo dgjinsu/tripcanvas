@@ -66,6 +66,7 @@
 | [0061](0061-visit-time-on-pin-resets-clock.md) | 방문 시각은 핀의 `arriveAt`에 쓰고, 거기서부터 시각을 다시 센다 | 2026-12-17 |
 | [0062](0062-vote-slot-is-a-pin-with-choice.md) | 투표로 정할 자리는 핀의 한 종류이고, 정한 장소는 자리의 `choice`에 쓴다 | 2026-12-17 |
 | [0063](0063-time-first-day-route.md) | 동선은 시각을 이름보다 먼저 보여 주고, 장소를 Day에 바로 넣을 수 있다 | 2026-12-17 |
+| [0064](0064-shared-ledger-explicit-sharers.md) | 공동 가계부는 칸마다 맵을 두고, 나눌 사람은 "모두"가 아니라 적을 때의 사람으로 쓴다 | 2026-12-17 |
 
 ## 쓰는 방법
 
