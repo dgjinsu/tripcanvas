@@ -104,6 +104,44 @@ const group = (name: string) =>
   within(panel()).getByRole("region", { name: name });
 
 describe("준비물 패널", () => {
+  it("비었으면 자주 챙기는 것을 눌러 바로 넣는다. 넣은 것은 빠지고 초점은 옆으로 간다", async () => {
+    const { doc, user } = setup();
+    await user.click(openButton());
+    const ideas = () =>
+      within(panel()).getByRole("group", { name: "자주 챙기는 것" });
+    const idea = (name: string) =>
+      within(ideas()).queryByRole("button", { name: `${name} 넣기` });
+    await user.click(idea("우산")!);
+    expect(idea("우산")).toBeNull();
+    expect(document.activeElement).toBe(idea("멀티탭"));
+    await user.click(
+      within(panel()).getByRole("button", { name: "각자", pressed: false }),
+    );
+    await user.click(idea("신분증")!);
+    expect(
+      readPacking(doc).map(({ text, assignee }) => [text, assignee]),
+    ).toEqual([
+      ["우산", null],
+      ["신분증", EACH],
+    ]);
+  });
+
+  it("이미 쓰던 목록이나 보기 권한이면 자주 챙기는 것을 권하지 않는다", async () => {
+    const doc = new Y.Doc();
+    add(doc, "버너");
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    expect(
+      within(panel()).queryByRole("group", { name: "자주 챙기는 것" }),
+    ).toBeNull();
+    cleanup();
+    const viewer = setup({ role: "VIEW" });
+    await viewer.user.click(openButton());
+    expect(
+      within(panel()).queryByRole("group", { name: "자주 챙기는 것" }),
+    ).toBeNull();
+  });
+
   it("이어서 여러 개를 넣고, 종류와 초점을 지킨다", async () => {
     const { doc, user } = setup();
     await user.click(openButton());

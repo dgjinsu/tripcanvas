@@ -46,7 +46,8 @@ export function TripSettingsDialog({
   return (
     <Dialog
       title="여행 설정"
-      sub={trip.title}
+      // 편집 권한이면 바로 아래 제목 칸에 같은 글이 있다.
+      {...(onSave ? {} : { sub: trip.title })}
       onClose={onClose}
       className="settings-dialog"
     >
@@ -61,7 +62,6 @@ export function TripSettingsDialog({
       {owner && (
         <>
           <section className="dialog-section" aria-label="참여자">
-            <h3 className="section-title">참여자</h3>
             <MemberList
               participants={participants}
               meId={meId}
@@ -107,6 +107,7 @@ function BasicSection({
       sendingLabel="저장하는 중이에요"
       errorContext="updateTrip"
       canCancel={false}
+      daysText={(days) => `Day ${days}개`}
       onCancel={onDone}
       submit={async (values) => {
         await onSave(mergeTripEdit(opened, values, current));
@@ -123,9 +124,11 @@ function BasicSection({
                 저장하고 나머지는 바뀐 값을 그대로 둬요.
               </Notice>
             )}
-            <p className="faint">
-              Day 번호는 그대로예요. 시작 날짜를 옮기면 Day마다 날짜만 바뀌어요.
-            </p>
+            {values.startDate !== opened.startDate && (
+              <p className="faint">
+                Day 번호는 그대로예요. Day마다 날짜만 바뀌어요.
+              </p>
+            )}
             {lines.length > 0 && (
               <Notice tone="warn">
                 {lines.map((line) => (
