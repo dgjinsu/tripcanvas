@@ -306,6 +306,8 @@ export interface PinRow {
   id: string;
   label: string;
   category: Category;
+  /** 한 줄 메모. 없으면 null이다 */
+  memo: string | null;
   located: PinLocated;
   /** 카카오 핀이면 장소 id. 다시 찾기에 쓴다 */
   placeId: string | null;
@@ -329,6 +331,7 @@ function toRow(
     id: pin.id,
     label: pinLabel(pin, places),
     category: pin.category,
+    memo: pin.memo ?? null,
     located: pinLocated(pin, places),
     placeId: pin.kind === "kakao" ? pin.kakao.placeId : null,
     status: pinStatus(pin, lodgingStates),

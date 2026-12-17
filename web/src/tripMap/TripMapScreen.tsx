@@ -2,14 +2,11 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
-  useId,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
 } from "react";
 import type { Participant, Place, Trip } from "../api/endpoints";
 import {
@@ -68,9 +65,8 @@ import { reorderDay } from "../collab/tidy";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
 import type { TripFormValues } from "../trip/tripForm";
-import { Link } from "react-router";
 import { periodImpact } from "./periodEdit";
-import { nextTabIndex } from "./tabKeys";
+import { ALL_TAB, CANDIDATES_TAB, shownTab, tripTabNumbers } from "./tabKeys";
 import { ExportDialog } from "../export/ExportDialog";
 import { isLatLng, type LatLng } from "../geo/latLng";
 import { LineLayer } from "../map/LineLayer";
@@ -104,7 +100,6 @@ import { pageDocumentName } from "../trip/links";
 import {
   dayCount,
   formatDate,
-  formatDateRange,
   nightText,
   tripDays,
   type TripDay,
@@ -119,7 +114,7 @@ import {
   slotOptions,
   slotTitle,
 } from "./decisions";
-import { SlotAdd } from "./SlotAdd";
+import { DayAdd } from "./DayAdd";
 import { SlotCandidates, type SlotActions } from "./SlotCandidates";
 import { SlotPicker } from "./SlotPicker";
 import { ConnectionBadge } from "./ConnectionBadge";
@@ -178,6 +173,9 @@ import { readNews } from "./newsEvents";
 import { NewsPanel } from "./NewsPanel";
 import { useNews } from "./useNews";
 import { StartGuide } from "./StartGuide";
+import { TripHeader } from "./TripHeader";
+import { TripOverview } from "./TripOverview";
+import { TripTabs } from "./TripTabs";
 import { shouldShowStartGuide } from "./emptyTrip";
 import { TripBoard } from "./TripBoard";
 import { ShortcutHelp, ShortcutHelpButton } from "./ShortcutHelp";
@@ -211,13 +209,14 @@ import {
   createVotesStore,
   type Store,
 } from "./stores";
+import { neighborsAt, stepNeighbors, type RouteDropTarget } from "./routeDrag";
 import {
-  DROP_ATTRIBUTES,
-  neighborsAt,
-  stepNeighbors,
-  type RouteDropTarget,
-} from "./routeDrag";
-import { buildRouteLines, dayPlan, planLegs, planSegments } from "./routeViews";
+  buildRouteLines,
+  dayPlan,
+  knownMeters,
+  planLegs,
+  planSegments,
+} from "./routeViews";
 import { tidyLine } from "./tidyViews";
 import { TodayPanel, TodaySwitch } from "./TodayPanel";
 import { createVisitedStore } from "./todayVisited";
@@ -229,6 +228,7 @@ import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
 import { useCursorChat } from "./useCursorChat";
 import { useFollow } from "./useFollow";
 import { useIsMobile } from "./useIsMobile";
+import { SCROLL_COLUMN, useEdgeScroll } from "./useEdgeScroll";
 import { useRouteDrag } from "./useRouteDrag";
 import { useShortcuts } from "./useShortcuts";
 import { useSheetDrag } from "./useSheetDrag";
@@ -469,15 +469,17 @@ export function TripMapScreen({
     visitedStore.subscribe,
     visitedStore.getSnapshot,
   );
-  // 고른 탭. Day 번호거나 후보 탭(CANDIDATES_TAB)이다. 고른 Day의 동선을 지도에 진하게 그린다.
-  // 아직 고르지 않았으면(null) 오늘 Day, 여행 기간 밖이면 Day 1이다.
+  // 고른 탭. Day 번호거나 전체(ALL_TAB), 후보(CANDIDATES_TAB)다. 고른 Day의 동선을 지도에 진하게 그린다.
+  // 아직 고르지 않았으면(null) 오늘 Day다. 여행 기간 밖이면 넓은 화면은 전체, 휴대폰은 Day 1이다(결정 0070).
   const [chosenTab, setTab] = useState<number | null>(null);
-  const pickedTab = (showToday ? null : chosenTab) ?? todayNumber ?? 1;
+  const pickedTab =
+    (showToday ? null : chosenTab) ??
+    todayNumber ??
+    (mobile || days.length === 1 ? 1 : ALL_TAB);
   // 기간을 줄여 고른 Day가 없어지면 마지막 Day를 보여 준다.
-  const tab =
-    pickedTab === CANDIDATES_TAB || pickedTab <= days.length
-      ? pickedTab
-      : (days.at(-1)?.number ?? CANDIDATES_TAB);
+  const tab = shownTab(days, pickedTab);
+  // `장소 넣기`를 누른 Day. 찾은 장소를 그 Day에 바로 넣는다. 검색을 비우면 잊는다.
+  const [addDay, setAddDay] = useState<number | null>(null);
   // 숙소 비교를 여는 동안 지도에 숙소 핀만 그린다. 패널에서 끌 수 있다.
   const [onlyLodging, setOnlyLodging] = useState(true);
   const focusDay = days.some((d) => d.number === tab) ? tab : null;
@@ -715,6 +717,7 @@ export function TripMapScreen({
 
   // 검색 결과를 띄운 채 찍거나 옮긴 좌표는 저장할 수 없다(결정 0007). 찍거나 끌기 전에 미리보기를 지운다.
   const clearSearch = useCallback(() => {
+    setAddDay(null);
     setSearchText("");
     searchBox.setInput("");
   }, [searchBox]);
@@ -891,6 +894,9 @@ export function TripMapScreen({
     }
   };
   const { drag: routeDrag, grip } = useRouteDrag(dropStop);
+  // 일정이 길면 화면 밖의 Day에도 놓을 수 있게 카드를 민다.
+  const cardRef = useRef<HTMLElement>(null);
+  useEdgeScroll(cardRef, routeDrag);
   const stepStop = (day: number, pinId: string, delta: -1 | 1) => {
     const step = stepNeighbors(route.days.get(day) ?? [], pinId, delta);
     if (!canEdit || step === null) {
@@ -956,6 +962,9 @@ export function TripMapScreen({
   const focusPlace = (place: Place, pinId?: string) => {
     // 휴대폰은 검색이 지도를 가린다. 고른 장소를 지도에서 보게 검색을 닫는다. 미리보기는 남긴다.
     setSearchOpen(false);
+    if (mobile) {
+      setAddDay(null);
+    }
     setView("map");
     if (map) {
       const position = { lat: place.lat, lng: place.lng };
@@ -1315,6 +1324,25 @@ export function TripMapScreen({
     setPanel({ type: "paste", ...(category ? { category } : {}) });
   };
 
+  const chooseTab = (next: number) => {
+    setAddDay(null);
+    setTab(next);
+  };
+  const focusSearch = () => {
+    if (mobile) {
+      setSearchOpen(true);
+    } else {
+      document
+        .querySelector<HTMLInputElement>('.trip-card input[type="search"]')
+        ?.focus();
+    }
+  };
+  /** Day 아래의 `장소 넣기`. 검색칸으로 데려가고, 찾은 장소를 그 Day에 넣게 한다 */
+  const startAdd = (day: number) => {
+    setAddDay(day);
+    focusSearch();
+  };
+
   // 한 글자 단축키(결정 0057). 단추가 하는 일을 부르기만 한다. 붙여넣기와 준비물과 가계부는 닫으면 적던 글이 사라져서 P와 L이 바꾸지 않는다.
   const cardVoted = (votes.get(selectedPin?.id ?? "") ?? []).some(
     (v) => v.participantId === meId,
@@ -1324,10 +1352,9 @@ export function TripMapScreen({
     canEdit,
     board,
     pageOpen: panel?.type === "page",
-    tabs: [...days.map((d) => d.number), CANDIDATES_TAB],
-    candidatesTab: CANDIDATES_TAB,
+    tabs: tripTabNumbers(days),
     tab,
-    onTab: setTab,
+    onTab: chooseTab,
     onView: setView,
     onPaste: () =>
       panel?.type !== "paste" &&
@@ -1357,24 +1384,50 @@ export function TripMapScreen({
   const canOpenPage = (pinId: string) =>
     services.pages && pageDocumentName(trip.id, pinId) !== null;
 
-  const renderToday = (day: TripDay) => {
+  /** 한 Day를 그리는 데 쓰는 것. 전체, Day 탭, 오늘이 같은 것을 쓴다 */
+  const dayData = (day: TripDay) => {
     const plan = dayPlan(route, lodging, day.number);
     const segments = planSegments(plan, pins, places);
+    return {
+      day,
+      rows: dayRows(day.number),
+      start: lodgingRow(plan.start),
+      end: lodgingRow(plan.end),
+      legs: planLegs(plan, pins, places),
+      segments,
+      schedule: scheduleInput(
+        plan,
+        pins,
+        segments,
+        dayStarts.get(day.number) ?? null,
+      ),
+    };
+  };
+  const routeProps = {
+    selectedId,
+    // 휴대폰에서는 동선을 보기만 한다. 순서는 넓은 화면에서 바꾼다(결정 0035).
+    canEdit: canEdit && !mobile,
+    drag: routeDrag,
+    grip,
+    onSelect: showPin,
+    onTime: canEdit ? openTime : undefined,
+    onRetry: retryRow,
+  };
+  const renderAdd = (day: number) =>
+    canEdit && (
+      <DayAdd
+        key={`add-${day}`}
+        day={day}
+        onPlace={() => startAdd(day)}
+        onSlot={(title) => addSlot(day, title)}
+      />
+    );
+
+  const renderToday = (day: TripDay) => {
     return (
       <TodayPanel
-        day={day}
+        {...dayData(day)}
         ready={docReady}
-        rows={dayRows(day.number)}
-        start={lodgingRow(plan.start)}
-        end={lodgingRow(plan.end)}
-        legs={planLegs(plan, pins, places)}
-        segments={segments}
-        schedule={scheduleInput(
-          plan,
-          pins,
-          segments,
-          dayStarts.get(day.number) ?? null,
-        )}
         travelTimes={travelTimes}
         pins={pins}
         color={dayColor(day.number)}
@@ -1469,9 +1522,15 @@ export function TripMapScreen({
       state={searchState}
       pinnedByPlace={pinnedByPlace}
       onText={changeSearch}
+      onLeave={() => {
+        if (!mobile && searchText === "") {
+          setAddDay(null);
+        }
+      }}
       onFocusPlace={focusPlace}
       onAdd={(place) => addPlace(place)}
-      day={days.some((day) => day.number === tab) ? tab : null}
+      day={addDay ?? focusDay}
+      dayFirst={addDay !== null}
       onAddToDay={addPlace}
       source={services.searchSource}
       onShowPin={showPin}
@@ -1529,7 +1588,9 @@ export function TripMapScreen({
       </div>
 
       <aside
+        ref={cardRef}
         className="trip-card card"
+        {...{ [SCROLL_COLUMN]: "" }}
         tabIndex={-1}
         data-sheet={mobile ? sheet : undefined}
         aria-label={mobile ? "일정 시트" : undefined}
@@ -1551,7 +1612,7 @@ export function TripMapScreen({
           days={days}
           today={showToday ? renderToday : null}
           selected={tab}
-          onSelect={setTab}
+          onSelect={chooseTab}
           dropTarget={routeDrag?.target ?? null}
           candidates={
             <CandidatesTab
@@ -1584,13 +1645,18 @@ export function TripMapScreen({
             />
           }
           candidateCount={candidateRows.length}
+          renderAll={() => (
+            <TripOverview
+              days={days.map(dayData)}
+              travelTimes={travelTimes}
+              onDay={chooseTab}
+              onStep={stepStop}
+              renderAdd={renderAdd}
+              {...routeProps}
+            />
+          )}
           renderDay={(day) => {
-            const plan = dayPlan(route, lodging, day.number);
-            const rows = dayRows(day.number);
-            const legs = planLegs(plan, pins, places);
-            const segments = planSegments(plan, pins, places);
-            // 휴대폰에서는 동선을 보기만 한다. 순서는 넓은 화면에서 바꾼다(결정 0035).
-            const canReorder = canEdit && !mobile;
+            const { rows, start, end, legs, segments, schedule } = dayData(day);
             return (
               <>
                 {mobile && (
@@ -1599,10 +1665,7 @@ export function TripMapScreen({
                       day: day.number,
                       date: formatDate(day.date),
                       places: rows.length,
-                      meters:
-                        legs.end !== null || legs.legs.some((l) => l !== null)
-                          ? legs.total
-                          : null,
+                      meters: knownMeters(legs),
                     })}
                   </p>
                 )}
@@ -1610,12 +1673,7 @@ export function TripMapScreen({
                   {(travel) => (
                     <DaySchedule
                       key={day.number}
-                      input={scheduleInput(
-                        plan,
-                        pins,
-                        segments,
-                        dayStarts.get(day.number) ?? null,
-                      )}
+                      input={schedule}
                       timeOf={travel.timeOf}
                       canEdit={canEdit}
                       onStart={(minutes) =>
@@ -1624,24 +1682,18 @@ export function TripMapScreen({
                     >
                       {(times) => (
                         <DayRoute
+                          {...routeProps}
                           times={times}
                           day={day.number}
                           rows={rows}
-                          start={lodgingRow(plan.start)}
-                          end={lodgingRow(plan.end)}
+                          start={start}
+                          end={end}
                           legs={legs}
                           travel={travel}
                           color={dayColor(day.number)}
-                          selectedId={selectedId}
-                          canEdit={canReorder}
-                          drag={routeDrag}
-                          grip={grip}
                           onStep={(pinId, delta) =>
                             stepStop(day.number, pinId, delta)
                           }
-                          onSelect={showPin}
-                          onTime={canEdit ? openTime : undefined}
-                          onRetry={retryRow}
                         />
                       )}
                     </DaySchedule>
@@ -1661,13 +1713,7 @@ export function TripMapScreen({
                     onApply={(tidy) => reorderDay(doc, tidy, undo.origin)}
                   />
                 )}
-                {canEdit && (
-                  <SlotAdd
-                    key={`slot-${day.number}`}
-                    day={day.number}
-                    onAdd={(title) => addSlot(day.number, title)}
-                  />
-                )}
+                {renderAdd(day.number)}
                 {mobile && canEdit && rows.length > 1 && (
                   <p className="faint">
                     휴대폰에서는 줄을 끌어 옮길 수 없어요. 순서는 넓은 화면에서
@@ -1739,17 +1785,7 @@ export function TripMapScreen({
       }) && (
         <StartGuide
           mobile={mobile}
-          onSearch={() => {
-            if (mobile) {
-              setSearchOpen(true);
-            } else {
-              document
-                .querySelector<HTMLInputElement>(
-                  '.trip-card input[type="search"]',
-                )
-                ?.focus();
-            }
-          }}
+          onSearch={focusSearch}
           onPaste={() => openPaste()}
           {...(owner !== null
             ? { onInvite: () => setPanel({ type: "people" }) }
@@ -2027,10 +2063,10 @@ export function TripMapScreen({
             onToggle={(slotId) => {
               const opening = openSlotId !== slotId;
               setOpenSlotId(opening ? slotId : null);
-              // 그 자리가 있는 Day의 동선을 함께 보여 준다.
+              // 그 자리가 있는 Day의 동선을 함께 보여 준다. 전체 탭에는 이미 보인다.
               const day = route.dayOf.get(slotId);
-              if (opening && day !== undefined) {
-                setTab(day);
+              if (opening && day !== undefined && tab !== ALL_TAB) {
+                chooseTab(day);
               }
             }}
             onLodging={toggleLodging}
@@ -2173,7 +2209,7 @@ export function TripMapScreen({
               type="button"
               className="btn"
               aria-pressed={tab === CANDIDATES_TAB}
-              onClick={() => setTab(CANDIDATES_TAB)}
+              onClick={() => chooseTab(CANDIDATES_TAB)}
             >
               후보 보기
             </button>
@@ -2314,173 +2350,3 @@ function UndoButton({
 
 /** 핀이 이만큼 있으면 툴바에서 지도에 찍는 방법을 더 알리지 않는다 */
 const SETTLED_PINS = 3;
-
-/** 여행 제목, 기간, 지역. 편집 권한이나 만든 사람이면 `설정`으로 여행 설정을 연다(결정 0033, 0036). 내보내기는 누구나 한다 */
-function TripHeader({
-  trip,
-  status,
-  onExport,
-  onOpenSettings,
-}: {
-  trip: Trip;
-  /** 첫 줄 오른쪽의 연결 상태 */
-  status: ReactNode;
-  onExport: () => void;
-  onOpenSettings?: () => void;
-}) {
-  return (
-    <div className="trip-head">
-      <div className="trip-head-top">
-        <Link className="back-link" to="/">
-          ← 내 여행
-        </Link>
-        {status}
-      </div>
-      <div className="row spread head-row">
-        <h1 className="trip-title">{trip.title}</h1>
-        <div className="trip-head-buttons">
-          <button
-            type="button"
-            className="btn small"
-            aria-label="일정 내보내기"
-            onClick={onExport}
-          >
-            내보내기
-          </button>
-          {onOpenSettings && (
-            <button
-              type="button"
-              className="btn small"
-              onClick={onOpenSettings}
-            >
-              설정
-            </button>
-          )}
-        </div>
-      </div>
-      <p className="row sub">
-        <span>{formatDateRange(trip.startDate, trip.endDate)}</span>
-        <span aria-hidden="true">·</span>
-        <span>{trip.region}</span>
-      </p>
-    </div>
-  );
-}
-
-const CANDIDATES_TAB = 0;
-
-/**
- * Day 탭과 후보 탭. Day 탭에는 확정한 장소가 순서대로 나온다(F-07).
- * 동선 줄을 끄는 동안 탭은 놓을 자리다. Day 탭에 놓으면 그 Day 맨 뒤로, 후보 탭에 놓으면 Day를 뺀다.
- */
-function TripTabs({
-  days,
-  today,
-  selected,
-  onSelect: setSelected,
-  dropTarget,
-  candidates,
-  candidateCount,
-  renderDay,
-}: {
-  days: readonly TripDay[];
-  /** 오늘 모드(결정 0049). 있으면 탭을 숨기고 고른 Day(오늘)를 이것으로 그린다 */
-  today: ((day: TripDay) => ReactNode) | null;
-  selected: number;
-  onSelect: (tab: number) => void;
-  dropTarget: RouteDropTarget | null;
-  candidates: ReactNode;
-  candidateCount: number;
-  renderDay: (day: TripDay) => ReactNode;
-}) {
-  const id = useId();
-  const list = useRef<HTMLDivElement>(null);
-  const day = days.find((d) => d.number === selected);
-
-  // 탭 목록은 Tab 한 번으로 지나가고, 안에서는 화살표와 Home, End로 옮긴다.
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
-      return;
-    }
-    const tabs = [...days.map((d) => d.number), CANDIDATES_TAB];
-    const next = nextTabIndex(event.key, tabs.indexOf(selected), tabs.length);
-    const number = next === null ? undefined : tabs[next];
-    if (next === null || number === undefined) {
-      return;
-    }
-    event.preventDefault();
-    setSelected(number);
-    list.current
-      ?.querySelectorAll<HTMLElement>('[role="tab"]')
-      .item(next)
-      .focus();
-  };
-
-  if (today && day) {
-    return today(day);
-  }
-  return (
-    <div className="trip-tabs">
-      <div
-        ref={list}
-        className="tabs"
-        role="tablist"
-        aria-label="Day와 후보"
-        onKeyDown={onKeyDown}
-      >
-        {days.map((d) => (
-          <button
-            key={d.number}
-            type="button"
-            role="tab"
-            id={`${id}-tab-${d.number}`}
-            aria-selected={d.number === selected}
-            tabIndex={d.number === selected ? 0 : -1}
-            aria-controls={`${id}-panel`}
-            className={
-              dropTarget?.kind === "day" && dropTarget.day === d.number
-                ? "tab drop-over"
-                : "tab"
-            }
-            {...{ [DROP_ATTRIBUTES.day]: d.number }}
-            onClick={() => setSelected(d.number)}
-          >
-            Day {d.number}
-          </button>
-        ))}
-        <button
-          type="button"
-          role="tab"
-          id={`${id}-tab-${CANDIDATES_TAB}`}
-          aria-selected={selected === CANDIDATES_TAB}
-          tabIndex={selected === CANDIDATES_TAB ? 0 : -1}
-          aria-controls={`${id}-panel`}
-          className={
-            dropTarget?.kind === "unscheduled" ? "tab drop-over" : "tab"
-          }
-          {...{ [DROP_ATTRIBUTES.unscheduled]: "" }}
-          onClick={() => setSelected(CANDIDATES_TAB)}
-        >
-          후보 {candidateCount}
-        </button>
-      </div>
-      <div
-        id={`${id}-panel`}
-        role="tabpanel"
-        aria-labelledby={`${id}-tab-${selected}`}
-        className="trip-tab-panel"
-      >
-        {day ? (
-          <>
-            <strong>
-              Day {day.number} · {formatDate(day.date)}
-            </strong>
-            {renderDay(day)}
-          </>
-        ) : (
-          candidates
-        )}
-      </div>
-    </div>
-  );
-}

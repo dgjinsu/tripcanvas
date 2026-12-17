@@ -142,6 +142,11 @@ export interface PlanLegs {
   total: number;
 }
 
+/** 하루 직선 거리의 합. 아는 구간이 하나도 없으면 null이다 */
+export function knownMeters({ legs, end, total }: PlanLegs): number | null {
+  return end !== null || legs.some((leg) => leg !== null) ? total : null;
+}
+
 /** 시작 숙소, 장소들, 끝 숙소를 잇는 구간 거리. 위치를 모르는 핀은 건너뛰고 앞뒤를 잇는다 */
 export function planLegs(
   plan: DayPlan,

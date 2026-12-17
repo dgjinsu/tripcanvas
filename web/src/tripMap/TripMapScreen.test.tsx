@@ -595,7 +595,7 @@ describe("여행 지도 화면", () => {
   it("Day와 후보 탭은 화살표와 Home, End로 옮기고 Tab은 고른 탭에만 멈춘다", async () => {
     setup();
     const tab = (name: RegExp) => screen.getByRole("tab", { name });
-    act(() => tab(/^Day 1$/).focus());
+    await userEvent.click(tab(/^Day 1$/));
     await userEvent.keyboard("{ArrowRight}");
     expect(document.activeElement).toBe(tab(/^Day 2$/));
     expect(tab(/^Day 2$/).getAttribute("aria-selected")).toBe("true");
@@ -605,9 +605,9 @@ describe("여행 지도 화면", () => {
     await userEvent.keyboard("{End}");
     expect(document.activeElement).toBe(tab(/^후보/));
     await userEvent.keyboard("{ArrowRight}");
-    expect(document.activeElement).toBe(tab(/^Day 1$/));
+    expect(document.activeElement).toBe(tab(/^전체$/));
     await userEvent.keyboard("{ArrowLeft}{Home}");
-    expect(tab(/^Day 1$/).getAttribute("aria-selected")).toBe("true");
+    expect(tab(/^전체$/).getAttribute("aria-selected")).toBe("true");
   });
 
   it("보기 권한이어도 Esc로 카드를 닫는다", async () => {
@@ -1497,6 +1497,7 @@ describe("날짜별 동선 (F-07)", () => {
     addStop(doc, "범일", FAR_NORTH, 1, 3);
     addStop(doc, "해운대", NORTH, 2, 4);
 
+    await userEvent.click(screen.getByRole("tab", { name: "Day 1" }));
     const list = dayList(1);
     expect(within(list).getByText("직선 1.1km")).toBeTruthy();
     expect(within(list).getByText("직선 2.2km")).toBeTruthy();
@@ -1618,6 +1619,7 @@ describe("날짜별 동선 (F-07)", () => {
     await map();
     addStop(doc, "부산역", BUSAN, 1, 1);
     const moving = addStop(doc, "초량", NORTH, 1, 2);
+    await userEvent.click(screen.getByRole("tab", { name: "Day 1" }));
     const day2 = screen.getByRole("tab", { name: "Day 2" });
     document.elementFromPoint = vi.fn(() => day2);
     const grip = screen.getByRole("button", { name: "초량 순서 바꾸기" });
@@ -1653,6 +1655,7 @@ describe("날짜별 동선 (F-07)", () => {
     await map();
     addStop(doc, "부산역", BUSAN, 1, 1);
     addStop(doc, "초량", NORTH, 1, 2);
+    await userEvent.click(screen.getByRole("tab", { name: "Day 1" }));
 
     expect(
       within(dayList(1)).queryAllByRole("button", { name: /순서 바꾸기$/ }),
@@ -1675,7 +1678,7 @@ describe("여행 설정의 기본 정보 고치기 (결정 0033, 0036)", () => {
     setup({ doc, onSaveTrip });
 
     expect(
-      screen.getByRole("link", { name: "← 내 여행" }).getAttribute("href"),
+      screen.getByRole("link", { name: "내 여행" }).getAttribute("href"),
     ).toBe("/");
     await user.click(screen.getByRole("button", { name: "설정" }));
     const form = screen.getByRole("form", { name: "기본" });
@@ -1833,6 +1836,7 @@ describe("구간 이동 시간", () => {
     const ids = ["가", "나", "다", "라"].map((name, n) =>
       addStop(doc, name, n),
     );
+    await userEvent.click(screen.getByRole("tab", { name: "Day 1" }));
     const asked = () =>
       api.calls
         .map((call) => `${call.method} ${call.url}`)

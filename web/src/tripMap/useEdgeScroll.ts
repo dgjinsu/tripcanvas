@@ -5,8 +5,8 @@ import { edgeScroll } from "./boardViews";
 export const SCROLL_COLUMN = "data-board-scroll";
 
 /**
- * 끄는 동안 포인터가 가장자리에 있으면 보드를 좌우로, 그 아래 칸을 위아래로 민다.
- * 화면 밖의 Day에도 놓을 수 있게 한다. `point`가 null이면 아무것도 하지 않는다.
+ * 끄는 동안 포인터가 가장자리에 있으면 보드를 좌우로, 세로로 미는 칸을 위아래로 민다.
+ * 화면 밖의 Day에도 놓을 수 있게 한다. 여행 카드처럼 그 자신이 세로로 미는 칸이어도 된다. `point`가 null이면 아무것도 하지 않는다.
  */
 export function useEdgeScroll(
   boardRef: RefObject<HTMLElement | null>,
@@ -34,7 +34,11 @@ export function useEdgeScroll(
             board.scrollLeft += dx;
           }
         }
-        for (const column of board.querySelectorAll(`[${SCROLL_COLUMN}]`)) {
+        const columns = [...board.querySelectorAll(`[${SCROLL_COLUMN}]`)];
+        if (board.matches(`[${SCROLL_COLUMN}]`)) {
+          columns.push(board);
+        }
+        for (const column of columns) {
           const rect = column.getBoundingClientRect();
           if (at.x >= rect.left && at.x <= rect.right) {
             const dy = edgeScroll(at.y, rect.top, rect.bottom);

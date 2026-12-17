@@ -3,7 +3,7 @@
 .trip-status {
   position: absolute;
   top: 16px;
-  left: 50%;
+  left: calc(50% + var(--dock) / 2);
   z-index: 45;
   display: flex;
   flex-direction: column;
@@ -14,9 +14,13 @@
   pointer-events: none;
 }
 
+.trip-screen[data-view="board"] .trip-status {
+  left: 50%;
+}
+
 /*
  * 띠가 오른쪽 패널의 제목을 덮지 않게 그동안 패널을 내린다(.trip-panel의 --panel-top).
- * 띠는 화면 가운데에 떠 있고, 왼쪽 여행 카드(너비 300)와 부딪히는 너비에서는 카드와 오른쪽 위 단추를 피해 둔다.
+ * 띠는 지도 가운데에 떠 있고, 왼쪽 카드나 오른쪽 위 단추와 부딪히는 너비에서는 둘을 피해 둔다.
  */
 @media (min-width: 768px) {
   .trip-screen:has(.offline-banner) {
@@ -28,11 +32,11 @@
   }
 }
 
-@media (min-width: 768px) and (max-width: 1240px) {
+@media (min-width: 768px) and (max-width: 1480px) {
   .trip-screen:not([data-view="board"]) .trip-status {
     top: 64px;
-    left: 332px;
-    width: calc(100% - 348px);
+    left: var(--card-edge);
+    width: min(520px, calc(100% - var(--card-edge) - 16px));
     transform: none;
   }
 
@@ -165,7 +169,7 @@
 .start-guide {
   position: absolute;
   top: 50%;
-  left: 50%;
+  left: calc(50% + var(--dock) / 2);
   z-index: 35;
   box-sizing: border-box;
   width: min(520px, calc(100% - 32px));
@@ -249,11 +253,11 @@
   flex: 1;
 }
 
-/* 가운데에 두면 왼쪽 위 여행 카드(너비 300)에 가리는 너비에서는 카드 오른쪽에 둔다. */
-@media (min-width: 768px) and (max-width: 1240px) {
+/* 가운데에 두면 떠 있는 카드(너비 300)에 가리는 너비에서는 카드 오른쪽에 둔다. */
+@media (min-width: 768px) and (max-width: 1099px) {
   .start-guide {
-    left: 332px;
-    width: min(520px, calc(100% - 348px));
+    left: var(--card-edge);
+    width: min(520px, calc(100% - var(--card-edge) - 16px));
     transform: translateY(-50%);
   }
 }

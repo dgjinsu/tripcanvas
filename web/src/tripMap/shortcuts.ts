@@ -6,6 +6,7 @@ export type ShortcutId =
   | "paste"
   | "lodging"
   | "board"
+  | "all"
   | "day"
   | "candidates"
   | "previousTab"
@@ -41,6 +42,13 @@ export const SHORTCUTS: readonly Shortcut[] = [
     chars: "b",
     label: "B",
     text: "보드 보기와 지도 보기 바꾸기",
+  },
+  {
+    id: "all",
+    chars: "a",
+    label: "A",
+    text: "전체 일정 보기",
+    tabs: true,
   },
   {
     id: "day",

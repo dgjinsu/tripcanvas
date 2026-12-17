@@ -157,6 +157,10 @@ async function open(
   );
   await waitFor(() => expect(loader.created()).not.toBeNull());
   await act(() => Promise.resolve());
+  // 이동 시간, 시작 시각, 정리 제안은 Day 탭에만 있다. 넓은 화면은 전체 탭으로 열린다(결정 0070).
+  if (!phone) {
+    fireEvent.click(screen.getByRole("tab", { name: "Day 1" }));
+  }
   const travelCalls = () =>
     api.calls.filter((call) => call.url.includes("travel-time")).length;
   return { doc, travelCalls };
@@ -177,7 +181,7 @@ describe("하루 시간표", () => {
       addPin(doc, "가", 0);
       addPin(doc, "나", 1);
     });
-    expect(rowOf("가")).toBe("1가");
+    expect(rowOf("가")).toBe("미정1가");
     expect(startField().value).toBe("");
     expect(screen.queryByText(/빨라도|빼고 셌어요|머무는 시간/)).toBeNull();
   });
@@ -315,8 +319,8 @@ describe("하루 시간표", () => {
       addPin(doc, "마", 3);
     });
     expect(rowOf("가")).toBe("08:301가방문 시각 08:30");
-    expect(rowOf("나")).toBe("2나");
-    expect(rowOf("다")).toBe("3다1시간 · 빨라도 09:30 출발");
+    expect(rowOf("나")).toBe("미정2나");
+    expect(rowOf("다")).toBe("미정3다1시간 · 빨라도 09:30 출발");
     expect(rowOf("마")).toBe("09:30빨라도4마빨라도 09:30 도착");
     // 첫 장소의 방문 시각부터 센다. 쓸모없는 시작 시각 칸을 두지 않는다.
     expect(screen.queryByLabelText("시작 시각")).toBeNull();
@@ -500,7 +504,7 @@ describe("방문 시각", () => {
     expect(visitOf(doc, id)).toBe(1080);
     undo();
     expect(visitOf(doc, id)).toBeUndefined();
-    expect(rowOf("가")).toBe("1가");
+    expect(rowOf("가")).toBe("미정1가");
   });
 
   it("동선의 시계 단추는 카드를 열고 칸에 초점을 준다. 그냥 다시 열면 주지 않는다", async () => {

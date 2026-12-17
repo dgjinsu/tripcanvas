@@ -184,9 +184,12 @@ describe("데스크톱 단축키", () => {
     press("]");
     expect(selectedTab()).toBe("후보 1");
     press("]");
-    expect(selectedTab()).toBe("Day 1");
+    expect(selectedTab()).toBe("전체");
     press("[");
     expect(selectedTab()).toBe("후보 1");
+    press("a");
+    expect(selectedTab()).toBe("전체");
+    expect(screen.getByText("전체 일정을 보여 줘요.")).toBeTruthy();
     press("1");
     press("0");
     expect(selectedTab()).toBe("후보 1");
@@ -374,7 +377,6 @@ describe("데스크톱 단축키", () => {
           board: false,
           pageOpen,
           tabs: [1, 0],
-          candidatesTab: 0,
           tab: 1,
           onTab: () => undefined,
           onView,

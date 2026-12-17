@@ -1,6 +1,13 @@
-/* 여행 지도 화면. 지도가 화면을 채우고 카드가 위에 뜬다(docs/mockups/design-rules.md의 '데스크톱 배치'). */
+/*
+ * 여행 지도 화면(docs/mockups/design-rules.md의 '데스크톱 배치').
+ * 넓으면(1100px 이상) 왼쪽에 일정 패널을 붙이고 지도는 그 오른쪽만 채운다(결정 0070). 좁으면 카드가 지도 위에 뜬다.
+ */
 
 .trip-screen {
+  /* 붙인 일정 패널의 너비. 떠 있으면 0이다 */
+  --dock: 0px;
+  /* 화면 왼쪽에서 일정 패널이나 카드를 피한 자리까지 */
+  --card-edge: 332px;
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -9,7 +16,7 @@
 
 .trip-map {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 var(--dock);
 }
 
 /* 남의 커서는 떠 있는 카드 위에 그린다. 화면 밖 커서의 가장자리 이름표가 카드에 가려지지 않는다.
@@ -37,11 +44,89 @@
   overflow-y: auto;
 }
 
+@media (min-width: 1100px) {
+  .trip-screen {
+    --dock: 392px;
+    --card-edge: 408px;
+  }
+
+  /* 보드는 화면을 다 쓴다 */
+  .trip-screen[data-view="board"] {
+    --card-edge: 332px;
+  }
+
+  /* index.css의 .card보다 앞서게 .trip-screen 아래로 쓴다 */
+  .trip-screen .trip-card {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    box-sizing: border-box;
+    width: var(--dock);
+    max-height: none;
+    gap: 14px;
+    padding: 16px 20px 24px;
+    border-width: 0 1px 0 0;
+    border-radius: 0;
+    box-shadow: none;
+    scrollbar-width: thin;
+  }
+}
+
+/* 머리: 목록으로 가는 꺾쇠, 제목과 기간, 그림 단추 */
+.trip-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.trip-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 36px;
+  margin-left: -8px;
+  border-radius: 8px;
+  color: var(--text-sub);
+}
+
+.trip-back:hover {
+  background: var(--field);
+}
+
+.trip-head-text {
+  flex: 1;
+  min-width: 0;
+  padding-top: 5px;
+}
+
+.trip-head-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.trip-head-buttons {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.trip-head-buttons .btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+
 .trip-title {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 700;
+  line-height: 24px;
 }
 
 .connection {
@@ -80,7 +165,7 @@
 .trip-toolbar {
   position: absolute;
   bottom: 24px;
-  left: 50%;
+  left: calc(50% + var(--dock) / 2);
   z-index: 40;
   display: flex;
   align-items: center;
@@ -90,6 +175,10 @@
   background: var(--card);
   transform: translateX(-50%);
   white-space: nowrap;
+}
+
+.trip-screen[data-view="board"] .trip-toolbar {
+  left: 50%;
 }
 
 /* 같이 쓰는 단추끼리 묶는다. 묶음 사이에 가는 선을 둔다 */
@@ -126,6 +215,20 @@
 
 .trip-toolbar > [role="status"]:empty {
   display: none;
+}
+
+/* 일정 패널을 붙이면 지도가 좁다. 안내 글까지 한 줄에 서지 못하는 너비에서는 툴바 위에 띄운다 */
+@media (min-width: 1100px) and (max-width: 1440px) {
+  .trip-screen:not([data-view="board"]) .trip-toolbar > [role="status"] {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--card);
+    box-shadow: 0 2px 8px rgba(16, 24, 40, 0.16);
+    transform: translateX(-50%);
+  }
 }
 
 /* 좁은 데스크톱. 단추가 아홉 개라 좁혀야 안내 글이 두 줄을 넘지 않는다 */
@@ -251,6 +354,50 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* 탭은 카드를 내려도 위에 남는다. 다른 Day로 끌어 놓는 자리이기도 하다 */
+.trip-card .tabs {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--field);
+  box-shadow:
+    0 -8px 0 var(--card),
+    0 6px 0 var(--card);
+}
+
+.trip-card .tab {
+  flex: 1 0 auto;
+  padding: 0 8px;
+  background: transparent;
+  font-size: 13px;
+}
+
+/* 떠 있는 좁은 카드에서도 탭 다섯 개가 한 줄에 선다 */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .trip-card .tab {
+    padding: 0 4px;
+    font-size: 12px;
+  }
+}
+
+.trip-card .tab-day {
+  color: color-mix(in srgb, var(--day-color) 85%, #000);
+}
+
+.trip-card .tab[aria-selected="true"] {
+  background: var(--card);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.16);
+}
+
+.trip-card .tab-day[aria-selected="true"] {
+  color: color-mix(in srgb, var(--day-color) 85%, #000);
 }
 
 .trip-tab-panel {
@@ -896,8 +1043,8 @@
 /* 핀 페이지(F-06). 패널 너비는 design-rules.md의 460이다. */
 .trip-panel.pin-page-panel {
   width: 460px;
-  /* 왼쪽 여행 카드(300)와 겹치지 않게 줄인다 */
-  max-width: calc(100% - 348px);
+  /* 왼쪽 일정 패널이나 카드와 겹치지 않게 줄인다 */
+  max-width: calc(100% - var(--card-edge) - 16px);
 }
 
 /*
@@ -1053,17 +1200,22 @@
     background: var(--line-input);
   }
 
-  .trip-card .trip-head-top {
+  .trip-card .trip-back {
     display: none;
   }
 
   /* 여행 제목은 지도 위 머리줄에 이미 있다. 기간과 설정만 한 줄로 둔다 */
   .trip-card .trip-head {
-    display: flex;
-    flex-direction: row-reverse;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+  }
+
+  .trip-card .trip-head-text {
+    padding: 0;
+  }
+
+  .trip-card .trip-head-buttons .btn {
+    width: 44px;
+    height: 44px;
   }
 
   .trip-card .trip-head .trip-title {
@@ -1098,9 +1250,6 @@
     flex-wrap: nowrap;
     gap: 4px;
     overflow-x: auto;
-    padding: 3px;
-    border-radius: 10px;
-    background: var(--field);
     box-shadow: 0 -12px 0 var(--card);
     scrollbar-width: none;
   }
@@ -1108,14 +1257,7 @@
   .trip-card .tab {
     flex: 1 0 auto;
     height: 44px;
-    background: transparent;
-  }
-
-  .trip-card .tab[aria-selected="true"] {
-    background: var(--card);
-    color: var(--text);
-    font-weight: 700;
-    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
+    padding: 0 12px;
   }
 
   /* 그날 요약에 Day와 날짜가 함께 있다. 넓은 화면의 제목은 숨긴다(M02-Map) */

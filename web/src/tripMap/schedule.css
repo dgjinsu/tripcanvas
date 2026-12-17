@@ -89,6 +89,11 @@ button.stop-time:focus-visible {
   font-weight: 400;
 }
 
+/* 시각을 정하지 않은 장소 */
+.stop-time-none {
+  font-size: 12px;
+}
+
 .schedule-hint {
   font-size: 12px;
 }
