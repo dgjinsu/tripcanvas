@@ -75,6 +75,7 @@ import { PinLayer } from "../map/PinLayer";
 import { loadKakaoMap } from "../map/kakaoMapView";
 import {
   sameView,
+  type FitPadding,
   type MapLoader,
   type MapView,
   type MapViewState,
@@ -184,6 +185,7 @@ import { PanelStatus, TripStatus } from "./TripStatus";
 import {
   buildCandidateRows,
   buildPinViews,
+  watchedPins,
   buildRowsFor,
   canFitEarly,
   CENTER_PIN_ID,
@@ -212,6 +214,7 @@ import {
 import { neighborsAt, stepNeighbors, type RouteDropTarget } from "./routeDrag";
 import {
   buildRouteLines,
+  dayPositions,
   dayPlan,
   knownMeters,
   planLegs,
@@ -259,6 +262,19 @@ type Panel =
 
 /** 지도를 처음 맞출 때 핀 둘레에 둘 여백(px) */
 const FIT_PADDING = 80;
+
+/** 지도를 맞출 때 비울 자리. 왼쪽 카드가 지도 위에 떠 있으면 그만큼 더 비운다. 붙어 있으면 덮지 않는다 */
+function besideCard(card: HTMLElement | null, map: HTMLElement): FitPadding {
+  const covered = card
+    ? card.getBoundingClientRect().right - map.getBoundingClientRect().left
+    : 0;
+  return {
+    top: FIT_PADDING,
+    right: FIT_PADDING,
+    bottom: FIT_PADDING,
+    left: FIT_PADDING + Math.max(0, covered),
+  };
+}
 /** 검색 결과를 눌렀을 때 이 레벨보다 넓게 보고 있으면 이 레벨로 확대한다 */
 const FOCUS_LEVEL = 4;
 /** 핀이 없을 때 여행 지역을 보여 주는 레벨 */
@@ -469,7 +485,7 @@ export function TripMapScreen({
     visitedStore.subscribe,
     visitedStore.getSnapshot,
   );
-  // 고른 탭. Day 번호거나 전체(ALL_TAB), 후보(CANDIDATES_TAB)다. 고른 Day의 동선을 지도에 진하게 그린다.
+  // 고른 탭. Day 번호거나 전체(ALL_TAB), 후보(CANDIDATES_TAB)다. Day를 고르면 지도에 그 Day만 그린다(결정 0071).
   // 아직 고르지 않았으면(null) 오늘 Day다. 여행 기간 밖이면 넓은 화면은 전체, 휴대폰은 Day 1이다(결정 0070).
   const [chosenTab, setTab] = useState<number | null>(null);
   const pickedTab =
@@ -671,19 +687,28 @@ export function TripMapScreen({
     (state.localLoaded &&
       state.status !== "connecting" &&
       state.status !== "connected");
+  /** 탭에 맞춰 지도에 담을 자리들. 고른 Day에 아는 자리가 없으면 모든 핀이다 */
+  const tabPositions = useCallback(
+    (day: number | null) => {
+      const own =
+        day === null ? [] : dayPositions(route, lodging, day, pins, places);
+      return own.length > 0 ? own : drawablePositions(pins, places);
+    },
+    [route, lodging, pins, places],
+  );
   const settled = docReady && placesSettled(pins, places);
   const fitsEarly = docReady && !settled && canFitEarly(pins, places);
   useEffect(() => {
     // 누르는 중이면 건너뛴다. 다음 장소를 찾았을 때 다시 본다.
     if (map && fitsEarly && !earlyView.current && !press.current.down) {
       moveMap.fitFirst(
-        drawablePositions(pins, places),
+        tabPositions(focusDay),
         mobile ? sheetFitPadding(sheet, window.innerHeight) : undefined,
       );
       earlyView.current = map.getView();
       press.current.sinceEarly = false;
     }
-  }, [map, moveMap, fitsEarly, pins, places, mobile, sheet]);
+  }, [map, moveMap, fitsEarly, tabPositions, focusDay, mobile, sheet]);
   useEffect(() => {
     if (!map || fitted.current || !settled) {
       return;
@@ -695,7 +720,7 @@ export function TripMapScreen({
     ) {
       return;
     }
-    const positions = drawablePositions(pins, places);
+    const positions = tabPositions(focusDay);
     if (positions.length > 0) {
       moveMap.fitFirst(
         positions,
@@ -713,7 +738,17 @@ export function TripMapScreen({
       },
       () => undefined,
     );
-  }, [map, moveMap, settled, pins, places, search, trip.region, mobile, sheet]);
+  }, [
+    map,
+    moveMap,
+    settled,
+    tabPositions,
+    focusDay,
+    search,
+    trip.region,
+    mobile,
+    sheet,
+  ]);
 
   // 검색 결과를 띄운 채 찍거나 옮긴 좌표는 저장할 수 없다(결정 0007). 찍거나 끌기 전에 미리보기를 지운다.
   const clearSearch = useCallback(() => {
@@ -786,6 +821,24 @@ export function TripMapScreen({
 
   const lodgingOpen = panel?.type === "lodging";
   const center = useMemo(() => routeCenter(pins, places), [pins, places]);
+  // Day를 골랐어도 지금 보고 있는 것은 지도에 남긴다. 연 카드의 핀, 펼친 자리의 후보, 숙소 비교의 숙소,
+  // 따라가는 사람이 연 핀이다(결정 0071).
+  const openId =
+    panel?.type === "pin" || panel?.type === "page" ? panel.id : null;
+  const shownSlotId = panel?.type === "decisions" ? openSlotId : openId;
+  const leaderColor = follow.state.leader?.color ?? null;
+  const keep = useMemo(
+    () =>
+      watchedPins({
+        pins,
+        openId,
+        slotId: shownSlotId,
+        lodging: lodgingOpen,
+        selections: remote.selections,
+        leaderColor,
+      }),
+    [pins, openId, shownSlotId, lodgingOpen, remote.selections, leaderColor],
+  );
   const views = useMemo(
     () =>
       buildPinViews({
@@ -798,6 +851,8 @@ export function TripMapScreen({
         votes,
         route,
         focusDay,
+        keep,
+        openId,
         lodging,
         lodgingStates: stayStates,
         // 숙소 후보가 없으면 거르지 않는다. 지도가 텅 비고, 끄는 단추도 없다.
@@ -816,6 +871,8 @@ export function TripMapScreen({
       votes,
       route,
       focusDay,
+      keep,
+      openId,
       lodging,
       stayStates,
       lodgingOpen,
@@ -1327,6 +1384,26 @@ export function TripMapScreen({
   const chooseTab = (next: number) => {
     setAddDay(null);
     setTab(next);
+    // 고른 Day만 남으므로 그 Day가 보이게 지도도 맞춘다. 남을 따라가는 중이면 그 사람의 지도를 지킨다.
+    const isDay = days.some((d) => d.number === next);
+    if (
+      !map ||
+      follow.state.leader !== null ||
+      !(isDay || next === ALL_TAB) ||
+      lodgingOpen
+    ) {
+      return;
+    }
+    const positions = tabPositions(isDay ? next : null);
+    if (positions.length === 0) {
+      return;
+    }
+    (isDay ? moveMap.toDay : moveMap.toAll)(
+      positions,
+      mobile
+        ? sheetFitPadding(sheet, window.innerHeight)
+        : besideCard(cardRef.current, map.container),
+    );
   };
   const focusSearch = () => {
     if (mobile) {
@@ -2065,7 +2142,12 @@ export function TripMapScreen({
               setOpenSlotId(opening ? slotId : null);
               // 그 자리가 있는 Day의 동선을 함께 보여 준다. 전체 탭에는 이미 보인다.
               const day = route.dayOf.get(slotId);
-              if (opening && day !== undefined && tab !== ALL_TAB) {
+              if (
+                opening &&
+                day !== undefined &&
+                day !== tab &&
+                tab !== ALL_TAB
+              ) {
                 chooseTab(day);
               }
             }}

@@ -233,6 +233,26 @@ describe("투표로 정할 자리", () => {
 });
 
 describe("정할 것", () => {
+  it("Day를 고른 채 자리를 펼치면 그 자리의 후보가 지도에 나온다", async () => {
+    await open();
+    const onMap = (id: string) =>
+      document.querySelector(`[data-pin-id="${id}"]`) !== null;
+    expect(["해변", "국밥", "밀면", "카페"].map(onMap)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+    await userEvent.click(button("정할 것 2"));
+    await userEvent.click(button(/점심/, panel("정할 것 목록")));
+    expect(["해변", "국밥", "밀면", "카페"].map(onMap)).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+  });
+
   it("남은 수를 단추에 적고, 자리를 누르면 그 줄에서 정한다", async () => {
     const doc = await open();
     await userEvent.click(button("정할 것 2"));

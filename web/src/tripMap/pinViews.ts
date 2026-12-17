@@ -141,27 +141,17 @@ function mapLabel(
   return parts.join(" · ");
 }
 
-type PinLook = Pick<
-  PinView,
-  "kind" | "dayColor" | "number" | "dimmed" | "rejected"
->;
+type PinLook = Pick<PinView, "kind" | "dayColor" | "number" | "rejected">;
 
 function pinLook(
   pin: Pin,
   route: Route,
-  focusDay: number | null,
-  lodging: Lodging | null,
   lodgingStates: ReadonlyMap<string, LodgingState>,
 ): PinLook {
   if (pin.category === "lodging") {
     const state = lodgingStates.get(pin.id);
     if (state?.status === "confirmed") {
-      // 고른 Day의 시작이나 끝 숙소가 아니면 흐리게 그린다.
-      const ends =
-        focusDay !== null && lodging ? dayLodging(lodging, focusDay) : null;
-      const away =
-        ends !== null && ends.start !== pin.id && ends.end !== pin.id;
-      return { kind: "stay", ...(away ? { dimmed: true } : {}) };
+      return { kind: "stay" };
     }
     return {
       kind: "lodging",
@@ -176,12 +166,72 @@ function pinLook(
     return { kind: "confirmed" };
   }
   const number = (route.days.get(day) ?? []).indexOf(pin.id) + 1;
-  return {
-    kind: "stop",
-    dayColor: dayColor(day),
-    number,
-    ...(focusDay !== null && focusDay !== day ? { dimmed: true } : {}),
-  };
+  return { kind: "stop", dayColor: dayColor(day), number };
+}
+
+/**
+ * Day를 골랐을 때 지도에 남길 핀인지 보는 함수. 그 Day의 장소와 시작·끝 숙소만 남긴다(결정 0071).
+ * 그 Day에 그릴 장소가 아직 없으면 어느 Day에도 들지 않은 핀을 남긴다. 지도가 비면 넣을 곳을 고를 수 없다.
+ */
+function dayFilter(
+  day: number,
+  pins: readonly Pin[],
+  route: Route,
+  lodging: Lodging | null,
+  lodgingStates: ReadonlyMap<string, LodgingState>,
+): (pin: Pin) => boolean {
+  const ends = lodging ? dayLodging(lodging, day) : null;
+  const ids = new Set<string | null>([
+    ...(route.days.get(day) ?? []),
+    ends?.start ?? null,
+    ends?.end ?? null,
+  ]);
+  if (pins.some((pin) => ids.has(pin.id) && !isOpenSlot(pin))) {
+    return (pin) => ids.has(pin.id);
+  }
+  return (pin) =>
+    !route.dayOf.has(pin.id) &&
+    lodgingStates.get(pin.id)?.status !== "confirmed";
+}
+
+/**
+ * Day를 골랐어도 지도에 남길, 지금 보고 있는 핀(결정 0071).
+ * 연 카드의 핀, 펼친 자리의 후보, 숙소 비교를 여는 동안의 숙소, 내가 따라가는 사람이 연 핀이다.
+ */
+export function watchedPins({
+  pins,
+  openId,
+  slotId,
+  lodging,
+  selections,
+  leaderColor,
+}: {
+  pins: readonly Pin[];
+  openId: string | null;
+  /** 카드나 '정할 것'에서 펼친 자리 */
+  slotId: string | null;
+  /** 숙소 비교를 열었는지 */
+  lodging: boolean;
+  /** 남이 고른 핀. 핀 id → 고른 사람 색 */
+  selections: ReadonlyMap<string, string>;
+  /** 내가 따라가는 사람의 색 */
+  leaderColor: string | null;
+}): Set<string> {
+  const ids = new Set(pins.find((pin) => pin.id === slotId)?.slot?.picks ?? []);
+  if (openId !== null) {
+    ids.add(openId);
+  }
+  for (const pin of lodging ? pins : []) {
+    if (pin.category === "lodging") {
+      ids.add(pin.id);
+    }
+  }
+  for (const [pinId, color] of selections) {
+    if (color === leaderColor) {
+      ids.add(pinId);
+    }
+  }
+  return ids;
 }
 
 /** 비어 있는 동선. 테스트와 아직 읽지 않은 화면이 쓴다 */
@@ -206,13 +256,17 @@ export interface PinViewInput {
   votes?: ReadonlyMap<string, readonly Voter[]>;
   /** 확정 핀의 Day와 순서 */
   route?: Route;
-  /** 고른 Day. 다른 Day의 동선 핀은 흐리게 그린다. 후보 탭이면 null이다 */
+  /** 고른 Day. 이 Day의 핀만 그린다. 전체와 후보 탭이면 null이다 */
   focusDay?: number | null;
+  /** Day를 골랐어도 그릴 핀. 카드를 연 핀, 펼친 자리의 후보처럼 지금 보고 있는 것이다 */
+  keep?: ReadonlySet<string>;
+  /** 내가 카드를 열어 둔 핀. 이름표를 보여 준다 */
+  openId?: string | null;
   /** 밤마다 정한 숙소 */
   lodging?: Lodging | null;
   /** 숙소 핀의 확정·후보·탈락 */
   lodgingStates?: ReadonlyMap<string, LodgingState>;
-  /** 지도에 숙소 핀만 그린다(F-13의 '숙소만 보기') */
+  /** 지도에 숙소 핀만 그린다(F-13의 '숙소만 보기'). 고른 Day와 상관없이 모든 숙소를 그린다 */
   onlyLodging?: boolean;
   /** 동선 중심 점. 있으면 누를 수 없는 점으로 그린다 */
   center?: LatLng | null;
@@ -237,6 +291,8 @@ export function buildPinViews({
   votes = new Map(),
   route = EMPTY_ROUTE,
   focusDay = null,
+  keep = new Set(),
+  openId = null,
   lodging = null,
   lodgingStates = new Map(),
   onlyLodging = false,
@@ -244,7 +300,14 @@ export function buildPinViews({
 }: PinViewInput): PinView[] {
   const views: PinView[] = [];
   const pinnedPlaces = new Set<string>();
+  const inDay =
+    focusDay === null || onlyLodging
+      ? () => true
+      : dayFilter(focusDay, pins, route, lodging, lodgingStates);
   for (const pin of pins) {
+    if (!inDay(pin) && !keep.has(pin.id)) {
+      continue;
+    }
     if (pin.kind === "kakao") {
       pinnedPlaces.add(pin.kakao.placeId);
     }
@@ -270,7 +333,8 @@ export function buildPinViews({
         votes.get(pin.id)?.length ?? 0,
         pinStatus(pin, lodgingStates),
       ),
-      ...pinLook(pin, route, focusDay, lodging, lodgingStates),
+      ...pinLook(pin, route, lodgingStates),
+      ...(pin.id === openId ? { open: true } : {}),
       ...(drag ? { ghost: true } : {}),
       ...(selectedColor ? { selectedColor } : {}),
       ...(canEdit && pin.kind === "dropped" && !pin.slot
