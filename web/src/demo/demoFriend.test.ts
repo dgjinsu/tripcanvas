@@ -63,7 +63,7 @@ describe("견본의 가짜 친구", () => {
     leave();
   });
 
-  it("차례로 한 번 둘러보고 마지막 곳에서 멈춘다", () => {
+  it("차례로 한 번 둘러보고 커서를 거둔다. 접속은 남는다", () => {
     const leave = enter(false);
     const start = cursor()?.position.lat ?? 0;
     pass(FRIEND_REST_MS + FRIEND_MOVE_MS / 2);
@@ -79,18 +79,20 @@ describe("견본의 가짜 친구", () => {
       }
     }
     expect(seen).toEqual(["b", "c"]);
-    const end = cursor()?.position;
-    pass(20_000);
-    expect(cursor()?.position).toEqual(end);
+    expect(cursor()).toBeUndefined();
+    expect(selection()).toBeNull();
+    expect(others()).toHaveLength(1);
     leave();
   });
 
-  it("움직임 줄이기면 처음부터 마지막 곳에 가만히 있는다", () => {
+  it("움직임 줄이기면 마지막 곳에 가만히 있다가 커서를 거둔다", () => {
     const leave = enter(true);
     expect(selection()).toBe("c");
     const start = cursor()?.position;
-    pass(20_000);
+    pass(FRIEND_REST_MS - 500);
     expect(cursor()?.position).toEqual(start);
+    pass(1000);
+    expect(cursor()).toBeUndefined();
     leave();
   });
 

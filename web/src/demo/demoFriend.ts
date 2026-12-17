@@ -29,8 +29,9 @@ const beside = ({ lat, lng }: LatLng): LatLng => ({
 const ease = (t: number) => t * t * (3 - 2 * t);
 
 /**
- * 친구가 들어와 커서로 `stops`를 차례로 한 번 둘러보고 마지막 곳에 머문다.
- * 끝없이 움직이면 눈에 거슬려서 한 번만 돈다. `still`이면(움직임 줄이기) 처음부터 마지막 곳에 있는다.
+ * 친구가 들어와 커서로 `stops`를 차례로 한 번 둘러보고 커서를 거둔다. 접속은 남아 아바타와 따라가기는 그대로다.
+ * 끝없이 움직이면 눈에 거슬려서 한 번만 돈다. 커서를 두면 시트와 패널의 글을 가린다.
+ * `still`이면(움직임 줄이기) 움직이지 않고 마지막 곳에 잠깐 있다가 거둔다.
  * 돌려주는 함수를 부르면 나간다.
  *
  * `friend`는 `target`보다 먼저 만든 것이어야 한다. Awareness는 저마다 타이머로 30초 동안 소식이 없는 기기를 지운다.
@@ -65,6 +66,10 @@ export function startDemoFriend(
     });
     const next = stops[index + 1];
     if (!next) {
+      timer = setTimeout(
+        () => setPresenceFields(friend, { cursor: null, selection: null }),
+        FRIEND_REST_MS,
+      );
       return;
     }
     const to = beside(next.position);
