@@ -1,4 +1,4 @@
-import { dayCount, parseDate } from "./days";
+import { addDays, dayCount, parseDate } from "./days";
 
 // 입력 규칙은 docs/architecture.md의 'API'와 같다. 서버도 같은 규칙으로 다시 본다.
 
@@ -62,6 +62,32 @@ export function validateTripForm(values: TripFormValues): TripFormResult {
       endDate: values.endDate,
     },
   };
+}
+
+/**
+ * 시작 날짜를 고르면 끝 날짜가 따라온다. 사람이 끝 날짜를 고르기 전에는 다음 날로 둔다.
+ * 고른 뒤에는 끝이 시작보다 앞설 때만 같은 날 수만큼 뒤로 옮긴다.
+ */
+export function followStart(
+  values: TripFormValues,
+  startDate: string,
+  endChosen: boolean,
+): TripFormValues {
+  const next = { ...values, startDate };
+  if (parseDate(startDate) === null) {
+    return next;
+  }
+  if (!endChosen) {
+    return { ...next, endDate: addDays(startDate, 1) };
+  }
+  if (dayCount(startDate, values.endDate) > 0) {
+    return next;
+  }
+  const days = dayCount(values.startDate, values.endDate);
+  // 날짜를 치는 동안에는 해가 0203 같은 중간 값이라 기간이 터무니없다. 그때는 끝 날짜를 건드리지 않는다.
+  return days > 0 && days <= MAX_DAYS
+    ? { ...next, endDate: addDays(startDate, days - 1) }
+    : next;
 }
 
 /** 닉네임 규칙에 맞으면 null, 어긋나면 안내 문구다. */
