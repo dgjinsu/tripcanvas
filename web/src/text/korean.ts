@@ -21,3 +21,8 @@ export function withTopic(word: string): string {
 export function withSubject(word: string): string {
   return word + (hasFinalConsonant(word) ? "이" : "가");
 }
+
+/** `시장을`, `카페를` */
+export function withObject(word: string): string {
+  return word + (hasFinalConsonant(word) ? "을" : "를");
+}

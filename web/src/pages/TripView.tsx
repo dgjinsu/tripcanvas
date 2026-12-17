@@ -29,6 +29,7 @@ import type { TripFormValues } from "../trip/tripForm";
 import { createTripRefresher, type TripRefresher } from "../trip/tripRefresh";
 import { TripMapScreen } from "../tripMap/TripMapScreen";
 import { commentsSeenKey } from "../tripMap/commentsSeen";
+import { newsSeenKey } from "../tripMap/newsSeen";
 import { visitedKey } from "../tripMap/todayVisited";
 import type { OwnerTools } from "../tripMap/tripManage";
 import { NotFoundPage } from "./NotFoundPage";
@@ -238,6 +239,7 @@ export function TripView({
         localStorage.removeItem(inviteKey(tripId));
         localStorage.removeItem(visitedKey(tripId));
         localStorage.removeItem(commentsSeenKey(tripId));
+        localStorage.removeItem(newsSeenKey(tripId));
         void navigate("/", { replace: true });
       },
     };
