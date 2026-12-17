@@ -12,6 +12,9 @@ enum PhotoType {
     PNG("image/png", "png"),
     WEBP("image/webp", "webp");
 
+    /** {@link #detect}가 보는 앞머리 길이. 파일에서 이만큼만 읽으면 된다. */
+    static final int HEADER_BYTES = 12;
+
     private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
 
     final String contentType;
