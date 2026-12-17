@@ -54,7 +54,7 @@
 ```
 src/
   main.tsx        시작점. BrowserRouter를 둔다
-  App.tsx         화면 경로: /, /trips/:tripId, /join/:code, /share. 나머지는 없는 페이지
+  App.tsx         화면 경로: /, /trips/:tripId, /join/:code, /share, /demo. 나머지는 없는 페이지
   pages/          화면. 상태와 API 호출을 묶는다
   components/     여러 화면이 같이 쓰는 조각(머리줄, 아바타, 알림, 카카오 버튼)
   api/            API 호출 도우미(client.ts), 엔드포인트와 응답 모양(endpoints.ts), 오류 코드 → 안내 문구
@@ -69,6 +69,7 @@ src/
   presence/       접속 상태(awareness) 보내기, 남의 커서와 아바타 그리기
   tripMap/        여행 지도 화면. 위 폴더들을 잇는다
   pinPage/        핀 페이지(F-06). BlockNote 편집기, 스키마, 페이지 머리, 남의 글 커서, 틀
+  demo/           견본 여행(/demo). 채울 내용, 서버 대신 쓰는 것, 가짜 친구 커서
   share/          공유받기(F-11). 공유 글 읽기, 여행 고르기, 후보로 넣기
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
@@ -375,6 +376,16 @@ perf/
 - `connection.hasUnsent()`와 `subscribeUnsent`는 `TrackedConnection`에 있다. 테스트는 `fakeConnection.setUnsent`로 바꾸고, `lastDoc()`으로 쓴 문서를 본다.
 - 고른 여행의 지역에서 가까운 장소를 먼저 찾는다(결정 0040). 여행을 바꿔 지역이 달라지면 다시 찾는다. 사람이 고른 장소와 하나뿐인 결과는 지킨다.
 - 개발 서버로 볼 때는 `/share?text=https://...`를 직접 연다. 실제 공유 목록은 HTTPS로 연 사이트를 안드로이드에 설치해야 뜬다.
+
+## 견본 여행 (`src/demo/`)
+
+자세한 이유는 결정 0068에 있다.
+
+- `/demo`는 `TripMapScreen`을 그대로 쓴다. 문서와 접속 상태는 `openDemo.ts`가 브라우저 메모리에 만든다.
+- **여행 지도 화면이 API나 이 기기의 저장소를 새로 쓰면 `tripMap/tripServices.ts`의 `TripServices`에 넣는다.** 화면에서 `api/endpoints.ts`의 함수를 바로 부르지 않는다. 견본에서 할 일은 `demo/demoServices.ts`에 적는다. 할 수 없는 일이면 `null`로 두고 화면이 단추를 감추거나 알린다.
+- `DemoPage.test.tsx`가 바깥 요청, WebSocket, IndexedDB, localStorage 쓰기가 하나도 없는지 지킨다. 새 패널을 만들면 여기서도 한 번 연다.
+- 장소는 널리 알려진 공공 장소만 쓴다. 숙소, 식당, 사람은 지어낸다. 카카오에서 받은 값을 옮겨 적지 않는다.
+- 화면 높이를 `100dvh`로 재면 견본에서는 위의 띠만큼 넘친다. `demo.css`가 시트의 높이를 덮어쓴다.
 
 ## 핀 페이지 (`src/pinPage/`)
 

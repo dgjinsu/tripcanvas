@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { errorMessage } from "../api/errorMessages";
 import { getMe, type Me } from "../api/endpoints";
 import { listUsableTokens } from "../auth/tokenStorage";
@@ -126,7 +126,12 @@ function Landing({
             <p className="lead">
               장소를 모으고, 투표로 정하고, 날짜별 동선까지 함께 만들어요.
             </p>
-            <KakaoLoginButton />
+            <div className="landing-actions">
+              <KakaoLoginButton />
+              <Link className="btn" to="/demo">
+                견본 여행 둘러보기
+              </Link>
+            </div>
             <p className="faint">
               <span className="nobreak">여행을 만드는 사람만 로그인해요.</span>{" "}
               <span className="nobreak">

@@ -88,7 +88,7 @@ export function DayTravel({
             ? `이동 약 ${formatDuration(seconds)}`
             : null,
       })}
-      {times.some((time) => time.kind !== "same") && (
+      {store.askable && times.some((time) => time.kind !== "same") && (
         <div className="travel-bar">
           <ModeButtons state={state} store={store} />
           {is("loading") ? (
@@ -142,7 +142,7 @@ export function NextTravel({
   const state = useTravelTimes(store, [leg]);
   const time = legTime(state, leg);
   const failed = time.kind === "failed";
-  if (time.kind === "same") {
+  if (!store.askable || time.kind === "same") {
     return null;
   }
   return (

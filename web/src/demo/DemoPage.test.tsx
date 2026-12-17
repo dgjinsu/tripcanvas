@@ -1,0 +1,206 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeMapLoader } from "../test/fakeMapView";
+import { fakeFetch, problem } from "../test/helpers";
+import { renderApp } from "../test/renderApp";
+import { MOBILE_QUERY } from "../tripMap/mobileSheet";
+import { DemoPage } from "./DemoPage";
+
+// 견본 여행(결정 0068). 이 화면은 어디에도 요청을 보내지 않고 아무것도 남기지 않는다.
+// jsdom에는 scrollIntoView가 없다.
+Element.prototype.scrollIntoView = () => undefined;
+
+const asked: string[] = [];
+const record = (what: string) =>
+  vi.fn((url: unknown) => {
+    asked.push(`${what} ${String(url)}`);
+    throw new Error(`견본에서 바깥을 불렀다: ${what}`);
+  });
+
+let saved: Record<string, string>;
+beforeEach(() => {
+  asked.length = 0;
+  saved = {};
+  vi.stubGlobal("fetch", record("fetch"));
+  vi.stubGlobal("WebSocket", record("WebSocket"));
+  vi.stubGlobal("XMLHttpRequest", record("XMLHttpRequest"));
+  vi.stubGlobal("indexedDB", { open: record("indexedDB") });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation((key, value) => {
+    saved[key] = value;
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  expect(asked).toEqual([]);
+  expect(saved).toEqual({});
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+async function open({ phone = false } = {}) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: phone && query === MOBILE_QUERY,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const loader = fakeMapLoader();
+  // 개발 때처럼 두 번 열고 한 번 닫아도 괜찮아야 한다.
+  const view = render(
+    <StrictMode>
+      <MemoryRouter>
+        <DemoPage loadMap={loader} />
+      </MemoryRouter>
+    </StrictMode>,
+  );
+  await waitFor(() => expect(loader.created()).not.toBeNull());
+  await act(() => Promise.resolve());
+  return view;
+}
+
+const click = (name: string | RegExp) =>
+  userEvent.click(screen.getByRole("button", { name }));
+const lodgingPanel = () => screen.getByRole("region", { name: /숙소 후보/ });
+
+describe("견본 여행", () => {
+  it("저장되지 않는다고 알리고 첫 화면으로 가는 단추를 둔다", async () => {
+    await open();
+    expect(
+      screen.getByText("견본 여행이에요. 바꿔도 저장되지 않아요."),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "내 여행 만들기" }).getAttribute("href"),
+    ).toBe("/");
+    expect(screen.getByRole("heading", { name: "부산 2박 3일" })).toBeTruthy();
+  });
+
+  it("숙소를 비교하고 투표해서 묵을 밤까지 확정한다", async () => {
+    await open();
+    await click("숙소");
+    expect(screen.getByText("동점이에요")).toBeTruthy();
+    expect(await screen.findByText("광안역 2호선")).toBeTruthy();
+    await click(/광안리 달빛창가 스테이에 투표/);
+    expect(
+      screen.getByText("광안리 달빛창가 스테이가 3표로 1등이에요"),
+    ).toBeTruthy();
+    await click("이 숙소로 확정");
+    await userEvent.click(
+      within(screen.getByRole("group", { name: /묵을 밤/ })).getByRole(
+        "button",
+        { name: "확정" },
+      ),
+    );
+    expect(
+      within(lodgingPanel()).queryByText("아직 정하지 않았어요"),
+    ).toBeNull();
+  });
+
+  it("검색은 견본 장소에서 찾아 넣는다", async () => {
+    await open();
+    await userEvent.type(screen.getByRole("searchbox"), "태종대");
+    await userEvent.click(
+      await screen.findByRole("button", { name: /태종대 추가/ }),
+    );
+    expect(screen.getByText(/견본에서는 태종대/)).toBeTruthy();
+    const card = await screen.findByRole("group", { name: "핀 카드" });
+    expect(within(card).getByRole("heading", { name: "태종대" })).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: /페이지/ })).toBeNull();
+  });
+
+  it("붙여넣기는 쓸 수 없다고 알린다", async () => {
+    await open();
+    await click("붙여넣기");
+    expect(
+      screen.getByRole("heading", { name: "붙여넣기는 견본에서 쓸 수 없어요" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: /붙여/ })).toBeNull();
+    await click("닫기");
+    expect(screen.queryByText(/붙여넣기는 견본에서/)).toBeNull();
+  });
+
+  it("서버가 있어야 하는 단추는 없다", async () => {
+    await open();
+    for (const day of ["Day 1", "Day 2", "Day 3"]) {
+      fireEvent.click(screen.getByRole("tab", { name: day }));
+      expect(screen.getByRole("list", { name: `${day} 동선` })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /이동 시간/ })).toBeNull();
+      expect(screen.queryByRole("group", { name: /이동 방법/ })).toBeNull();
+    }
+    expect(screen.queryByRole("button", { name: /설정|공유|초대/ })).toBeNull();
+    await click("참여자");
+    expect(screen.getAllByText("민지(견본)").length).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole("button", { name: /복사|새로|내보내기/ }),
+    ).toBeNull();
+  });
+
+  it("핀 카드, 댓글, 정할 것, 준비물, 보드도 조용하다", async () => {
+    await open();
+    await userEvent.click(
+      within(screen.getByRole("list", { name: "Day 1 동선" })).getByText(
+        "감천문화마을",
+      ),
+    );
+    const card = await screen.findByRole("group", { name: "핀 카드" });
+    expect(within(card).queryByRole("button", { name: /페이지/ })).toBeNull();
+    await userEvent.type(
+      within(card).getByPlaceholderText(/주차/),
+      "계단 조심",
+    );
+    await userEvent.click(within(card).getByRole("button", { name: "남기기" }));
+    expect(await within(card).findByText("계단 조심")).toBeTruthy();
+    await click(/^정할 것/);
+    expect(screen.getByText("3개가 남았어요.")).toBeTruthy();
+    await click("준비물");
+    expect(screen.getByText("돗자리")).toBeTruthy();
+    await click("보드 보기");
+    expect(screen.getByRole("button", { name: "지도 보기" })).toBeTruthy();
+  });
+
+  it("휴대폰에서도 열린다", async () => {
+    await open({ phone: true });
+    await click("숙소");
+    expect(screen.getByText("동점이에요")).toBeTruthy();
+  });
+
+  it("다시 열면 처음 견본으로 돌아간다", async () => {
+    const first = await open();
+    await click("숙소");
+    await click(/광안리 달빛창가 스테이에 투표/);
+    expect(screen.queryByText("동점이에요")).toBeNull();
+    first.unmount();
+    await open();
+    await click("숙소");
+    expect(screen.getByText("동점이에요")).toBeTruthy();
+  });
+});
+
+describe("첫 화면의 견본 여행 단추", () => {
+  it("로그인하지 않은 사람이 눌러 견본으로 간다", async () => {
+    const { fetch } = fakeFetch({
+      "GET /api/me": problem(401, "UNAUTHORIZED"),
+    });
+    vi.stubGlobal("fetch", fetch);
+    renderApp("/");
+    const link = await screen.findByRole("link", {
+      name: "견본 여행 둘러보기",
+    });
+    vi.stubGlobal("fetch", record("fetch"));
+    await userEvent.click(link);
+    expect(screen.getByTestId("location").textContent).toBe("/demo");
+    expect(screen.getByText(/견본 여행이에요/)).toBeTruthy();
+  });
+});
