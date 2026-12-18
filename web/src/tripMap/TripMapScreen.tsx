@@ -2294,6 +2294,7 @@ export function TripMapScreen({
                 comments={pinComments}
                 isUnread={(comment) => isUnread(comment, seenComments, meId)}
                 participants={participants}
+                meId={meId}
                 canEdit={canEdit}
                 canDelete={(comment) =>
                   canEdit && canDeleteComment(comment, meId, me?.owner === true)
