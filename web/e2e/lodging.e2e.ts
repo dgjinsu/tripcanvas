@@ -157,7 +157,9 @@ test("숙소 링크를 모아 투표하고 확정하면 두 사람의 동선에 
       for (const name of LOSERS) {
         await expect(lodgingRow(page, name)).toContainText("탈락");
       }
-      // 탈락한 숙소의 반경 원은 내린다.
+      // 탈락한 숙소의 반경 원은 내린다. 마우스를 올린 숙소는 탈락이어도 그리므로 마우스를 표 밖으로 뺀다.
+      // 1등 카드가 사라지며 표가 올라가 마우스 밑의 줄이 바뀔 수 있다.
+      await page.mouse.move(0, 0);
       await expect(page.locator("[data-fake-circle]")).toHaveCount(1);
 
       const day1 = await openDay(page, 1);
