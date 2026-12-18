@@ -159,6 +159,9 @@ function visitOnce(doc: Y.Doc) {
 const bell = () => screen.getByRole("button", { name: /^새 소식/ });
 const bellName = () => bell().getAttribute("aria-label");
 const panel = () => within(screen.getByRole("group", { name: "새 소식" }));
+/** 줄 글에서 " · 1시간 전" 같은 시각을 뺀다. 자정 가까이 돌리면 "어제"의 시각으로 바뀐다 */
+const withoutTime = (texts: readonly (string | undefined)[]) =>
+  texts.map((text) => text?.replace(/ · [^·]+$/, ""));
 const rows = (part: string) => {
   const region = panel().queryByRole("region", { name: part });
   return region === null
@@ -185,9 +188,9 @@ describe("새 소식", () => {
     const { user, leave } = setup(doc);
     expect(bellName()).toBe("새 소식 2개");
     await user.click(bell());
-    expect(rows("새로 바뀐 것")).toEqual([
-      "진수가 국제시장에 투표했어요 · 1시간 전",
-      "준호가 감천마을을 후보로 넣었어요 · 2시간 전",
+    expect(withoutTime(rows("새로 바뀐 것"))).toEqual([
+      "진수가 국제시장에 투표했어요",
+      "준호가 감천마을을 후보로 넣었어요",
     ]);
     expect(bellName()).toBe("새 소식");
     leave();
@@ -212,11 +215,11 @@ describe("새 소식", () => {
     const { user } = setup(doc);
     expect(bellName()).toBe("새 소식 2개");
     await user.click(bell());
-    expect(rows("나를 불렀어요")).toEqual([
-      "진수가 감천문화마을 댓글에서 나를 불렀어요 · 3시간 전",
+    expect(withoutTime(rows("나를 불렀어요"))).toEqual([
+      "진수가 감천문화마을 댓글에서 나를 불렀어요",
     ]);
-    expect(rows("새로 바뀐 것")).toEqual([
-      "진수가 국제시장을 후보로 넣었어요 · 1시간 전",
+    expect(withoutTime(rows("새로 바뀐 것"))).toEqual([
+      "진수가 국제시장을 후보로 넣었어요",
     ]);
     expect(panel().getByText("@민지 같이 가요")).toBeTruthy();
     const regions = panel()
