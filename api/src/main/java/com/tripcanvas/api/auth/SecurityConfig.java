@@ -25,7 +25,7 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
  *       세션을 보지 않고 CSRF도 검사하지 않는다.
  *   <li><b>세션</b>: 카카오로 로그인한 만든 사람의 쿠키. 나머지 요청은 모두 이쪽이다.
  *       {@code POST}는 {@code XSRF-TOKEN} 쿠키 값을 {@code X-XSRF-TOKEN} 헤더로 보내야 한다.
- *       {@code /api/invites/**}는 로그인과 CSRF 없이 부른다.
+ *       {@code /api/invites/**}와 여행 기록 보기 {@code /api/recaps/**}(결정 0082)는 로그인과 CSRF 없이 부른다.
  * </ul>
  *
  * <p>요청 경로로 체인을 고른다. 헤더로 고르지 않으므로 세션 요청에 토큰이 붙어도, 토큰 요청에 쿠키가 붙어도 섞이지 않는다.
@@ -79,6 +79,8 @@ class SecurityConfig {
     SecurityFilterChain sessionChain(HttpSecurity http, ProblemSupport problems) throws Exception {
         http.authorizeHttpRequests(requests -> requests
                         .requestMatchers("/api/invites/**").permitAll()
+                        // 링크를 가진 누구나 보는 여행 기록(결정 0082). GET만 있다.
+                        .requestMatchers(HttpMethod.GET, "/api/recaps/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         // 운영에서는 관리 포트(8081)로 떼고 Nginx가 넘기지 않는다. Prometheus가 내부망에서만 긁는다(결정 0030).
                         .requestMatchers("/actuator/prometheus").permitAll()

@@ -197,7 +197,8 @@ public class TripService {
         }
     }
 
-    private Trip ownedTrip(KakaoAccount me, UUID tripId) {
+    /** 내가 만든 여행. 없으면 404, 남의 여행이면 403이다. 트랜잭션 안에서 부른다(만든 사람을 늦게 읽는다). */
+    public Trip ownedTrip(KakaoAccount me, UUID tripId) {
         Trip trip = trips.findById(tripId).orElseThrow(TripService::tripNotFound);
         Participant owner = trip.getCreatedBy();
         if (owner == null || !Objects.equals(owner.getKakaoAccountId(), me.id())) {

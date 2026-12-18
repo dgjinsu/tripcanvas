@@ -93,6 +93,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 장소 API는 편집과 보기 권한 모두 부른다. 토큰의 여행은 보지 않는다(결정 0016).
 - 후보 미리보기, 여행 고치기, 사진 올리기는 토큰의 여행이 경로의 여행과 같고 편집 권한이어야 한다. 아니면 403이다.
 - 사진 보기는 토큰의 여행이 경로의 여행과 같으면 보기 권한도 된다.
+- 여행 기록의 공개 요청(`GET /api/recaps/**`)은 세션 체인에서 `permitAll`이다. 세션을 만들지 않는다. 기록 링크 켜고 끄기(`/api/trips/{id}/recap`)는 만든 사람의 세션이다.
 - 카카오 로그인 주소가 카카오가 아니면 서버가 뜨지 않는다(`KakaoLoginAddressCheck`, [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)). `server.address`가 loopback일 때만 같은 컴퓨터의 가짜 카카오를 받아 준다. 브라우저 E2E가 쓴다.
 - "내 여행"은 `trip.created_by` 참여자의 `kakao_account_id`가 내 카카오 회원번호인 여행이다.
 - 모든 요청이 `XSRF-TOKEN` 쿠키를 심는다(`CsrfCookieFilter`). 로그인하지 않은 `GET /api/me`의 401에도 실린다.
@@ -190,6 +191,17 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 저장소 안의 이름은 `PhotoStorage.tripPrefix(...)`로 시작한다. 다른 곳에 두면 정리에서 빠진다.
 - 할 일 테이블(`trip_photo_cleanup`)은 엔티티 없이 SQL로 다룬다.
 
+## 여행 기록 (`recap`)
+
+[결정 0082](../docs/decisions/0082-trip-recap-saved-summary-link.md)를 옮긴다.
+
+- 기록은 화면이 만든 요약을 `trip_recap.summary`(jsonb)에 그대로 둔다. 서버는 Yjs 문서를 읽지 않는다.
+- `RecapService.check`가 Day 번호, 위치, 곳 수, 사진을 본다. 사진은 `photo` 테이블에서 이 여행의 것인지 확인한다. 모양 검사는 `RecapDtos`의 Bean Validation이다.
+- 요약 JSON은 `RecapDtos.RecapContent`를 다시 쓴 것이다. 모르는 필드는 버려진다.
+- 토큰은 `InviteCodes.generate()`로 만든다. 꼴이 틀리면 DB를 보지 않고 404다.
+- 공개 사진은 `trip_recap_photo`에 있는 것만 `PhotoService.send`로 보낸다. `no-store`다.
+- 공개 요청은 `RECAP`, `RECAP_PHOTO` 묶음으로 주소마다 센다.
+
 ## 호출 제한 (`limit`)
 
 [결정 0045](../docs/decisions/0045-api-rate-limit-in-memory.md)와 `docs/architecture.md`의 '호출 제한'을 옮긴다.
@@ -220,7 +232,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 ## 코드 구조
 
-- 기능별 패키지로 나눈다: `auth`, `error`, `limit`, `trip`, `participant`, `invite`, `place`, `preview`, `photo`.
+- 기능별 패키지로 나눈다: `auth`, `error`, `limit`, `trip`, `participant`, `invite`, `place`, `preview`, `photo`, `recap`.
 - `place`는 카카오 로컬 API와 길찾기를 대신 부른다. `PlaceController`와 `TravelTimeController`가 입력을 확인하고, `KakaoLocalClient`가 카카오를 불러 응답 모양(`PlaceDtos`)으로 옮긴다. 카카오 응답의 모양은 `KakaoLocalClient` 밖으로 내보내지 않는다.
 - 요청·응답 모양은 패키지마다 `…Dtos`의 record로 둔다. 이름과 모양은 `docs/architecture.md`의 'API'를 그대로 따른다.
 - 엔티티는 기본 생성자를 `protected`로 두고, 바꿀 수 있는 필드에만 setter를 둔다.

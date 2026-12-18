@@ -11,7 +11,11 @@ public enum RateLimitGroup {
     /** 사진 올리기. */
     PHOTO_UPLOAD("photo-upload"),
     /** 로그인 없이 부르는 초대 확인과 입장. */
-    INVITE("invite");
+    INVITE("invite"),
+    /** 로그인 없이 부르는 여행 기록 보기(결정 0082). */
+    RECAP("recap"),
+    /** 로그인 없이 부르는 여행 기록의 사진. 기록 한 장에 12장까지라 기록 보기보다 넉넉하다(결정 0082). */
+    RECAP_PHOTO("recap-photo");
 
     private final String label;
 

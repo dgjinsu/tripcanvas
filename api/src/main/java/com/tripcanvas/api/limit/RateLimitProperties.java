@@ -10,14 +10,18 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param preview 후보 미리보기
  * @param photoUpload 사진 올리기
  * @param invite 초대 확인과 입장
+ * @param recap 여행 기록 보기
+ * @param recapPhoto 여행 기록의 사진
  */
 @ConfigurationProperties("tripcanvas.rate-limit")
-record RateLimitProperties(Rules places, Rules routes, Rules preview, Rules photoUpload, Rules invite) {
+record RateLimitProperties(Rules places, Rules routes, Rules preview, Rules photoUpload, Rules invite, Rules recap,
+        Rules recapPhoto) {
 
     RateLimitProperties {
-        if (places == null || routes == null || preview == null || photoUpload == null || invite == null) {
-            throw new IllegalArgumentException(
-                    "tripcanvas.rate-limit: places, routes, preview, photo-upload, invite를 모두 정한다.");
+        if (places == null || routes == null || preview == null || photoUpload == null || invite == null
+                || recap == null || recapPhoto == null) {
+            throw new IllegalArgumentException("tripcanvas.rate-limit: places, routes, preview, photo-upload, invite,"
+                    + " recap, recap-photo를 모두 정한다.");
         }
     }
 
@@ -28,6 +32,8 @@ record RateLimitProperties(Rules places, Rules routes, Rules preview, Rules phot
             case PREVIEW -> preview;
             case PHOTO_UPLOAD -> photoUpload;
             case INVITE -> invite;
+            case RECAP -> recap;
+            case RECAP_PHOTO -> recapPhoto;
         };
     }
 
