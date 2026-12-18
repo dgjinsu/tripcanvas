@@ -2,6 +2,7 @@ import { vi, type Mock } from "vitest";
 import {
   INITIAL_VIEW,
   MARKER_ATTRIBUTE,
+  type CircleStyle,
   type Corners,
   type LatLng,
   type LineStyle,
@@ -20,6 +21,7 @@ import {
 //   map.moveTo({ lat: 37.5, lng: 127 });   // 끌기·확대 흉내. onViewChange와 onIdle을 부른다
 //   map.fireContextMenu({ lat, lng });      // 우클릭·길게 누르기 흉내
 //   map.lines();                            // addLine으로 그린 선의 점과 모양
+//   map.circles();                          // addCircle로 그린 원의 가운데, 반지름, 모양
 //
 // jsdom에는 레이아웃이 없어서 지도 상자의 clientWidth·clientHeight를 width·height로 박아 둔다.
 // getBoundingClientRect는 (0, 0)에서 시작하므로 clientX·clientY가 곧 지도 상자 안 좌표다.
@@ -36,6 +38,13 @@ export interface FakeMarker {
 export interface FakeLine {
   path: LatLng[];
   style: LineStyle;
+}
+
+export interface FakeCircle {
+  center: LatLng;
+  /** 반지름(m) */
+  radius: number;
+  style: CircleStyle;
 }
 
 export interface FakeMapView extends MapView {
@@ -55,6 +64,8 @@ export interface FakeMapView extends MapView {
   markers(): FakeMarker[];
   /** 그려 둔 선. 그린 순서다 */
   lines(): FakeLine[];
+  /** 그려 둔 원. 그린 순서다 */
+  circles(): FakeCircle[];
   draggable(): boolean;
   panTo: Mock<(latlng: LatLng) => void>;
   setView: Mock<(center: LatLng, level: number) => void>;
@@ -90,6 +101,7 @@ export function createFakeMapView(
   const menuListeners = new Set<(latlng: LatLng) => void>();
   const markers = new Set<FakeMarker>();
   const lines = new Set<FakeLine>();
+  const circles = new Set<FakeCircle>();
 
   const scale = () => BASE_DEGREES_PER_PX * 2 ** (view.level - 1);
   const toPoint = (latlng: LatLng): Point => ({
@@ -201,6 +213,24 @@ export function createFakeMapView(
         },
       };
     },
+    addCircle: (center, radius, style) => {
+      const circle: FakeCircle = { center, radius, style: { ...style } };
+      circles.add(circle);
+      return {
+        setCenter: (next) => {
+          circle.center = next;
+        },
+        setRadius: (next) => {
+          circle.radius = next;
+        },
+        setStyle: (next) => {
+          circle.style = { ...next };
+        },
+        remove: () => {
+          circles.delete(circle);
+        },
+      };
+    },
     setDraggable: vi.fn((enabled: boolean) => {
       draggable = enabled;
     }),
@@ -238,6 +268,7 @@ export function createFakeMapView(
     },
     markers: () => [...markers],
     lines: () => [...lines],
+    circles: () => [...circles],
     draggable: () => draggable,
   };
 }

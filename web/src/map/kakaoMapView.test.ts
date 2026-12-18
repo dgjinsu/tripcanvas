@@ -149,6 +149,43 @@ class FakePolyline {
   }
 }
 
+class FakeCircle {
+  static all: FakeCircle[] = [];
+  map: FakeMap | null;
+  center: FakeLatLng;
+  radius: number;
+  constructor(
+    public options: {
+      map: FakeMap;
+      center: FakeLatLng;
+      radius: number;
+      strokeWeight: number;
+      strokeColor: string;
+      strokeOpacity: number;
+      fillColor: string;
+      fillOpacity: number;
+      zIndex: number;
+    },
+  ) {
+    this.map = options.map;
+    this.center = options.center;
+    this.radius = options.radius;
+    FakeCircle.all.push(this);
+  }
+  setPosition(center: FakeLatLng) {
+    this.center = center;
+  }
+  setRadius(radius: number) {
+    this.radius = radius;
+  }
+  setOptions(options: Partial<FakeCircle["options"]>) {
+    this.options = { ...this.options, ...options };
+  }
+  setMap(map: FakeMap | null) {
+    this.map = map;
+  }
+}
+
 let listeners: { target: unknown; type: string; handler: Handler }[];
 
 function emit(type: string, ...args: unknown[]) {
@@ -161,6 +198,7 @@ beforeEach(() => {
   listeners = [];
   FakeOverlay.all = [];
   FakePolyline.all = [];
+  FakeCircle.all = [];
   (globalThis as { kakao?: unknown }).kakao = {
     maps: {
       LatLng: FakeLatLng,
@@ -169,6 +207,7 @@ beforeEach(() => {
       Map: FakeMap,
       CustomOverlay: FakeOverlay,
       Polyline: FakePolyline,
+      Circle: FakeCircle,
       event: {
         addListener: (target: unknown, type: string, handler: Handler) =>
           listeners.push({ target, type, handler }),
@@ -438,6 +477,54 @@ describe("카카오 지도 어댑터", () => {
     });
     line.remove();
     expect(polyline?.map).toBeNull();
+  });
+
+  it("addCircle은 선 아래에 원을 그리고 가운데, 반지름, 모양 바꾸기와 내리기를 돌려준다", () => {
+    const view = createKakaoMapView(document.createElement("div"));
+    const style = {
+      strokeColor: "#1A1D23",
+      strokeWidth: 1,
+      strokeOpacity: 0.4,
+      fillColor: "#1A1D23",
+      fillOpacity: 0.05,
+    };
+    const handle = view.addCircle(seoul, 1200, style);
+    const [circle] = FakeCircle.all;
+    expect(circle?.map).toBe(FakeMap.last);
+    expect([circle?.center.lat, circle?.center.lng]).toEqual([
+      seoul.lat,
+      seoul.lng,
+    ]);
+    expect(circle?.radius).toBe(1200);
+    expect(circle?.options).toMatchObject({
+      strokeColor: "#1A1D23",
+      strokeWeight: 1,
+      strokeOpacity: 0.4,
+      fillColor: "#1A1D23",
+      fillOpacity: 0.05,
+    });
+    view.addLine([seoul, { lat: 35, lng: 129 }], {
+      color: "#2563EB",
+      width: 4,
+      opacity: 1,
+    });
+    expect(circle?.options.zIndex).toBeLessThan(
+      FakePolyline.all[0]?.options.zIndex ?? 0,
+    );
+    // 원에는 이벤트를 달지 않는다. 원 안의 우클릭도 지도가 받는다.
+    expect(listeners.some((l) => l.target === circle)).toBe(false);
+
+    handle.setCenter({ lat: 35, lng: 129 });
+    expect([circle?.center.lat, circle?.center.lng]).toEqual([35, 129]);
+    handle.setRadius(800);
+    expect(circle?.radius).toBe(800);
+    handle.setStyle({ ...style, strokeWidth: 2, fillOpacity: 0.1 });
+    expect(circle?.options).toMatchObject({
+      strokeWeight: 2,
+      fillOpacity: 0.1,
+    });
+    handle.remove();
+    expect(circle?.map).toBeNull();
   });
 
   it("setDraggable은 지도 끌기를 켜고 끈다", () => {
