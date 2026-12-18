@@ -1,4 +1,10 @@
 import type * as Y from "yjs";
+import {
+  commentLength,
+  mentionCount,
+  mentionedIds,
+  MENTIONS_MAX,
+} from "./mentions";
 import { readPin } from "./pins";
 import { commentKeyPrefix, tripMaps, type WriteOrigin } from "./tripDoc";
 
@@ -6,7 +12,10 @@ import { commentKeyPrefix, tripMaps, type WriteOrigin } from "./tripDoc";
 // 키는 `{핀 id}:{댓글 id}` 하나이고 값은 `{ by, at, text }` 한 값이다. 댓글마다 키가 달라서 동시에 써도 사라지지 않는다.
 // 고치기는 없다. 고치기와 지우기가 겹치면 쓰기가 이겨서 지운 댓글이 되살아난다. 지우고 다시 쓴다.
 
-/** 댓글 하나는 앞뒤 공백을 지우고 이 길이까지다. 입력칸의 maxLength와 같다(UTF-16 길이) */
+/**
+ * 댓글 하나는 앞뒤 공백을 지우고 이 길이까지다. 입력칸의 maxLength와 같다(UTF-16 길이).
+ * 부른 사람(`<@참여자 id>`)은 한 글자로 센다(결정 0075).
+ */
 export const COMMENT_TEXT_MAX = 200;
 
 /** 여행 하나의 댓글 수 상한. 여행 문서가 커지면 여는 속도가 느려진다(결정 0046, 0059) */
@@ -28,7 +37,10 @@ export interface PinComment {
   by: string | null;
   /** 쓴 시각(밀리초). 없거나 틀리면 null이고 맨 앞에 둔다 */
   at: number | null;
+  /** 문서에 쓴 글. 부른 사람은 `<@참여자 id>`로 들어 있다. 그릴 때는 `splitMentions`로 나눈다 */
   text: string;
+  /** 부른 참여자 id. 글에서 계산한다. 처음 부른 순서이고 겹치지 않는다 */
+  mentions: string[];
 }
 
 /** 쓰기 결과. `no-pin`은 남이 막 지운 핀, `full`은 상한에 닿은 여행이다 */
@@ -68,6 +80,7 @@ function parseComment(key: string, value: unknown): PinComment | null {
     by: typeof record.by === "string" && record.by !== "" ? record.by : null,
     at: readTime(record.at),
     text: record.text,
+    mentions: mentionedIds(record.text),
   };
 }
 
@@ -111,7 +124,8 @@ export function readComments(doc: Y.Doc): Map<string, PinComment[]> {
 /**
  * 댓글을 쓴다. 되돌리기에 들어가지 않는다.
  * 시각은 내 시계와 "이 핀에서 본 마지막 시각 + 1" 중 큰 값이다. 시계가 느린 기기의 답도 본 댓글 아래에 온다.
- * 빈 글이거나 너무 길거나 참여자 id가 비면 던진다. 화면이 먼저 막는다.
+ * 빈 글이거나 너무 길거나, 부른 횟수가 MENTIONS_MAX를 넘거나, 참여자 id가 비면 던진다. 화면이 먼저 막는다.
+ * 누구를 불렀는지는 글 안에 있다. 댓글은 고치지 않으니 따로 키를 두지 않는다(결정 0075).
  * 상한은 내 문서를 보고 센다. 끊긴 채 여럿이 쓰면 조금 넘을 수 있다.
  */
 export function addComment(
@@ -121,10 +135,13 @@ export function addComment(
   ctx: { participantId: string; now?: () => number; newId?: () => string },
 ): AddCommentResult {
   const clean = cleanComment(text);
-  if (clean === "" || clean.length > COMMENT_TEXT_MAX) {
+  if (clean === "" || commentLength(clean) > COMMENT_TEXT_MAX) {
     throw new RangeError(
       `text: 앞뒤 공백을 지우고 1~${COMMENT_TEXT_MAX}자여야 한다`,
     );
+  }
+  if (mentionCount(clean) > MENTIONS_MAX) {
+    throw new RangeError(`text: ${MENTIONS_MAX}번까지 부를 수 있다`);
   }
   if (ctx.participantId === "") {
     throw new RangeError("participantId: 비어 있다");
