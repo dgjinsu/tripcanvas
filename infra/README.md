@@ -116,6 +116,7 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
    - `ALERT_WEBHOOK_URL`은 경보를 받을 Discord 웹훅 주소다. 비워 둬도 된다. 만드는 방법은 아래 '경보'에 있다.
    - `HEARTBEAT_URL`은 바깥 감시 서비스가 준 주소다. 비워 둬도 된다. 만드는 방법은 아래 '바깥 감시'에 있다.
    - `CSP_MODE`는 `report`로 둔다.
+   - `PLACE_EXTRACT_API_KEY`는 Anthropic 콘솔에서 받은 API 키다. 비워 두면 AI 장소 뽑기만 꺼진다. 채우면 그 키의 워크스페이스에 콘솔에서 지출 한도를 건다([결정 0081](../docs/decisions/0081-ai-place-extract-names-only.md)).
    - `VITE_KAKAO_JS_KEY`는 서버 `.env`에 넣어도 쓰이지 않는다. 화면 이미지를 빌드할 때 박히므로 GitHub 저장소 변수에 넣는다.
 
 7. **카카오 개발자 콘솔에 운영 주소를 더한다.**

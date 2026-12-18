@@ -25,6 +25,9 @@ import {
 // 3. 고른 줄을 핀으로 넣는다. 핀에는 장소 id와 찾은 검색어, 원본 링크, 사진 주소만 남는다(결정 0007, 0024).
 //
 // 찾은 장소(이름, 위치)는 이 객체의 메모리에만 있다. 문서나 브라우저 저장소에 쓰지 않는다(결정 0007).
+//
+// 대화나 블로그 글은 서버가 AI로 장소 이름만 뽑아 준다(결정 0081). 뽑은 이름은 이름 줄처럼 찾되,
+// 하나만 나와도 체크하지 않는다. AI가 고른 이름이라 사람이 보고 체크한 줄만 넣는다.
 
 /** 한 줄의 장소 찾기 상태 */
 export type RowFind =
@@ -59,13 +62,22 @@ export interface PasteRow {
   category: Category;
   /** 넣은 뒤의 결과. 있으면 다시 넣지 않는다 */
   result: CandidateResult | null;
+  /** AI가 글에서 뽑은 이름이다. 찾아도 저절로 체크하지 않는다(결정 0081) */
+  fromAi: boolean;
 }
 
 export type PastePhase = "input" | "loading" | "review";
 
+/** AI가 글에서 장소 이름을 하나도 뽑지 못했다. `PasteState.error`에 담는다 */
+export const NO_PLACES_FOUND = "noPlacesFound";
+
+/** 지금 확인하는 줄을 어떻게 얻었나. paste: 줄마다 나눴다. ai: AI가 글에서 뽑았다 */
+export type PasteSource = "paste" | "ai";
+
 export interface PasteState {
   phase: PastePhase;
-  /** 미리보기 요청이 실패한 이유 */
+  source: PasteSource;
+  /** 미리보기나 AI 뽑기 요청이 실패한 이유. AI가 아무것도 뽑지 못했으면 NO_PLACES_FOUND다 */
   error: unknown;
   rows: readonly PasteRow[];
   /** 지도에서 자리를 찍고 있는 줄 */
@@ -74,6 +86,7 @@ export interface PasteState {
 
 export const INITIAL_PASTE_STATE: PasteState = {
   phase: "input",
+  source: "paste",
   error: null,
   rows: [],
   placingKey: null,
@@ -88,6 +101,11 @@ export interface PasteReview {
    * `category`는 줄마다 처음 고를 카테고리다. 숙소 비교에서 붙여 넣으면 숙소다(F-13). 기본은 기타다.
    */
   submit(text: string, category?: Category): void;
+  /**
+   * 대화나 블로그 글을 보내 AI로 장소 이름을 뽑는다(결정 0081). 뽑은 이름은 이름 줄처럼 찾는다.
+   * `extract`가 없거나, 빈 글이거나, 받는 중이면 아무것도 하지 않는다.
+   */
+  submitExtract(text: string, category?: Category): void;
   /** 처음 입력으로 돌아간다. 찾는 중인 응답은 버린다 */
   reset(): void;
   setQuery(key: string, query: string): void;
@@ -106,6 +124,8 @@ export interface PasteReview {
 
 export interface PasteReviewDeps {
   preview(text: string): Promise<PastedCandidate[]>;
+  /** 글에서 AI로 장소 이름을 뽑는다. 없으면 `submitExtract`가 아무것도 하지 않는다 */
+  extract?: (text: string) => Promise<string[]>;
   search: Pick<PlaceSearch, "searchPlaces">;
   /** 여행 지역에서 가까운 결과를 먼저 주는 검색. 없으면 `search`로 찾는다 */
   nearby?: NearbySearch;
@@ -280,7 +300,7 @@ export function createPasteReview(deps: PasteReviewDeps): PasteReview {
           // 이미 직접 찍었으면 사람이 고른 것을 둔다.
           chosen: r.spot === null ? chosen : null,
           byName: r.spot === null && byName,
-          include: r.spot !== null ? r.include : chosen !== null,
+          include: r.spot !== null ? r.include : chosen !== null && !r.fromAi,
         }));
       },
       (error: unknown) => {
@@ -338,6 +358,54 @@ export function createPasteReview(deps: PasteReviewDeps): PasteReview {
     return { places: [], searched: query, chosen: null, byName: false };
   }
 
+  /** 받은 후보로 줄을 만들고 찾기 시작한다. 받는 동안 다시 붙여 넣으면 이 응답은 버린다 */
+  function load(
+    source: PasteSource,
+    pending: Promise<PastedCandidate[]>,
+    category: Category,
+  ): void {
+    const gen = ++generation;
+    latest.clear();
+    emit({ ...INITIAL_PASTE_STATE, source, phase: "loading" });
+    pending.then(
+      (candidates) => {
+        if (gen !== generation) {
+          return;
+        }
+        if (source === "ai" && candidates.length === 0) {
+          emit({ ...INITIAL_PASTE_STATE, source, error: NO_PLACES_FOUND });
+          return;
+        }
+        const rows = candidates.map((candidate, index): PasteRow => ({
+          key: `${gen}:${index}`,
+          candidate,
+          query: initialQuery(candidate),
+          searched: null,
+          find: { type: "needsQuery" },
+          chosen: null,
+          byName: false,
+          spot: null,
+          include: false,
+          category,
+          result: null,
+          fromAi: source === "ai",
+        }));
+        emit({ ...INITIAL_PASTE_STATE, source, phase: "review", rows });
+        for (const row of rows) {
+          if (row.query !== "") {
+            startSearch(row.key);
+          }
+        }
+      },
+      (error: unknown) => {
+        if (gen !== generation) {
+          return;
+        }
+        emit({ ...INITIAL_PASTE_STATE, source, phase: "input", error });
+      },
+    );
+  }
+
   return {
     getState: () => state,
 
@@ -350,40 +418,18 @@ export function createPasteReview(deps: PasteReviewDeps): PasteReview {
       if (state.phase === "loading" || pasteProblem(text) !== null) {
         return;
       }
-      const gen = ++generation;
-      latest.clear();
-      emit({ ...INITIAL_PASTE_STATE, phase: "loading" });
-      deps.preview(text).then(
-        (candidates) => {
-          if (gen !== generation) {
-            return;
-          }
-          const rows = candidates.map((candidate, index): PasteRow => ({
-            key: `${gen}:${index}`,
-            candidate,
-            query: initialQuery(candidate),
-            searched: null,
-            find: { type: "needsQuery" },
-            chosen: null,
-            byName: false,
-            spot: null,
-            include: false,
-            category,
-            result: null,
-          }));
-          emit({ ...INITIAL_PASTE_STATE, phase: "review", rows });
-          for (const row of rows) {
-            if (row.query !== "") {
-              startSearch(row.key);
-            }
-          }
-        },
-        (error: unknown) => {
-          if (gen !== generation) {
-            return;
-          }
-          emit({ ...INITIAL_PASTE_STATE, phase: "input", error });
-        },
+      load("paste", deps.preview(text), category);
+    },
+
+    submitExtract(text, category = "other") {
+      const { extract } = deps;
+      if (!extract || state.phase === "loading" || text.trim() === "") {
+        return;
+      }
+      load(
+        "ai",
+        extract(text).then((names) => names.map(nameCandidate)),
+        category,
       );
     },
 
@@ -459,6 +505,21 @@ export function createPasteReview(deps: PasteReviewDeps): PasteReview {
       });
       emit({ ...state, rows, placingKey: null });
     },
+  };
+}
+
+/** AI가 뽑은 이름을 이름 줄 후보로 바꾼다. 서버가 이미 다듬고 걸렀다 */
+function nameCandidate(name: string): PastedCandidate {
+  return {
+    kind: "NAME",
+    line: name,
+    name,
+    url: null,
+    kakaoPlaceId: null,
+    status: null,
+    title: null,
+    description: null,
+    imageUrl: null,
   };
 }
 

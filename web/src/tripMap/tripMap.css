@@ -773,6 +773,11 @@
   line-height: 1.5;
 }
 
+/* 확인하기와 AI로 장소 뽑기(결정 0081)가 한 줄을 나눠 쓴다 */
+.paste-submit > .btn {
+  flex: 1;
+}
+
 .paste-help {
   display: flex;
   flex-direction: column;

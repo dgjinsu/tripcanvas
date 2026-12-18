@@ -11,7 +11,9 @@ public enum RateLimitGroup {
     /** 사진 올리기. */
     PHOTO_UPLOAD("photo-upload"),
     /** 로그인 없이 부르는 초대 확인과 입장. */
-    INVITE("invite");
+    INVITE("invite"),
+    /** 붙여 넣은 글에서 AI로 장소 이름 뽑기. 부를 때마다 Anthropic API 요금이 든다(결정 0081). */
+    PLACE_EXTRACT("place-extract");
 
     private final String label;
 

@@ -23,6 +23,7 @@ import type { LatLng } from "../geo/latLng";
 import { PhotoPick, PhotoReviewStep } from "./PhotoStep";
 import {
   isRowReady,
+  NO_PLACES_FOUND,
   rowTitle,
   urlHost,
   type PasteReview,
@@ -49,6 +50,7 @@ const CHOICES_SHOWN = 5;
  * 붙여넣기로 후보 모으기(F-11, 시안 W21-Paste, W22-PasteReview).
  * 링크와 장소 이름을 줄마다 받아 장소를 찾고, 사람이 확인한 줄만 후보 핀으로 넣는다.
  * 찾은 장소의 이름과 주소는 화면 메모리에만 있다(결정 0007).
+ * 서버에 AI가 켜져 있으면 대화나 블로그 글에서 장소 이름을 뽑는 단추도 보인다(결정 0081).
  * 아래의 `사진으로 넣기`는 사진의 찍은 위치로 직접 핀 후보를 넣는다(결정 0076).
  */
 export function PastePanel({
@@ -59,6 +61,7 @@ export function PastePanel({
   pinnedByPlace,
   pinIds,
   summary,
+  aiExtract = null,
   onAdd,
   onStartPlacing,
   onFocusPlace,
@@ -71,6 +74,8 @@ export function PastePanel({
   /** 글 붙여넣기를 쓸 수 있는지. 견본 여행에서는 사진으로 넣기만 된다(결정 0068) */
   textAvailable?: boolean;
   review: PasteReview;
+  /** AI로 장소 이름 뽑기를 쓸 수 있으면 한 번에 보낼 수 있는 글자 수. null이면 단추를 그리지 않는다 */
+  aiExtract?: { maxLength: number } | null;
   /** 줄마다 처음 고를 카테고리. 숙소 비교에서 열면 숙소다(F-13) */
   category?: Category;
   /** 이미 핀이 된 장소. 장소 id → 핀 id */
@@ -122,7 +127,12 @@ export function PastePanel({
       ) : (
         <>
           {textAvailable ? (
-            <InputStep state={state} review={review} category={category} />
+            <InputStep
+              state={state}
+              review={review}
+              category={category}
+              aiExtract={aiExtract}
+            />
           ) : (
             <TextUnavailable />
           )}
@@ -153,22 +163,32 @@ function InputStep({
   state,
   review,
   category,
+  aiExtract,
 }: {
   state: PasteState;
   review: PasteReview;
   category: Category;
+  aiExtract: { maxLength: number } | null;
 }) {
   const id = useId();
   const [text, setText] = useState("");
   const problem = pasteProblem(text);
   const count = countPastedCandidates(text);
   const loading = state.phase === "loading";
+  const aiTooLong = aiExtract !== null && text.length > aiExtract.maxLength;
+  const aiReady = aiExtract !== null && text.trim() !== "" && !aiTooLong;
   const message =
     problem === "tooLong"
       ? `한 번에 ${PASTE_TEXT_MAX.toLocaleString("ko-KR")}자까지 붙여 넣을 수 있어요.`
       : problem === "tooMany"
-        ? `한 번에 ${PASTE_CANDIDATE_MAX}개까지 넣을 수 있어요. 나눠서 붙여 넣어 주세요.`
+        ? aiReady
+          ? `한 번에 ${PASTE_CANDIDATE_MAX}개까지 넣을 수 있어요. 대화나 글이면 'AI로 장소 뽑기'를 눌러 주세요.`
+          : `한 번에 ${PASTE_CANDIDATE_MAX}개까지 넣을 수 있어요. 나눠서 붙여 넣어 주세요.`
         : null;
+  const aiMessage =
+    aiExtract !== null && aiTooLong
+      ? `AI로 뽑을 글은 ${aiExtract.maxLength.toLocaleString("ko-KR")}자까지예요.`
+      : null;
 
   return (
     <form
@@ -199,6 +219,8 @@ function InputStep({
       <div id={`${id}-help`} className="paste-help">
         <span className="faint">
           지도·숙소·블로그 링크와 장소 이름 목록을 받아요.
+          {aiExtract !== null &&
+            " 단톡방 대화나 블로그 글은 'AI로 장소 뽑기'를 눌러요. 그때는 글이 AI(Anthropic)로 가요."}
         </span>
         <span className={message ? "field-error" : "faint"}>
           {count}/{PASTE_CANDIDATE_MAX}개 ·{" "}
@@ -206,17 +228,38 @@ function InputStep({
           {PASTE_TEXT_MAX.toLocaleString("ko-KR")}자
         </span>
         {message && <span className="field-error">{message}</span>}
+        {aiMessage && <span className="field-error">{aiMessage}</span>}
       </div>
       {state.error !== null && (
-        <Notice tone="warn">{errorMessage(state.error)}</Notice>
+        <Notice tone="warn">
+          {state.error === NO_PLACES_FOUND
+            ? "글에서 장소 이름을 찾지 못했어요. 장소 이름을 한 줄에 하나씩 붙여 넣어 주세요."
+            : errorMessage(state.error)}
+        </Notice>
       )}
-      <button
-        type="submit"
-        className="btn primary"
-        disabled={problem !== null || loading}
-      >
-        {loading ? "링크를 읽는 중이에요" : "확인하기"}
-      </button>
+      <div className="row paste-submit">
+        <button
+          type="submit"
+          className="btn primary"
+          disabled={problem !== null || loading}
+        >
+          {loading && state.source === "paste"
+            ? "링크를 읽는 중이에요"
+            : "확인하기"}
+        </button>
+        {aiExtract !== null && (
+          <button
+            type="button"
+            className="btn"
+            disabled={!aiReady || loading}
+            onClick={() => review.submitExtract(text, category)}
+          >
+            {loading && state.source === "ai"
+              ? "AI가 장소를 찾는 중이에요"
+              : "AI로 장소 뽑기"}
+          </button>
+        )}
+      </div>
     </form>
   );
 }
@@ -252,7 +295,9 @@ function ReviewStep({
   return (
     <>
       <p className="sub">
-        {state.rows.length}줄을 찾았어요. 확인한 줄만 후보로 넣어요.
+        {state.source === "ai"
+          ? `AI가 글에서 ${state.rows.length}곳의 이름을 뽑았어요. 맞는 곳만 체크해 주세요.`
+          : `${state.rows.length}줄을 찾았어요. 확인한 줄만 후보로 넣어요.`}
       </p>
       {summary && <Notice tone="ok">{summary}</Notice>}
       <ul className="paste-rows" aria-label="붙여 넣은 줄">

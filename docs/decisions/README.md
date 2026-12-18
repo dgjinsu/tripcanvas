@@ -80,6 +80,7 @@
 | [0075](0075-comment-mentions-inside-text.md) | 댓글에서 부른 사람은 글 안에 참여자 id로 담고, 이름은 그릴 때 찾는다 | 2026-12-18 |
 | [0076](0076-photo-location-candidates-in-browser.md) | 사진 위치로 후보 넣기는 브라우저에서 EXIF만 읽고, 사진은 어디에도 보내지 않는다 | 2026-12-18 |
 | [0080](0080-lodging-walk-radius-circles.md) | 숙소 비교를 연 동안 숙소 둘레에 "걸어서 15분" 직선 반경 원을 그린다 | 2026-12-18 |
+| [0081](0081-ai-place-extract-names-only.md) | 대화·블로그 글에서 AI로 장소 이름만 뽑고, 글에 있는 말만 받는다 | 2026-12-18 |
 
 ## 쓰는 방법
 
