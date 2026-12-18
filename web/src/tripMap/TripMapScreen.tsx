@@ -60,6 +60,7 @@ import {
   setPinDay,
   unconfirmPin,
 } from "../collab/route";
+import { restorePin } from "../collab/deletedPins";
 import { setDayStart, setPinArriveAt, setPinStay } from "../collab/schedule";
 import { reorderDay } from "../collab/tidy";
 import { createTripUndo } from "../collab/undo";
@@ -187,6 +188,8 @@ import { PinCard } from "./PinCard";
 import { PinComments } from "./PinComments";
 import { PinPageLoader } from "./PinPageLoader";
 import { SearchBox } from "./SearchBox";
+import { DeletedPanel } from "./DeletedPanel";
+import { deletedLabel } from "./deletedViews";
 import { NewsBell } from "./NewsBell";
 import { readNews } from "./newsEvents";
 import { NewsPanel } from "./NewsPanel";
@@ -219,6 +222,7 @@ import { scheduleInput } from "./scheduleViews";
 import {
   createDayStartsStore,
   createLodgingStore,
+  createDeletedPinsStore,
   createExpensesStore,
   createPackingStore,
   createPinsStore,
@@ -276,6 +280,8 @@ type Panel =
   | { type: "decisions" }
   /** 새 소식(결정 0067) */
   | { type: "news" }
+  /** 지운 장소(결정 0078) */
+  | { type: "deleted" }
   | null;
 
 /** 지도를 처음 맞출 때 핀 둘레에 둘 여백(px) */
@@ -376,6 +382,8 @@ export function TripMapScreen({
   const [commentDrafts] = useState(createCommentDrafts);
   const [packingStore] = useState(() => createPackingStore(doc));
   const [expensesStore] = useState(() => createExpensesStore(doc));
+  // 지운 장소(결정 0078). 누가 지웠든 모아 보고 되살린다.
+  const [deletedStore] = useState(() => createDeletedPinsStore(doc));
   // 붙여넣기(F-11). 패널을 닫아도 확인 중인 줄을 지킨다.
   const [pasteReview] = useState(() =>
     createPasteReview({
@@ -428,6 +436,10 @@ export function TripMapScreen({
   const expenses = useSyncExternalStore(
     expensesStore.subscribe,
     expensesStore.getSnapshot,
+  );
+  const deletedPins = useSyncExternalStore(
+    deletedStore.subscribe,
+    deletedStore.getSnapshot,
   );
   const route = useSyncExternalStore(
     routeStore.subscribe,
@@ -657,6 +669,7 @@ export function TripMapScreen({
         voters.map((v) => v.participantId),
       ),
       ...[...comments.values()].flatMap((list) => list.map((c) => c.by)),
+      ...deletedPins.map((pin) => pin.by),
       ...packingPeople(packing),
       ...ledgerPeople(expenses),
       ...remote.participantIds,
@@ -674,6 +687,7 @@ export function TripMapScreen({
     pins,
     votes,
     comments,
+    deletedPins,
     lodging,
     packing,
     expenses,
@@ -1369,9 +1383,10 @@ export function TripMapScreen({
         comments,
         lodging,
         packing: readPackingChecks(doc, packing),
+        deleted: deletedPins.map((pin) => ({ pin, label: deletedLabel(pin) })),
         meId,
       }),
-    [doc, pins, votes, comments, lodging, packing, meId],
+    [doc, pins, votes, comments, lodging, packing, deletedPins, meId],
   );
   const news = useNews({
     tripId: trip.id,
@@ -2345,6 +2360,30 @@ export function TripMapScreen({
               news.onVisit();
               setPanel({ type: "packing" });
             }}
+            onDeleted={() => {
+              news.onVisit();
+              setPanel({ type: "deleted" });
+            }}
+            onClose={() => setPanel(null)}
+          />
+        </FocusPanel>
+      )}
+      {panel?.type === "deleted" && (
+        <FocusPanel focus={panelFocus} label="지운 장소" className="wide">
+          {panelStatus}
+          <DeletedPanel
+            pins={deletedPins}
+            ready={docReady}
+            participants={participants}
+            canEdit={canEdit}
+            synced={state.status === "synced"}
+            onRestore={(pinId) =>
+              restorePin(doc, pinId, {
+                origin: undo.origin,
+                dayCount: totalDays,
+              })
+            }
+            onShow={showPin}
             onClose={() => setPanel(null)}
           />
         </FocusPanel>
@@ -2459,7 +2498,7 @@ export function TripMapScreen({
             }
             focusTime={panel.time}
             onDelete={() => {
-              deletePin(doc, selectedPin.id, undo.origin);
+              deletePin(doc, selectedPin.id, ctx);
               setPanel(null);
             }}
             onClose={() => setPanel(null)}

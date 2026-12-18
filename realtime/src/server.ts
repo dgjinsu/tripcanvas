@@ -444,6 +444,7 @@ export async function recheckConnections(
 /**
  * 여행 문서면 핀 수를 센다(결정 0010). 여행 문서가 아니면 null이다.
  * 투표로 정할 자리는 장소가 아니라서 세지 않는다(결정 0062).
+ * 지운 장소 기록(`deletedPins`, 결정 0078)은 `pins` 밖에 있어서 세지 않는다.
  */
 export function tripSummaryOf(
   documentName: string,

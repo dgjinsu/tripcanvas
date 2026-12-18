@@ -787,7 +787,7 @@ describe("여행 지도 화면", () => {
     const [pin] = readPins(doc);
     const other = createTripUndo(doc);
     act(() => {
-      deletePin(doc, pin!.id, other.origin);
+      deletePin(doc, pin!.id, { participantId: "u1", origin: other.origin });
     });
     expect(screen.queryByLabelText("이름")).toBeNull();
     act(() => {
@@ -935,7 +935,7 @@ describe("투표와 확정 (F-12)", () => {
     const search = screen.getByRole("searchbox", { name: "장소 검색" });
     act(() => search.focus());
     act(() => {
-      deletePin(doc, id, "remote");
+      deletePin(doc, id, { participantId: "u1", origin: "remote" });
     });
     await act(() => Promise.resolve());
     expect(screen.queryByRole("group", { name: "핀 카드" })).toBeNull();

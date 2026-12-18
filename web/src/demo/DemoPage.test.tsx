@@ -189,6 +189,10 @@ describe("견본 여행", () => {
     expect(screen.getByText("3개가 남았어요.")).toBeTruthy();
     await click("준비물");
     expect(screen.getByText("돗자리")).toBeTruthy();
+    await click(/^새 소식/);
+    await click("지운 장소 보기");
+    await click("이기대공원 되살리기");
+    expect(screen.getByText("이기대공원을 되살렸어요.")).toBeTruthy();
     await click("보드 보기");
     expect(screen.getByRole("button", { name: "지도 보기" })).toBeTruthy();
   });

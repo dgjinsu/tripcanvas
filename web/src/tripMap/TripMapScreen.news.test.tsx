@@ -7,7 +7,8 @@ import * as Y from "yjs";
 import type { Participant, Trip } from "../api/endpoints";
 import { addComment } from "../collab/comments";
 import { addPackingItem, setPacked } from "../collab/packing";
-import { createDroppedPin } from "../collab/pins";
+import { confirmPin } from "../collab/route";
+import { createDroppedPin, deletePin, readPin } from "../collab/pins";
 import { vote } from "../collab/votes";
 import { setPresenceField } from "../presence/awareness";
 import type {
@@ -85,11 +86,13 @@ function setup(
     mobile = false,
     status = "synced",
     awareness = null,
+    onUnknownParticipant,
   }: {
     role?: "EDIT" | "VIEW";
     mobile?: boolean;
     status?: ConnectionState["status"];
     awareness?: TripConnection["awareness"];
+    onUnknownParticipant?: () => Promise<void>;
   } = {},
 ) {
   vi.stubGlobal("fetch", fakeFetch({}).fetch);
@@ -126,6 +129,7 @@ function setup(
           state={state}
           owner={null}
           loadMap={loadMap}
+          {...(onUnknownParticipant ? { onUnknownParticipant } : {})}
         />
       </MemoryRouter>
     );
@@ -420,5 +424,96 @@ describe("새 소식", () => {
     expect(vi.mocked(readNews).mock.calls.length).toBe(calls);
     cleanup();
     destroyAwareness(mine!, other!);
+  });
+
+  describe("지운 장소(결정 0078)", () => {
+    /** 진수가 Day 3 동선의 장소를 지웠다. 준호의 표가 있었다 */
+    const deleted = (doc: Y.Doc) =>
+      act(() => {
+        createDroppedPin(
+          doc,
+          { position: { lat: 35.1, lng: 129 }, name: "이기대공원" },
+          { participantId: "p-owner", origin: PEER, newId: () => "p1" },
+        );
+        confirmPin(doc, "p1", 3, { participantId: "p-owner", origin: PEER });
+        vote(doc, "p1", "p-junho", PEER);
+        deletePin(doc, "p1", { participantId: "p-owner", origin: PEER });
+      });
+    const deletedPanel = () =>
+      within(screen.getByRole("group", { name: "지운 장소" }));
+
+    it("새 소식의 지운 줄을 누르면 지운 장소가 열리고, 되살리면 같은 핀이 돌아와 카드를 연다", async () => {
+      const doc = new Y.Doc();
+      visitOnce(doc);
+      deleted(doc);
+      const { user } = setup(doc);
+      await user.click(bell());
+      await user.click(
+        panel().getByRole("button", { name: /진수.*이기대공원을 지웠어요/ }),
+      );
+      const list = deletedPanel();
+      expect(list.getByText("이기대공원")).toBeTruthy();
+      expect(list.getByText(/진수가 지웠어요/)).toBeTruthy();
+      expect(list.getByText("Day 3 동선 · 표 1")).toBeTruthy();
+
+      await user.click(
+        list.getByRole("button", { name: "이기대공원 되살리기" }),
+      );
+      expect(readPin(doc, "p1")?.name).toBe("이기대공원");
+      expect(list.getByRole("status").textContent).toContain(
+        "이기대공원을 되살렸어요.",
+      );
+      expect(list.queryByText("Day 3 동선 · 표 1")).toBeNull();
+      await user.click(list.getByRole("button", { name: "카드 보기" }));
+      expect(screen.getByRole("group", { name: "핀 카드" })).toBeTruthy();
+    });
+
+    it("보기 권한이면 목록만 보여 준다", async () => {
+      const doc = new Y.Doc();
+      deleted(doc);
+      const before = Y.encodeStateAsUpdate(doc);
+      const { user } = setup(doc, { role: "VIEW" });
+      await user.click(bell());
+      await user.click(panel().getByRole("button", { name: "지운 장소 보기" }));
+      expect(deletedPanel().getByText("이기대공원")).toBeTruthy();
+      expect(
+        deletedPanel().queryByRole("button", { name: /되살리기/ }),
+      ).toBeNull();
+      expect(deletedPanel().getByText(/보기 전용이라/)).toBeTruthy();
+      expect(Y.encodeStateAsUpdate(doc)).toEqual(before);
+    });
+
+    it("서버와 맞추기 전에는 되살리기를 누를 수 없다", async () => {
+      const doc = new Y.Doc();
+      deleted(doc);
+      const before = Y.encodeStateAsUpdate(doc);
+      const { user } = setup(doc, { status: "disconnected" });
+      await user.click(bell());
+      await user.click(panel().getByRole("button", { name: "지운 장소 보기" }));
+      const button = deletedPanel().getByRole("button", {
+        name: "이기대공원 되살리기",
+      });
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+      expect(
+        deletedPanel().getByText("연결되면 되살릴 수 있어요."),
+      ).toBeTruthy();
+      await user.click(button);
+      expect(Y.encodeStateAsUpdate(doc)).toEqual(before);
+    });
+
+    it("목록에 없는 사람이 지웠으면 참여자 목록을 다시 받는다", () => {
+      const doc = new Y.Doc();
+      act(() => {
+        createDroppedPin(
+          doc,
+          { position: { lat: 35.1, lng: 129 }, name: "이기대공원" },
+          { participantId: "p-owner", origin: PEER, newId: () => "p1" },
+        );
+        deletePin(doc, "p1", { participantId: "p-new", origin: PEER });
+      });
+      const onUnknownParticipant = vi.fn(() => Promise.resolve());
+      setup(doc, { onUnknownParticipant });
+      expect(onUnknownParticipant).toHaveBeenCalledTimes(1);
+    });
   });
 });

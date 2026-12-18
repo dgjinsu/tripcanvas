@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { isLatLng, type LatLng } from "../geo/latLng";
+import { snapshotPin, staleRecords } from "./deletedRecord";
 import {
   commentKeyPrefix,
   slotPickPrefix,
@@ -671,24 +672,41 @@ export function movePin(
 
 // --- 지우기 ---
 
+/** 핀을 지우는 사람. 지운 기록에 남긴다(결정 0078) */
+export interface DeleteContext {
+  participantId: string;
+  origin: WriteOrigin;
+  now?: () => number;
+}
+
 /**
  * 핀과 그 핀의 동선 항목, 숙소 확정, 표, 댓글을 한 트랜잭션에서 지운다. 되돌리면 모두 돌아온다.
+ * 같은 트랜잭션에서 지운 것을 `deletedPins`에 한 값으로 남기고, 30일 지났거나 200개를 넘은 기록을 버린다(결정 0078).
  * 동시에 다른 사람이 그 핀에 쓴 항목은 남는다(고아). 읽는 쪽이 readPin으로 걸러 낸다.
  * 핀이 없거나 값이 Y.Map이 아니면 false고 아무것도 지우지 않는다.
  */
 export function deletePin(
   doc: Y.Doc,
   pinId: string,
-  origin: WriteOrigin,
+  ctx: DeleteContext,
 ): boolean {
-  const { pins, stops, votes, lodging, comments, slotPicks } = tripMaps(doc);
+  if (ctx.participantId === "") {
+    throw new RangeError("participantId: 비어 있다");
+  }
+  const maps = tripMaps(doc);
+  const { pins, stops, votes, lodging, comments, slotPicks, deletedPins } =
+    maps;
   // Y.Map이 아닌 값은 핀이 아니므로 지우지 않는다. 그것을 가리키는 항목은 읽는 쪽이 고아로 거른다.
-  if (pinMapOf(doc, pinId) === null) {
+  const pinMap = pinMapOf(doc, pinId);
+  if (pinMap === null) {
     return false;
   }
+  const now = ctx.now ? ctx.now() : Date.now();
   const votePrefix = voteKeyPrefix(pinId);
   const commentPrefix = commentKeyPrefix(pinId);
   doc.transact(() => {
+    // 지우기 전에 모은다. 지운 것과 같은 것을 담아야 되살릴 때 그대로 돌아온다.
+    const record = snapshotPin(maps, pinId, pinMap, ctx.participantId, now);
     pins.delete(pinId);
     // 동선 항목은 핀 id가 키다(결정 0021).
     if (stops.has(pinId)) {
@@ -724,6 +742,11 @@ export function deletePin(
         }
       }
     }
-  }, origin);
+    // 기록은 한 값으로 통째로 쓴다. 핀 id마다 맵을 두지 않는다(원칙 4).
+    deletedPins.set(pinId, record);
+    for (const key of staleRecords(maps, now)) {
+      deletedPins.delete(key);
+    }
+  }, ctx.origin);
   return true;
 }
