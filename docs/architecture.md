@@ -78,6 +78,8 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 | 여행 요약 | 여행 id, 핀 수, 갱신 시각 | PostgreSQL. 실시간 서버가 저장할 때 쓰고 API 서버는 읽기만 한다 | 아니오 |
 | 사진 정리 할 일 | 지운 여행 id, 지운 시각, 파일을 지울 시각, 사진 크기의 합 | PostgreSQL `trip_photo_cleanup`. 파일을 지우면 행도 지운다([결정 0042](decisions/0042-trip-photo-cleanup-and-backup.md)) | 아니오 |
 | 길찾기 호출 수 | 날짜(한국 시각), 종류, 횟수 | PostgreSQL `route_call_count`. 좌표와 걸리는 시간은 넣지 않는다([결정 0050](decisions/0050-travel-time-kakao-route-daily-cap.md)) | 아니오 |
+| 여행 기록 | 여행 id, 링크 토큰, 요약(JSON), 만든·고친 시각 | PostgreSQL `trip_recap`. 여행마다 한 줄이다. 링크를 끄면 줄을 지운다([결정 0082](decisions/0082-trip-recap-saved-summary-link.md)) | 아니오 |
+| 여행 기록 사진 | 여행 id, 사진 id, 차례 | PostgreSQL `trip_recap_photo`. 링크로 내줄 사진만 적는다 | 아니오 |
 | 링크 미리보기 | 주소, 제목, 설명, 사진 주소, 읽은 시각 | PostgreSQL `link_preview` (하루 보관, [결정 0022](decisions/0022-link-preview-db-cache-and-separate-place-search.md)) | 아니오 |
 | 커서·보는 지도 | 위도·경도, 지도가 움직인 이유, 선택한 핀 | 서버 메모리만 | 예 |
 
@@ -114,6 +116,8 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `preview` | `POST /api/trips/{id}/candidates/preview` | 40번, 1분에 4번씩 | 150번, 1분에 12번씩 |
 | `photo-upload` | `POST /api/trips/{id}/photos` | 120번, 1분에 30번씩 | 600번, 1분에 60번씩 |
 | `invite` | `GET /api/invites/{code}`, `POST /api/invites/{code}/join` | 세지 않는다 | 120번, 1분에 60번씩 |
+| `recap` | `GET /api/recaps/{token}` | 세지 않는다 | 120번, 1분에 60번씩 |
+| `recap-photo` | `GET /api/recaps/{token}/photos/{photoId}` | 세지 않는다 | 600번, 1분에 240번씩 |
 
 - 앞의 수는 한꺼번에 부를 수 있는 횟수다. 쓰면 줄고, 시간이 지나면 다시 찬다.
 - 사람은 참여자 토큰의 참여자다. 주소는 접속한 IP다. IPv6는 앞 64비트로 센다.
@@ -293,6 +297,42 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 415 | `UNSUPPORTED_PHOTO` | JPEG, PNG, WebP가 아닐 때 |
 | 502 | `STORAGE_UNAVAILABLE` | 파일 저장소가 실패하거나 답하지 않을 때, 저장소 값(`S3_*`)이 비었을 때 |
 
+### 2단계: 여행 기록
+
+여행의 일정과 고른 사진을 로그인 없이 보는 링크로 나눈다. 정한 내용은 [결정 0082](decisions/0082-trip-recap-saved-summary-link.md)에 있다.
+
+| 요청 | 인증 | 하는 일 |
+| --- | --- | --- |
+| `GET /api/trips/{id}/recap` | 세션(만든 사람) | 링크 상태. 꺼져 있으면 `token`과 `updatedAt`이 `null`이다 |
+| `PUT /api/trips/{id}/recap` | 세션(만든 사람) + CSRF | 기록을 올린다. 꺼져 있으면 새 토큰으로 켜고, 켜져 있으면 토큰은 두고 내용과 사진만 바꾼다. 링크 상태를 돌려준다 |
+| `DELETE /api/trips/{id}/recap` | 세션(만든 사람) + CSRF | 링크를 끈다. 기록과 사진 줄을 지운다. 204 |
+| `GET /api/recaps/{token}` | 없음 | 기록 한 장 |
+| `GET /api/recaps/{token}/photos/{photoId}` | 없음 | 기록에 고른 사진 파일 |
+
+| 이름 | 모양 |
+| --- | --- |
+| 링크 상태 | `{ "token", "updatedAt", "photoIds" }` |
+| 올리는 기록 | `{ "days": [Day], "people": [이름] 또는 null }`. Day는 1~30개, 이름은 10개·30자까지 |
+| Day | `{ "number", "stops": [간 곳], "night": 묵은 곳 또는 null }`. 번호는 여행 기간 안이고 겹치지 않는다. 간 곳은 Day마다 60곳, 모두 300곳까지 |
+| 간 곳 | `{ "name", "visit", "memo", "kakaoPlaceId", "lat", "lng", "photoIds" }`. 이름 100자, 방문 시각 20자, 메모 500자까지. `kakaoPlaceId`는 숫자만이다. 위치는 둘 다 있거나 둘 다 없다 |
+| 묵은 곳 | `{ "name", "kakaoPlaceId", "lat", "lng" }` |
+| 기록 한 장 | `{ "title", "startDate", "endDate", "region", "days", "people", "updatedAt" }`. 제목, 기간, 지역은 지금 여행의 값이다 |
+
+- **사진:** `photoIds`는 이 여행에 올린 사진이어야 한다. 기록 전체에서 서로 다른 사진 12장까지다. 공개 사진 주소는 고른 사진만 내준다.
+- **모르는 필드:** 저장하지 않고 버린다.
+- **토큰:** 무작위 43자다. 화면은 `{주소}/recap/{토큰}`으로 링크를 만든다. 꼴이 틀리거나, 없거나, 끈 토큰은 모두 404다.
+- **공개 응답의 머리글:** `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow, noarchive`. 사진은 사진 받기와 같은 `Content-Security-Policy: default-src 'none'; sandbox`도 붙는다.
+- **카카오 값:** 기록에 카카오에서 받은 이름과 좌표는 없다. 좌표는 사람이 찍은 직접 핀의 것만 있다([결정 0007](decisions/0007-kakao-place-store-id-only.md)).
+
+| 상태 | `code` | 언제 |
+| --- | --- | --- |
+| 400 | `VALIDATION` | 기록의 모양이 틀릴 때, 다른 여행의 사진을 넣었을 때, 사진이 12장을 넘을 때 |
+| 401 | `UNAUTHORIZED` | 세션 요청에 로그인하지 않았을 때 |
+| 403 | `FORBIDDEN` | 내가 만든 여행이 아닐 때. CSRF 토큰이 없을 때 |
+| 404 | `NOT_FOUND` | 여행이 없을 때. 공개 요청의 토큰이 없거나 꺼졌을 때, 고르지 않은 사진일 때 |
+| 429 | `TOO_MANY_REQUESTS` | 한 주소가 많이 불렀을 때('호출 제한') |
+| 502 | `STORAGE_UNAVAILABLE` | 사진 저장소가 실패할 때 |
+
 ### 2단계: 이동 시간
 
 카카오 길찾기를 대신 부른다. 정한 내용은 [결정 0050](decisions/0050-travel-time-kakao-route-daily-cap.md)에 있다.
@@ -350,7 +390,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `/api`, `/oauth2`, `/login/oauth2` | API 서버(8080) | Vite 프록시 | Nginx |
 | `/realtime` | 실시간 서버(1234), WebSocket | Vite 프록시 | Nginx |
 
-화면의 경로는 `/`(첫 화면과 내 여행 목록), `/trips/{여행 id}`(여행), `/join/{초대 코드}`(입장), `/share`(휴대폰의 공유하기로 받은 링크를 후보로 넣기), `/demo`(견본 여행)다. `/demo`는 API 서버와 실시간 서버를 부르지 않는다([결정 0068](decisions/0068-demo-trip-in-browser-memory.md)). `/share`는 설치한 앱이 공유 목록에서 `/share?title=...&text=...&url=...`로 연다. 주소에 공유한 글이 들어 있어서 Nginx가 접근 로그에 남기지 않는다([결정 0039](decisions/0039-web-share-target-without-service-worker.md)). 다른 경로와 없는 여행은 없는 페이지를 보여 준다.
+화면의 경로는 `/`(첫 화면과 내 여행 목록), `/trips/{여행 id}`(여행), `/join/{초대 코드}`(입장), `/share`(휴대폰의 공유하기로 받은 링크를 후보로 넣기), `/demo`(견본 여행), `/recap/{토큰}`(로그인 없이 보는 여행 기록)다. `/demo`는 API 서버와 실시간 서버를 부르지 않는다([결정 0068](decisions/0068-demo-trip-in-browser-memory.md)). `/share`는 설치한 앱이 공유 목록에서 `/share?title=...&text=...&url=...`로 연다. 주소에 공유한 글이 들어 있어서 Nginx가 접근 로그에 남기지 않는다([결정 0039](decisions/0039-web-share-target-without-service-worker.md)). `/recap/{토큰}`은 API 서버가 저장한 요약만 읽고 실시간 서버에 잇지 않는다. Nginx가 접근 로그의 토큰을 가리고, 검색 엔진과 Referer를 막는 머리글을 붙인다([결정 0082](decisions/0082-trip-recap-saved-summary-link.md)). 다른 경로와 없는 여행은 없는 페이지를 보여 준다.
 
 ## 링크 미리보기
 
@@ -389,6 +429,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
   - API 서버가 10분마다 때가 된 여행의 `trips/{여행 id}/` 아래를 지우고 줄을 없앤다. 실패하면 줄이 남아 다시 한다.
   - 여행을 지운 뒤 1시간을 기다린다. 지우기와 겹쳐 늦게 들어온 파일까지 지우고, 백업이 사진을 다 받게 한다.
 - 핀 페이지에서 뺀 사진은 지우지 않는다. 되돌리면 같은 주소로 돌아온다(결정 0034).
+- 여행 기록에 고른 사진만 로그인 없이 볼 수 있다(`/api/recaps/{토큰}/photos/{사진 id}`). 링크를 끄면 바로 막힌다([결정 0082](decisions/0082-trip-recap-saved-summary-link.md)).
 
 ## 배포
 
