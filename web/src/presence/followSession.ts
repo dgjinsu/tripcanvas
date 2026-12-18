@@ -69,7 +69,7 @@ export interface MapMoves {
   showRegion: (position: LatLng, level: number) => void;
   /** 핀이 모두 보이게 맞춘다 */
   toAll: (positions: readonly LatLng[], padding?: FitPadding) => void;
-  /** 고른 Day의 핀이 보이게 맞춘다 */
+  /** 고른 Day나 묶음(결정 0074)의 핀이 보이게 맞춘다. 맞춘 자리는 남에게 보내지 않는다 */
   toDay: (positions: readonly LatLng[], padding?: FitPadding) => void;
   /** 핀이 아닌 카카오 장소로 옮긴다 */
   toPlace: (position: LatLng, level: number, padding?: FitPadding) => void;

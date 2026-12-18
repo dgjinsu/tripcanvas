@@ -75,7 +75,11 @@
 | [0070](0070-whole-trip-in-docked-panel.md) | 데스크톱 왼쪽은 전체 일정을 이어 보여 주는 붙박이 패널이다 | 2026-12-17 |
 | [0071](0071-map-shows-only-picked-day.md) | 지도에 이름을 늘 적지 않고, 고른 Day만 그린다 | 2026-12-17 |
 | [0072](0072-pin-card-shows-values-first.md) | 핀 카드는 지금 값을 먼저 보여 주고, 고르는 단추는 누를 때 연다 | 2026-12-17 |
+| [0073](0073-list-row-links-map-pin.md) | 목록 줄과 지도 핀을 마우스와 누르기로 잇는다 | 2026-12-18 |
+| [0074](0074-cluster-overlapping-candidates.md) | `전체`와 `후보`에서 겹치는 후보 핀을 숫자 하나로 묶는다 | 2026-12-18 |
+| [0075](0075-comment-mentions-inside-text.md) | 댓글에서 부른 사람은 글 안에 참여자 id로 담고, 이름은 그릴 때 찾는다 | 2026-12-18 |
 | [0077](0077-offline-view-service-worker-and-saved-trip.md) | 오프라인 보기는 직접 쓴 서비스 워커로 앱 껍데기만 받아 두고, 여행 정보는 열 때마다 이 기기에 둔다 | 2026-12-18 |
+| [0080](0080-lodging-walk-radius-circles.md) | 숙소 비교를 연 동안 숙소 둘레에 "걸어서 15분" 직선 반경 원을 그린다 | 2026-12-18 |
 
 ## 쓰는 방법
 

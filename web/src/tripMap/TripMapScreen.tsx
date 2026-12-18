@@ -69,9 +69,12 @@ import { periodImpact } from "./periodEdit";
 import { ALL_TAB, CANDIDATES_TAB, shownTab, tripTabNumbers } from "./tabKeys";
 import { ExportDialog } from "../export/ExportDialog";
 import { isLatLng, type LatLng } from "../geo/latLng";
+import { CircleLayer } from "../map/CircleLayer";
+import type { CircleView } from "../map/mapCircles";
 import { LineLayer } from "../map/LineLayer";
 import { MapCanvas } from "../map/MapCanvas";
 import { PinLayer } from "../map/PinLayer";
+import type { PinCluster } from "../map/pinClusters";
 import { loadKakaoMap } from "../map/kakaoMapView";
 import {
   sameView,
@@ -158,13 +161,22 @@ import {
   createCommentsSeenStore,
   isUnread,
 } from "./commentsSeen";
-import { buildLodgingRows, routeCenter } from "./lodgingViews";
+import {
+  buildLodgingRows,
+  DEFAULT_LODGING_RADIUS,
+  lodgingCircles,
+  radiusMeters,
+  routeCenter,
+  type LodgingRadius,
+} from "./lodgingViews";
 import { FocusPanel } from "./FocusPanel";
 import { FollowFrame, FollowStatus } from "./FollowStatus";
 import { InviteDialog } from "./InviteDialog";
 import { TripSettingsDialog } from "./TripSettingsDialog";
 import type { OwnerTools } from "./tripManage";
 import { createPanelFocus } from "./panelFocus";
+import { createPinLink, revealLinkedRow } from "./pinLink";
+import { PinLinkContext } from "./pinLinkContext";
 import { PinCard } from "./PinCard";
 import { PinComments } from "./PinComments";
 import { PinPageLoader } from "./PinPageLoader";
@@ -281,6 +293,8 @@ const FOCUS_LEVEL = 4;
 const REGION_LEVEL = 8;
 /** 댓글이 없는 핀. 렌더마다 같은 배열이어야 읽은 표시가 다시 돌지 않는다 */
 const NO_PIN_COMMENTS: readonly PinComment[] = [];
+/** 숙소 비교를 닫았을 때의 원. 렌더마다 같은 배열이라 원 층이 다시 그리지 않는다 */
+const NO_CIRCLES: readonly CircleView[] = [];
 
 /** 되돌리기 안내를 보여 주는 시간 */
 const UNDO_NOTE_MS = 4000;
@@ -509,6 +523,11 @@ export function TripMapScreen({
   const [addDay, setAddDay] = useState<number | null>(null);
   // 숙소 비교를 여는 동안 지도에 숙소 핀만 그린다. 패널에서 끌 수 있다.
   const [onlyLodging, setOnlyLodging] = useState(true);
+  // 숙소 반경 원과 고른 숙소. 화면 상태라 문서와 접속 상태에 쓰지 않는다(결정 0080).
+  const [lodgingRadius, setLodgingRadius] = useState<LodgingRadius>(
+    DEFAULT_LODGING_RADIUS,
+  );
+  const [radiusFocus, setRadiusFocus] = useState<string | null>(null);
   const focusDay = days.some((d) => d.number === tab) ? tab : null;
   const [searchText, setSearchText] = useState("");
   const [guideClosed, setGuideClosed] = useState(false);
@@ -946,8 +965,25 @@ export function TripMapScreen({
         states: stayStates,
         center,
         comments: commentCounts,
+        radius: radiusMeters(lodgingRadius.minutes),
       }),
-    [pins, places, votes, stayStates, center, commentCounts],
+    [
+      pins,
+      places,
+      votes,
+      stayStates,
+      center,
+      commentCounts,
+      lodgingRadius.minutes,
+    ],
+  );
+  // 숙소 비교를 연 동안만 그린다. 카카오에서 받은 위치는 그리는 데만 쓴다(결정 0007).
+  const circles = useMemo(
+    () =>
+      lodgingOpen
+        ? lodgingCircles(lodgingRows, lodgingRadius, radiusFocus)
+        : NO_CIRCLES,
+    [lodgingOpen, lodgingRows, lodgingRadius, radiusFocus],
   );
   // 숙소 핀의 상태는 숙소 줄만 쓴다. 동선 줄에는 숙소가 없어 넘겨도 같다.
   const rowsFor = useCallback(
@@ -991,6 +1027,21 @@ export function TripMapScreen({
   // 일정이 길면 화면 밖의 Day에도 놓을 수 있게 카드를 민다.
   const cardRef = useRef<HTMLElement>(null);
   useEdgeScroll(cardRef, routeDrag);
+
+  // 목록 줄과 지도 핀을 잇는다(결정 0073). 이 화면은 구독하지 않는다. 핀 층과 줄만 구독한다.
+  const [pinLink] = useState(createPinLink);
+  // 지도에서 누른 핀의 줄이 목록에서 보이지 않으면 민다. 휴대폰은 카드가 시트를 덮으니 카드를 닫고 시트가 보일 때 민다.
+  const revealing = useRef<string | null>(null);
+  const listShown = !mobile || layer === "sheet";
+  useEffect(() => {
+    const id = revealing.current;
+    const card = cardRef.current;
+    if (id === null || card === null || !listShown) {
+      return;
+    }
+    revealing.current = null;
+    revealLinkedRow(card, id);
+  }, [panel, listShown]);
   const stepStop = (day: number, pinId: string, delta: -1 | 1) => {
     const step = stepNeighbors(route.days.get(day) ?? [], pinId, delta);
     if (!canEdit || step === null) {
@@ -1155,6 +1206,7 @@ export function TripMapScreen({
 
   const toggleLodging = () => {
     setOnlyLodging(true);
+    setRadiusFocus(null);
     setPanel((current) =>
       current?.type === "lodging" ? null : { type: "lodging" },
     );
@@ -1457,6 +1509,18 @@ export function TripMapScreen({
         : besideCard(cardRef.current, map.container),
     );
   };
+  // 묶음을 누르면 묶인 핀이 모두 보이게 확대한다(결정 0074). 맞춘 자리는 카카오 좌표에서 나와 보내지 않는다.
+  const openCluster = (cluster: PinCluster) => {
+    if (!map) {
+      return;
+    }
+    moveMap.toDay(
+      cluster.positions,
+      mobile
+        ? sheetFitPadding(sheet, window.innerHeight)
+        : besideCard(cardRef.current, map.container),
+    );
+  };
   const focusSearch = () => {
     if (mobile) {
       setSearchOpen(true);
@@ -1693,13 +1757,24 @@ export function TripMapScreen({
         >
           {(view) => (
             <>
+              <CircleLayer map={view} circles={circles} />
               <LineLayer map={view} lines={lines} />
               <PinLayer
                 map={view}
                 pins={views}
+                onOpenCluster={focusDay === null ? openCluster : undefined}
+                linked={pinLink}
                 onSelect={(id) => {
                   if (!isPreviewPinId(id) && id !== CENTER_PIN_ID) {
+                    revealing.current = id;
                     openPin(id);
+                  }
+                }}
+                onHover={(id, on) => {
+                  if (on) {
+                    pinLink.enter(id);
+                  } else {
+                    pinLink.leave(id);
                   }
                 }}
                 {...dragHandlers}
@@ -1744,122 +1819,125 @@ export function TripMapScreen({
         {mobile && todayNumber !== null && (
           <TodaySwitch mode={sheetMode} onMode={setSheetMode} />
         )}
-        <TripTabs
-          days={days}
-          today={showToday ? renderToday : null}
-          selected={tab}
-          onSelect={chooseTab}
-          dropTarget={routeDrag?.target ?? null}
-          candidates={
-            <CandidatesTab
-              candidates={candidateRows}
-              unscheduled={unscheduledRows}
-              selectedId={selectedId}
-              participants={participants}
-              meId={meId}
-              canEdit={canEdit}
-              onSelect={showPin}
-              onRetry={retryRow}
-              onVote={(row, on) => voteRow(row.id, on)}
-              {...(canEdit && !mobile
-                ? {
-                    unscheduledGrip: (row: PinRow) => (
-                      <span
-                        className={
-                          routeDrag?.pinId === row.id
-                            ? "route-grip dragging"
-                            : "route-grip"
-                        }
-                        aria-hidden="true"
-                        {...grip(row.id, row.label)}
-                      >
-                        <GripIcon />
-                      </span>
-                    ),
-                  }
-                : {})}
-            />
-          }
-          candidateCount={candidateRows.length}
-          renderAll={() => (
-            <TripOverview
-              days={days.map(dayData)}
-              travelTimes={travelTimes}
-              onDay={chooseTab}
-              onStep={stepStop}
-              renderAdd={renderAdd}
-              {...routeProps}
-            />
-          )}
-          renderDay={(day) => {
-            const { rows, start, end, legs, segments, schedule } = dayData(day);
-            return (
-              <>
-                {mobile && (
-                  <p className="sheet-summary">
-                    {daySummary({
-                      day: day.number,
-                      date: formatDate(day.date),
-                      places: rows.length,
-                      meters: knownMeters(legs),
-                    })}
-                  </p>
-                )}
-                <DayTravel store={travelTimes} segments={segments}>
-                  {(travel) => (
-                    <DaySchedule
-                      key={day.number}
-                      input={schedule}
-                      timeOf={travel.timeOf}
-                      canEdit={canEdit}
-                      onStart={(minutes) =>
-                        setDayStart(doc, day.number, minutes, undo.origin)
-                      }
-                    >
-                      {(times) => (
-                        <DayRoute
-                          {...routeProps}
-                          times={times}
-                          day={day.number}
-                          rows={rows}
-                          start={start}
-                          end={end}
-                          legs={legs}
-                          travel={travel}
-                          color={dayColor(day.number)}
-                          onStep={(pinId, delta) =>
-                            stepStop(day.number, pinId, delta)
+        <PinLinkContext value={pinLink}>
+          <TripTabs
+            days={days}
+            today={showToday ? renderToday : null}
+            selected={tab}
+            onSelect={chooseTab}
+            dropTarget={routeDrag?.target ?? null}
+            candidates={
+              <CandidatesTab
+                candidates={candidateRows}
+                unscheduled={unscheduledRows}
+                selectedId={selectedId}
+                participants={participants}
+                meId={meId}
+                canEdit={canEdit}
+                onSelect={showPin}
+                onRetry={retryRow}
+                onVote={(row, on) => voteRow(row.id, on)}
+                {...(canEdit && !mobile
+                  ? {
+                      unscheduledGrip: (row: PinRow) => (
+                        <span
+                          className={
+                            routeDrag?.pinId === row.id
+                              ? "route-grip dragging"
+                              : "route-grip"
                           }
-                        />
-                      )}
-                    </DaySchedule>
+                          aria-hidden="true"
+                          {...grip(row.id, row.label)}
+                        >
+                          <GripIcon />
+                        </span>
+                      ),
+                    }
+                  : {})}
+              />
+            }
+            candidateCount={candidateRows.length}
+            renderAll={() => (
+              <TripOverview
+                days={days.map(dayData)}
+                travelTimes={travelTimes}
+                onDay={chooseTab}
+                onStep={stepStop}
+                renderAdd={renderAdd}
+                {...routeProps}
+              />
+            )}
+            renderDay={(day) => {
+              const { rows, start, end, legs, segments, schedule } =
+                dayData(day);
+              return (
+                <>
+                  {mobile && (
+                    <p className="sheet-summary">
+                      {daySummary({
+                        day: day.number,
+                        date: formatDate(day.date),
+                        places: rows.length,
+                        meters: knownMeters(legs),
+                      })}
+                    </p>
                   )}
-                </DayTravel>
-                {canEdit && (
-                  <DayTidy
-                    key={`tidy-${day.number}`}
-                    day={day.number}
-                    dayCount={totalDays}
-                    pins={pins}
-                    route={route}
-                    lodging={lodging}
-                    dayStarts={dayStarts}
-                    places={places}
-                    onPreview={setTidyPath}
-                    onApply={(tidy) => reorderDay(doc, tidy, undo.origin)}
-                  />
-                )}
-                {renderAdd(day.number)}
-                {mobile && canEdit && rows.length > 1 && (
-                  <p className="faint">
-                    휴대폰에서는 줄을 끌어 옮길 수 없어요. 순서는 넓은 화면에서
-                    바꿔요.
-                  </p>
-                )}
-              </>
-            );
-          }}
-        />
+                  <DayTravel store={travelTimes} segments={segments}>
+                    {(travel) => (
+                      <DaySchedule
+                        key={day.number}
+                        input={schedule}
+                        timeOf={travel.timeOf}
+                        canEdit={canEdit}
+                        onStart={(minutes) =>
+                          setDayStart(doc, day.number, minutes, undo.origin)
+                        }
+                      >
+                        {(times) => (
+                          <DayRoute
+                            {...routeProps}
+                            times={times}
+                            day={day.number}
+                            rows={rows}
+                            start={start}
+                            end={end}
+                            legs={legs}
+                            travel={travel}
+                            color={dayColor(day.number)}
+                            onStep={(pinId, delta) =>
+                              stepStop(day.number, pinId, delta)
+                            }
+                          />
+                        )}
+                      </DaySchedule>
+                    )}
+                  </DayTravel>
+                  {canEdit && (
+                    <DayTidy
+                      key={`tidy-${day.number}`}
+                      day={day.number}
+                      dayCount={totalDays}
+                      pins={pins}
+                      route={route}
+                      lodging={lodging}
+                      dayStarts={dayStarts}
+                      places={places}
+                      onPreview={setTidyPath}
+                      onApply={(tidy) => reorderDay(doc, tidy, undo.origin)}
+                    />
+                  )}
+                  {renderAdd(day.number)}
+                  {mobile && canEdit && rows.length > 1 && (
+                    <p className="faint">
+                      휴대폰에서는 줄을 끌어 옮길 수 없어요. 순서는 넓은
+                      화면에서 바꿔요.
+                    </p>
+                  )}
+                </>
+              );
+            }}
+          />
+        </PinLinkContext>
       </aside>
 
       {board && (
@@ -2106,8 +2184,11 @@ export function TripMapScreen({
             canEdit={canEdit}
             hasCenter={center !== null}
             onlyLodging={onlyLodging}
+            radius={lodgingRadius}
             findStation={services.nearestStation}
             onOnlyLodging={setOnlyLodging}
+            onRadius={setLodgingRadius}
+            onFocusRow={setRadiusFocus}
             onPaste={() => openPaste("lodging")}
             onSelect={showPin}
             onRetry={(row) => {
@@ -2324,6 +2405,7 @@ export function TripMapScreen({
                 comments={pinComments}
                 isUnread={(comment) => isUnread(comment, seenComments, meId)}
                 participants={participants}
+                meId={meId}
                 canEdit={canEdit}
                 canDelete={(comment) =>
                   canEdit && canDeleteComment(comment, meId, me?.owner === true)
