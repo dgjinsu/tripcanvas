@@ -1,4 +1,5 @@
 // 새 소식 패널에 적을 글과 날짜 묶음(결정 0067). React를 가져오지 않는다.
+import { mentionText } from "../collab/mentions";
 import { withObject, withSubject } from "../text/korean";
 import { addDays, formatDate } from "../trip/days";
 import { UNKNOWN_PERSON } from "../trip/participants";
@@ -56,9 +57,16 @@ function listNames(names: readonly string[], unit: "곳" | "개"): string {
 
 function describe(
   events: NewsGroup["events"],
-  { pinName, slotTitle }: NewsNames,
+  { pinName, slotTitle, participants }: NewsNames,
 ): { text: string; detail: string | null } {
   const [first] = events;
+  const said =
+    first.text === undefined
+      ? null
+      : mentionText(
+          first.text,
+          (id) => participants.find((p) => p.id === id)?.nickname ?? null,
+        );
   const count = events.length;
   const pin = first.pinId === null ? "" : pinName(first.pinId);
   const many = count > 1;
@@ -99,7 +107,12 @@ function describe(
     case "comment":
       return {
         text: `${pin}에 ${many ? `댓글 ${count}개를` : "댓글을"} 남겼어요`,
-        detail: first.text ?? null,
+        detail: said,
+      };
+    case "mention":
+      return {
+        text: `${pin} 댓글에서 나를 ${many ? `${count}번 ` : ""}불렀어요`,
+        detail: said,
       };
     case "packing": {
       const item = first.text ?? "";
