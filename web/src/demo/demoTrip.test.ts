@@ -3,11 +3,13 @@ import * as Y from "yjs";
 import { readComments } from "../collab/comments";
 import { readDeletedPins } from "../collab/deletedPins";
 import { readLodging } from "../collab/lodging";
+import { readPackingChecks } from "../collab/packingChecks";
 import { EACH, readPacking } from "../collab/packing";
 import { readRoute } from "../collab/route";
 import { readTripPins } from "../collab/slots";
 import { readVotes } from "../collab/votes";
 import { parseDate, tripDays } from "../trip/days";
+import { readNews } from "../tripMap/newsEvents";
 import { demoTrip, DEMO_PARTICIPANTS, ME, seedDemo } from "./demoTrip";
 
 const NOW = Date.parse("2026-12-17T12:00:00+09:00");
@@ -110,7 +112,7 @@ describe("견본 여행의 내용", () => {
 
   it("표, 댓글, 준비물에 나오는 사람은 모두 참여자다", () => {
     const comments = [...readComments(doc).values()].flat();
-    expect(comments).toHaveLength(4);
+    expect(comments).toHaveLength(5);
     const packing = readPacking(doc);
     expect(packing.map(({ text }) => text)).toEqual([
       "보조 배터리",
@@ -127,6 +129,21 @@ describe("견본 여행의 내용", () => {
       ]),
     ];
     expect(used.filter((id) => id === null || !people.has(id))).toEqual([]);
+  });
+
+  it("민지가 감천문화마을 댓글에서 나를 부른 것만 새 소식이다", () => {
+    const news = readNews({
+      pins,
+      votes,
+      comments: readComments(doc),
+      lodging: readLodging(doc, 3),
+      packing: readPackingChecks(doc, readPacking(doc)),
+      meId: ME,
+    });
+    const fresh = news.filter((e) => e.at === null || e.at > seed.seenUntil);
+    expect(fresh.map(({ kind, by, pinId }) => ({ kind, by, pinId }))).toEqual([
+      { kind: "mention", by: "demo-minji", pinId: pinOf("감천문화마을").id },
+    ]);
   });
 
   it("앞날에 쓴 글이 없다", () => {

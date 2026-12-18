@@ -431,3 +431,90 @@ describe("핀 댓글", () => {
     expect(card().getByText("둘")).toBeTruthy();
   });
 });
+
+describe("댓글에서 부르기(결정 0075)", () => {
+  const menu = () => card().queryByRole("listbox", { name: "부를 사람" });
+
+  it("@를 치면 나와 내보낸 사람을 뺀 참여자를 띄우고, 키보드로 고르면 id로 쓴다", async () => {
+    const { doc, ids } = docWithPins("국제시장");
+    await show(doc);
+    await openCard("국제시장");
+    await userEvent.type(input(), "@");
+    expect(input().getAttribute("aria-expanded")).toBe("true");
+    expect(
+      within(menu()!)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["진진수"]);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect(input().value).toBe("@진수 ");
+    expect(menu()).toBeNull();
+    await userEvent.type(input(), "봐줘{Enter}");
+    expect(textsOf(doc, ids[0]!)).toEqual(["<@p-owner> 봐줘"]);
+
+    const mention = card().getByText("@진수");
+    expect(mention.classList.contains("mention")).toBe(true);
+    expect(mention.style.color).toBe("rgb(37, 99, 235)");
+    expect(
+      card().getByRole("button", { name: "민지의 댓글 지우기: @진수 봐줘" }),
+    ).toBeTruthy();
+  });
+
+  it("이름을 쳐서 거르고 눌러서 고른다. Esc는 목록만 닫는다", async () => {
+    const { doc, ids } = docWithPins("국제시장");
+    await show(doc);
+    await openCard("국제시장");
+    await userEvent.type(input(), "@없는");
+    expect(menu()).toBeNull();
+    await userEvent.clear(input());
+    await userEvent.type(input(), "같이 @진");
+    await userEvent.keyboard("{Escape}");
+    expect(menu()).toBeNull();
+    expect(card().getByLabelText("댓글 쓰기")).toBeTruthy();
+    await userEvent.clear(input());
+    await userEvent.type(input(), "@진");
+    fireEvent.mouseDown(within(menu()!).getByRole("option", { name: /진수/ }));
+    expect(input().value).toBe("@진수 ");
+    expect(document.activeElement).toBe(input());
+    // 고른 이름을 고치면 부르지 않는다. 고치는 동안 목록이 다시 뜬다.
+    await userEvent.type(input(), "{Backspace}{Backspace}");
+    expect(menu()).not.toBeNull();
+    await userEvent.keyboard("{Escape}{Enter}");
+    expect(textsOf(doc, ids[0]!)).toEqual(["@진"]);
+  });
+
+  it("손으로 친 @이름은 부르지 않는다", async () => {
+    const { doc, ids } = docWithPins("국제시장");
+    await show(doc);
+    await openCard("국제시장");
+    await userEvent.type(input(), "@진수");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.type(input(), " 안녕{Enter}");
+    expect(textsOf(doc, ids[0]!)).toEqual(["@진수 안녕"]);
+  });
+
+  it("내보낸 사람과 모르는 사람은 회색 이름으로 보인다", async () => {
+    const { doc, ids } = docWithPins("국제시장");
+    say(doc, ids[0]!, "p-owner", "<@p-gone> <@p-who> 어디 갔지");
+    await show(doc);
+    await openCard("국제시장");
+    const gone = card().getByText("@준호");
+    expect(gone.className).toBe("mention gone");
+    expect(gone.style.color).toBe("");
+    expect(card().getByText("@알 수 없는 사람").className).toBe("mention gone");
+  });
+
+  it("쓰다 만 부름은 카드를 닫았다 열어도 같은 사람을 부른다", async () => {
+    const { doc, ids } = docWithPins("국제시장");
+    await show(doc);
+    await openCard("국제시장");
+    await userEvent.type(input(), "@");
+    await userEvent.keyboard("{Enter}");
+    await userEvent.type(input(), "여기");
+    await userEvent.click(card().getByRole("button", { name: "닫기" }));
+    await openCard("국제시장");
+    expect(input().value).toBe("@진수 여기");
+    await userEvent.type(input(), "{Enter}");
+    expect(textsOf(doc, ids[0]!)).toEqual(["<@p-owner> 여기"]);
+  });
+});

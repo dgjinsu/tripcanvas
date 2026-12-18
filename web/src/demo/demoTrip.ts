@@ -4,6 +4,7 @@
 import type * as Y from "yjs";
 import type { Participant, Trip } from "../api/endpoints";
 import { addComment } from "../collab/comments";
+import { mentionToken } from "../collab/mentions";
 import {
   addPackingItem,
   setPacked,
@@ -119,6 +120,8 @@ const LODGINGS: DemoLodging[] = [
 export interface DemoSeed {
   /** 숙소 후보의 핀. 가짜 친구의 커서가 이 차례로 돌아본다 */
   lodgings: { pinId: string; position: LatLng }[];
+  /** 이 시각까지의 일은 새 소식에서 본 것으로 친다. 그 뒤에 쓴 부른 댓글만 새 소식이다 */
+  seenUntil: number;
 }
 
 /** 빈 여행 문서에 견본을 채운다. 쓰기는 모두 `collab/`의 함수로 한다 */
@@ -265,5 +268,13 @@ export function seedDemo(doc: Y.Doc, now: number): DemoSeed {
     setPacked(doc, idCard, true, by(MINJI));
   }
 
-  return { lodgings };
+  // 나를 부른 댓글은 맨 마지막에 쓴다. 이 앞의 일은 본 것으로 치고 이것만 새 소식으로 보인다(결정 0075).
+  const seenUntil = clock;
+  comment(
+    gamcheon,
+    MINJI,
+    `${mentionToken(ME)} 해 질 때 가면 골목 사진이 예뻐요. 같이 가요!`,
+  );
+
+  return { lodgings, seenUntil };
 }

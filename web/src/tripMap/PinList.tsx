@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Participant } from "../api/endpoints";
 import { CategoryIcon } from "../map/CategoryIcon";
 import { CommentCountText } from "./CommentCountText";
+import { LinkedRow } from "./LinkedRow";
 import { LOCATED_TEXT, type PinRow } from "./pinViews";
 import { VoteButton } from "./VoteButton";
 import { VoterAvatars } from "./VoterAvatars";
@@ -44,7 +45,7 @@ export function PinList({
         const voted = row.voters.includes(meId);
         const votes = row.status === "candidate" && row.voters.length > 0;
         return (
-          <li key={row.id} className="pin-row">
+          <LinkedRow key={row.id} pinId={row.id} className="pin-row">
             {grip?.(row)}
             <button
               type="button"
@@ -105,7 +106,7 @@ export function PinList({
                 onVote={(on) => onVote(row, on)}
               />
             )}
-          </li>
+          </LinkedRow>
         );
       })}
     </ul>

@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { Avatar, CloseButton } from "../components/ui";
 import { useFocusHandoff } from "../components/useFocusHandoff";
-import { groupNews } from "./newsEvents";
+import { groupNews, partitionMentions } from "./newsEvents";
 import { buildNewsDays, type NewsNames, type NewsRow } from "./newsText";
 import type { News } from "./useNews";
 import "./news.css";
@@ -45,21 +45,21 @@ export function NewsPanel({
     return () => clearInterval(timer);
   }, []);
 
-  const fresh = groupNews(news.fresh);
+  // 나를 부른 소식은 새것 가운데 맨 위에 따로 모은다. 지난 소식에서는 날짜 순서 그대로 둔다.
+  const fresh = partitionMentions(groupNews(news.fresh));
   const past = groupNews(news.past);
-  const total = fresh.length + past.length;
+  const freshCount = fresh.mentions.length + fresh.rest.length;
+  const total = freshCount + past.length;
+  let left = limit;
   const parts = [
-    {
-      name: "새로 바뀐 것",
-      fresh: true,
-      groups: fresh.slice(0, limit),
-    },
-    {
-      name: "지난 소식",
-      fresh: false,
-      groups: past.slice(0, Math.max(0, limit - fresh.length)),
-    },
-  ];
+    { name: "나를 불렀어요", fresh: true, all: fresh.mentions },
+    { name: "새로 바뀐 것", fresh: true, all: fresh.rest },
+    { name: "지난 소식", fresh: false, all: past },
+  ].map(({ all, ...part }) => {
+    const groups = all.slice(0, Math.max(0, left));
+    left -= all.length;
+    return { ...part, groups };
+  });
 
   const press = (row: NewsRow) => {
     if (row.targets.length === 0) {
@@ -92,8 +92,8 @@ export function NewsPanel({
           </h2>
           {ready && total > 0 && (
             <span className="faint" role="status">
-              {fresh.length > 0
-                ? `새 소식이 ${fresh.length}개 있어요.`
+              {freshCount > 0
+                ? `새 소식이 ${freshCount}개 있어요.`
                 : "새로 바뀐 것이 없어요."}
             </span>
           )}

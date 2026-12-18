@@ -138,3 +138,37 @@ describe("날짜 묶음과 시계", () => {
     expect(build()).toEqual([]);
   });
 });
+
+describe("부른 소식 글(결정 0075)", () => {
+  it("나를 부른 댓글은 장소 이름과 함께 적고, 글의 부름은 지금 이름으로 바꾼다", () => {
+    const at = NOW - 5 * MIN;
+    expect(
+      lines(
+        event("mention", at, {
+          pinId: "감천문화마을",
+          text: "<@me> <@p-seoyeon> 여기 가 보자",
+        }),
+      ),
+    ).toEqual([
+      "준호가 감천문화마을 댓글에서 나를 불렀어요 / @알 수 없는 사람 @서연 여기 가 보자 / 5분 전",
+    ]);
+  });
+
+  it("이어서 부르면 횟수를 적는다", () => {
+    const at = NOW - 5 * MIN;
+    expect(
+      lines(
+        event("mention", at, { text: "<@me> 하나" }),
+        event("mention", at - MIN, { text: "<@me> 둘" }),
+      ),
+    ).toEqual([
+      "준호가 국제시장 댓글에서 나를 2번 불렀어요 / @알 수 없는 사람 하나 / 5분 전",
+    ]);
+  });
+
+  it("남을 부른 댓글도 이름으로 보인다", () => {
+    expect(
+      lines(event("comment", NOW - 5 * MIN, { text: "<@p-seoyeon> 봤어?" })),
+    ).toEqual(["준호가 국제시장에 댓글을 남겼어요 / @서연 봤어? / 5분 전"]);
+  });
+});

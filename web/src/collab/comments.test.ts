@@ -95,7 +95,14 @@ describe("댓글 쓰기와 읽기", () => {
       "p1:c1": { by: "u1", at: 5, text: "여긴 주차가 안 돼" },
     });
     expect(readComments(a.doc).get("p1")).toEqual([
-      { id: "c1", pinId: "p1", by: "u1", at: 5, text: "여긴 주차가 안 돼" },
+      {
+        id: "c1",
+        pinId: "p1",
+        by: "u1",
+        at: 5,
+        text: "여긴 주차가 안 돼",
+        mentions: [],
+      },
     ]);
   });
 
@@ -157,16 +164,44 @@ describe("댓글 쓰기와 읽기", () => {
       [
         "p1",
         [
-          { id: "c4", pinId: "p1", by: null, at: null, text: "누구지" },
-          { id: "c5", pinId: "p1", by: "u1", at: null, text: "먼 앞날" },
-          { id: "c3", pinId: "p1", by: "u1", at: 3, text: "멀쩡함" },
+          {
+            id: "c4",
+            pinId: "p1",
+            by: null,
+            at: null,
+            text: "누구지",
+            mentions: [],
+          },
+          {
+            id: "c5",
+            pinId: "p1",
+            by: "u1",
+            at: null,
+            text: "먼 앞날",
+            mentions: [],
+          },
+          {
+            id: "c3",
+            pinId: "p1",
+            by: "u1",
+            at: 3,
+            text: "멀쩡함",
+            mentions: [],
+          },
         ],
       ],
     ]);
   });
 
   it("내 댓글은 내가, 남의 댓글은 만든 사람만 지운다", () => {
-    const comment = { id: "c", pinId: "p", by: "u1", at: 1, text: "말" };
+    const comment = {
+      id: "c",
+      pinId: "p",
+      by: "u1",
+      at: 1,
+      text: "말",
+      mentions: [],
+    };
     expect(canDeleteComment(comment, "u1", false)).toBe(true);
     expect(canDeleteComment(comment, "u2", false)).toBe(false);
     expect(canDeleteComment(comment, "u2", true)).toBe(true);

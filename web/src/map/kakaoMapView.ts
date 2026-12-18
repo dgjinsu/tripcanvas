@@ -4,6 +4,7 @@ import { loadKakaoSdk } from "./loadKakaoSdk";
 import {
   INITIAL_VIEW,
   MARKER_ATTRIBUTE,
+  type CircleStyle,
   type LatLng,
   type MapLoader,
   type MapView,
@@ -18,12 +19,22 @@ const DEFAULT_FIT_PADDING = 48;
 const MARKER_Z_INDEX = 3;
 /** 선은 핀 아래에 둔다 */
 const LINE_Z_INDEX = 1;
+/** 원은 선 아래에 둔다 */
+const CIRCLE_Z_INDEX = 0;
 
 const toKakao = (latlng: LatLng) =>
   new kakao.maps.LatLng(latlng.lat, latlng.lng);
 const fromKakao = (latlng: kakao.maps.LatLng): LatLng => ({
   lat: latlng.getLat(),
   lng: latlng.getLng(),
+});
+
+const circleOptions = (style: CircleStyle) => ({
+  strokeWeight: style.strokeWidth,
+  strokeColor: style.strokeColor,
+  strokeOpacity: style.strokeOpacity,
+  fillColor: style.fillColor,
+  fillOpacity: style.fillOpacity,
 });
 
 export function createKakaoMapView(
@@ -229,6 +240,23 @@ export function createKakaoMapView(
             strokeOpacity: next.opacity,
           }),
         remove: () => polyline.setMap(null),
+      };
+    },
+    addCircle: (center, meters, style) => {
+      // 원에는 이벤트를 달지 않는다. 그래야 원 안을 눌러도 지도의 우클릭과 끌기가 그대로다.
+      const circle = new kakao.maps.Circle({
+        map,
+        center: toKakao(center),
+        radius: meters,
+        ...circleOptions(style),
+        strokeStyle: "solid",
+        zIndex: CIRCLE_Z_INDEX,
+      });
+      return {
+        setCenter: (next) => circle.setPosition(toKakao(next)),
+        setRadius: (next) => circle.setRadius(next),
+        setStyle: (next) => circle.setOptions(circleOptions(next)),
+        remove: () => circle.setMap(null),
       };
     },
     setDraggable: (enabled) => map.setDraggable(enabled),

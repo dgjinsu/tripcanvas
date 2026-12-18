@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { addComment, readComments } from "../collab/comments";
 import { readDeletedPins } from "../collab/deletedPins";
+import { mentionToken } from "../collab/mentions";
 import { confirmLodging, readLodging } from "../collab/lodging";
 import { addPackingItem, readPacking, setPacked } from "../collab/packing";
 import { readPackingChecks } from "../collab/packingChecks";
@@ -15,6 +16,7 @@ import {
   groupNews,
   liveNews,
   newsKey,
+  partitionMentions,
   readNews,
   shownTime,
   type NewsEvent,
@@ -60,8 +62,13 @@ function device(me: string) {
     unconfirm: (id: string) => unconfirmPin(doc, id, O),
     vote: (id: string, at: number) => vote(doc, id, me, O, () => at),
     unvote: (id: string) => unvote(doc, id, me, O),
-    say: (id: string, commentId: string, at: number) =>
-      addComment(doc, id, `${commentId} 글`, ctx(at, commentId)),
+    say: (id: string, commentId: string, at: number, call?: string) =>
+      addComment(
+        doc,
+        id,
+        `${call ? `${mentionToken(call)} ` : ""}${commentId} 글`,
+        ctx(at, commentId),
+      ),
     stay: (id: string, nights: number[], at: number) =>
       confirmLodging(doc, id, nights, ctx(at)),
     slot: (id: string, at: number) =>
@@ -345,6 +352,7 @@ describe("큰 여행", () => {
             by: people[n]!,
             at: T0 + i + n,
             text: "주차가 안 돼요",
+            mentions: [],
           })),
         ]),
       ),
@@ -368,5 +376,79 @@ describe("큰 여행", () => {
     expect(newsKey("pin:1")).toBe(newsKey("pin:1"));
     expect(newsKey("pin:1")).not.toBe(newsKey("pin:2"));
     expect(newsKey("x".repeat(500)).length).toBeLessThanOrEqual(11);
+  });
+});
+
+describe("나를 부른 댓글(결정 0075)", () => {
+  it("나를 부른 댓글은 부름으로, 남을 부른 댓글은 댓글로 읽는다", () => {
+    const junho = device("junho");
+    junho.add("market", T0);
+    junho.say("market", "c1", T0 + MIN, "me");
+    junho.say("market", "c2", T0 + 2 * MIN, "minji");
+    const mine = junho.news("me").filter((e) => e.pinId === "market");
+    expect(brief(mine)).toEqual([
+      "junho comment market",
+      "junho mention market",
+      "junho pin market",
+    ]);
+    expect(mine.find((e) => e.kind === "mention")?.commentId).toBe("c1");
+    // 민지에게는 c1이 그냥 댓글이고 c2가 부름이다.
+    expect(
+      junho
+        .news("minji")
+        .filter((e) => e.kind !== "pin")
+        .map((e) => `${e.kind} ${e.commentId}`),
+    ).toEqual(["mention c2", "comment c1"]);
+  });
+
+  it("동시에 쓴 두 문서에서 같은 부름이 나온다", () => {
+    const junho = device("junho");
+    const seoyeon = device("seoyeon");
+    junho.add("market", T0);
+    sync(junho, seoyeon);
+    junho.say("market", "c1", T0 + MIN, "me");
+    seoyeon.say("market", "c2", T0 + MIN, "me");
+    sync(junho, seoyeon);
+    const mentions = (d: { news: (me?: string) => NewsEvent[] }) =>
+      d.news("me").filter((e) => e.kind === "mention");
+    expect(brief(mentions(junho)).sort()).toEqual([
+      "junho mention market",
+      "seoyeon mention market",
+    ]);
+    expect(mentions(seoyeon)).toEqual(mentions(junho));
+  });
+
+  it("같은 장소에서 한 사람이 이어서 부르면 한 줄이고, 부른 줄을 맨 위로 모은다", () => {
+    const junho = device("junho");
+    junho.add("market", T0);
+    junho.say("market", "c1", T0 + MIN, "me");
+    junho.say("market", "c2", T0 + 2 * MIN, "me");
+    junho.add("tower", T0 + 3 * MIN);
+    const { mentions, rest } = partitionMentions(groupNews(junho.news("me")));
+    expect(mentions.map((g) => g.events.map((e) => e.commentId))).toEqual([
+      ["c2", "c1"],
+    ]);
+    expect(rest.map((g) => g.events[0].kind)).toEqual(["pin"]);
+  });
+
+  it("부름의 표시는 같은 댓글의 댓글 표시와 같다. 옛 화면에서 본 댓글이면 본 것이다", () => {
+    const junho = device("junho");
+    junho.add("market", T0);
+    junho.say("market", "c1", T0 + MIN, "me");
+    const mention = junho.news("me").find((e) => e.kind === "mention");
+    const comment = junho.news("minji").find((e) => e.kind === "comment");
+    expect(mention?.key).toBe(newsKey("comment:c1"));
+    expect(mention?.key).toBe(comment?.key);
+  });
+
+  it("보는 동안 들어온 부름은 새 소식으로 남긴다", () => {
+    const junho = device("junho");
+    junho.add("market", T0 - HOUR);
+    const before = ids(junho.news("me"));
+    junho.say("market", "c1", T0 - 10_000, "me");
+    junho.say("market", "c2", T0 - 5_000);
+    expect(
+      liveNews(junho.news("me"), before, T0).map((e) => e.commentId),
+    ).toEqual(["c2"]);
   });
 });
