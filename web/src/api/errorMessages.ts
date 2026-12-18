@@ -30,13 +30,6 @@ export function errorMessage(
   if (error.code === "KAKAO_UNAVAILABLE") {
     return KAKAO_UNAVAILABLE;
   }
-  // 502·503이지만 API 서버는 살아 있다. AI 장소 뽑기가 꺼졌거나 Anthropic이 답하지 않는다(결정 0081).
-  if (error.code === "AI_DISABLED") {
-    return "지금은 AI로 장소를 뽑을 수 없어요. 장소 이름을 한 줄에 하나씩 붙여 넣어 주세요.";
-  }
-  if (error.code === "AI_UNAVAILABLE") {
-    return "AI가 답하지 않았어요. 잠시 뒤 다시 시도해 주세요.";
-  }
   // 502지만 API 서버는 살아 있다. 파일 저장소가 답하지 않는다.
   if (error.code === "STORAGE_UNAVAILABLE") {
     return "지금은 사진을 다룰 수 없어요. 잠시 뒤 다시 시도해 주세요.";
@@ -101,9 +94,6 @@ export function errorMessage(
     // 이동 시간의 하루 몫을 다 썼다(결정 0050). 자정이 지나면 풀린다.
     case "ROUTE_QUOTA_EXCEEDED":
       return "오늘은 이동 시간을 더 볼 수 없어요. 내일 다시 볼 수 있어요.";
-    // AI 장소 뽑기의 하루 몫을 서버 전체가 다 썼다(결정 0081). 자정이 지나면 풀린다.
-    case "AI_QUOTA_EXCEEDED":
-      return "오늘은 AI로 장소를 더 뽑을 수 없어요. 장소 이름을 한 줄에 하나씩 붙여 넣어 주세요.";
     case "NO_COLOR_LEFT":
       return "자리가 다 찼어요. 전에 들어왔다면 내 이름을 골라 주세요.";
     default:

@@ -83,7 +83,7 @@
 | [0078](0078-deleted-pins-record-and-restore.md) | 지운 핀은 `deletedPins`에 한 값으로 남기고, 누구든 같은 핀 id로 되살린다 | 2026-12-18 |
 | [0079](0079-trip-copy-in-browser-one-update.md) | 여행 복사는 브라우저가 복사본을 한 번 지어 두고, 새 여행 문서를 열 때 그 바이트를 넣는다 | 2026-12-18 |
 | [0080](0080-lodging-walk-radius-circles.md) | 숙소 비교를 연 동안 숙소 둘레에 "걸어서 15분" 직선 반경 원을 그린다 | 2026-12-18 |
-| [0081](0081-ai-place-extract-names-only.md) | 대화·블로그 글에서 AI로 장소 이름만 뽑고, 글에 있는 말만 받는다 | 2026-12-18 |
+| [0081](0081-ai-place-extract-names-only.md) | 대화·블로그 글에서 AI로 장소 이름만 뽑고, 글에 있는 말만 받는다 (철회. 기능을 뺐다) | 2026-12-18 |
 | [0082](0082-trip-recap-saved-summary-link.md) | 여행 기록은 브라우저가 만든 요약을 API에 올리고, 링크는 그 요약만 내준다 | 2026-12-18 |
 
 ## 쓰는 방법

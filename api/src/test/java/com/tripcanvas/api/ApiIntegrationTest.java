@@ -19,7 +19,6 @@ import org.springframework.context.annotation.Import;
  * <p>사진 저장소는 {@link TestcontainersConfiguration}의 RustFS 컨테이너다.
  *
  * <p>카카오 서버는 {@link FakeKakaoConfiguration}이, 링크 미리보기가 읽는 사이트와 DNS는 {@link FakeSitesConfiguration}이 흉내 낸다.
- * Anthropic API는 {@link FakeClaudeConfiguration}이 흉내 낸다.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
@@ -44,17 +43,12 @@ import org.springframework.context.annotation.Import;
                 "tripcanvas.rate-limit.routes.address.capacity=10000",
                 "tripcanvas.rate-limit.preview.address.capacity=10000",
                 "tripcanvas.rate-limit.invite.address.capacity=" + ApiIntegrationTest.INVITES_PER_ADDRESS,
-                // AI 장소 뽑기(결정 0081). 주소는 FakeClaudeConfiguration이 가짜 서버로 바꾼다. 실제 Anthropic을 부르지 않는다.
-                "tripcanvas.place-extract.api-key=" + ApiIntegrationTest.CLAUDE_API_KEY,
-                "tripcanvas.place-extract.daily-limit=100000",
-                "tripcanvas.rate-limit.place-extract.person.capacity=" + ApiIntegrationTest.EXTRACTS_PER_PERSON,
-                "tripcanvas.rate-limit.place-extract.address.capacity=10000",
         })
 @AutoConfigureMockMvc
 // 테스트는 지표 내보내기를 꺼 두는데, /actuator/prometheus를 확인하려고 켠다.
 @AutoConfigureMetrics
 @Import({TestcontainersConfiguration.class, FakeKakaoConfiguration.class, FakeSitesConfiguration.class,
-        FakeClaudeConfiguration.class, TestTrips.class})
+        TestTrips.class})
 public @interface ApiIntegrationTest {
 
     String KAKAO_CLIENT_ID = "test-kakao-client-id";
@@ -76,10 +70,4 @@ public @interface ApiIntegrationTest {
 
     /** 한 주소가 한꺼번에 부르는 초대 API 횟수. 운영은 120번이다. */
     int INVITES_PER_ADDRESS = 500;
-
-    /** 가짜 Anthropic 서버가 받는 키. */
-    String CLAUDE_API_KEY = "test-claude-api-key";
-
-    /** 한 사람이 한꺼번에 부르는 AI 장소 뽑기 횟수. 운영은 10번이다. */
-    int EXTRACTS_PER_PERSON = 3;
 }

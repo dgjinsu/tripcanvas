@@ -28,7 +28,6 @@ function row(fields: Partial<PasteRow> = {}): PasteRow {
     include: true,
     category: "other",
     result: null,
-    fromAi: false,
     ...fields,
   };
 }

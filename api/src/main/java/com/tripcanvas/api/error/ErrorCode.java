@@ -28,13 +28,7 @@ public enum ErrorCode {
     /** 호출 제한에 걸렸다. {@code Retry-After}초 뒤에 다시 부를 수 있다(결정 0045). */
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS),
     /** 카카오 길찾기를 오늘 부를 만큼 다 불렀다. 한국 시각으로 자정이 지나면 풀린다(결정 0050). */
-    ROUTE_QUOTA_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS),
-    /** AI 장소 뽑기가 꺼져 있다. 서버에 Anthropic API 키가 없다(결정 0081). */
-    AI_DISABLED(HttpStatus.SERVICE_UNAVAILABLE),
-    /** AI 장소 뽑기를 오늘 서버 전체가 부를 만큼 다 불렀다. 한국 시각으로 자정이 지나면 풀린다(결정 0081). */
-    AI_QUOTA_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS),
-    /** Anthropic API가 실패했거나, 제때 답하지 않았거나, 약속과 다른 답을 줬다(결정 0081). */
-    AI_UNAVAILABLE(HttpStatus.BAD_GATEWAY);
+    ROUTE_QUOTA_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS);
 
     private final HttpStatus status;
 

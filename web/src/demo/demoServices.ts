@@ -117,7 +117,6 @@ export function createDemoServices(
       "견본에서는 태종대, 해동용궁사 같은 부산의 몇 곳만 찾을 수 있어요.",
     nearestStation: (latlng) => Promise.resolve(demoNearestStation(latlng)),
     preview: null,
-    extract: null,
     travelTime: null,
     pages: false,
     openStorage: () => storage,
