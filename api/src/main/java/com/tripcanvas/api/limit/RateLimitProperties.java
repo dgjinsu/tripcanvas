@@ -10,17 +10,19 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param preview 후보 미리보기
  * @param photoUpload 사진 올리기
  * @param invite 초대 확인과 입장
+ * @param recap 여행 기록 보기
+ * @param recapPhoto 여행 기록의 사진
  * @param placeExtract 붙여 넣은 글에서 AI로 장소 이름 뽑기(결정 0081)
  */
 @ConfigurationProperties("tripcanvas.rate-limit")
-record RateLimitProperties(Rules places, Rules routes, Rules preview, Rules photoUpload, Rules invite,
-        Rules placeExtract) {
+record RateLimitProperties(Rules places, Rules routes, Rules preview, Rules photoUpload, Rules invite, Rules recap,
+        Rules recapPhoto, Rules placeExtract) {
 
     RateLimitProperties {
         if (places == null || routes == null || preview == null || photoUpload == null || invite == null
-                || placeExtract == null) {
-            throw new IllegalArgumentException("tripcanvas.rate-limit: places, routes, preview, photo-upload, invite, "
-                    + "place-extract를 모두 정한다.");
+                || recap == null || recapPhoto == null || placeExtract == null) {
+            throw new IllegalArgumentException("tripcanvas.rate-limit: places, routes, preview, photo-upload, invite,"
+                    + " recap, recap-photo, place-extract를 모두 정한다.");
         }
     }
 
@@ -31,6 +33,8 @@ record RateLimitProperties(Rules places, Rules routes, Rules preview, Rules phot
             case PREVIEW -> preview;
             case PHOTO_UPLOAD -> photoUpload;
             case INVITE -> invite;
+            case RECAP -> recap;
+            case RECAP_PHOTO -> recapPhoto;
             case PLACE_EXTRACT -> placeExtract;
         };
     }

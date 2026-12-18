@@ -12,6 +12,10 @@ public enum RateLimitGroup {
     PHOTO_UPLOAD("photo-upload"),
     /** 로그인 없이 부르는 초대 확인과 입장. */
     INVITE("invite"),
+    /** 로그인 없이 부르는 여행 기록 보기(결정 0082). */
+    RECAP("recap"),
+    /** 로그인 없이 부르는 여행 기록의 사진. 기록 한 장에 12장까지라 기록 보기보다 넉넉하다(결정 0082). */
+    RECAP_PHOTO("recap-photo"),
     /** 붙여 넣은 글에서 AI로 장소 이름 뽑기. 부를 때마다 Anthropic API 요금이 든다(결정 0081). */
     PLACE_EXTRACT("place-extract");
 

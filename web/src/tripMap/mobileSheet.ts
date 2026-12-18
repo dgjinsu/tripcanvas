@@ -233,7 +233,8 @@ export type PanelType =
   | "news"
   | "deleted"
   | "settings"
-  | "export";
+  | "export"
+  | "recap";
 
 export function mobileLayer({
   panel,

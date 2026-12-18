@@ -3,6 +3,7 @@ import { DemoPage } from "./demo/DemoPage";
 import { HomePage } from "./pages/HomePage";
 import { JoinPage } from "./pages/JoinPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { RecapPage } from "./pages/RecapPage";
 import { SharePage } from "./pages/SharePage";
 import { TripPage } from "./pages/TripPage";
 
@@ -15,6 +16,7 @@ export default function App() {
       <Route path="/join/:code" element={<JoinPage />} />
       <Route path="/share" element={<SharePage />} />
       <Route path="/demo" element={<DemoPage />} />
+      <Route path="/recap/:token" element={<RecapPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );

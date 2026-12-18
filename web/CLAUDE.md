@@ -54,7 +54,7 @@
 ```
 src/
   main.tsx        시작점. BrowserRouter를 둔다
-  App.tsx         화면 경로: /, /trips/:tripId, /join/:code, /share, /demo. 나머지는 없는 페이지
+  App.tsx         화면 경로: /, /trips/:tripId, /join/:code, /share, /demo, /recap/:token. 나머지는 없는 페이지
   pages/          화면. 상태와 API 호출을 묶는다
   components/     여러 화면이 같이 쓰는 조각(머리줄, 아바타, 알림, 카카오 버튼)
   api/            API 호출 도우미(client.ts), 엔드포인트와 응답 모양(endpoints.ts), 오류 코드 → 안내 문구
@@ -72,6 +72,7 @@ src/
   demo/           견본 여행(/demo). 채울 내용, 서버 대신 쓰는 것, 가짜 친구 커서
   share/          공유받기(F-11). 공유 글 읽기, 여행 고르기, 후보로 넣기
   export/         일정 내보내기(결정 0065). 글, 인쇄 모양, 캘린더 파일
+  recap/          여행 기록(결정 0082). 요약 만들기, 기록 한 장, 만들기 다이얼로그
   tripCopy/       여행 복사(결정 0079). 다이얼로그, 새 여행 만들기, 넣기 전 복사본 두기
   offline/        오프라인 보기(결정 0077). 서비스 워커 등록, 여행 정보 저장본, 기기 저장본 지우기
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기. 사진 위치 읽기와 묶기(결정 0076)
@@ -116,7 +117,7 @@ perf/
 - 첫 화면은 이 기기에 쓸 수 있는 토큰이 있는 여행(`listUsableTokens`)을 "초대받은 여행"(로그인 전에는 "이 기기에서 들어간 여행")으로 보여 준다. 내가 만든 여행은 뺀다. 그 토큰으로 여행과 참여자를 받고, 401이나 404면 토큰을 지운다.
 - 내 여행 목록은 다가오는 여행(하는 중 포함, 출발이 가까운 순서)과 지난 여행(최근 순서)으로 나눈다(`trip/tripList.ts`). 카드에 기간, N박 M일, D-n, 장소 수, 참여자 아바타를 보여 준다.
 - 만든 사람은 참여자의 `owner`로 알아본다. 색으로 알아보지 않는다. 입장 화면의 이름 고르기에서 빼고, 여행 화면 참여자 목록에 "만든 사람"을 붙인다.
-- 세션으로 보내는 `DELETE`(내보내기, 여행 지우기, 링크 끄기)도 `X-XSRF-TOKEN`을 담는다.
+- 세션으로 보내는 `DELETE`(내보내기, 여행 지우기, 링크 끄기, 기록 링크 끄기)와 `PUT`(기록 올리기)도 `X-XSRF-TOKEN`을 담는다.
 
 ## 실시간 연결 (`src/realtime/`)
 
@@ -183,12 +184,12 @@ perf/
   - 고치기 함수를 만들지 않는다. 남이 동시에 지운 댓글이 되살아난다.
   - `addComment`는 `added`, `no-pin`(남이 막 지운 핀), `full`(1,000개)을 돌려준다.
   - 누가 지울 수 있는지는 화면이 `canDeleteComment`로 본다.
+  - 부른 사람은 글 안의 `<@참여자 id>`다(결정 0075). 만들고 나누고 세는 것은 `collab/mentions.ts`가 한다. 글을 그대로 보여 주는 곳을 새로 만들면 `splitMentions`나 `mentionText`로 이름을 넣는다.
 - 지운 장소는 `collab/deletedRecord.ts`(기록 모양, 모으기, 버리기)와 `collab/deletedPins.ts`(읽기, 되살리기)가 맡는다(결정 0078).
   - `deletePin(doc, pinId, ctx)`는 지운 사람(`participantId`)을 받는다. 지우는 트랜잭션에서 기록을 쓰고 오래된 기록을 버린다. 핀을 가리키는 값을 새 맵에 두면 `snapshotPin`과 `restorePin`에도 더한다.
   - `restorePin(doc, pinId, { origin, dayCount })`는 `restored`, `live`(이미 있음), `gone`(기록 없음)을 돌려준다. `restored`에는 기간 밖 Day와 돌려놓지 못한 밤, 자리가 있다.
   - `readDeletedPins(doc, 지금)`은 30일 안, 핀이 살아 있지 않은 기록만 최근 것부터 200개 돌려준다.
-  - 부른 사람은 글 안의 `<@참여자 id>`다(결정 0075). 만들고 나누고 세는 것은 `collab/mentions.ts`가 한다. 글을 그대로 보여 주는 곳을 새로 만들면 `splitMentions`나 `mentionText`로 이름을 넣는다.
-- 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`만 안다(결정 0028, 0055).
+- 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`, 읽기만 하는 `collab/pagePhotos.ts`(결정 0082)만 안다(결정 0028, 0055).
   - 내용은 BlockNote가 조각 `document-store`(`pageFragment(doc)`)에 쓴다. 다른 코드는 페이지 문서에 쓰지 않는다.
   - 편집기를 붙이기 전에 `seedPage(doc)`로 씨앗을 넣는다. 빈 페이지를 둘이 따로 처음 고쳐도 글이 사라지지 않는다. 씨앗의 모양과 clientID는 바꾸지 않는다.
 - 여행 복사는 `collab/tripCopy.ts`가 한다(결정 0079).
@@ -263,6 +264,12 @@ perf/
   - 글, 인쇄, 캘린더 파일은 모두 `buildItinerary`의 결과로만 만든다. 이 함수에 `places`나 이동 시간을 넘기지 않는다. 내보낸 것은 저장이라 카카오 값을 넣을 수 없다(결정 0007).
   - 인쇄 모양(`PrintSheet`)은 `body` 끝에 그린다. `export.css`가 인쇄할 때만 앱 대신 보여 준다.
   - 캘린더의 `UID`를 바꾸지 않는다. 바꾸면 전에 넣은 일정과 겹친다.
+- 머리의 `여행 기록`도 권한과 상관없이 있다(`recap/RecapDialog.tsx`, 결정 0082).
+  - 요약은 `recap/recap.ts`의 `buildRecap`이 `buildItinerary`의 결과로 만든다. 카카오 값은 들어가지 않는다. 정할 자리와 빈 Day는 뺀다.
+  - 사진은 `TripServices.recapPhotos`가 찾는다. `realtime/pagePhotoFinder.ts`가 간 곳의 핀 페이지를 기기에 저장하지 않고 씨앗 없이 잠깐 열고, `collab/pagePhotos.ts`의 `pagePhotoIds`로 읽는다. 투표로 정한 자리는 정한 장소 핀의 페이지도 읽는다.
+  - 찾을 핀은 `ready`가 된 뒤의 일정으로 한 번 정한다. 문서를 읽기 전의 빈 일정으로 찾으면 올린 기록의 사진이 빠진다. 다이얼로그를 닫으면 `AbortSignal`로 멈춘다.
+  - 링크는 `TripServices.recapLink`로 만든 사람만 켜고 끈다. 견본은 둘 다 `null`이다.
+  - 공개 페이지(`pages/RecapPage.tsx`)는 `getPublicRecap`만 부른다. 여행 문서와 실시간 서버에 잇지 않는다. 지도는 `map/kakaoRecapMap.ts`가 직접 핀만 그린다.
 - 초대와 여행 관리(결정 0036)는 이렇게 한다.
   - 오른쪽 위 `초대`(만든 사람)나 `참여자`(다른 사람)로 초대 다이얼로그(`InviteDialog`, 시안 W05)를 연다.
   - 다이얼로그는 `components/Dialog.tsx`다. 가림막을 덮고, Esc와 바깥 누르기로 닫는다.
@@ -330,8 +337,8 @@ perf/
   - 본 소식은 `newsSeen.ts`가 `tripcanvas.newsSeen.{여행 id}`에 해시로 적는다. 이름과 글은 적지 않는다. 여행을 지우면 키도 지운다.
   - 처음의 기준, 보는 동안 들어온 것, 패널을 연 동안의 새것 표시는 `useNews.ts`가 맡는다.
   - `readNews`는 저장소의 값이 바뀔 때만 부른다. 접속 상태로 바뀌는 값을 넘기지 않는다.
-- 지운 장소(결정 0078)는 새 소식 패널의 `지운 장소 보기`나 "지웠어요" 줄로 `DeletedPanel`을 연다. 글은 `deletedViews.ts`가 만든다. 되살리기는 `synced`일 때만 누른다. 이름은 사람이 쓴 이름이나 검색어다. `pinLabel`을 쓰지 않는다.
   - 나를 부른 댓글은 `mention` 소식이다. 패널은 `partitionMentions`로 새것 가운데 맨 위에 따로 모은다.
+- 지운 장소(결정 0078)는 새 소식 패널의 `지운 장소 보기`나 "지웠어요" 줄로 `DeletedPanel`을 연다. 글은 `deletedViews.ts`가 만든다. 되살리기는 `synced`일 때만 누른다. 이름은 사람이 쓴 이름이나 검색어다. `pinLabel`을 쓰지 않는다.
 - 붙여넣기(F-11)는 툴바의 `붙여넣기`로 오른쪽 패널을 연다(결정 0024).
   - 상태는 `pasteReview.ts`에 있다. 패널을 닫아도 확인 중인 줄을 지킨다. 할 일이 남지 않은 결과(`isPasteDone`)면 다시 열 때 입력칸부터 보여 준다. 여는 자리는 모두 `openPaste`를 부른다.
   - 글 길이와 후보 수는 `places/pastedText.ts`의 `pasteProblem`으로 보내기 전에 막는다. 서버와 같은 방법으로 센다.

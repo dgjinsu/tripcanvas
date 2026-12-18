@@ -37,3 +37,8 @@ export function pageDocumentName(tripId: string, pinId: string): string | null {
 export function pageDocumentPrefix(tripId: string): string {
   return `page:${tripId}:`;
 }
+
+/** 여행 기록 링크(결정 0082). 로그인 없이 연다 */
+export function recapLink(origin: string, token: string): string {
+  return `${origin}/recap/${encodeURIComponent(token)}`;
+}

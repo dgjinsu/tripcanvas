@@ -6,6 +6,7 @@ import com.tripcanvas.api.photo.PhotoDtos.UploadedPhoto;
 import com.tripcanvas.api.photo.PhotoStorage.StorageException;
 import com.tripcanvas.api.photo.PhotoStorage.StoredFile;
 import com.tripcanvas.api.trip.TripRepository;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -14,6 +15,9 @@ import java.nio.file.Path;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -29,7 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 파일을 먼저 넣고 행을 넣는다. 행을 넣지 못하면 넣은 파일을 지운다.
  */
 @Service
-class PhotoService {
+public class PhotoService {
 
     private static final Logger log = LoggerFactory.getLogger(PhotoService.class);
 
@@ -166,6 +170,35 @@ class PhotoService {
             throw new ApiException(ErrorCode.NOT_FOUND, "사진이 없다.");
         }
         return new StoredPhoto(file, photo.getContentType());
+    }
+
+    /**
+     * 사진을 응답에 바로 쓴다. 저장소에서 읽는 대로 내준다(결정 0053). 권한은 부른 쪽이 먼저 본다.
+     * 여행 사진 보기와 여행 기록의 공개 사진(결정 0082)이 함께 쓴다. 캐시 머리글만 다르다.
+     *
+     * <ul>
+     *   <li>아직 아무것도 보내지 않았으면 머리글을 지우고 502를 준다. 캐시 머리글이 오류에 남지 않는다.
+     *   <li>이미 보내기 시작했으면 오류 본문을 덧붙이지 않고 연결을 끊는다. 브라우저는 {@code Content-Length}보다 짧은 응답을 버린다.
+     * </ul>
+     */
+    public void send(UUID tripId, UUID photoId, CacheControl cache, HttpServletResponse response) throws IOException {
+        try (StoredPhoto photo = open(tripId, photoId)) {
+            response.setContentType(photo.contentType());
+            response.setContentLengthLong(photo.file().size());
+            response.setHeader(HttpHeaders.CACHE_CONTROL, cache.getHeaderValue());
+            response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
+                    .filename(photoId + "." + PhotoType.fromContentType(photo.contentType()).extension)
+                    .build().toString());
+            // 주소를 직접 열어도 문서로 돌지 않게 한다. 형식은 올릴 때 바이트로 확인했다.
+            response.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+            photo.file().content().transferTo(response.getOutputStream());
+        } catch (StorageException e) {
+            if (response.isCommitted()) {
+                throw new IOException("사진을 내주다 저장소가 끊겼다.", e);
+            }
+            response.reset();
+            throw unavailable(e);
+        }
     }
 
     static String photoUrl(UUID tripId, UUID photoId) {

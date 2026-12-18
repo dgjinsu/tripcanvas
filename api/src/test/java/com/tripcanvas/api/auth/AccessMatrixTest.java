@@ -62,7 +62,7 @@ class AccessMatrixTest {
     private record Api(HttpMethod method, String path) {
 
         boolean isOpen() {
-            return path.startsWith("/api/invites/");
+            return path.startsWith("/api/invites/") || path.startsWith("/api/recaps/");
         }
 
         boolean isParticipantApi() {
@@ -106,14 +106,14 @@ class AccessMatrixTest {
     @DisplayName("목록에 세 종류의 API가 모두 있다. 목록을 못 읽어 통과하는 일을 막는다")
     void listsEveryKind() {
         assertThat(apis).hasSizeGreaterThanOrEqualTo(20);
-        assertThat(apis).filteredOn(Api::isOpen).hasSize(2);
+        assertThat(apis).filteredOn(Api::isOpen).hasSize(4);
         assertThat(apis).filteredOn(Api::isParticipantApi).hasSizeGreaterThanOrEqualTo(9)
                 .noneMatch(Api::isOpen);
         assertThat(apis).allMatch(api -> api.path().startsWith("/api/"));
     }
 
     @Test
-    @DisplayName("로그인하지 않으면 초대 API 말고는 모두 401이다")
+    @DisplayName("로그인하지 않으면 초대 API와 여행 기록 보기 말고는 모두 401이다")
     void anonymous() {
         UUID trip = trips.newTrip();
 
@@ -240,6 +240,7 @@ class AccessMatrixTest {
         String body = switch (api.path()) {
             case "/api/trips", "/api/trips/{id}" -> TRIP_BODY;
             case "/api/trips/{id}/candidates/preview" -> "{\"text\": \"국제시장\"}";
+            case "/api/trips/{id}/recap" -> "{\"days\": [{\"number\": 1, \"stops\": [{\"name\": \"해운대\"}]}]}";
             default -> "{\"role\": \"EDIT\"}";
         };
         return request.contentType(MediaType.APPLICATION_JSON).content(body);

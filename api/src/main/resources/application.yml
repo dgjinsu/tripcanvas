@@ -139,6 +139,12 @@ tripcanvas:
     invite:
       # 로그인 전이라 주소로만 센다. 한 사람이 들어올 때 두세 번 부른다.
       address: { capacity: 120, refill-per-minute: 60 }
+    recap:
+      # 로그인 없이 여는 여행 기록(결정 0082). 한 번 열 때 한 번 부른다. 단톡방에서 여럿이 같은 주소로 열어도 넉넉하다.
+      address: { capacity: 120, refill-per-minute: 60 }
+    recap-photo:
+      # 기록 한 장에 사진이 12장까지다. 기록을 열 때마다 다시 받는다(no-store).
+      address: { capacity: 600, refill-per-minute: 240 }
     place-extract:
       # AI 장소 뽑기(결정 0081). 부를 때마다 돈이 든다. 하루 단위로 천천히 채운다.
       # 한 사람은 처음 하루에 20번, 그 뒤로 하루 10번까지다.

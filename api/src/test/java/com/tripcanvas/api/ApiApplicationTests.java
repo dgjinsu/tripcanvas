@@ -56,16 +56,17 @@ class ApiApplicationTests {
     }
 
     @Test
-    @DisplayName("Flyway가 마이그레이션을 모두 적용해 아홉 테이블을 만든다")
+    @DisplayName("Flyway가 마이그레이션을 모두 적용해 열한 테이블을 만든다")
     void flywayCreatesTables() {
         assertThat(flyway.info().pending()).isEmpty();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("8");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("9");
 
         List<String> tables = jdbc.queryForList(
                 "select table_name from information_schema.tables where table_schema = 'public'",
                 String.class);
         assertThat(tables).contains("trip", "participant", "invite", "yjs_document", "trip_summary",
-                "link_preview", "photo", "trip_photo_cleanup", "route_call_count");
+                "link_preview", "photo", "trip_photo_cleanup", "route_call_count", "trip_recap",
+                "trip_recap_photo");
     }
 
     @Test
