@@ -71,7 +71,7 @@ class DefaultRateLimitTest {
         return blocked;
     }
 
-    private static int perDay(Limit limit) {
-        return limit.capacity() + limit.refillPerMinute() * 24 * 60;
+    private static long perDay(Limit limit) {
+        return limit.maxPerDay();
     }
 }
