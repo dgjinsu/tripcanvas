@@ -9,6 +9,7 @@ import {
 } from "../api/endpoints";
 import { removeToken, saveToken } from "../auth/tokenStorage";
 import { Loading, Notice, TopBar } from "../components/ui";
+import { forgetTripOnDevice } from "../offline/forgetTrip";
 import { splitTrips, todayDate } from "../trip/tripList";
 import { JoinedTrips } from "./JoinedTrips";
 import { NewTripForm } from "./NewTripForm";
@@ -57,9 +58,11 @@ export function MyTrips({
       return;
     }
     // 같은 기기를 다른 사람이 써도 내 여행에 들어가지 못하게 만든 사람의 토큰을 지운다.
+    // 끊겼을 때 보려고 둔 여행 정보와 문서 저장본도 지운다(결정 0077).
     if (trips.status === "ok") {
       for (const trip of trips.trips) {
         removeToken(localStorage, trip.id);
+        void forgetTripOnDevice(trip.id);
       }
     }
     onLoggedOut();

@@ -80,4 +80,30 @@ describe("connectionNotice", () => {
       canReconnect: false,
     });
   });
+
+  it("저장본으로 열었으면 처음 잇는 중에도 인터넷이 없다는 띠를 띄운다 (결정 0077)", () => {
+    expect(
+      connectionNotice({ ...base, status: "connecting" }, true, true),
+    ).toEqual({
+      kind: "banner",
+      tone: "warn",
+      title: "인터넷이 없어 이 기기에 저장된 내용을 보여 줘요",
+      detail: "고친 것은 이 기기에 남고, 인터넷이 돌아오면 합쳐져요.",
+      canReconnect: true,
+    });
+    expect(
+      connectionNotice({ ...base, status: "disconnected" }, false, true),
+    ).toMatchObject({
+      kind: "banner",
+      detail:
+        "보기 전용 여행은 장소를 이 기기에 저장하지 않아요. 인터넷이 돌아오면 보여 줘요.",
+    });
+    // 실시간 서버와 맞췄거나 토큰을 거절했으면 여느 때처럼 알린다.
+    expect(connectionNotice(base, true, true)).toMatchObject({
+      kind: "badge",
+    });
+    expect(
+      connectionNotice({ ...base, status: "rejected" }, true, true),
+    ).toMatchObject({ title: "실시간 서버가 연결을 거절했어요" });
+  });
 });

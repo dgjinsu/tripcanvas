@@ -75,6 +75,7 @@
 | [0070](0070-whole-trip-in-docked-panel.md) | 데스크톱 왼쪽은 전체 일정을 이어 보여 주는 붙박이 패널이다 | 2026-12-17 |
 | [0071](0071-map-shows-only-picked-day.md) | 지도에 이름을 늘 적지 않고, 고른 Day만 그린다 | 2026-12-17 |
 | [0072](0072-pin-card-shows-values-first.md) | 핀 카드는 지금 값을 먼저 보여 주고, 고르는 단추는 누를 때 연다 | 2026-12-17 |
+| [0077](0077-offline-view-service-worker-and-saved-trip.md) | 오프라인 보기는 직접 쓴 서비스 워커로 앱 껍데기만 받아 두고, 여행 정보는 열 때마다 이 기기에 둔다 | 2026-12-18 |
 
 ## 쓰는 방법
 

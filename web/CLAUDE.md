@@ -73,6 +73,7 @@ src/
   share/          공유받기(F-11). 공유 글 읽기, 여행 고르기, 후보로 넣기
   export/         일정 내보내기(결정 0065). 글, 인쇄 모양, 캘린더 파일
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기
+  offline/        오프라인 보기(결정 0077). 서비스 워커 등록, 여행 정보 저장본, 기기 저장본 지우기
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
 e2e/
@@ -84,6 +85,8 @@ e2e/
   seed.ts         여행과 초대를 테스트 DB에 넣기
   vite.config.ts  E2E용 화면 설정
   fakes/          가짜 카카오 서버(로그인, 장소 검색), 가짜 지도 SDK, 지어낸 장소
+sw/
+  sw.js           서비스 워커 원본. 빌드 때 vite.serviceWorker.ts가 파일 목록을 채워 dist/sw.js로 낸다
 perf/
   pins300.perf.ts 재는 장면과 기기(데스크톱, 느린 노트북, 휴대폰)
   trip.ts         핀 300개와 표, 동선, 숙소가 든 여행 만들기
@@ -108,7 +111,7 @@ perf/
 - 들어갈 수 없을 때는 `pages/LinkErrorPage.tsx`가 안내한다(W52, 결정 0037). 경우는 `auth/linkProblem.ts`의 다섯 가지다. 없는 초대(404), 만료된 초대(410), 새 토큰까지 거절됨, 로그인 필요, 내 여행이 아님.
 - 없는 여행(토큰을 받거나 여행을 받을 때 404)과 모르는 경로는 `pages/NotFoundPage.tsx`를 보여 준다(W53).
 - API나 실시간 서버가 토큰을 거절하면 토큰을 지우고 한 번만 다시 찾는다.
-- 로그아웃하면 내 여행 목록에 있는 여행의 토큰을 지운다. 같은 기기를 다른 사람이 쓰는 경우를 막는다.
+- 로그아웃하면 내 여행 목록에 있는 여행의 토큰을 지운다. 같은 기기를 다른 사람이 쓰는 경우를 막는다. 그 여행의 저장본도 지운다(아래 '오프라인 보기').
 - 첫 화면은 이 기기에 쓸 수 있는 토큰이 있는 여행(`listUsableTokens`)을 "초대받은 여행"(로그인 전에는 "이 기기에서 들어간 여행")으로 보여 준다. 내가 만든 여행은 뺀다. 그 토큰으로 여행과 참여자를 받고, 401이나 404면 토큰을 지운다.
 - 내 여행 목록은 다가오는 여행(하는 중 포함, 출발이 가까운 순서)과 지난 여행(최근 순서)으로 나눈다(`trip/tripList.ts`). 카드에 기간, N박 M일, D-n, 장소 수, 참여자 아바타를 보여 준다.
 - 만든 사람은 참여자의 `owner`로 알아본다. 색으로 알아보지 않는다. 입장 화면의 이름 고르기에서 빼고, 여행 화면 참여자 목록에 "만든 사람"을 붙인다.
@@ -390,7 +393,7 @@ perf/
 
 자세한 이유는 결정 0039에 있다.
 
-- `public/manifest.webmanifest`의 `share_target`이 `/share?title=...&text=...&url=...`를 연다. 서비스 워커는 없다. 아이콘은 `public/icons/`에 있다.
+- `public/manifest.webmanifest`의 `share_target`이 `/share?title=...&text=...&url=...`를 연다. 공유는 서비스 워커를 거치지 않는다. 아이콘은 `public/icons/`에 있다.
 - 공유 글은 `sharedText.ts`의 `readSharedContent`로만 읽는다. 믿을 수 없는 입력이다. 링크는 `isWebUrl`을 지난 것만 쓰고, 누를 수 없게 글로만 그린다.
 - 고를 여행은 `shareTrips.ts`의 `loadShareTrips`가 모은다. 하나뿐이면 바로 고르고, 여럿이면 사람이 고른다. 내가 만든 여행에 토큰이 없으면 고를 때 받는다(`issueShareToken`). 이미 있는 쓸 수 있는 토큰은 덮지 않는다.
 - 확인 단계는 붙여넣기의 `pasteReview.ts`를 그대로 쓴다(`shareReview.ts`). 여행을 바꿔도 링크를 다시 읽지 않는다.
@@ -400,6 +403,24 @@ perf/
 - `connection.hasUnsent()`와 `subscribeUnsent`는 `TrackedConnection`에 있다. 테스트는 `fakeConnection.setUnsent`로 바꾸고, `lastDoc()`으로 쓴 문서를 본다.
 - 고른 여행의 지역에서 가까운 장소를 먼저 찾는다(결정 0040). 여행을 바꿔 지역이 달라지면 다시 찾는다. 사람이 고른 장소와 하나뿐인 결과는 지킨다.
 - 개발 서버로 볼 때는 `/share?text=https://...`를 직접 연다. 실제 공유 목록은 HTTPS로 연 사이트를 안드로이드에 설치해야 뜬다.
+
+## 오프라인 보기 (`src/offline/`, `sw/`)
+
+자세한 이유는 결정 0077에 있다.
+
+- 서비스 워커는 빌드한 화면에서만 켠다(`offline/serviceWorker.ts`). 개발 서버에는 `/sw.js`가 없고, 같은 주소에 남은 것은 지운다. HMR을 가리지 않는다.
+- 원본은 `sw/sw.js`다. 빌드 때 `vite.serviceWorker.ts`가 이번 빌드의 파일 목록과 지문을 채워 `dist/sw.js`로 낸다. 확인은 `npm run build` 뒤 `npm run preview`로 한다.
+- 서비스 워커가 받아 두는 것은 우리 파일과 Google Fonts뿐이다. `/api/`, `/oauth2/`, `/login/oauth2/`, `/realtime`과 카카오 주소는 손대지 않는다(결정 0007). 새 바깥 주소를 받아 둘 일이 생기면 `infra/nginx/nginx-start.sh`의 `connect-src`에도 더한다.
+- 화면 주소는 서버에 먼저 묻고, 닿지 못하면 받아 둔 `index.html`을 준다. `skipWaiting`을 부르지 않는다.
+- 여행 정보는 `offline/savedTrips.ts`가 `tripcanvas.saved.{여행 id}`에 둔다. `TripView`가 서버에서 받을 때마다 쓴다.
+- 서버에 닿지 못하면(`status` 0) 저장본으로 연다. `TripMapScreen`의 `offline`이 참이다. 서버가 답한 실패는 지금처럼 알린다.
+- 토큰이 만료됐어도 서버에 닿지 못하면 `resolveTripAccess`가 `readStoredToken`으로 이 기기의 토큰을 쓴다.
+- `offline`이면 `connectionNotice`가 처음 연결하는 중에도 띠를 띄운다. 장소 검색, 붙여넣기, 장소 넣기, 설정을 감춘다(`canSearch`). 문서 쓰기는 막지 않는다.
+- 지도를 받지 못하면 `MapCanvas`의 `failedNote`를 보이고 휴대폰 시트를 펼친다. 인터넷이 돌아오면 못 찾은 카카오 핀을 다시 찾는다.
+- 첫 화면은 서버에 닿지 못하면 토큰이 있는 저장본(`listOpenableSavedTrips`)을 `SavedTrips`로 보여 준다.
+- 로그아웃과 여행 지우기는 `forgetTripOnDevice`로 저장본, 여행 문서와 핀 페이지의 IndexedDB를 지운다. 이 기기에 여행 내용을 새로 두면 여기서도 지운다.
+- E2E와 성능 재기는 서비스 워커를 막는다(`serviceWorkers: "block"`).
+- 직접 볼 때는 `npm run preview`로 연 뒤 브라우저의 오프라인 흉내를 켜고 연 적 있는 여행을 다시 연다.
 
 ## 견본 여행 (`src/demo/`)
 
