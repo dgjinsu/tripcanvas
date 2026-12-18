@@ -254,7 +254,8 @@ export interface PinViewInput {
   /** 남이 고른 핀. 핀 id → 고른 사람 색 */
   selections: ReadonlyMap<string, string>;
   /** 검색 결과. 아직 넣지 않은 장소를 점선 핀으로 그린다 */
-  previews: readonly Place[];
+  /** 점선 미리보기. 검색 결과와 붙여넣기에서 고른 장소, 사진으로 찾은 자리다 */
+  previews: readonly Pick<Place, "placeId" | "name" | "lat" | "lng">[];
   /** 편집 권한이면 직접 핀을 끌 수 있다 */
   canEdit: boolean;
   /** 핀 id → 투표한 사람들 */
@@ -263,7 +264,7 @@ export interface PinViewInput {
   route?: Route;
   /** 고른 Day. 이 Day의 핀만 그린다. 전체와 후보 탭이면 null이다 */
   focusDay?: number | null;
-  /** Day를 골랐어도 그릴 핀. 카드를 연 핀, 펼친 자리의 후보처럼 지금 보고 있는 것이다 */
+  /** Day를 골랐어도 그릴 핀. 카드를 연 핀, 펼친 자리의 후보처럼 지금 보고 있는 것이다. 묶지도 않는다 */
   keep?: ReadonlySet<string>;
   /** 내가 카드를 열어 둔 핀. 이름표를 보여 준다 */
   openId?: string | null;
@@ -285,6 +286,8 @@ export const CENTER_PIN_ID = "center:route";
  * 남이 끄는 직접 핀은 문서 위치 대신 끄는 위치에 흐리게 그린다(결정 0016).
  * 이미 핀이 된 장소는 미리보기로 다시 그리지 않는다.
  * 자리에 정한 장소는 자리가 같은 곳에 그리므로 따로 그리지 않는다(결정 0062).
+ * `전체`와 `후보`에서는 후보와 숙소 후보를 묶어도 된다고 적는다(결정 0074). 동선 번호, 정한 숙소,
+ * Day가 없는 확정 핀, 지금 보고 있는 핀(`keep`, 연 카드), 남이 끄는 핀, 검색 미리보기는 묶지 않는다.
  */
 export function buildPinViews({
   pins,
@@ -328,6 +331,7 @@ export function buildPinViews({
       continue;
     }
     const selectedColor = selections.get(pin.id);
+    const look = pinLook(pin, route, lodgingStates);
     views.push({
       id: pin.id,
       position,
@@ -338,12 +342,19 @@ export function buildPinViews({
         votes.get(pin.id)?.length ?? 0,
         pinStatus(pin, lodgingStates),
       ),
-      ...pinLook(pin, route, lodgingStates),
+      ...look,
       ...(pin.id === openId ? { open: true } : {}),
       ...(drag ? { ghost: true } : {}),
       ...(selectedColor ? { selectedColor } : {}),
       ...(canEdit && pin.kind === "dropped" && !pin.slot
         ? { draggable: true }
+        : {}),
+      ...(focusDay === null &&
+      (look.kind === "candidate" || look.kind === "lodging") &&
+      !keep.has(pin.id) &&
+      pin.id !== openId &&
+      !drag
+        ? { clusterable: true }
         : {}),
     });
   }

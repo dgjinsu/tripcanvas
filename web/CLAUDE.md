@@ -74,6 +74,7 @@ src/
   export/         일정 내보내기(결정 0065). 글, 인쇄 모양, 캘린더 파일
   tripCopy/       여행 복사(결정 0079). 다이얼로그, 새 여행 만들기, 넣기 전 복사본 두기
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기
+  photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기. 사진 위치 읽기와 묶기(결정 0076)
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
 e2e/
@@ -236,6 +237,11 @@ perf/
 - 커서는 기기마다 그리고, 아바타는 참여자 id마다 그린다.
 - `MapCanvas`는 부모를 가득 채운다. 크기는 부모가 정한다.
 - 선은 `addLine(점들, { color, width, opacity })`로 그린다. 핀 아래에 놓인다. `LineLayer`가 `mapLines.ts`로 바뀐 선만 고친다. 가짜 지도는 `lines()`로 그린 선을 돌려준다.
+- 겹친 후보 묶기(결정 0074)는 `map/pinClusters.ts`(순수 함수), `clusterMarkers.ts`(묶음 마커), `PinLayer`의 `onOpenCluster`다.
+  - `PinView.clusterable`인 핀만 묶는다. 정하는 것은 `tripMap/pinViews.ts`의 `buildPinViews`다.
+  - 같은 확대에서는 지도를 끌어도 묶음이 같다. `PinLayer`는 확대 레벨(`getView().level`)이 바뀔 때와 핀이 바뀔 때만 다시 센다. 묶음이 그대로면 마커를 고치지 않는다.
+  - 카카오 레벨 3보다 크게 확대하면 묶지 않는다(`CLUSTER_MIN_LEVEL`).
+  - 묶음 자리는 카카오 좌표에서 나온 값이다. 그리는 데만 쓰고 문서와 접속 상태에 넣지 않는다.
 - 원은 `addCircle(가운데, 반지름 m, 모양)`으로 그린다. 선 아래에 놓이고 이벤트를 달지 않는다. `CircleLayer`가 `mapCircles.ts`로 바뀐 원만 고친다. 가짜 지도는 `circles()`로, E2E 가짜 SDK는 `[data-fake-circle]` 요소로 그린다.
 
 ## 여행 지도 화면 (`src/tripMap/`)
@@ -327,6 +333,13 @@ perf/
   - 결과가 여럿이어도 여행 지역 안에 이름이 같은 곳이 하나면 바로 고른다(`placeByName`, `row.byName`).
   - `지도에서 직접 찍기`를 고른 동안의 우클릭은 그 줄의 자리가 된다. 지도의 미리보기를 지우고 찍는다.
   - 링크 사진은 `referrerPolicy="no-referrer"`로 그린다. 원본 링크와 사진 주소는 `isWebUrl`을 지난 값만 쓴다.
+  - 견본 여행(`services.preview`가 null)이면 글 붙여넣기 자리에 쓸 수 없다고 알리고, 사진으로 넣기는 그대로 둔다.
+- 사진으로 넣기(결정 0076)는 붙여넣기 패널 아래의 `PhotoPick`, 확인은 `PhotoReviewStep`(`PhotoStep.tsx`)이다.
+  - 읽기는 `photos/photoExif.ts`의 `readPhotoFile`이다. 파일 앞 256KB만 읽는다. 사진을 서버로 보내거나 저장하지 않는다.
+  - 묶기와 거르기는 `photos/photoSpots.ts`의 `sortPhotos`, 상태는 `photos/photoReview.ts`다. 패널을 닫아도 확인 중인 줄을 지키고, 다 넣었으면(`isPhotoDone`) 다시 열 때 고르기부터 보여 준다.
+  - 넣기는 `addCandidates`로 직접 핀을 한 트랜잭션에서 쓴다. 넣지 않은 자리는 `photo:{key}` 미리보기로만 그린다.
+  - 주소는 `findAddress`로 보여 주기만 한다. 찍은 시각과 사진 수는 문서에 쓰지 않는다.
+  - 시험용 위치 든 JPEG 조각은 `src/test/exifJpeg.ts`다.
 - 왼쪽 일정 패널(결정 0070)은 1100px 이상에서 화면에 붙고, 그보다 좁으면 카드로 뜬다.
   - 붙인 너비는 `.trip-screen`의 `--dock`, 일정 패널을 피한 자리는 `--card-edge`다. 지도 위에 새로 띄우는 것은 화면이 아니라 이 값으로 자리를 잡는다. 가운데는 `calc(50% + var(--dock) / 2)`다.
   - 탭은 `TripTabs`, 탭 번호는 `tabKeys.ts`다. `ALL_TAB`은 `전체`, `CANDIDATES_TAB`은 후보다. `전체`이면 `focusDay`가 null이라 지도에 모든 선과 핀을 그린다.
@@ -345,6 +358,8 @@ perf/
   - Day를 고르면 핀도 그 Day의 것만 그린다(결정 0071). 거르는 것은 `pinViews.ts`의 `dayFilter`다. 카드를 연 핀처럼 지금 보고 있는 것은 `watchedPins`가 남긴다. 지도에 장소를 보여 주는 화면을 새로 만들면 여기에 더한다.
   - 탭을 누르면 `chooseTab`이 지도도 맞춘다. Day는 `move.toDay`, 전체는 `move.toAll`이다. `toDay`로 맞춘 자리는 카카오 좌표에서 나온 값이라 접속 상태로 보내지 않는다.
   - 이름표(`.map-pin-label`)는 늘 DOM에 있고 CSS가 감춘다. 시험에서 글이 있다고 화면에 보이는 것은 아니다.
+  - `전체`와 `후보`에서는 화면에서 겹치는 후보와 숙소 후보를 숫자 동그라미(`.map-cluster`)로 묶는다(결정 0074). 동선 번호, Day가 없는 확정 핀, 정한 숙소, `watchedPins`의 핀, 연 카드, 남이 끄는 핀, 미리보기는 묶지 않는다. 묶인 핀은 `[data-pin-id]` 요소가 없다.
+  - 묶음을 누르면 `openCluster`가 `move.toDay`로 묶인 핀이 보이게 맞춘다. 비울 자리는 `chooseTab`과 같다.
   - 목록 줄과 지도 핀은 마우스와 키보드 초점으로 잇는다(결정 0073). 올린 핀 id는 `pinLink.ts`의 `createPinLink` 저장소에만 둔다. 문서와 접속 상태에 쓰지 않는다.
     - `TripMapScreen`은 이 값을 구독하지 않는다. `PinLayer`의 `linked`가 핀 요소에 `map-pin--linked`만 붙이고, 줄은 `LinkedRow`가 `PinLinkContext`로 구독해 `data-linked`를 붙인다.
     - 지도 핀을 가리키는 목록 줄은 `li` 대신 `LinkedRow`로 그린다. 새 목록을 만들면 여기에 더한다.

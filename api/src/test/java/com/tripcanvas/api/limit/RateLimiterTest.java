@@ -28,7 +28,7 @@ class RateLimiterTest {
     private final RateLimiter limiter = new RateLimiter(clock::get);
 
     /** 한꺼번에 3번, 10초에 한 번씩 풀린다. */
-    private final Limit three = new Limit(3, 6);
+    private final Limit three = Limit.perMinute(3, 6);
 
     @Test
     @DisplayName("capacity번까지 받고 그다음은 막는다. 기다릴 시간을 초로 올려 알려 준다")
@@ -97,7 +97,7 @@ class RateLimiterTest {
     @Test
     @DisplayName("둘 다 막으면 더 오래 기다려야 하는 쪽을 알려 준다")
     void reportsLongerWait() {
-        Charge slow = new Charge(new Key(RateLimitGroup.PLACES, Scope.ADDRESS, "home"), new Limit(1, 1));
+        Charge slow = new Charge(new Key(RateLimitGroup.PLACES, Scope.ADDRESS, "home"), Limit.perMinute(1, 1));
         allowed(person("a"), 3);
         allowed(slow, 1);
 
@@ -108,7 +108,7 @@ class RateLimiterTest {
     @Test
     @DisplayName("여러 스레드가 동시에 불러도 정확히 capacity번만 받는다")
     void countsConcurrentCalls() throws Exception {
-        Charge shared = new Charge(new Key(RateLimitGroup.PLACES, Scope.PERSON, "a"), new Limit(500, 1));
+        Charge shared = new Charge(new Key(RateLimitGroup.PLACES, Scope.PERSON, "a"), Limit.perMinute(500, 1));
         int threads = 16;
         CountDownLatch start = new CountDownLatch(1);
         List<Future<Integer>> results = new ArrayList<>();

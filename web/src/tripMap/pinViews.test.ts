@@ -402,6 +402,32 @@ describe("투표와 확정", () => {
     });
   });
 
+  it("전체와 후보 탭에서는 후보만 묶어도 된다고 적는다. 보고 있는 핀, 연 카드, 남이 끄는 핀은 빼고, Day를 고르면 묶지 않는다(결정 0074)", () => {
+    const clusterable = (
+      extra: Partial<Parameters<typeof buildPinViews>[0]> = {},
+    ) =>
+      buildPinViews({
+        pins,
+        places: new Map(),
+        ...noRemote,
+        previews: [place("k-new", "새 장소")],
+        canEdit: true,
+        votes,
+        route,
+        ...extra,
+      })
+        .filter((v) => v.clusterable)
+        .map((v) => v.id);
+    expect(clusterable()).toEqual(["a", "b", "c"]);
+    expect(clusterable({ keep: new Set(["a"]), openId: "b" })).toEqual(["c"]);
+    expect(
+      clusterable({
+        drags: new Map([["c", { clientId: 7, position: SEOUL, color: null }]]),
+      }),
+    ).toEqual(["a", "b"]);
+    expect(clusterable({ focusDay: 1 })).toEqual([]);
+  });
+
   it("buildPinRows는 표와 상태를 함께 담는다", () => {
     const rows = buildPinRows(pins, new Map(), votes);
     expect(rows.find((r) => r.id === "c")).toMatchObject({
@@ -467,6 +493,23 @@ describe("숙소 핀(F-13)", () => {
       ["h3", "lodging", "h3 · 9만 원", true],
       ["h4", "lodging", "h4 · 14만 원 · 1표", false],
       ["d1", "candidate", "자갈치시장", false],
+    ]);
+  });
+
+  it("숙소 후보와 탈락은 묶어도 되고, 정한 숙소는 묶지 않는다(결정 0074)", () => {
+    const views = buildPinViews({
+      pins,
+      places: new Map(),
+      ...noRemote,
+      previews: [],
+      canEdit: true,
+      lodging,
+      lodgingStates: states,
+    });
+    expect(views.filter((v) => v.clusterable).map((v) => v.id)).toEqual([
+      "h3",
+      "h4",
+      "d1",
     ]);
   });
 

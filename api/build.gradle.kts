@@ -31,6 +31,8 @@ dependencies {
     implementation("org.apache.httpcomponents.client5:httpclient5")
     // 링크 미리보기(F-11). 받은 HTML에서 Open Graph를 읽는다.
     implementation("org.jsoup:jsoup:1.23.2")
+    // 붙여 넣은 글에서 장소 이름 뽑기(결정 0081). Anthropic Messages API를 서버에서만 부른다.
+    implementation("com.anthropic:anthropic-java:3.19.0")
     // 사진 올리기(#21). S3 호환 저장소(개발·운영은 RustFS)에 사진을 넣고 꺼낸다(결정 0034).
     implementation(platform("software.amazon.awssdk:bom:2.61.0"))
     implementation("software.amazon.awssdk:s3") {

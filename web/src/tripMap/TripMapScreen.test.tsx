@@ -319,13 +319,26 @@ describe("여행 지도 화면", () => {
   });
 
   describe("카카오 핀이 많은 여행을 열 때", () => {
-    /** 직접 핀 20개와 카카오 핀 20개. 카카오 검색은 release를 부를 때까지 답하지 않는다 */
+    /**
+     * 직접 핀 20개와 카카오 핀 20개. 카카오 검색은 release를 부를 때까지 답하지 않는다.
+     * 한 자리에 모인 후보는 묶이므로(결정 0074) Day 없이 확정해 핀마다 그린다.
+     */
     function openBigTrip() {
       const doc = new Y.Doc();
       const by = { participantId: "p-owner", origin: "remote" };
       for (let i = 0; i < 20; i += 1) {
-        createDroppedPin(doc, { position: { lat: 35.2, lng: 129.1 } }, by);
-        createKakaoPin(doc, { placeId: `k${i}`, query: `place${i}` }, by);
+        const dropped = createDroppedPin(
+          doc,
+          { position: { lat: 35.2, lng: 129.1 } },
+          by,
+        );
+        const kakao = createKakaoPin(
+          doc,
+          { placeId: `k${i}`, query: `place${i}` },
+          by,
+        );
+        confirmPin(doc, dropped, null, by);
+        confirmPin(doc, kakao, null, by);
       }
       const screen = setup({ doc });
       const release: (() => void)[] = [];
@@ -1436,6 +1449,112 @@ describe("붙여넣기로 후보 모으기(F-11)", () => {
     panel = await openPaste();
     expect(within(panel).getByLabelText(/한 줄에 하나씩/)).toBeTruthy();
     expect(within(panel).queryByText("1곳을 넣었어요.")).toBeNull();
+  });
+
+  const extractRoute = "POST /api/trips/t-1/candidates/extract";
+  const extractStatus = (enabled: boolean) => ({
+    "GET /api/trips/t-1/candidates/extract": {
+      status: 200,
+      body: { enabled, maxLength: 5000 },
+    },
+  });
+
+  it("AI가 켜져 있으면 대화에서 장소 이름을 뽑고, 찾아도 체크하지 않은 채로 보여 준다(결정 0081)", async () => {
+    const doc = new Y.Doc();
+    const { api, map } = setup({
+      doc,
+      routes: {
+        ...extractStatus(true),
+        [extractRoute]: {
+          status: 200,
+          body: { names: ["gukje market"] },
+        },
+        [searchUrl("gukje market")]: {
+          status: 200,
+          body: { places: [market], isEnd: true },
+        },
+      },
+    });
+    await map();
+    const panel = await openPaste();
+    const aiButton = await within(panel).findByRole<HTMLButtonElement>(
+      "button",
+      { name: "AI로 장소 뽑기" },
+    );
+    expect(aiButton.disabled).toBe(true);
+
+    const chat = Array.from(
+      { length: 25 },
+      (_, i) => `민지: ${i}번째 말. gukje market 가자`,
+    ).join("\n");
+    fireEvent.change(within(panel).getByLabelText(/한 줄에 하나씩/), {
+      target: { value: chat },
+    });
+    // 줄이 많아 줄마다 넣기는 막히지만 AI로는 보낼 수 있다.
+    expect(
+      within(panel).getByText(/대화나 글이면 'AI로 장소 뽑기'를 눌러 주세요/),
+    ).toBeTruthy();
+    await userEvent.click(aiButton);
+
+    expect(api.calls.find((c) => c.method === "POST")).toMatchObject({
+      url: "/api/trips/t-1/candidates/extract",
+      body: { text: chat },
+    });
+    expect(
+      await within(panel).findByText(/AI가 글에서 1곳의 이름을 뽑았어요/),
+    ).toBeTruthy();
+    const box = await within(panel).findByRole<HTMLInputElement>("checkbox", {
+      name: "gukje market 넣기",
+    });
+    await waitFor(() => expect(box.disabled).toBe(false));
+    expect(box.checked).toBe(false);
+    expect(
+      within(panel).getByRole<HTMLButtonElement>("button", {
+        name: "후보에 추가",
+      }).disabled,
+    ).toBe(true);
+
+    await userEvent.click(box);
+    await userEvent.click(
+      within(panel).getByRole("button", { name: "1곳을 후보에 추가" }),
+    );
+    expect(readPins(doc)).toEqual([
+      expect.objectContaining({
+        kind: "kakao",
+        kakao: { placeId: "k-market", query: "gukje market" },
+      }),
+    ]);
+  });
+
+  it("AI가 뽑은 이름이 없으면 알리고, 꺼져 있으면 단추가 없다", async () => {
+    setup({
+      routes: {
+        ...extractStatus(true),
+        [extractRoute]: { status: 200, body: { names: [] } },
+      },
+    });
+    let panel = await openPaste();
+    fireEvent.change(within(panel).getByLabelText(/한 줄에 하나씩/), {
+      target: { value: "오늘 날씨 좋다" },
+    });
+    await userEvent.click(
+      await within(panel).findByRole("button", { name: "AI로 장소 뽑기" }),
+    );
+    expect(
+      await within(panel).findByText(/글에서 장소 이름을 찾지 못했어요/),
+    ).toBeTruthy();
+    cleanup();
+
+    const { api } = setup({ routes: extractStatus(false) });
+    panel = await openPaste();
+    await waitFor(() =>
+      expect(
+        api.calls.some((c) => c.url === "/api/trips/t-1/candidates/extract"),
+      ).toBe(true),
+    );
+    expect(
+      within(panel).queryByRole("button", { name: "AI로 장소 뽑기" }),
+    ).toBeNull();
   });
 
   it("20개나 10,000자를 넘으면 보내지 않는다", async () => {
