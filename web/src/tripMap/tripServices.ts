@@ -4,8 +4,6 @@ import {
   closeRecap,
   fetchPhoto,
   getRecapState,
-  extractPlaceNames,
-  getPlaceExtractStatus,
   nearestStation,
   previewCandidates,
   publishRecap,
@@ -14,7 +12,6 @@ import {
   type PastedCandidate,
   type RecapContent,
   type RecapState,
-  type PlaceExtractStatus,
 } from "../api/endpoints";
 import type { KeyValueStorage } from "../auth/tokenStorage";
 import type { LatLng } from "../geo/latLng";
@@ -54,11 +51,6 @@ export interface TripServices {
   nearestStation: (latlng: LatLng) => Promise<NearestStation>;
   /** 붙여 넣은 글을 후보로 나눈다. null이면 붙여넣기 자리에 쓸 수 없다고 알린다 */
   preview: ((text: string) => Promise<PastedCandidate[]>) | null;
-  /** 글에서 AI로 장소 이름 뽑기(결정 0081). null이면 단추를 그리지 않는다 */
-  extract: {
-    status: () => Promise<PlaceExtractStatus>;
-    names: (text: string) => Promise<string[]>;
-  } | null;
   /** 구간 이동 시간. null이면 `이동 시간 보기`를 그리지 않는다 */
   travelTime: FetchTravelTime | null;
   /** 핀 페이지를 열 수 있는지. 페이지는 실시간 서버의 다른 문서다 */
@@ -78,10 +70,6 @@ export function createApiServices(tripId: string, token: string): TripServices {
     searchSource: PLACE_SEARCH_ATTRIBUTION,
     nearestStation: (latlng) => nearestStation(token, latlng),
     preview: (text) => previewCandidates(tripId, token, text),
-    extract: {
-      status: () => getPlaceExtractStatus(tripId, token),
-      names: (text) => extractPlaceNames(tripId, token, text),
-    },
     travelTime: (mode, from, to) => travelTime(token, mode, from, to),
     pages: true,
     openStorage: () => localStorage,

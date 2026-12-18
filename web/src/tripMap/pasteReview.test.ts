@@ -5,7 +5,6 @@ import {
   createPasteReview,
   isPasteDone,
   isRowReady,
-  NO_PLACES_FOUND,
   rowToPin,
   titleQuery,
   type PasteReviewDeps,
@@ -301,74 +300,6 @@ describe("붙여넣기 확인", () => {
     review.reset();
     await settle();
     expect(review.getState()).toMatchObject({ phase: "input", rows: [] });
-  });
-});
-
-describe("AI로 장소 이름 뽑기(결정 0081)", () => {
-  it("뽑은 이름을 이름 줄처럼 찾되, 하나만 나와도 체크하지 않는다", async () => {
-    const extract = vi.fn(() => Promise.resolve(["자갈치시장", "국밥"]));
-    const { review, preview } = setup([], { extract });
-    review.submitExtract("민지: 자갈치시장 가고 국밥 먹자", "food");
-    expect(review.getState()).toMatchObject({
-      phase: "loading",
-      source: "ai",
-    });
-    await settle();
-
-    expect(extract).toHaveBeenCalledWith("민지: 자갈치시장 가고 국밥 먹자");
-    expect(preview).not.toHaveBeenCalled();
-    expect(review.getState()).toMatchObject({ phase: "review", source: "ai" });
-    expect(row(review, 0)).toMatchObject({
-      candidate: { kind: "NAME", name: "자갈치시장", line: "자갈치시장" },
-      searched: "자갈치시장",
-      chosen: { placeId: "1" },
-      include: false,
-      fromAi: true,
-      category: "food",
-    });
-    expect(isRowReady(row(review, 0))).toBe(true);
-
-    // 사람이 체크하거나 고른 줄만 넣는다.
-    review.setInclude(row(review, 0).key, true);
-    review.choose(row(review, 1).key, "2");
-    expect(row(review, 0).include).toBe(true);
-    expect(row(review, 1)).toMatchObject({
-      chosen: { placeId: "2" },
-      include: true,
-    });
-  });
-
-  it("뽑은 이름이 없으면 입력으로 돌아가 알린다", async () => {
-    const { review } = setup([], { extract: () => Promise.resolve([]) });
-    review.submitExtract("오늘 날씨 좋다");
-    await settle();
-    expect(review.getState()).toMatchObject({
-      phase: "input",
-      source: "ai",
-      error: NO_PLACES_FOUND,
-      rows: [],
-    });
-  });
-
-  it("뽑기가 실패하면 입력으로 돌아가 오류를 둔다", async () => {
-    const error = new Error("quota");
-    const { review } = setup([], { extract: () => Promise.reject(error) });
-    review.submitExtract("자갈치시장");
-    await settle();
-    expect(review.getState()).toMatchObject({ phase: "input", error });
-  });
-
-  it("뽑기가 없거나 빈 글이면 보내지 않는다. 줄마다 붙여 넣기는 처음처럼 체크한다", async () => {
-    const extract = vi.fn(() => Promise.resolve(["자갈치시장"]));
-    setup([]).review.submitExtract("자갈치시장");
-    const { review } = setup([NAME_ONE], { extract });
-    review.submitExtract("  \n ");
-    expect(extract).not.toHaveBeenCalled();
-
-    review.submit("자갈치시장");
-    await settle();
-    expect(review.getState().source).toBe("paste");
-    expect(row(review, 0)).toMatchObject({ include: true, fromAi: false });
   });
 });
 

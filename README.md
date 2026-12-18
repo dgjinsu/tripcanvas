@@ -53,7 +53,6 @@ Node 24와 npm, JDK 21, Docker가 필요하다. 명령은 저장소 루트에서
    - `JWT_SECRET`: 32바이트 이상의 아무 값이다.
    - `VITE_KAKAO_JS_KEY`, `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`: 카카오 개발자 콘솔에서 받는다.
    - `S3_*`: 예시 값을 그대로 둔다. 비우면 사진 올리기만 되지 않는다.
-   - `PLACE_EXTRACT_API_KEY`: 비워 둔다. 채우면 AI 장소 뽑기가 켜지고 부를 때마다 Anthropic 요금이 든다(결정 0081).
 
    ```bash
    cp .env.example .env

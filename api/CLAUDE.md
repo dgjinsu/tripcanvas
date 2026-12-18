@@ -34,7 +34,6 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | `JWT_SECRET` | 참여자 토큰(HS256) 서명 키. 문자열의 UTF-8 바이트를 그대로 쓰고 32바이트 이상이다. 실시간 서버와 같은 값이다 |
 
 - 사진 저장소 변수(`S3_*`)는 비어 있어도 서버가 뜬다. 그때 사진 API만 502 `STORAGE_UNAVAILABLE`이다.
-- `PLACE_EXTRACT_API_KEY`(Anthropic API 키)는 비어 있어도 서버가 뜬다. 그때 AI 장소 뽑기만 꺼진다. 개발과 CI에서는 비워 둔다. 아래 'AI 장소 뽑기'를 본다.
 - 카카오 개발자 콘솔의 Redirect URI에 `http://localhost:5173/login/oauth2/code/kakao`를 넣는다. 운영 주소 `https://{도메인}/login/oauth2/code/kakao`도 함께 넣는다.
 
 ## 운영 (Docker)
@@ -82,7 +81,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 | 체인 | 경로 | 인증 | CSRF |
 | --- | --- | --- | --- |
-| 참여자 토큰 | `GET /api/trips/{id}`, `PUT /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `GET /api/places/travel-time`, `POST /api/trips/{id}/candidates/preview`, `GET·POST /api/trips/{id}/candidates/extract`, `POST /api/trips/{id}/photos`, `GET /api/trips/{id}/photos/{photoId}` | `Authorization: Bearer` JWT. 세션을 보지 않는다. 서명을 확인한 뒤 DB에서 그 참여자가 여행에 있는지 본다 | 없음 |
+| 참여자 토큰 | `GET /api/trips/{id}`, `PUT /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `GET /api/places/travel-time`, `POST /api/trips/{id}/candidates/preview`, `POST /api/trips/{id}/photos`, `GET /api/trips/{id}/photos/{photoId}` | `Authorization: Bearer` JWT. 세션을 보지 않는다. 서명을 확인한 뒤 DB에서 그 참여자가 여행에 있는지 본다 | 없음 |
 | 세션 | 나머지 모두 | 카카오 로그인 세션(`JSESSIONID`) | `XSRF-TOKEN` 쿠키 + `X-XSRF-TOKEN` 헤더. `/api/invites/**`는 뺀다 |
 
 - 참여자 토큰으로 부르는 API를 더하면 `SecurityConfig.PARTICIPANT_REQUESTS`에도 더한다. 빠뜨리면 세션 체인으로 가서 401이 난다.
@@ -92,7 +91,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 참여자 토큰 체인은 세션을 건드리지 않는다. 브라우저는 토큰 요청에도 세션 쿠키를 싣는다. 그래서 이 체인의 세션 고정 보호(`sessionFixation().none()`)를 끈 채로 둔다. 켜면 토큰 요청마다 세션 ID가 바뀌어 만든 사람의 로그인이 풀린다.
 - 컨트롤러는 세션이면 `@AuthenticationPrincipal OAuth2User`를 `KakaoAccount.from(...)`으로, 토큰이면 `@AuthenticationPrincipal Jwt`를 `ParticipantToken.from(...)`으로 읽는다.
 - 장소 API는 편집과 보기 권한 모두 부른다. 토큰의 여행은 보지 않는다(결정 0016).
-- 후보 미리보기, AI 장소 뽑기, 여행 고치기, 사진 올리기는 토큰의 여행이 경로의 여행과 같고 편집 권한이어야 한다. 아니면 403이다.
+- 후보 미리보기, 여행 고치기, 사진 올리기는 토큰의 여행이 경로의 여행과 같고 편집 권한이어야 한다. 아니면 403이다.
 - 사진 보기는 토큰의 여행이 경로의 여행과 같으면 보기 권한도 된다.
 - 여행 기록의 공개 요청(`GET /api/recaps/**`)은 세션 체인에서 `permitAll`이다. 세션을 만들지 않는다. 기록 링크 켜고 끄기(`/api/trips/{id}/recap`)는 만든 사람의 세션이다.
 - 카카오 로그인 주소가 카카오가 아니면 서버가 뜨지 않는다(`KakaoLoginAddressCheck`, [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)). `server.address`가 loopback일 때만 같은 컴퓨터의 가짜 카카오를 받아 준다. 브라우저 E2E가 쓴다.
@@ -153,29 +152,6 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | `timeout` | `3s` | 요청을 받은 때부터 링크를 읽는 전체 시간. 넘으면 그 링크는 `FAILED`다 |
 | `cache-ttl` | `1d` | 읽은 미리보기를 다시 쓰는 기간 |
 
-## AI 장소 뽑기 (`extract`)
-
-[결정 0081](../docs/decisions/0081-ai-place-extract-names-only.md)과 `docs/architecture.md`의 '2단계: AI로 장소 뽑기'를 옮긴다. `PlaceExtractController`가 받고 `ClaudePlaceExtractor`가 Anthropic을 부른다.
-
-- **Anthropic은 `ClaudePlaceExtractor`로만 부른다.** 공식 Java SDK(`com.anthropic:anthropic-java`)를 쓴다. 키가 없으면 SDK 클라이언트를 만들지 않는다.
-- **개발 중에 실제 Anthropic을 부르지 않는다.** 루트 `.env`의 `PLACE_EXTRACT_API_KEY`를 비워 둔다. 시험은 `FakeClaudeServer`로 한다.
-- **부르기 전에 꼭 `PlaceExtractDailyLimit.spend()`를 부른다.** 부를 때마다 돈이 든다. 사람마다의 제한은 `@RateLimited(PLACE_EXTRACT)`다.
-- **AI의 답은 믿지 않는다.** 구조화된 출력으로 받아도 `ExtractedNames.clean`으로 거른다. 붙여 넣은 글에 그대로 있는 말만 남긴다. 이 거르기를 빼지 않는다. 글에 숨은 지시를 막는 것이 이것이다.
-- `stop_reason`이 `end_turn`이 아니면 502 `AI_UNAVAILABLE`이다. 거절과 잘린 답을 읽지 않는다.
-- **붙여 넣은 글과 AI의 답을 로그, 지표, 오류 메시지에 담지 않는다.** SDK 예외의 메시지에는 응답 본문이 있다. 로그에는 예외 종류와 `stop_reason`만 남긴다.
-- SDK는 키를 `Authorization: Bearer`로 보낸다. `ANTHROPIC_API_KEY` 같은 환경 변수를 읽지 않게 `fromEnv()`를 쓰지 않는다.
-- 부른 횟수는 지표 `tripcanvas_ai_place_extract_calls_total{outcome}`, 쓴 토큰은 `tripcanvas_ai_place_extract_tokens_total{type}`다.
-
-설정은 `application.yml`의 `tripcanvas.place-extract`다.
-
-| 설정 | 기본값 | 뜻 |
-| --- | --- | --- |
-| `api-key` | `${PLACE_EXTRACT_API_KEY:}` | Anthropic API 키. 비어 있으면 기능이 꺼지고 `POST`가 503 `AI_DISABLED`다 |
-| `model` | `${PLACE_EXTRACT_MODEL:claude-haiku-5-5}` | Claude 모델 id. 구조화된 출력과 `effort`를 받아야 한다 |
-| `base-url` | `https://api.anthropic.com` | Anthropic API 주소. 테스트는 가짜 서버로 바꾼다 |
-| `timeout` | `20s` | 한 번 부를 때 기다리는 시간. SDK가 한 번 더 해 본다. 넘으면 502 `AI_UNAVAILABLE`이다 |
-| `daily-limit` | `${PLACE_EXTRACT_DAILY_LIMIT:300}` | 모든 사람을 합쳐 한국 시각 하루에 부르는 횟수. 넘으면 429 `AI_QUOTA_EXCEEDED`다. 메모리에 센다 |
-
 ## 사진 (`photo`)
 
 [결정 0034](../docs/decisions/0034-photo-upload-through-api-rustfs.md)와 `docs/architecture.md`의 '사진'을 옮긴다.
@@ -230,7 +206,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 [결정 0045](../docs/decisions/0045-api-rate-limit-in-memory.md)와 `docs/architecture.md`의 '호출 제한'을 옮긴다.
 
-- **카카오, 바깥 페이지, AI를 부르는 API, 로그인 없이 부르는 API를 더하면 `@RateLimited(묶음)`을 붙인다.** 빠뜨리면 세지 않는다.
+- **카카오나 바깥 페이지를 부르는 API, 로그인 없이 부르는 API를 더하면 `@RateLimited(묶음)`을 붙인다.** 빠뜨리면 세지 않는다.
 - `RateLimitInterceptor`가 인증 뒤, 본문을 읽기 전에 센다. 경로가 아니라 부를 메서드의 애너테이션을 본다.
 - `RateLimiter`는 키마다 시각 하나만 메모리에 둔다. 다 채워진 기록은 1분마다 지운다.
 - 주소는 `request.getRemoteAddr()`로만 읽는다. **`X-Forwarded-For`, `X-Real-IP`를 직접 읽지 않는다.** 개발 서버에서는 누구나 꾸밀 수 있다.
@@ -243,7 +219,6 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | --- | --- |
 | `capacity` | 쉬었다가 한꺼번에 부를 수 있는 횟수 |
 | `refill-per-minute` | 1분마다 다시 채워지는 횟수. 하루에 많아야 `capacity + refill-per-minute × 1440`번이다 |
-| `refill-per-day` | 하루에 다시 채워지는 횟수. 1분에 한 번보다 느리게 채울 때 쓴다(`place-extract`). `refill-per-minute`와 함께 쓰지 않는다 |
 
 - 환경 변수로도 바꾼다. 예: `TRIPCANVAS_RATELIMIT_PLACES_PERSON_CAPACITY=100000`.
 - 기본값을 바꾸면 결정 0045의 계산과 `docs/architecture.md`의 표를 함께 본다.
@@ -257,7 +232,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 ## 코드 구조
 
-- 기능별 패키지로 나눈다: `auth`, `error`, `limit`, `trip`, `participant`, `invite`, `place`, `preview`, `extract`, `photo`, `recap`.
+- 기능별 패키지로 나눈다: `auth`, `error`, `limit`, `trip`, `participant`, `invite`, `place`, `preview`, `photo`, `recap`.
 - `place`는 카카오 로컬 API와 길찾기를 대신 부른다. `PlaceController`와 `TravelTimeController`가 입력을 확인하고, `KakaoLocalClient`가 카카오를 불러 응답 모양(`PlaceDtos`)으로 옮긴다. 카카오 응답의 모양은 `KakaoLocalClient` 밖으로 내보내지 않는다.
 - 요청·응답 모양은 패키지마다 `…Dtos`의 record로 둔다. 이름과 모양은 `docs/architecture.md`의 'API'를 그대로 따른다.
 - 엔티티는 기본 생성자를 `protected`로 두고, 바꿀 수 있는 필드에만 setter를 둔다.
@@ -280,8 +255,6 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 호출 제한은 테스트에서 장소 API를 사람마다 60번, 초대 API를 주소마다 500번으로 바꾼다(`ApiIntegrationTest`). 한 토큰으로 장소 API를 60번 넘게 부르는 테스트를 쓰지 않는다.
   - 주소로 막히는 것은 MockMvc의 `setRemoteAddr`로 다른 주소를 써서 시험한다. 다른 테스트가 쓰는 127.0.0.1을 다 쓰지 않는다.
   - Nginx 뒤의 주소는 `limit/ForwardedAddressTest`가 본다. 운영 설정이 달라 DB 없이 작은 컨텍스트를 따로 띄운다.
-- Anthropic API는 `FakeClaudeServer`(JDK HTTP 서버)가 흉내 낸다. `FakeClaudeConfiguration`이 띄우고 `tripcanvas.place-extract.base-url`을 그 주소로 바꾼다. 키는 `ApiIntegrationTest.CLAUDE_API_KEY`다. `replyPlaces(...)`, `replyText(...)`, `replyStatus(...)`로 답을 정하고 `requests()`로 받은 요청을 본다. 쓰는 테스트는 앞뒤로 `reset()`을 부른다.
-  - AI 장소 뽑기는 테스트에서 한 사람이 3번까지다. 한 참여자로 4번 넘게 부르는 테스트는 `extract/PlaceExtractApiTest.limitsPerPerson` 하나다.
 - 링크 미리보기가 읽는 사이트는 `FakeSitesConfiguration`이 흉내 낸다. 실제 DNS와 인터넷을 쓰지 않는다.
   - 공용 사이트는 127.0.0.2의 `FakeSiteServer`이고 `*.site.test` 이름으로 부른다. 테스트의 `AddressGuard`는 운영 규칙에서 이 주소 하나만 통과시킨다.
   - 내부망 서버는 127.0.0.1의 `FakeSiteServer`다. 차단 테스트는 여기에 요청이 하나도 오지 않았는지 본다.
