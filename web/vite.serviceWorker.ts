@@ -55,8 +55,11 @@ export function serviceWorker(): Plugin {
       if (!shell.includes("index.html")) {
         this.error("서비스 워커에 넣을 index.html이 빌드 결과에 없다");
       }
+      // 서비스 워커 코드만 바뀌어도 새 껍데기로 받게 원본도 지문에 넣는다.
+      const template = readFileSync(TEMPLATE, "utf8");
+      hash.update(template);
       const urls = shell.map((file) => `/${file}`);
-      const source = readFileSync(TEMPLATE, "utf8")
+      const source = template
         .replace(
           '"__SHELL_VERSION__"',
           JSON.stringify(hash.digest("hex").slice(0, 16)),

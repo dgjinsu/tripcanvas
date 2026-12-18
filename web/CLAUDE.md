@@ -416,7 +416,7 @@ perf/
 - 서버에 닿지 못하면(`status` 0) 저장본으로 연다. `TripMapScreen`의 `offline`이 참이다. 서버가 답한 실패는 지금처럼 알린다.
 - 토큰이 만료됐어도 서버에 닿지 못하면 `resolveTripAccess`가 `readStoredToken`으로 이 기기의 토큰을 쓴다.
 - `offline`이면 `connectionNotice`가 처음 연결하는 중에도 띠를 띄운다. 장소 검색, 붙여넣기, 장소 넣기, 설정을 감춘다(`canSearch`). 문서 쓰기는 막지 않는다.
-- 지도를 받지 못하면 `MapCanvas`의 `failedNote`를 보이고 휴대폰 시트를 펼친다. 인터넷이 돌아오면 못 찾은 카카오 핀을 다시 찾는다.
+- 지도를 받지 못하면 `MapCanvas`의 `다시 시도` 대신 상태 띠 아래에 "지도를 띄우지 못했어요"를 쌓고(`failedNote`가 null), 툴바의 지도 찍기 안내를 감추고, 휴대폰 시트를 펼친다. 인터넷이 돌아오면 못 찾은 카카오 핀을 다시 찾는다.
 - 첫 화면은 서버에 닿지 못하면 토큰이 있는 저장본(`listOpenableSavedTrips`)을 `SavedTrips`로 보여 준다.
 - 로그아웃과 여행 지우기는 `forgetTripOnDevice`로 저장본, 여행 문서와 핀 페이지의 IndexedDB를 지운다. 이 기기에 여행 내용을 새로 두면 여기서도 지운다.
 - E2E와 성능 재기는 서비스 워커를 막는다(`serviceWorkers: "block"`).

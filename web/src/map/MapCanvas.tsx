@@ -36,8 +36,11 @@ export function MapCanvas({
   initialView?: MapViewState;
   /** 지도를 만들었을 때와 치울 때(null) 부른다 */
   onReady?: (map: MapView | null) => void;
-  /** 지도를 불러오지 못했을 때 `다시 시도` 대신 보여 줄 글. 인터넷이 없을 때 쓴다(결정 0077) */
-  failedNote?: string;
+  /**
+   * 지도를 불러오지 못했을 때 `다시 시도` 대신 보여 줄 글. 인터넷이 없을 때 쓴다(결정 0077).
+   * null이면 아무것도 보이지 않는다. 부르는 쪽이 다른 자리에 알린다
+   */
+  failedNote?: string | null;
   /** 지도를 불러오지 못했을 때 부른다 */
   onFailed?: () => void;
   children?: (map: MapView) => ReactNode;
@@ -107,7 +110,7 @@ export function MapCanvas({
           지도를 불러오는 중이에요.
         </div>
       )}
-      {status === "failed" && failedNote !== undefined && (
+      {status === "failed" && failedNote != null && (
         <div className="map-status" role="status">
           <p>{failedNote}</p>
         </div>

@@ -526,7 +526,12 @@ export function TripMapScreen({
   const [statusBottom, setStatusBottom] = useState(0);
   const sheetDrag = useSheetDrag(sheet, setSheet, statusBottom);
   // 저장본으로 열고 지도를 띄우지 못하면 지도 대신 일정 목록을 보여 준다. 휴대폰은 시트를 펼친다.
-  const showListInstead = useCallback(() => setSheet("expanded"), []);
+  const [mapFailed, setMapFailed] = useState(false);
+  const showListInstead = useCallback(() => {
+    setMapFailed(true);
+    setSheet("expanded");
+  }, []);
+  const noMap = offline && mapFailed;
   const [searchOpen, setSearchOpen] = useState(false);
   // 보드 보기(F-07). 데스크톱에만 있다. 지도는 그대로 두고 위를 덮는다(결정 0038).
   const [view, setView] = useState<"map" | "board">("map");
@@ -1574,6 +1579,7 @@ export function TripMapScreen({
     mobile,
     board,
     settled: pins.length >= SETTLED_PINS,
+    noMap,
   });
   const tripHeader = (
     <TripHeader
@@ -1683,9 +1689,7 @@ export function TripMapScreen({
         <MapCanvas
           loadMap={loadMap}
           onReady={setMap}
-          {...(offline
-            ? { failedNote: OFFLINE_MAP_NOTE, onFailed: showListInstead }
-            : {})}
+          {...(offline ? { failedNote: null, onFailed: showListInstead } : {})}
         >
           {(view) => (
             <>
@@ -1895,6 +1899,11 @@ export function TripMapScreen({
         onReconnect={() => connection.reconnect()}
         onBottom={setStatusBottom}
       >
+        {noMap && (
+          <p className="follow-note" role="status" aria-label="지도">
+            {OFFLINE_MAP_NOTE}
+          </p>
+        )}
         {chat.note !== null && (
           <p className="follow-note" role="status" aria-label="커서 채팅">
             {chat.note}
