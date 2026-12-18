@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { tripDays } from "../trip/days";
 import { LodgingPanel } from "./LodgingPanel";
 import { NO_COMMENTS } from "./commentsSeen";
-import type { LodgingRow } from "./lodgingViews";
+import { DEFAULT_LODGING_RADIUS, type LodgingRow } from "./lodgingViews";
 
 type Props = ComponentProps<typeof LodgingPanel>;
 
@@ -32,6 +32,7 @@ function row(id: string, patch: Partial<LodgingRow> = {}): LodgingRow {
     comments: NO_COMMENTS,
     state: { status: "candidate" },
     centerDistance: null,
+    nearbyCount: null,
     ...patch,
   };
 }
@@ -48,8 +49,11 @@ function show(patch: Partial<Props> = {}) {
     canEdit: true,
     hasCenter: false,
     onlyLodging: true,
+    radius: DEFAULT_LODGING_RADIUS,
     findStation: vi.fn(() => new Promise<never>(() => {})),
     onOnlyLodging: vi.fn(),
+    onRadius: vi.fn(),
+    onFocusRow: vi.fn(),
     onPaste: vi.fn(),
     onSelect: vi.fn(),
     onRetry: vi.fn(),
@@ -314,5 +318,100 @@ describe("상태마다 보이는 것", () => {
     expect(price.getAttribute("aria-describedby")).toBe(
       screen.getByRole("alert").id,
     );
+  });
+});
+
+describe("숙소 반경", () => {
+  it("원을 켜고 끄고, 걸음과 그릴 숙소를 고른다", async () => {
+    const user = userEvent.setup();
+    const { props } = show();
+    const toggle = screen.getByRole("button", { name: "지도에 반경 원" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    const walk = screen.getByRole("group", { name: "반경" });
+    expect(
+      within(walk)
+        .getByRole("button", { name: "걸어서 15분" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    await user.click(toggle);
+    expect(props.onRadius).toHaveBeenLastCalledWith({
+      ...DEFAULT_LODGING_RADIUS,
+      on: false,
+    });
+    await user.click(within(walk).getByRole("button", { name: "걸어서 10분" }));
+    expect(props.onRadius).toHaveBeenLastCalledWith({
+      ...DEFAULT_LODGING_RADIUS,
+      minutes: 10,
+    });
+    await user.click(screen.getByRole("button", { name: "고른 숙소만" }));
+    expect(props.onRadius).toHaveBeenLastCalledWith({
+      ...DEFAULT_LODGING_RADIUS,
+      show: "one",
+    });
+  });
+
+  it("끄면 그릴 숙소 고르기를 숨기고, 걸음은 비교표 칸에 쓰므로 남긴다", () => {
+    show({ radius: { ...DEFAULT_LODGING_RADIUS, on: false } });
+    expect(screen.queryByRole("group", { name: "원을 그릴 숙소" })).toBeNull();
+    expect(screen.getByRole("group", { name: "반경" })).toBeTruthy();
+  });
+
+  it("비교표에 반경 안 확정 장소 수를 한 칸으로 적고, 직선 거리라고 알린다", () => {
+    show({
+      hasCenter: true,
+      radius: { ...DEFAULT_LODGING_RADIUS, minutes: 20 },
+      rows: [
+        row("바다 호텔", { nearbyCount: 3 }),
+        row("역 앞 호텔", { nearbyCount: 0 }),
+        row("모르는 호텔", { located: "missing" }),
+      ],
+    });
+    expect(
+      screen.getByRole("columnheader", { name: "걸어서 20분 안" }),
+    ).toBeTruthy();
+    const cellOf = (name: string) =>
+      within(
+        screen.getByRole("rowheader", { name: new RegExp(name) })
+          .parentElement as HTMLElement,
+      ).getAllByRole("cell")[2]!;
+    expect(cellOf("바다 호텔").textContent).toBe("확정 3곳");
+    expect(cellOf("역 앞 호텔").textContent).toBe("확정 0곳");
+    expect(cellOf("모르는 호텔").textContent).toBe("위치를 몰라요");
+    expect(
+      screen.getByText(
+        /직선 1\.6km로 어림한 값이라 실제로 걷는 시간과 다를 수/,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("확정한 장소가 없으면 칸에 그렇게 적는다", () => {
+    show({ rows: [row("바다 호텔")] });
+    expect(
+      screen.getAllByText("확정한 장소가 없어요").length,
+    ).toBeGreaterThanOrEqual(2);
+  });
+
+  it("마우스를 올리거나 초점이 든 숙소를 알리고, 벗어나면 거둔다", () => {
+    const { props } = show();
+    const tr = screen.getByRole("rowheader", { name: /바다 호텔/ })
+      .parentElement as HTMLElement;
+    fireEvent.pointerEnter(tr, { pointerType: "mouse" });
+    expect(props.onFocusRow).toHaveBeenLastCalledWith("바다 호텔");
+    fireEvent.pointerLeave(tr, { pointerType: "mouse" });
+    expect(props.onFocusRow).toHaveBeenLastCalledWith(null);
+
+    // 손가락은 누른 숙소를 고른 채로 둔다.
+    fireEvent.pointerDown(tr, { pointerType: "touch" });
+    fireEvent.pointerLeave(tr, { pointerType: "touch" });
+    expect(props.onFocusRow).toHaveBeenLastCalledWith("바다 호텔");
+
+    const memo = within(tr).getByRole("textbox", {
+      name: "바다 호텔 한 줄 메모",
+    });
+    fireEvent.focus(memo);
+    expect(props.onFocusRow).toHaveBeenLastCalledWith("바다 호텔");
+    fireEvent.blur(memo, { relatedTarget: document.body });
+    expect(props.onFocusRow).toHaveBeenLastCalledWith(null);
   });
 });

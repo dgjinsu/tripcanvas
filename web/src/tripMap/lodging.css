@@ -1,7 +1,8 @@
 /* 숙소 비교(F-13). 오른쪽 패널을 780 안팎으로 연다(design-rules.md의 '데스크톱 배치'). */
 
 .trip-panel.lodging-wide {
-  width: 780px;
+  /* 반경 안 장소 수 칸(결정 0080)만큼 780에서 조금 넓힌다. 이름 칸은 그 전과 같은 너비다 */
+  width: 820px;
   /* 왼쪽 일정 패널이나 카드와 겹치지 않게 줄인다 */
   max-width: calc(100% - var(--card-edge) - 16px);
   /* 표의 칸 너비와 카드 배치는 창이 아니라 패널 너비를 따른다 */
@@ -68,7 +69,16 @@
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
 }
 
-.lodging-tools .btn[aria-pressed="true"] {
+/* 숙소 반경 원(결정 0080). 켜기, 걸음, 그릴 숙소 */
+.lodging-radius {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lodging-tools .btn[aria-pressed="true"],
+.lodging-radius .btn[aria-pressed="true"] {
   border-color: #1a1d23;
   background: #1a1d23;
   color: #fff;
@@ -173,18 +183,27 @@
   width: 126px;
 }
 
-.lodging-table th:nth-child(3),
+/* "직선 12.3km"가 한 줄에 드는 너비 */
+.lodging-table th:nth-child(3) {
+  width: 86px;
+}
+
+/* 숙소 반경 안 장소 수. "걸어서 15분 안"이 두 줄로 든다 */
 .lodging-table th:nth-child(4) {
+  width: 64px;
+}
+
+.lodging-table th:nth-child(5) {
   width: 89px;
 }
 
 /* "확정 되돌리기"가 한 줄에 들어가는 너비 */
-.lodging-table th:nth-child(5) {
+.lodging-table th:nth-child(6) {
   width: 108px;
 }
 
-.lodging-table th:nth-child(6) {
-  width: 130px;
+.lodging-table th:nth-child(7) {
+  width: 110px;
 }
 
 .lodging-table th,
@@ -396,8 +415,8 @@
   color: #fff;
 }
 
-/* 창 폭이 1024쯤이면 패널이 좁다. 여백과 사진을 줄여 이름 자리를 남긴다 */
-@container lodging (max-width: 720px) {
+/* 패널이 820보다 좁으면(창 폭 1280쯤) 여백과 사진을 줄여 이름 자리를 남긴다 */
+@container lodging (max-width: 819px) {
   .card.lodging-panel {
     padding: 16px;
   }
@@ -416,15 +435,19 @@
   }
 
   .lodging-table th:nth-child(4) {
-    width: 80px;
+    width: 60px;
   }
 
   .lodging-table th:nth-child(5) {
-    width: 104px;
+    width: 80px;
   }
 
   .lodging-table th:nth-child(6) {
-    width: 112px;
+    width: 104px;
+  }
+
+  .lodging-table th:nth-child(7) {
+    width: 104px;
   }
 
   .lodging-photo {
@@ -437,7 +460,7 @@
  * 표가 들어가지 않는 너비면 숙소마다 카드 한 장(docs/mockups/M08-Lodging.dc.html).
  * 휴대폰과, 왼쪽 여행 카드를 빼고 남은 자리가 좁은 태블릿이 여기에 든다.
  */
-@container lodging (max-width: 659px) {
+@container lodging (max-width: 739px) {
   .lodging-nights {
     grid-template-columns: 1fr;
     gap: 4px;
@@ -502,13 +525,15 @@
   .lodging-table th[scope="row"],
   .lodging-table td:nth-child(4),
   .lodging-table td:nth-child(5),
-  .lodging-table td:nth-child(6) {
+  .lodging-table td:nth-child(6),
+  .lodging-table td:nth-child(7) {
     grid-column: 1 / -1;
   }
 
   .lodging-table td:nth-child(2)::before,
   .lodging-table td:nth-child(3)::before,
-  .lodging-table td:nth-child(4)::before {
+  .lodging-table td:nth-child(4)::before,
+  .lodging-table td:nth-child(5)::before {
     display: block;
     flex: none;
     color: var(--text-faint);
@@ -523,14 +548,20 @@
     content: "동선 중심까지";
   }
 
-  /* 가까운 역은 한 줄에 적는다 */
-  .lodging-table td:nth-child(4) {
+  /* 반경 안 장소 수와 가까운 역은 한 줄에 적는다 */
+  .lodging-table td:nth-child(4),
+  .lodging-table td:nth-child(5) {
     display: flex;
     align-items: baseline;
     gap: 8px;
   }
 
+  /* 고른 걸음에 따라 바뀌어서 칸의 data-label을 쓴다 */
   .lodging-table td:nth-child(4)::before {
+    content: attr(data-label);
+  }
+
+  .lodging-table td:nth-child(5)::before {
     content: "가까운 역";
   }
 
@@ -563,7 +594,9 @@
 /* 휴대폰(F-10). 767px은 MOBILE_QUERY와 같다. 누르는 영역은 44px, 입력 글자는 16px이다 */
 @media (max-width: 767px) {
   /* 패널이 지도를 다 덮어 눌러도 바뀌는 것이 보이지 않는다 */
-  .btn.lodging-only {
+  .btn.lodging-only,
+  .btn.lodging-radius-toggle,
+  .lodging-radius-show {
     display: none;
   }
 
