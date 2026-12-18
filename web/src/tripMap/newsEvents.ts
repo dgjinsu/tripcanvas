@@ -30,6 +30,8 @@ export type NewsKind =
   /** 자리에 갈 곳을 정함 */
   | "choice"
   | "comment"
+  /** 댓글에서 나를 부름(결정 0075). 그 댓글은 `comment`로 따로 적지 않는다 */
+  | "mention"
   | "vote"
   | "packing";
 
@@ -152,8 +154,11 @@ export function readNews({
     }
   }
   for (const [pinId, list] of comments) {
-    for (const { id, by, at, text } of list) {
-      add("comment", by, at, pinId, `comment:${id}`, { text, commentId: id });
+    for (const { id, by, at, text, mentions } of list) {
+      // 나를 부른 댓글은 부름 하나로 적는다. 같은 댓글을 두 줄로 세지 않는다.
+      // 나를 불렀는지는 쓸 때 정해져 바뀌지 않으니 표시는 댓글과 같다. 옛 화면에서 본 댓글도 본 것이다.
+      const kind = mentions.includes(meId) ? "mention" : "comment";
+      add(kind, by, at, pinId, `comment:${id}`, { text, commentId: id });
     }
   }
   // 한 번에 정한 밤은 한 일이다.
@@ -192,6 +197,7 @@ function groupKey({ kind, by, pinId }: NewsEvent): string | null {
     case "packing":
       return `${kind}:${by}`;
     case "comment":
+    case "mention":
       return `${kind}:${by}:${pinId}`;
     default:
       return null;
@@ -229,6 +235,18 @@ export function groupNews(events: readonly NewsEvent[]): NewsGroup[] {
   return groups;
 }
 
+/** 나를 부른 줄과 나머지로 나눈다. 저마다의 순서는 그대로다(결정 0075) */
+export function partitionMentions(groups: readonly NewsGroup[]): {
+  mentions: NewsGroup[];
+  rest: NewsGroup[];
+} {
+  const isMention = (group: NewsGroup) => group.events[0].kind === "mention";
+  return {
+    mentions: groups.filter(isMention),
+    rest: groups.filter((group) => !isMention(group)),
+  };
+}
+
 /** 화면에 적을 시각. 조금 앞선 시각은 지금으로 당기고, 많이 앞서거나 모르면 null이다 */
 export function shownTime(at: number | null, now: number): number | null {
   return at === null || at > now + AHEAD_MS ? null : Math.min(at, now);
@@ -239,6 +257,7 @@ const LIVE_MS = 2 * MINUTE_MS;
 
 /**
  * 화면을 보는 동안 들어온 소식. 새 소식으로 세지 않는다.
+ * 나를 부른 댓글은 빼고 새 소식으로 남긴다. 다른 핀을 보는 동안 불리면 알아채지 못한다(결정 0075).
  * 끊겼던 사람의 일은 앞선 시각으로 늦게 온다. 한꺼번에 들어와 알아채기 어려우니 빼고 새 소식으로 남긴다.
  * 시계가 어긋난 기기의 일도 새 소식으로 남는다. 모르고 지나치는 것보다 한 번 더 보는 쪽을 고른다.
  */
@@ -249,6 +268,9 @@ export function liveNews(
 ): NewsEvent[] {
   return events.filter(
     (e) =>
-      !before.has(e.key) && e.at !== null && Math.abs(e.at - now) <= LIVE_MS,
+      e.kind !== "mention" &&
+      !before.has(e.key) &&
+      e.at !== null &&
+      Math.abs(e.at - now) <= LIVE_MS,
   );
 }

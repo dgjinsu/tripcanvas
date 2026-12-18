@@ -197,6 +197,34 @@ describe("새 소식", () => {
     expect(localStorage.getItem(newsSeenKey("t-1"))).not.toMatch(/[가-힣]/);
   });
 
+  it("나를 부른 댓글은 다른 소식보다 위에 모으고 종의 수에 센다(결정 0075)", async () => {
+    const doc = new Y.Doc();
+    pin(doc, "감천문화마을", "p-owner", Date.now() - 48 * HOUR);
+    visitOnce(doc);
+    act(
+      () =>
+        void addComment(doc, "감천문화마을", "<@p-minji> 같이 가요", {
+          participantId: "p-owner",
+          now: () => Date.now() - 3 * HOUR,
+        }),
+    );
+    pin(doc, "국제시장", "p-owner", Date.now() - HOUR);
+    const { user } = setup(doc);
+    expect(bellName()).toBe("새 소식 2개");
+    await user.click(bell());
+    expect(rows("나를 불렀어요")).toEqual([
+      "진수가 감천문화마을 댓글에서 나를 불렀어요 · 3시간 전",
+    ]);
+    expect(rows("새로 바뀐 것")).toEqual([
+      "진수가 국제시장을 후보로 넣었어요 · 1시간 전",
+    ]);
+    expect(panel().getByText("@민지 같이 가요")).toBeTruthy();
+    const regions = panel()
+      .getAllByRole("region")
+      .flatMap((r) => r.getAttribute("aria-label") ?? []);
+    expect(regions).toEqual(["나를 불렀어요", "새로 바뀐 것", "지난 소식"]);
+  });
+
   it("서버와 맞추기 전에는 처음 온 사람의 기준을 세우지 않는다", () => {
     const doc = new Y.Doc();
     const { become, settle } = setup(doc, { status: "disconnected" });
@@ -274,6 +302,19 @@ describe("새 소식", () => {
     act(() => void window.dispatchEvent(new Event("pointermove")));
     pin(doc, "감천마을", "p-junho", later);
     expect(bellName()).toBe("새 소식 2개");
+  });
+
+  it("보는 동안 불려도 센다(결정 0075)", () => {
+    const doc = new Y.Doc();
+    pin(doc, "국제시장", "p-owner", Date.now() - HOUR);
+    setup(doc);
+    act(
+      () =>
+        void addComment(doc, "국제시장", "<@p-minji> 봐줘", {
+          participantId: "p-owner",
+        }),
+    );
+    expect(bellName()).toBe("새 소식 1개");
   });
 
   it("끊겼던 사람의 옛일과, 내가 끊긴 동안의 일은 보는 중에 들어와도 센다", () => {
