@@ -216,7 +216,7 @@ describe("동선 정리 제안", () => {
     fireEvent.click(offer()!);
     const button = apply();
     act(() => {
-      deletePin(doc, idOf(doc, 3), REMOTE);
+      deletePin(doc, idOf(doc, 3), { participantId: "u1", origin: REMOTE });
       button.click();
     });
     expect(names()).toEqual(["가", "라", "나"]);

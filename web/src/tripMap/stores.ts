@@ -6,6 +6,11 @@ import {
   type PinComment,
 } from "../collab/comments";
 import {
+  observeDeletedPins,
+  readDeletedPins,
+  type DeletedPin,
+} from "../collab/deletedPins";
+import {
   observeExpenses,
   readExpenses,
   type Expense,
@@ -156,6 +161,18 @@ export function createExpensesStore(doc: Y.Doc): Store<Expense[]> {
     (listener) => observeExpenses(doc, listener),
     () => readExpenses(doc),
     (expenses) => JSON.stringify(expenses),
+  );
+}
+
+/** 되살릴 수 있는 지운 장소(결정 0078). 30일 지난 것은 문서가 바뀔 때 다시 읽으며 빠진다 */
+export function createDeletedPinsStore(
+  doc: Y.Doc,
+  now: () => number = Date.now,
+): Store<DeletedPin[]> {
+  return createDocStore(
+    (listener) => observeDeletedPins(doc, listener),
+    () => readDeletedPins(doc, now()),
+    (pins) => JSON.stringify(pins),
   );
 }
 

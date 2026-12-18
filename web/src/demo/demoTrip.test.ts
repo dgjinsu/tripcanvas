@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { readComments } from "../collab/comments";
+import { readDeletedPins } from "../collab/deletedPins";
 import { readLodging } from "../collab/lodging";
 import { EACH, readPacking } from "../collab/packing";
 import { readRoute } from "../collab/route";
@@ -44,6 +45,18 @@ describe("견본 여행의 내용", () => {
     }
     return pin;
   };
+
+  it("지운 장소가 하나 있고 표와 댓글을 함께 되살릴 수 있다", () => {
+    expect(readDeletedPins(doc, NOW)).toEqual([
+      expect.objectContaining({
+        name: "이기대공원",
+        by: "demo-junho",
+        votes: 1,
+        comments: 1,
+      }),
+    ]);
+    expect(pins.some((pin) => pin.name === "이기대공원")).toBe(false);
+  });
 
   it("핀은 모두 직접 핀이고 자리만 빼고 위치와 이름이 있다", () => {
     for (const pin of pins) {

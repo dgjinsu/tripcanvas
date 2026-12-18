@@ -202,7 +202,7 @@ describe("동시에 고친 값의 되돌리기", () => {
     movePin(a, "p1", spot(1), undoA.origin);
     movePin(b, "p1", spot(2), undoB.origin);
     sync(a, b);
-    deletePin(b, "p1", undoB.origin);
+    deletePin(b, "p1", { participantId: "u1", origin: undoB.origin });
     expect(undoB.undo()).toBe(true);
     expect(readPin(b, "p1")).toMatchObject({ position: spot(2) });
     expect(undoB.undo()).toBe(true);
@@ -218,7 +218,7 @@ describe("동시에 고친 값의 되돌리기", () => {
     sync(a, b);
     renamePin(b, "p1", "B값", undoB.origin);
     sync(a, b);
-    deletePin(a, "p1", undoA.origin);
+    deletePin(a, "p1", { participantId: "u1", origin: undoA.origin });
     expect(undoA.undo()).toBe(true);
     expect(readPin(a, "p1")?.name).toBe("B값");
     expect(undoA.undo()).toBe(false);
@@ -274,14 +274,14 @@ describe("동시에 고친 값의 되돌리기", () => {
       const { a, b, undoA, undoB } = twoDevices();
       setPinMemo(a, "p1", "처음", SETUP);
       setPinMemo(a, "p1", "A 메모", undoA.origin);
-      deletePin(a, "p1", undoA.origin);
+      deletePin(a, "p1", { participantId: "u1", origin: undoA.origin });
       undoA.undo();
       sync(a, b);
       setPinMemo(b, "p1", "B 메모", undoB.origin);
       setPinMemo(b, "p1", "", undoB.origin);
       sync(a, b);
       if (times === 2) {
-        deletePin(a, "p1", undoA.origin);
+        deletePin(a, "p1", { participantId: "u1", origin: undoA.origin });
         undoA.undo();
       }
       expect(readPin(a, "p1")?.memo).toBeUndefined();
@@ -296,13 +296,13 @@ describe("동시에 고친 값의 되돌리기", () => {
     renamePin(a, "p2", "둘째", SETUP);
     renamePin(a, "p2", "고친 둘째", undoA.origin);
     renamePin(a, "p1", "A1", undoA.origin);
-    deletePin(a, "p1", undoA.origin);
+    deletePin(a, "p1", { participantId: "u1", origin: undoA.origin });
     undoA.undo();
     renamePin(a, "p1", "A2", undoA.origin);
     undoA.undo();
     setPinMemo(a, "p2", "메모", undoA.origin);
     sync(a, b);
-    deletePin(b, "p1", SETUP);
+    deletePin(b, "p1", { participantId: "u1", origin: SETUP });
     sync(a, b);
     expect(undoA.undo()).toBe(true);
     expect(undoA.undo()).toBe(false);
@@ -356,7 +356,10 @@ describe("동시에 고친 값의 되돌리기", () => {
                 ? setPinMemo(doc, pin, text, undo.origin)
                 : what === 3
                   ? setPinMemo(doc, pin, "", undo.origin)
-                  : deletePin(doc, pin, undo.origin);
+                  : deletePin(doc, pin, {
+                      participantId: "u1",
+                      origin: undo.origin,
+                    });
           const after = fields(doc, pin);
           if (wrote && JSON.stringify(before) !== JSON.stringify(after)) {
             done.push({ pin, before, after });

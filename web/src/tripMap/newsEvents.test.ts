@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { addComment, readComments } from "../collab/comments";
+import { readDeletedPins } from "../collab/deletedPins";
 import { confirmLodging, readLodging } from "../collab/lodging";
 import { addPackingItem, readPacking, setPacked } from "../collab/packing";
 import { readPackingChecks } from "../collab/packingChecks";
@@ -25,6 +26,7 @@ const HOUR = 60 * MIN;
 const T0 = Date.UTC(2026, 11, 17, 3);
 const O = "test";
 const DAYS = 3;
+const DAY_MS = 86_400_000;
 
 /** 한 사람의 기기. 시각은 모두 손으로 준다 */
 function device(me: string) {
@@ -80,6 +82,10 @@ function newsOf(doc: Y.Doc, meId: string): NewsEvent[] {
     comments: readComments(doc),
     lodging: readLodging(doc, DAYS),
     packing: readPackingChecks(doc, readPacking(doc)),
+    deleted: readDeletedPins(doc, T0 + DAY_MS).map((pin) => ({
+      pin,
+      label: pin.name ?? pin.query ?? "",
+    })),
     meId,
   });
 }
@@ -154,15 +160,22 @@ describe("남이 한 일 읽기", () => {
     ]);
   });
 
-  it("지운 장소의 소식은 사라지고, 되돌리면 같은 표시로 돌아온다", () => {
+  it("지운 장소의 소식은 지웠다는 소식 하나로 바뀌고, 되돌리면 같은 표시로 돌아온다", () => {
     const junho = device("준호");
     junho.add("a", T0);
     junho.vote("a", T0 + 1);
     junho.say("a", "c1", T0 + 2);
     const before = ids(junho.news("나"));
     const undo = createTripUndo(junho.doc);
-    deletePin(junho.doc, "a", undo.origin);
-    expect(junho.news("나")).toEqual([]);
+    deletePin(junho.doc, "a", {
+      participantId: "준호",
+      origin: undo.origin,
+      now: () => T0 + 3,
+    });
+    expect(junho.news("나").map((e) => [e.kind, e.by, e.at, e.pinId])).toEqual([
+      ["delete", "준호", T0 + 3, "a"],
+    ]);
+    expect(junho.news("준호")).toEqual([]);
     undo.undo();
     expect(ids(junho.news("나"))).toEqual(before);
     undo.destroy();
@@ -337,6 +350,7 @@ describe("큰 여행", () => {
       ),
       lodging: { nightCount: 2, nights: new Map() },
       packing: [],
+      deleted: [],
       meId: "me",
     };
     readNews(input);

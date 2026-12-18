@@ -236,7 +236,9 @@ describe("핀 고치기", () => {
     expect(setPinMemo(doc, "nope", "메모", ORIGIN)).toBe(false);
     expect(setPinCategory(doc, "nope", "food", ORIGIN)).toBe(false);
     expect(movePin(doc, "nope", BUSAN, ORIGIN)).toBe(false);
-    expect(deletePin(doc, "nope", ORIGIN)).toBe(false);
+    expect(
+      deletePin(doc, "nope", { participantId: "u1", origin: ORIGIN }),
+    ).toBe(false);
     expect(update).not.toHaveBeenCalled();
     expect(tripMaps(doc).pins.has("nope")).toBe(false);
   });
@@ -463,8 +465,12 @@ describe("위치 없는 직접 핀", () => {
       category: "cafe",
     });
 
-    expect(deletePin(doc, "p1", ORIGIN)).toBe(true);
-    expect(deletePin(doc, "k1", ORIGIN)).toBe(true);
+    expect(deletePin(doc, "p1", { participantId: "u1", origin: ORIGIN })).toBe(
+      true,
+    );
+    expect(deletePin(doc, "k1", { participantId: "u1", origin: ORIGIN })).toBe(
+      true,
+    );
     expect(snapshot(doc)).toEqual({
       pins: {},
       stops: {},
@@ -488,7 +494,7 @@ describe("위치 없는 직접 핀", () => {
 
   it("한 사람이 지우는 동안 다른 사람이 이름을 고치면 핀이 없다", () => {
     const [a, b] = twoDocs(setup);
-    deletePin(a, "p1", ORIGIN);
+    deletePin(a, "p1", { participantId: "u1", origin: ORIGIN });
     renamePin(b, "p1", "살려 줘", ORIGIN);
     sync(a, b);
 
@@ -546,7 +552,9 @@ describe("위치 없는 직접 핀", () => {
     const update = vi.fn();
     doc.on("update", update);
 
-    expect(deletePin(doc, "junk", ORIGIN)).toBe(false);
+    expect(
+      deletePin(doc, "junk", { participantId: "u1", origin: ORIGIN }),
+    ).toBe(false);
     expect(update).not.toHaveBeenCalled();
     expect(readPin(doc, "junk")).toBeNull();
   });
@@ -610,7 +618,7 @@ describe("동시 편집", () => {
 
   it("지우기와 이름 고치기가 동시에 일어나면 핀이 없다", () => {
     const [a, b] = twoDocs(setup);
-    deletePin(a, "p1", ORIGIN);
+    deletePin(a, "p1", { participantId: "u1", origin: ORIGIN });
     renamePin(b, "p1", "살려 줘", ORIGIN);
     sync(a, b);
 
@@ -621,7 +629,7 @@ describe("동시 편집", () => {
 
   it("지우기와 옮기기가 동시에 일어나도 핀이 없다", () => {
     const [a, b] = twoDocs(setup);
-    deletePin(a, "p1", ORIGIN);
+    deletePin(a, "p1", { participantId: "u1", origin: ORIGIN });
     movePin(b, "p1", JEJU, ORIGIN);
     sync(a, b);
 
@@ -631,7 +639,7 @@ describe("동시 편집", () => {
 
   it("지우기와 투표가 동시에 일어나면 표는 고아로 남고, 읽는 쪽이 거른다", () => {
     const [a, b] = twoDocs(setup);
-    deletePin(a, "p1", ORIGIN);
+    deletePin(a, "p1", { participantId: "u1", origin: ORIGIN });
     // 투표 함수는 M4에서 만든다. 여기서는 키 규칙대로 직접 쓴다.
     b.transact(() => tripMaps(b).votes.set("p1:u2", 2000), ORIGIN);
     sync(a, b);
@@ -648,8 +656,12 @@ describe("동시 편집", () => {
     const [a, b] = twoDocs(setup);
     b.transact(() => tripMaps(b).votes.set("p1:u2", 1), ORIGIN);
     sync(a, b);
-    expect(deletePin(a, "p1", ORIGIN)).toBe(true);
-    expect(deletePin(b, "p1", ORIGIN)).toBe(true);
+    expect(deletePin(a, "p1", { participantId: "u1", origin: ORIGIN })).toBe(
+      true,
+    );
+    expect(deletePin(b, "p1", { participantId: "u1", origin: ORIGIN })).toBe(
+      true,
+    );
     sync(a, b);
 
     expect(snapshot(a)).toEqual({
@@ -674,7 +686,7 @@ describe("동시 편집", () => {
     expect(listener).toHaveBeenCalledTimes(2);
 
     stop();
-    deletePin(a, "p1", ORIGIN);
+    deletePin(a, "p1", { participantId: "u1", origin: ORIGIN });
     expect(listener).toHaveBeenCalledTimes(2);
   });
 });
@@ -699,7 +711,9 @@ describe("지우기", () => {
     const doc = new Y.Doc();
     setup(doc);
 
-    expect(deletePin(doc, "p1", ORIGIN)).toBe(true);
+    expect(deletePin(doc, "p1", { participantId: "u1", origin: ORIGIN })).toBe(
+      true,
+    );
     expect(snapshot(doc)).toEqual({
       pins: {
         p10: {
@@ -720,13 +734,13 @@ describe("지우기", () => {
     setup(doc);
     const origins: unknown[] = [];
     doc.on("afterTransaction", (tr) => origins.push(tr.origin));
-    deletePin(doc, "p1", ORIGIN);
+    deletePin(doc, "p1", { participantId: "u1", origin: ORIGIN });
     expect(origins).toEqual([ORIGIN]);
   });
 
   it("지우는 동안 다른 사람이 Day를 바꾼 항목은 남는다(고아)", () => {
     const [a, b] = twoDocs(setup);
-    deletePin(a, "p1", ORIGIN);
+    deletePin(a, "p1", { participantId: "u1", origin: ORIGIN });
     b.transact(
       () => tripMaps(b).stops.set("p1", { day: 3, order: "a0" }),
       ORIGIN,

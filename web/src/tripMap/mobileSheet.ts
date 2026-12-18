@@ -231,6 +231,7 @@ export type PanelType =
   | "ledger"
   | "decisions"
   | "news"
+  | "deleted"
   | "settings"
   | "export";
 

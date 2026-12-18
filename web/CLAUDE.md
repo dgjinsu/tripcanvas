@@ -178,6 +178,10 @@ perf/
   - 고치기 함수를 만들지 않는다. 남이 동시에 지운 댓글이 되살아난다.
   - `addComment`는 `added`, `no-pin`(남이 막 지운 핀), `full`(1,000개)을 돌려준다.
   - 누가 지울 수 있는지는 화면이 `canDeleteComment`로 본다.
+- 지운 장소는 `collab/deletedRecord.ts`(기록 모양, 모으기, 버리기)와 `collab/deletedPins.ts`(읽기, 되살리기)가 맡는다(결정 0078).
+  - `deletePin(doc, pinId, ctx)`는 지운 사람(`participantId`)을 받는다. 지우는 트랜잭션에서 기록을 쓰고 오래된 기록을 버린다. 핀을 가리키는 값을 새 맵에 두면 `snapshotPin`과 `restorePin`에도 더한다.
+  - `restorePin(doc, pinId, { origin, dayCount })`는 `restored`, `live`(이미 있음), `gone`(기록 없음)을 돌려준다. `restored`에는 기간 밖 Day와 돌려놓지 못한 밤이 있다.
+  - `readDeletedPins(doc, 지금)`은 30일 안, 핀이 살아 있지 않은 기록만 최근 것부터 200개 돌려준다.
 - 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`만 안다(결정 0028, 0055).
   - 내용은 BlockNote가 조각 `document-store`(`pageFragment(doc)`)에 쓴다. 다른 코드는 페이지 문서에 쓰지 않는다.
   - 편집기를 붙이기 전에 `seedPage(doc)`로 씨앗을 넣는다. 빈 페이지를 둘이 따로 처음 고쳐도 글이 사라지지 않는다. 씨앗의 모양과 clientID는 바꾸지 않는다.
@@ -309,6 +313,7 @@ perf/
   - 본 소식은 `newsSeen.ts`가 `tripcanvas.newsSeen.{여행 id}`에 해시로 적는다. 이름과 글은 적지 않는다. 여행을 지우면 키도 지운다.
   - 처음의 기준, 보는 동안 들어온 것, 패널을 연 동안의 새것 표시는 `useNews.ts`가 맡는다.
   - `readNews`는 저장소의 값이 바뀔 때만 부른다. 접속 상태로 바뀌는 값을 넘기지 않는다.
+- 지운 장소(결정 0078)는 새 소식 패널의 `지운 장소 보기`나 "지웠어요" 줄로 `DeletedPanel`을 연다. 글은 `deletedViews.ts`가 만든다. 이름은 사람이 쓴 이름이나 검색어다. `pinLabel`을 쓰지 않는다.
 - 붙여넣기(F-11)는 툴바의 `붙여넣기`로 오른쪽 패널을 연다(결정 0024).
   - 상태는 `pasteReview.ts`에 있다. 패널을 닫아도 확인 중인 줄을 지킨다. 할 일이 남지 않은 결과(`isPasteDone`)면 다시 열 때 입력칸부터 보여 준다. 여는 자리는 모두 `openPaste`를 부른다.
   - 글 길이와 후보 수는 `places/pastedText.ts`의 `pasteProblem`으로 보내기 전에 막는다. 서버와 같은 방법으로 센다.

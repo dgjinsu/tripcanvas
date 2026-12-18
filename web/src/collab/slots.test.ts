@@ -237,7 +237,7 @@ describe("후보와 정하기", () => {
     expect(chosen(a, "slot")).toBeNull();
     setPinCategory(a, "p1", "food", ORIGIN);
     expect(chosen(a, "slot")).toBe("p1");
-    deletePin(a, "p1", ORIGIN);
+    deletePin(a, "p1", { participantId: "u1", origin: ORIGIN });
     expect(chosen(a, "slot")).toBeNull();
     expect(pinOf(a, "slot").slot?.picks).toEqual(["p2"]);
     expect([...tripMaps(a).slotPicks.keys()]).toEqual(["slot:p2"]);
@@ -247,7 +247,7 @@ describe("후보와 정하기", () => {
     const { a } = twoDocs(true);
     vote(a, "p1", "minji", ORIGIN);
     choose(a, "slot", "p1");
-    deletePin(a, "slot", ORIGIN);
+    deletePin(a, "slot", { participantId: "u1", origin: ORIGIN });
     expect(readTripPins(a).map((p) => [p.id, p.takenBy])).toEqual([
       ["p1", undefined],
       ["p2", undefined],
@@ -366,7 +366,7 @@ describe.each([true, false])("동시 편집 (a가 이김: %s)", (aWins) => {
   it("정하는 동안 남이 그 장소를 지우면 정할 자리로 남는다", () => {
     const { a, b } = twoDocs(aWins);
     choose(a, "slot", "p1");
-    deletePin(b, "p1", ORIGIN);
+    deletePin(b, "p1", { participantId: "u1", origin: ORIGIN });
     sync(a, b);
     expectSame(a, b);
     expect(chosen(a, "slot")).toBeNull();
@@ -375,7 +375,7 @@ describe.each([true, false])("동시 편집 (a가 이김: %s)", (aWins) => {
 
   it("남이 자리를 지우는 동안 정하거나 후보를 넣어도 자리는 돌아오지 않는다", () => {
     const { a, b } = twoDocs(aWins);
-    deletePin(a, "slot", ORIGIN);
+    deletePin(a, "slot", { participantId: "u1", origin: ORIGIN });
     choose(b, "slot", "p1");
     addPlace(b, "p3");
     pick(b, "slot", "p3");
@@ -389,7 +389,7 @@ describe.each([true, false])("동시 편집 (a가 이김: %s)", (aWins) => {
     const { a, b } = twoDocs(aWins);
     choose(a, "slot", "p1");
     sync(a, b);
-    deletePin(a, "p1", ORIGIN);
+    deletePin(a, "p1", { participantId: "u1", origin: ORIGIN });
     choose(b, "slot", "p2");
     sync(a, b);
     expectSame(a, b);
@@ -472,7 +472,7 @@ describe("되돌리기", () => {
     const { a, b } = twoDocs(true);
     choose(a, "slot", "p1");
     const undo = createTripUndo(a);
-    deletePin(a, "p1", undo.origin);
+    deletePin(a, "p1", { participantId: "u1", origin: undo.origin });
     sync(a, b);
     undo.undo();
     sync(a, b);

@@ -1,6 +1,8 @@
 // 새 소식(결정 0067). 여행 문서에 이미 있는 "누가, 언제"만으로 계산한다. 문서에는 아무것도 쓰지 않는다.
-// 지우기, 순서 바꾸기, 메모 고치기는 누가 언제 했는지 문서에 없어서 나오지 않는다.
+// 순서 바꾸기, 메모 고치기는 누가 언제 했는지 문서에 없어서 나오지 않는다.
+// 지우기는 지운 장소 기록(결정 0078)에서 읽는다. 되살리면 기록이 사라져 소식도 사라진다.
 import type { PinComment } from "../collab/comments";
+import type { DeletedPin } from "../collab/deletedPins";
 import type { Lodging, LodgingStay } from "../collab/lodging";
 import type { PackingCheck } from "../collab/packingChecks";
 import type { Pin } from "../collab/pins";
@@ -31,7 +33,9 @@ export type NewsKind =
   | "choice"
   | "comment"
   | "vote"
-  | "packing";
+  | "packing"
+  /** 장소를 지움. `pinId`는 지운 핀이라 카드가 없다. 누르면 지운 장소를 연다 */
+  | "delete";
 
 export interface NewsEvent {
   /** 봤는지 적을 때 쓰는 짧은 표시. 장소 이름이나 글은 들어 있지 않다 */
@@ -43,7 +47,7 @@ export interface NewsEvent {
   at: number | null;
   /** 누르면 카드를 열 핀. 준비물이면 null이다 */
   pinId: string | null;
-  /** 댓글 글이나 준비물 이름 */
+  /** 댓글 글, 준비물 이름, 지운 장소 이름 */
   text?: string;
   commentId?: string;
   /** 숙소로 정한 밤 */
@@ -98,6 +102,7 @@ export function readNews({
   comments,
   lodging,
   packing,
+  deleted,
   meId,
 }: {
   pins: readonly Pin[];
@@ -105,6 +110,8 @@ export function readNews({
   comments: ReadonlyMap<string, readonly PinComment[]>;
   lodging: Lodging;
   packing: readonly PackingCheck[];
+  /** 지운 장소. 이름은 사람이 쓴 이름이나 검색어다(결정 0007) */
+  deleted: readonly { pin: DeletedPin; label: string }[];
   meId: string;
 }): NewsEvent[] {
   const events: NewsEvent[] = [];
@@ -173,6 +180,12 @@ export function readNews({
   for (const { itemId, text, by, at } of packing) {
     add("packing", by, at, null, `packing:${itemId}:${by}`, { text });
   }
+  // 지웠다 되살린 뒤 다시 지우면 새 소식이다. 그래서 표시에 시각을 넣는다.
+  for (const { pin, label } of deleted) {
+    add("delete", pin.by, pin.at, pin.id, `delete:${pin.id}:${pin.at}`, {
+      text: label,
+    });
+  }
   return events.sort(compareEvents);
 }
 
@@ -190,6 +203,7 @@ function groupKey({ kind, by, pinId }: NewsEvent): string | null {
     case "route":
     case "vote":
     case "packing":
+    case "delete":
       return `${kind}:${by}`;
     case "comment":
       return `${kind}:${by}:${pinId}`;

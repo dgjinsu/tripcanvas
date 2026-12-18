@@ -277,7 +277,7 @@ describe("댓글 동시 편집", () => {
     a.say("p1", "c1", 1);
     b.say("p1", "c2", 2);
     sync(a, b);
-    deletePin(a.doc, "p1", a.undo.origin);
+    deletePin(a.doc, "p1", { participantId: "u1", origin: a.undo.origin });
     expect(raw(a)).toEqual({});
     b.say("p1", "c3", 3);
     sync(a, b);
@@ -295,7 +295,7 @@ describe("댓글 동시 편집", () => {
     const [a, b] = pair();
     b.say("p1", "c1");
     sync(a, b);
-    deletePin(a.doc, "p1", a.undo.origin);
+    deletePin(a.doc, "p1", { participantId: "u1", origin: a.undo.origin });
     b.erase("p1", "c1");
     sync(a, b);
     a.undo.undo();
@@ -323,7 +323,7 @@ describe("댓글 동시 편집", () => {
 
   it("핀 지우기를 다시 하면 그사이 쓴 댓글도 숨고, 되돌리면 보인다(받아들인 한계)", () => {
     const [a, b] = pair();
-    deletePin(a.doc, "p1", a.undo.origin);
+    deletePin(a.doc, "p1", { participantId: "u1", origin: a.undo.origin });
     a.undo.undo();
     sync(a, b);
     a.say("p1", "c1", 1);
@@ -344,7 +344,7 @@ describe("댓글 동시 편집", () => {
     sync(a, b);
     a.erase("p1", "c1");
     sync(a, b);
-    deletePin(b.doc, "p1", b.undo.origin);
+    deletePin(b.doc, "p1", { participantId: "u1", origin: b.undo.origin });
     sync(a, b);
     a.undo.undo();
     sync(a, b);
@@ -377,7 +377,7 @@ describe("댓글 동시 편집", () => {
     a.pin("p10");
     a.say("p1", "c1");
     a.say("p10", "c2");
-    deletePin(a.doc, "p1", a.undo.origin);
+    deletePin(a.doc, "p1", { participantId: "u1", origin: a.undo.origin });
     expect(Object.keys(raw(a))).toEqual(["p10:c2"]);
   });
 });
