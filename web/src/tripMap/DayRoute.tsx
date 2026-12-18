@@ -4,6 +4,7 @@ import { CategoryIcon } from "../map/CategoryIcon";
 import { CATEGORY_LABELS } from "../map/pinIcons";
 import { CommentCountText } from "./CommentCountText";
 import type { RouteTravel } from "./DayTravel";
+import { LinkedRow } from "./LinkedRow";
 import { LOCATED_TEXT, type PinRow } from "./pinViews";
 import { StopNumber } from "./StopNumber";
 import type { ScheduleTexts, StopClock } from "./scheduleViews";
@@ -74,7 +75,7 @@ function LodgingStop({
   onSelect: (id: string) => void;
 }) {
   return (
-    <li className="pin-row route-lodging">
+    <LinkedRow pinId={row.id} className="pin-row route-lodging">
       {timed && <StopTime clock={clock} label={row.label} />}
       <button
         type="button"
@@ -101,7 +102,7 @@ function LodgingStop({
         </span>
         <RowLeg meters={leg} />
       </button>
-    </li>
+    </LinkedRow>
   );
 }
 
@@ -264,7 +265,8 @@ export function DayRoute({
                   {travel?.gap(index, row.label)}
                 </li>
               )}
-              <li
+              <LinkedRow
+                pinId={row.id}
                 className={
                   dragging ? "pin-row route-row dragging" : "pin-row route-row"
                 }
@@ -358,7 +360,7 @@ export function DayRoute({
                     다시 찾기
                   </button>
                 )}
-              </li>
+              </LinkedRow>
             </Fragment>
           );
         })}

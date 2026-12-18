@@ -335,6 +335,11 @@ perf/
   - Day를 고르면 핀도 그 Day의 것만 그린다(결정 0071). 거르는 것은 `pinViews.ts`의 `dayFilter`다. 카드를 연 핀처럼 지금 보고 있는 것은 `watchedPins`가 남긴다. 지도에 장소를 보여 주는 화면을 새로 만들면 여기에 더한다.
   - 탭을 누르면 `chooseTab`이 지도도 맞춘다. Day는 `move.toDay`, 전체는 `move.toAll`이다. `toDay`로 맞춘 자리는 카카오 좌표에서 나온 값이라 접속 상태로 보내지 않는다.
   - 이름표(`.map-pin-label`)는 늘 DOM에 있고 CSS가 감춘다. 시험에서 글이 있다고 화면에 보이는 것은 아니다.
+  - 목록 줄과 지도 핀은 마우스와 키보드 초점으로 잇는다(결정 0073). 올린 핀 id는 `pinLink.ts`의 `createPinLink` 저장소에만 둔다. 문서와 접속 상태에 쓰지 않는다.
+    - `TripMapScreen`은 이 값을 구독하지 않는다. `PinLayer`의 `linked`가 핀 요소에 `map-pin--linked`만 붙이고, 줄은 `LinkedRow`가 `PinLinkContext`로 구독해 `data-linked`를 붙인다.
+    - 지도 핀을 가리키는 목록 줄은 `li` 대신 `LinkedRow`로 그린다. 새 목록을 만들면 여기에 더한다.
+    - 마우스(`pointerType`이 `mouse`)와 `:focus-visible`만 본다. 손가락으로 누른 것은 잇지 않는다.
+    - 지도에서 핀을 누르면 `revealLinkedRow`가 그 줄이 보이지 않을 때만 목록을 민다. 휴대폰은 카드를 닫아 시트가 보일 때 민다.
 - 보드 보기(F-07, W41)는 툴바의 `보드 보기`로 연다. 데스크톱에만 있다(결정 0038).
   - `TripBoard`가 지도를 덮는다. `.trip-screen`의 `data-view="board"`가 지도를 `visibility: hidden`으로, 여행 카드를 `display: none`으로 숨긴다. 둘 다 DOM에는 남는다. CSS는 `board.css`다.
   - 놓은 자리의 뜻은 `boardViews.ts`의 `boardDrop`(끌기)과 `sideStep`(키보드)이 정한다. 문서에는 `moveStop`, `placePin`, `setPinDay(null)` 가운데 하나를 한 번 부른다.

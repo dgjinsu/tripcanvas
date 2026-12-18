@@ -47,6 +47,7 @@
 }
 
 /* 겹치면 동선 번호와 정한 숙소가 후보 위에, 이름표를 보이는 핀이 맨 위에 온다.
+   왼쪽 목록에서 마우스를 올리거나 초점이 온 줄의 핀(--linked)도 맨 위다(결정 0073).
    핀은 지도 라이브러리가 만든 상자 안에 있어 그 상자의 차례를 바꾼다.
    보통 핀은 3이다(kakaoMapView.ts의 MARKER_Z_INDEX). */
 div:has(> .map-pin--stop),
@@ -59,7 +60,8 @@ div:has(> .map-pin--open) {
 }
 
 div:has(> .map-pin:hover),
-div:has(> .map-pin:focus-visible) {
+div:has(> .map-pin:focus-visible),
+div:has(> .map-pin--linked) {
   z-index: 6 !important;
 }
 
@@ -157,6 +159,7 @@ div:has(> .map-pin:focus-visible) {
 .map-pin:hover .map-pin-label,
 .map-pin:focus-visible .map-pin-label,
 .map-pin--open .map-pin-label,
+.map-pin--linked .map-pin-label,
 .map-pin--center .map-pin-label {
   visibility: visible;
 }
