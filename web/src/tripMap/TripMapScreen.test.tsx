@@ -319,13 +319,26 @@ describe("여행 지도 화면", () => {
   });
 
   describe("카카오 핀이 많은 여행을 열 때", () => {
-    /** 직접 핀 20개와 카카오 핀 20개. 카카오 검색은 release를 부를 때까지 답하지 않는다 */
+    /**
+     * 직접 핀 20개와 카카오 핀 20개. 카카오 검색은 release를 부를 때까지 답하지 않는다.
+     * 한 자리에 모인 후보는 묶이므로(결정 0074) Day 없이 확정해 핀마다 그린다.
+     */
     function openBigTrip() {
       const doc = new Y.Doc();
       const by = { participantId: "p-owner", origin: "remote" };
       for (let i = 0; i < 20; i += 1) {
-        createDroppedPin(doc, { position: { lat: 35.2, lng: 129.1 } }, by);
-        createKakaoPin(doc, { placeId: `k${i}`, query: `place${i}` }, by);
+        const dropped = createDroppedPin(
+          doc,
+          { position: { lat: 35.2, lng: 129.1 } },
+          by,
+        );
+        const kakao = createKakaoPin(
+          doc,
+          { placeId: `k${i}`, query: `place${i}` },
+          by,
+        );
+        confirmPin(doc, dropped, null, by);
+        confirmPin(doc, kakao, null, by);
       }
       const screen = setup({ doc });
       const release: (() => void)[] = [];

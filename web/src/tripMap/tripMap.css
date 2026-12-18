@@ -302,6 +302,11 @@
   background: var(--field);
 }
 
+/* 지도에서 마우스를 올린 핀의 줄, 그리고 이 줄에 올리면 지도의 핀과 이어진다(결정 0073) */
+.pin-row[data-linked] .pin-row-main {
+  background: var(--accent-soft);
+}
+
 .result-main strong,
 .result-main span,
 .pin-row-text strong {
