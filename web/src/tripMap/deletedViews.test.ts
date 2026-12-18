@@ -57,6 +57,7 @@ describe("지운 장소의 글", () => {
         status: "restored",
         outsideDay: 4,
         takenNights: [2],
+        takenSlots: [],
       }),
     ).toEqual({
       text: "이기대공원을 되살렸어요.",

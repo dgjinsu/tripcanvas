@@ -23,13 +23,14 @@ interface PersonLike {
 
 /**
  * 지운 장소(결정 0078). 누가 지웠든 30일 동안 200곳까지 모아 보여 주고 되살린다.
- * 보기 권한이면 목록만 보여 준다.
+ * 보기 권한이면 목록만 보여 준다. 서버와 맞춘 동안에만 되살린다.
  */
 export function DeletedPanel({
   pins,
   ready,
   participants,
   canEdit,
+  synced,
   onRestore,
   onShow,
   onClose,
@@ -39,6 +40,11 @@ export function DeletedPanel({
   ready: boolean;
   participants: readonly PersonLike[];
   canEdit: boolean;
+  /**
+   * 서버와 문서를 맞췄는지. 맞추기 전에는 남이 이미 되살린 핀을 모른 채 핀 맵을 하나 더 넣는다.
+   * 합치면 한쪽 맵만 남아 남이 그사이 고친 이름과 메모가 사라질 수 있다.
+   */
+  synced: boolean;
   onRestore: (pinId: string) => RestoreResult;
   /** 되살린 장소의 카드를 연다 */
   onShow: (pinId: string) => void;
@@ -76,6 +82,9 @@ export function DeletedPanel({
         <CloseButton onClick={onClose} />
       </div>
       {!canEdit && <p className="faint">보기 전용이라 되살릴 수 없어요.</p>}
+      {canEdit && !synced && (
+        <p className="faint">연결되면 되살릴 수 있어요.</p>
+      )}
       <div role="status" className="deleted-status">
         {done && (
           <div className="deleted-done">
@@ -126,6 +135,7 @@ export function DeletedPanel({
                     type="button"
                     className="btn"
                     aria-label={`${label} 되살리기`}
+                    disabled={!synced}
                     onClick={() => restore(pin)}
                   >
                     되살리기

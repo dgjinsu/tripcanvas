@@ -1,4 +1,5 @@
 import * as Y from "yjs";
+import { tripMaps } from "./tripDoc";
 
 type StackItem = Y.UndoManager["undoStack"][number];
 type Store = Y.Doc["store"];
@@ -14,8 +15,17 @@ type Store = Y.Doc["store"];
  *   그래서 사이에 낀 값도 이 단계가 지우는 것으로 적는다.
  * - 핀을 지웠다 되돌리면 핀 안의 남의 값도 이 기기가 베껴 되살린다. Yjs는 그것을 내 값으로 보고 덮는다.
  *   그래서 이 단계가 되살릴 것에서 앞의 값을 뺀다.
+ *
+ * 이 단계가 되살릴 핀을 남이 이미 다른 맵으로 되살렸으면(결정 0078) 단계 전체를 효과 없는 것으로 비운다.
+ * 핀 맵만 건너뛰고 표, 동선, 숙소 밤을 따로 되살리면 남이 되살린 뒤 지운 값이 살아 있는 핀에 다시 붙는다.
  */
-export function settleStep(step: StackItem, { store }: Y.Doc): void {
+export function settleStep(step: StackItem, doc: Y.Doc): void {
+  const { store } = doc;
+  if (pinTakenOver(step, doc)) {
+    step.deletions = Y.createDeleteSet();
+    step.insertions = Y.createDeleteSet();
+    return;
+  }
   const covered = Y.createDeleteSet();
   const restored = Y.createDeleteSet();
   for (const [client, ranges] of step.deletions.clients) {
@@ -34,6 +44,32 @@ export function settleStep(step: StackItem, { store }: Y.Doc): void {
   if (covered.clients.size > 0) {
     step.insertions = Y.mergeDeleteSets([step.insertions, covered]);
   }
+}
+
+/** 이 단계가 지운 핀 맵 자리에 이 단계와 상관없는 살아 있는 핀 맵이 있는지 */
+function pinTakenOver(step: StackItem, doc: Y.Doc): boolean {
+  const { pins } = tripMaps(doc);
+  for (const [client, ranges] of step.deletions.clients) {
+    for (const { clock, len } of ranges) {
+      for (let at = clock; at < clock + len; at++) {
+        const id = Y.createID(client, at);
+        const item: Y.Item | Y.GC = Y.getItem(doc.store, id);
+        if (
+          !(item instanceof Y.Item) ||
+          item.parent !== pins ||
+          item.parentSub === null ||
+          !isRemovedBy(step, id)
+        ) {
+          continue;
+        }
+        const shown = pins._map.get(item.parentSub);
+        if (shown && !shown.deleted && live(doc.store, item) !== shown) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 /**

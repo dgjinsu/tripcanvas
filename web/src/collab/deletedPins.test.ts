@@ -17,11 +17,11 @@ import {
   renamePin,
   type PinWriteContext,
 } from "./pins";
-import { confirmPin, readRoute } from "./route";
+import { confirmPin, readRoute, setPinDay } from "./route";
 import { chooseForSlot, createSlot, setSlotPick } from "./slots";
 import { tripMaps } from "./tripDoc";
 import { createTripUndo } from "./undo";
-import { readPinVoters, vote } from "./votes";
+import { readPinVoters, unvote, vote } from "./votes";
 
 const ORIGIN = Symbol("test");
 const SEOUL = { lat: 37.5665, lng: 126.978 };
@@ -280,6 +280,7 @@ describe("되살리기", () => {
       status: "restored",
       outsideDay: null,
       takenNights: [],
+      takenSlots: [],
     });
     expect(snapshot(doc)).toEqual(before);
     expect(readRoute(doc, 3).days.get(2)).toEqual(["p1"]);
@@ -342,6 +343,7 @@ describe("되살리기", () => {
       status: "restored",
       outsideDay: null,
       takenNights: [2],
+      takenSlots: [],
     });
     const nights = readLodging(doc, 3).nights;
     expect(nights.get(1)?.pinId).toBe("h1");
@@ -358,6 +360,7 @@ describe("되살리기", () => {
       status: "restored",
       outsideDay: 4,
       takenNights: [],
+      takenSlots: [],
     });
     expect(readRoute(doc, 3).unscheduled).toEqual(["p1"]);
     // 기간을 다시 늘리면 그 Day로 돌아온다.
@@ -453,6 +456,122 @@ describe("되살리기", () => {
     expect(readPin(a, "p1")?.name).toBe("광장시장 먹자골목");
     expect(readPinVoters(a, "p1")).toHaveLength(2);
     expect(readDeletedPins(a, NOW)).toEqual([]);
+  });
+
+  it("남이 되살린 뒤 표와 Day를 뺐으면, 내가 지우기를 되돌려도 다시 붙지 않는다", () => {
+    const [a, b] = twoDocs(richPin);
+    const undo = createTripUndo(a);
+    deletePin(a, "p1", {
+      participantId: "u1",
+      origin: undo.origin,
+      now: () => NOW,
+    });
+    sync(a, b);
+    restore(b, "p1");
+    unvote(b, "p1", "u2", ORIGIN);
+    setPinDay(b, "p1", null, ORIGIN);
+    sync(a, b);
+    const before = snapshot(a);
+
+    expect(undo.undo()).toBe(false);
+    expect(snapshot(a)).toEqual(before);
+    sync(a, b);
+    expectSame(a, b);
+    expect(readPinVoters(a, "p1").map((v) => v.participantId)).toEqual(["u3"]);
+    expect(readRoute(a, 3).days.get(2) ?? []).toEqual([]);
+  });
+
+  it("오래된 기록을 버린 지우기도, 남이 되살렸으면 되돌리기가 아무것도 바꾸지 않는다", () => {
+    const [a, b] = twoDocs((doc) => {
+      createDroppedPin(doc, { position: SEOUL }, ctx({ newId: () => "old" }));
+      del(doc, "old", "u1", NOW - 31 * DAY);
+      richPin(doc);
+    });
+    const undo = createTripUndo(a);
+    deletePin(a, "p1", {
+      participantId: "u1",
+      origin: undo.origin,
+      now: () => NOW,
+    });
+    expect(tripMaps(a).deletedPins.has("old")).toBe(false);
+    sync(a, b);
+    restore(b, "p1");
+    sync(a, b);
+    const before = snapshot(a);
+
+    expect(undo.undo()).toBe(false);
+    expect(snapshot(a)).toEqual(before);
+  });
+
+  it("남이 되살린 핀을 두고 내 되살리기를 다시 하면 아무것도 바꾸지 않는다", () => {
+    const [a, b] = twoDocs((doc) => {
+      richPin(doc);
+      del(doc, "p1");
+    });
+    const undo = createTripUndo(a);
+    restore(a, "p1", 3, undo.origin);
+    undo.undo();
+    sync(a, b);
+    restore(b, "p1");
+    renamePin(b, "p1", "광장시장 먹자골목", ORIGIN);
+    sync(a, b);
+
+    expect(undo.redo()).toBe(false);
+    sync(a, b);
+    expectSame(a, b);
+    expect(readPin(a, "p1")?.name).toBe("광장시장 먹자골목");
+  });
+
+  it("지워진 장소나 숙소가 아닌 핀을 가리키는 밤과 자리는 비었다고 보고 돌려놓는다", () => {
+    const doc = new Y.Doc();
+    for (const id of ["h1", "f1", "q1"]) {
+      createDroppedPin(
+        doc,
+        { position: SEOUL, category: id === "h1" ? "lodging" : "food" },
+        ctx({ newId: () => id }),
+      );
+    }
+    confirmLodging(doc, "h1", [1], {
+      participantId: "u2",
+      origin: ORIGIN,
+      now: () => NOW,
+    });
+    createSlot(doc, { title: "점심", day: 1 }, ctx({ newId: () => "s1" }));
+    chooseForSlot(doc, "s1", "f1", {
+      participantId: "u2",
+      origin: ORIGIN,
+      now: () => NOW,
+    });
+    del(doc, "h1");
+    del(doc, "f1");
+    const { lodging, pins } = tripMaps(doc);
+    // 숙소가 아닌 핀을 가리키는 밤, 지워진 핀을 가리키는 정한 장소
+    lodging.set("1", { pinId: "q1", by: "u2", at: NOW });
+    (pins.get("s1") as Y.Map<unknown>).set("choice", {
+      pinId: "gone",
+      by: "u2",
+      at: NOW,
+    });
+
+    expect(restore(doc, "h1")).toMatchObject({ takenNights: [] });
+    expect(restore(doc, "f1")).toMatchObject({ takenSlots: [] });
+    expect(readLodging(doc, 2).nights.get(1)?.pinId).toBe("h1");
+    expect(readPin(doc, "s1")?.slot?.choice?.pinId).toBe("f1");
+  });
+
+  it("그사이 다른 장소로 정한 자리는 그대로 두고 알려 준다", () => {
+    const doc = new Y.Doc();
+    for (const id of ["f1", "f2"]) {
+      createDroppedPin(doc, { position: SEOUL }, ctx({ newId: () => id }));
+    }
+    createSlot(doc, { title: "점심", day: 1 }, ctx({ newId: () => "s1" }));
+    const pick = { participantId: "u2", origin: ORIGIN, now: () => NOW };
+    chooseForSlot(doc, "s1", "f1", pick);
+    del(doc, "f1");
+    chooseForSlot(doc, "s1", "f2", pick);
+
+    expect(restore(doc, "f1")).toMatchObject({ takenSlots: ["s1"] });
+    expect(readPin(doc, "s1")?.slot?.choice?.pinId).toBe("f2");
   });
 
   it("되살리는 동안 남이 같은 밤에 다른 숙소를 정하면 한 결과로 맞춰진다", () => {

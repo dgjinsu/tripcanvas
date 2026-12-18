@@ -86,11 +86,13 @@ function setup(
     mobile = false,
     status = "synced",
     awareness = null,
+    onUnknownParticipant,
   }: {
     role?: "EDIT" | "VIEW";
     mobile?: boolean;
     status?: ConnectionState["status"];
     awareness?: TripConnection["awareness"];
+    onUnknownParticipant?: () => Promise<void>;
   } = {},
 ) {
   vi.stubGlobal("fetch", fakeFetch({}).fetch);
@@ -127,6 +129,7 @@ function setup(
           state={state}
           owner={null}
           loadMap={loadMap}
+          {...(onUnknownParticipant ? { onUnknownParticipant } : {})}
         />
       </MemoryRouter>
     );
@@ -434,6 +437,39 @@ describe("새 소식", () => {
       ).toBeNull();
       expect(deletedPanel().getByText(/보기 전용이라/)).toBeTruthy();
       expect(Y.encodeStateAsUpdate(doc)).toEqual(before);
+    });
+
+    it("서버와 맞추기 전에는 되살리기를 누를 수 없다", async () => {
+      const doc = new Y.Doc();
+      deleted(doc);
+      const before = Y.encodeStateAsUpdate(doc);
+      const { user } = setup(doc, { status: "disconnected" });
+      await user.click(bell());
+      await user.click(panel().getByRole("button", { name: "지운 장소 보기" }));
+      const button = deletedPanel().getByRole("button", {
+        name: "이기대공원 되살리기",
+      });
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+      expect(
+        deletedPanel().getByText("연결되면 되살릴 수 있어요."),
+      ).toBeTruthy();
+      await user.click(button);
+      expect(Y.encodeStateAsUpdate(doc)).toEqual(before);
+    });
+
+    it("목록에 없는 사람이 지웠으면 참여자 목록을 다시 받는다", () => {
+      const doc = new Y.Doc();
+      act(() => {
+        createDroppedPin(
+          doc,
+          { position: { lat: 35.1, lng: 129 }, name: "이기대공원" },
+          { participantId: "p-owner", origin: PEER, newId: () => "p1" },
+        );
+        deletePin(doc, "p1", { participantId: "p-new", origin: PEER });
+      });
+      const onUnknownParticipant = vi.fn(() => Promise.resolve());
+      setup(doc, { onUnknownParticipant });
+      expect(onUnknownParticipant).toHaveBeenCalledTimes(1);
     });
   });
 });

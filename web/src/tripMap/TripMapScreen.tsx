@@ -604,6 +604,7 @@ export function TripMapScreen({
         voters.map((v) => v.participantId),
       ),
       ...[...comments.values()].flatMap((list) => list.map((c) => c.by)),
+      ...deletedPins.map((pin) => pin.by),
       ...packingPeople(packing),
       ...ledgerPeople(expenses),
       ...remote.participantIds,
@@ -621,6 +622,7 @@ export function TripMapScreen({
     pins,
     votes,
     comments,
+    deletedPins,
     lodging,
     packing,
     expenses,
@@ -2174,6 +2176,7 @@ export function TripMapScreen({
             ready={docReady}
             participants={participants}
             canEdit={canEdit}
+            synced={state.status === "synced"}
             onRestore={(pinId) =>
               restorePin(doc, pinId, {
                 origin: undo.origin,

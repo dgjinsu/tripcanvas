@@ -73,6 +73,11 @@ export function restoreMessage(
           `${result.takenNights.join("·")}박째는 다른 숙소로 정해져 있어 그대로 뒀어요.`,
         );
       }
+      if (result.takenSlots.length > 0) {
+        notes.push(
+          `정해 두었던 자리 ${result.takenSlots.length}곳은 그사이 다른 장소로 정해져 그대로 뒀어요.`,
+        );
+      }
       return {
         text: `${withObject(label)} 되살렸어요.`,
         note: notes.length > 0 ? notes.join(" ") : null,

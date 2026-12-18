@@ -133,6 +133,8 @@ export type RestoreResult =
       outsideDay: number | null;
       /** 그사이 다른 숙소로 정해져서 돌려놓지 않은 밤 */
       takenNights: number[];
+      /** 그사이 다른 장소로 정해져서 이 장소로 돌려놓지 않은 자리 핀 id */
+      takenSlots: string[];
     }
   /** 핀이 이미 있다. 남이 먼저 되살렸다 */
   | { status: "live" }
@@ -145,7 +147,8 @@ export type RestoreResult =
  *
  * - 핀이 지금 있으면 아무것도 쓰지 않는다(`live`). 같은 키에 핀 맵을 또 넣으면 남이 그 맵에 쓴 값이 사라진다.
  * - 그사이 남이 쓴 값은 덮지 않는다. 키가 이미 있는 표, 댓글, 동선 항목은 그대로 둔다.
- * - 다른 숙소가 정해진 밤은 돌려놓지 않는다(`takenNights`). 정해 둔 자리가 있는 자리 핀의 `choice`도 그대로 둔다.
+ * - 다른 숙소가 정해진 밤은 돌려놓지 않는다(`takenNights`). 다른 장소로 정해 둔 자리의 `choice`도 그대로 둔다(`takenSlots`).
+ *   읽는 쪽이 비었다고 보는 값(없는 핀이나 숙소가 아닌 핀을 가리키는 밤, 없는 핀을 가리키는 `choice`)은 비었다고 본다.
  * - 동선 항목은 지울 때의 `{ day, order }` 그대로 쓴다. Day가 기간 밖이면 읽는 쪽이 Day 없는 확정 장소로 본다.
  *   기간을 다시 늘리면 돌아온다(docs/realtime.md의 '동선').
  */
@@ -165,6 +168,7 @@ export function restorePin(
   }
   const day = dayOf(record.stop);
   const takenNights: number[] = [];
+  const takenSlots: string[] = [];
   doc.transact(() => {
     pins.set(pinId, new Y.Map<unknown>(Object.entries(record.pin)));
     if (record.stop !== undefined && !stops.has(pinId)) {
@@ -187,8 +191,12 @@ export function restorePin(
       const now: unknown = lodging.get(night);
       const holder =
         isRecord(now) && typeof now.pinId === "string" ? now.pinId : null;
-      // 비었거나, 이 핀이거나, 없는 핀을 가리키는 고아일 때만 돌려놓는다.
-      if (holder === null || holder === pinId || !pinMapOf(doc, holder)) {
+      // 비었거나, 이 핀이거나, 읽는 쪽이 빈 밤으로 보는 값(없는 핀, 숙소가 아닌 핀)일 때만 돌려놓는다.
+      if (
+        holder === null ||
+        holder === pinId ||
+        pinMapOf(doc, holder)?.get("category") !== "lodging"
+      ) {
         if (holder !== pinId) {
           lodging.set(night, value);
         }
@@ -198,8 +206,17 @@ export function restorePin(
     }
     for (const [slotId, choice] of Object.entries(record.choices ?? {})) {
       const slot = pinMapOf(doc, slotId);
-      if (slot !== null && slot.get("slot") === true && !slot.has("choice")) {
+      if (slot === null || slot.get("slot") !== true) {
+        continue;
+      }
+      const now: unknown = slot.get("choice");
+      const holder =
+        isRecord(now) && typeof now.pinId === "string" ? now.pinId : null;
+      // 정한 장소가 없거나 지워진 핀을 가리키면 읽는 쪽이 정하지 않은 자리로 본다. 그때만 돌려놓는다.
+      if (holder === null || pinMapOf(doc, holder) === null) {
         slot.set("choice", choice);
+      } else if (holder !== pinId) {
+        takenSlots.push(slotId);
       }
     }
     deletedPins.delete(pinId);
@@ -208,5 +225,6 @@ export function restorePin(
     status: "restored",
     outsideDay: day !== null && day > ctx.dayCount ? day : null,
     takenNights: takenNights.sort((a, b) => a - b),
+    takenSlots,
   };
 }
