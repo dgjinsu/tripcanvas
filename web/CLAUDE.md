@@ -180,6 +180,7 @@ perf/
   - 고치기 함수를 만들지 않는다. 남이 동시에 지운 댓글이 되살아난다.
   - `addComment`는 `added`, `no-pin`(남이 막 지운 핀), `full`(1,000개)을 돌려준다.
   - 누가 지울 수 있는지는 화면이 `canDeleteComment`로 본다.
+  - 부른 사람은 글 안의 `<@참여자 id>`다(결정 0075). 만들고 나누고 세는 것은 `collab/mentions.ts`가 한다. 글을 그대로 보여 주는 곳을 새로 만들면 `splitMentions`나 `mentionText`로 이름을 넣는다.
 - 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`만 안다(결정 0028, 0055).
   - 내용은 BlockNote가 조각 `document-store`(`pageFragment(doc)`)에 쓴다. 다른 코드는 페이지 문서에 쓰지 않는다.
   - 편집기를 붙이기 전에 `seedPage(doc)`로 씨앗을 넣는다. 빈 페이지를 둘이 따로 처음 고쳐도 글이 사라지지 않는다. 씨앗의 모양과 clientID는 바꾸지 않는다.
@@ -235,6 +236,7 @@ perf/
 - 커서는 기기마다 그리고, 아바타는 참여자 id마다 그린다.
 - `MapCanvas`는 부모를 가득 채운다. 크기는 부모가 정한다.
 - 선은 `addLine(점들, { color, width, opacity })`로 그린다. 핀 아래에 놓인다. `LineLayer`가 `mapLines.ts`로 바뀐 선만 고친다. 가짜 지도는 `lines()`로 그린 선을 돌려준다.
+- 원은 `addCircle(가운데, 반지름 m, 모양)`으로 그린다. 선 아래에 놓이고 이벤트를 달지 않는다. `CircleLayer`가 `mapCircles.ts`로 바뀐 원만 고친다. 가짜 지도는 `circles()`로, E2E 가짜 SDK는 `[data-fake-circle]` 요소로 그린다.
 
 ## 여행 지도 화면 (`src/tripMap/`)
 
@@ -310,11 +312,13 @@ perf/
   - 쓰다 만 글은 `createCommentDrafts`가 화면 메모리에 핀마다 둔다. 카드를 닫았다 열어도 남는다.
   - 목록의 개수는 `countComments`로 한 번 세어 행에 넣는다(`PinRow.comments`). 그리는 것은 `CommentCountText`다.
   - 댓글이 있는 핀은 확정한 장소라도 지우기 전에 묻는다.
+  - `@`를 치면 입력칸 위에 참여자 목록을 띄운다. 입력칸에는 `@이름`이 보이고, 고른 사람은 따로 든다. 보낼 때와 쓰다 만 글을 둘 때 `encodeMentions`로 문서 모양으로 바꾼다.
 - 새 소식은 아바타 옆의 종(`NewsBell`)으로 `NewsPanel`을 연다(결정 0067). 문서에 쓰지 않는다.
   - `newsEvents.ts`의 `readNews`가 남이 한 일을 읽고 `groupNews`가 묶는다. 글과 날짜는 `newsText.ts`가 만든다. 사람과 시각이 있는 값을 문서에 새로 두면 여기에 더한다.
   - 본 소식은 `newsSeen.ts`가 `tripcanvas.newsSeen.{여행 id}`에 해시로 적는다. 이름과 글은 적지 않는다. 여행을 지우면 키도 지운다.
   - 처음의 기준, 보는 동안 들어온 것, 패널을 연 동안의 새것 표시는 `useNews.ts`가 맡는다.
   - `readNews`는 저장소의 값이 바뀔 때만 부른다. 접속 상태로 바뀌는 값을 넘기지 않는다.
+  - 나를 부른 댓글은 `mention` 소식이다. 패널은 `partitionMentions`로 새것 가운데 맨 위에 따로 모은다.
 - 붙여넣기(F-11)는 툴바의 `붙여넣기`로 오른쪽 패널을 연다(결정 0024).
   - 상태는 `pasteReview.ts`에 있다. 패널을 닫아도 확인 중인 줄을 지킨다. 할 일이 남지 않은 결과(`isPasteDone`)면 다시 열 때 입력칸부터 보여 준다. 여는 자리는 모두 `openPaste`를 부른다.
   - 글 길이와 후보 수는 `places/pastedText.ts`의 `pasteProblem`으로 보내기 전에 막는다. 서버와 같은 방법으로 센다.
@@ -341,6 +345,11 @@ perf/
   - Day를 고르면 핀도 그 Day의 것만 그린다(결정 0071). 거르는 것은 `pinViews.ts`의 `dayFilter`다. 카드를 연 핀처럼 지금 보고 있는 것은 `watchedPins`가 남긴다. 지도에 장소를 보여 주는 화면을 새로 만들면 여기에 더한다.
   - 탭을 누르면 `chooseTab`이 지도도 맞춘다. Day는 `move.toDay`, 전체는 `move.toAll`이다. `toDay`로 맞춘 자리는 카카오 좌표에서 나온 값이라 접속 상태로 보내지 않는다.
   - 이름표(`.map-pin-label`)는 늘 DOM에 있고 CSS가 감춘다. 시험에서 글이 있다고 화면에 보이는 것은 아니다.
+  - 목록 줄과 지도 핀은 마우스와 키보드 초점으로 잇는다(결정 0073). 올린 핀 id는 `pinLink.ts`의 `createPinLink` 저장소에만 둔다. 문서와 접속 상태에 쓰지 않는다.
+    - `TripMapScreen`은 이 값을 구독하지 않는다. `PinLayer`의 `linked`가 핀 요소에 `map-pin--linked`만 붙이고, 줄은 `LinkedRow`가 `PinLinkContext`로 구독해 `data-linked`를 붙인다.
+    - 지도 핀을 가리키는 목록 줄은 `li` 대신 `LinkedRow`로 그린다. 새 목록을 만들면 여기에 더한다.
+    - 마우스(`pointerType`이 `mouse`)와 `:focus-visible`만 본다. 손가락으로 누른 것은 잇지 않는다.
+    - 지도에서 핀을 누르면 `revealLinkedRow`가 그 줄이 보이지 않을 때만 목록을 민다. 휴대폰은 카드를 닫아 시트가 보일 때 민다.
 - 보드 보기(F-07, W41)는 툴바의 `보드 보기`로 연다. 데스크톱에만 있다(결정 0038).
   - `TripBoard`가 지도를 덮는다. `.trip-screen`의 `data-view="board"`가 지도를 `visibility: hidden`으로, 여행 카드를 `display: none`으로 숨긴다. 둘 다 DOM에는 남는다. CSS는 `board.css`다.
   - 놓은 자리의 뜻은 `boardViews.ts`의 `boardDrop`(끌기)과 `sideStep`(키보드)이 정한다. 문서에는 `moveStop`, `placePin`, `setPinDay(null)` 가운데 하나를 한 번 부른다.
@@ -360,10 +369,12 @@ perf/
   - 보기 권한이면 가격과 메모를 입력칸이 아니라 글로 그린다.
   - 확정은 밤 체크 칸에서 고른다. 모든 밤이 기본이고, 다른 숙소가 있던 밤은 바뀐다고 알린다.
   - 밤 고르기는 표 위에 열리고 초점을 받는다. 닫으면 연 버튼으로, 확정하면 그 숙소의 줄로 초점을 돌려준다(`data-nights-opener`). Esc는 밤 고르기만 닫는다.
-  - 칸 너비와 카드 배치는 `lodging.css`가 창이 아니라 패널 너비(`@container lodging`)로 정한다. 660px보다 좁으면 카드다. 누르는 영역 44px만 `@media (max-width: 767px)`다. 카드일 때는 `display: block`이라 낭독기가 표로 읽도록 표의 `role`을 직접 적는다.
+  - 칸 너비와 카드 배치는 `lodging.css`가 창이 아니라 패널 너비(`@container lodging`)로 정한다. 740px보다 좁으면 카드다. 반경 안 장소 수 칸(결정 0080)을 더하며 660에서 올렸다. 누르는 영역 44px만 `@media (max-width: 767px)`다. 카드일 때는 `display: block`이라 낭독기가 표로 읽도록 표의 `role`을 직접 적는다.
   - `확정`과 `확정 되돌리기`는 투표 칸에 있다. 카드에서는 표 수, 투표, 아바타와 한 줄에 선다(M08). 칸 너비는 "확정 되돌리기"가 한 줄에 드는 만큼이다.
   - "숙소 링크 붙여넣기"는 붙여넣기 패널을 카테고리 숙소로 연다(`PastePanel`의 `category`).
   - "지도에 숙소만 보기"는 화면 상태다. 패널을 열면 켠다.
+  - 숙소 반경 원(결정 0080)도 화면 상태다. `lodgingViews.ts`의 `lodgingCircles`가 그릴 원을, `buildLodgingRows`의 `nearbyCount`가 원 안 확정 장소 수를 셈한다. 걸음은 `LODGING_RADII`(10·15·20분 = 직선 800m·1.2km·1.6km)이고 처음은 15분, 모두에 옅게다.
+  - 고른 숙소는 비교표 줄에서 정한다. 마우스는 올린 동안, 손가락은 누른 줄, 키보드는 초점이 든 줄이다(`onFocusRow`). 이동 시간 API는 부르지 않는다.
   - Day 탭은 `routeViews.ts`의 `dayPlan`·`planLegs`로 시작·끝 숙소와 구간 거리를 넣는다. 지도 선(`buildRouteLines`)도 같다. 시작과 끝이 같은 숙소이고 장소가 없는 Day는 끝을 넣지 않는다.
   - 지도에서 확정된 숙소는 검은 동그라미(`stay`), 후보는 검은 테두리 동그라미(`lodging`), 탈락한 숙소는 흐리게 그린다.
 - 정할 자리와 '정할 것' 목록(결정 0062)은 `decisions.ts`가 계산한다. 자리 카드와 `DecisionPanel`이 `SlotCandidates`를 함께 쓴다. 후보를 넣거나 정하는 화면은 여기 한 곳만 고친다.
