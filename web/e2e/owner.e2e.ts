@@ -7,10 +7,11 @@ import {
 } from "@playwright/test";
 import { expectTripOpen, joinTrip, openBrowser } from "./browser";
 import { OWNER_ACCOUNT } from "./fakes/kakaoLogin";
+import { WAVE_HOTEL } from "./fakes/places";
 import { WEB_ORIGIN } from "./settings";
 
 // 만든 사람의 여행 관리(F-01, F-02, 결정 0036).
-// 카카오로 로그인해 여행을 만들고, 초대하고, 내보내고, 지우고, 로그아웃한다.
+// 카카오로 로그인해 여행을 만들고, 초대하고, 내보내고, 복사하고(결정 0079), 지우고, 로그아웃한다.
 
 const OWNER = OWNER_ACCOUNT.nickname;
 /** 내보낼 사람과 남을 사람 */
@@ -18,7 +19,9 @@ const REMOVED = "준호";
 const STAYING = "서연";
 const TITLE = "강릉 바다 여행";
 
-test("로그인해 만든 여행에 초대하고, 내보내고, 지운다", async ({ browser }) => {
+test("로그인해 만든 여행에 초대하고, 내보내고, 복사하고, 지운다", async ({
+  browser,
+}) => {
   /** 가짜로 바꾸지 않은 바깥 요청. 하나라도 있으면 실패다 */
   const outside: string[] = [];
   const owner = await openBrowser(browser, outside);
@@ -162,6 +165,57 @@ test("로그인해 만든 여행에 초대하고, 내보내고, 지운다", asyn
     await removed.getByRole("button", { name: "전에 들어왔어요" }).click();
     await expect(removed.getByRole("radio", { name: STAYING })).toBeVisible();
     await expect(removed.getByRole("radio", { name: REMOVED })).toHaveCount(0);
+  });
+
+  await test.step("장소를 넣고 복사해서 새 여행을 만들면 그 장소가 든 새 여행이 열린다", async () => {
+    await closeDialog(invites);
+    await owner
+      .getByRole("searchbox", { name: "장소 검색" })
+      .fill(WAVE_HOTEL.name);
+    await owner
+      .getByRole("button", { name: `${WAVE_HOTEL.name} 추가` })
+      .click();
+    await expect(owner.getByRole("tab", { name: "후보 1" })).toBeVisible();
+
+    await owner.getByRole("button", { name: "설정", exact: true }).click();
+    await settings.getByRole("button", { name: "복사해서 새 여행" }).click();
+    const copy = owner.getByRole("dialog", { name: "복사해서 새 여행" });
+    await expect(copy.getByLabel("제목")).toHaveValue(`${TITLE} 복사본`);
+    await expect(copy).toContainText("장소 1곳");
+    await copy.getByLabel("끝 날짜").fill("2030-07-06");
+    await copy.getByRole("button", { name: "복사해서 만들기" }).click();
+
+    await expectTripOpen(owner, `${TITLE} 복사본`);
+    expect(owner.url()).not.toBe(tripUrl);
+    await expect(owner.getByRole("tab", { name: "후보 1" })).toBeVisible();
+    await expect(owner.getByRole("tab")).toHaveText([
+      "전체",
+      "Day 1",
+      "Day 2",
+      "후보 1",
+    ]);
+    // 참여자와 초대는 옮기지 않는다. 나 혼자다.
+    await owner.getByRole("button", { name: "초대", exact: true }).click();
+    await expect(invites).toContainText("참여자 1명");
+    await closeDialog(invites);
+  });
+
+  await test.step("복사본을 지우고 처음 여행으로 돌아온다", async () => {
+    await owner.getByRole("button", { name: "설정", exact: true }).click();
+    await settings.getByRole("button", { name: "여행 삭제" }).click();
+    await settings
+      .getByRole("group", { name: "여행 삭제 확인" })
+      .getByRole("button", { name: "지우기" })
+      .click();
+    await expect(owner).toHaveURL("/");
+    const card = owner
+      .getByRole("list", { name: "내가 만든 여행: 다가오는 여행" })
+      .getByRole("listitem");
+    await expect(card).toHaveCount(1);
+    await card.getByRole("link").click();
+    await expect(owner).toHaveURL(tripUrl);
+    await expectTripOpen(owner, TITLE);
+    await owner.getByRole("button", { name: "초대", exact: true }).click();
   });
 
   await test.step("여행을 지우면 목록이 비고, 열려 있던 창도 닫힌다", async () => {

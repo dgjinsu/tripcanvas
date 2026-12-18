@@ -834,3 +834,11 @@ fieldset.plain .sub {
     height: 44px;
   }
 }
+
+/* 내 여행 카드 아래의 단추(결정 0079). 카드가 링크라서 밖에 둔다 */
+.trip-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 4px 0;
+  font-size: 13px;
+}

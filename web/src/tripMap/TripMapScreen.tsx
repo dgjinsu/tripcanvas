@@ -2175,6 +2175,11 @@ export function TripMapScreen({
           meId={meId}
           onlineIds={onlineIds}
           owner={owner}
+          copySource={
+            everSynced
+              ? { status: "ready", doc: connection.doc }
+              : { status: "loading" }
+          }
           onClose={() => setPanel(null)}
           {...(canEdit && onSaveTrip
             ? {

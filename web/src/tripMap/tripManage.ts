@@ -1,4 +1,6 @@
+import type * as Y from "yjs";
 import type { InviteCodes } from "../api/endpoints";
+import type { TripFormValues } from "../trip/tripForm";
 import type { Role } from "../auth/participantToken";
 
 // 만든 사람만 쓰는 여행 관리(결정 0036). 세션으로 부르므로 TripView가 만들어 넘긴다.
@@ -14,6 +16,8 @@ export interface OwnerTools {
   removeParticipant: (participantId: string) => Promise<void>;
   /** 여행을 지우고 첫 화면으로 간다 */
   deleteTrip: () => Promise<void>;
+  /** 이 문서를 복사해 새 여행을 만들고 그리로 간다(결정 0079). 실패하면 던진다 */
+  copyTrip: (doc: Y.Doc, values: TripFormValues) => Promise<void>;
 }
 
 export const ROLE_LABELS: Record<Role, { name: string; hint: string }> = {
