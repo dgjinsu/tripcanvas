@@ -6,7 +6,8 @@ import {
   newestFirst,
   readRecord,
 } from "./deletedRecord";
-import { isCategory, pinMapOf, type Category } from "./pins";
+import { isCategory, pinMapOf, readPin, type Category } from "./pins";
+import { canFillSlot } from "./slots";
 import { tripMaps, type WriteOrigin } from "./tripDoc";
 
 // 지운 장소 모아 보기와 되살리기(결정 0078). 기록은 pins.ts의 deletePin이 쓴다.
@@ -212,8 +213,10 @@ export function restorePin(
       const now: unknown = slot.get("choice");
       const holder =
         isRecord(now) && typeof now.pinId === "string" ? now.pinId : null;
-      // 정한 장소가 없거나 지워진 핀을 가리키면 읽는 쪽이 정하지 않은 자리로 본다. 그때만 돌려놓는다.
-      if (holder === null || pinMapOf(doc, holder) === null) {
+      // 정한 장소가 없거나, 지워진 핀이나 자리를 채울 수 없는 핀(숙소, 자리)을 가리키면
+      // 읽는 쪽이 정하지 않은 자리로 본다. 그때만 돌려놓는다.
+      const place = holder === null ? null : readPin(doc, holder);
+      if (place === null || !canFillSlot(place)) {
         slot.set("choice", choice);
       } else if (holder !== pinId) {
         takenSlots.push(slotId);

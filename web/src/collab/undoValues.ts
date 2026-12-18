@@ -46,9 +46,40 @@ export function settleStep(step: StackItem, doc: Y.Doc): void {
   }
 }
 
-/** 이 단계가 지운 핀 맵 자리에 이 단계와 상관없는 살아 있는 핀 맵이 있는지 */
+/**
+ * 이 단계가 되살리거나 지울 핀 맵 자리에 이 단계와 상관없는 살아 있는 핀 맵이 있는지.
+ * 되살릴 쪽(deletions)은 그 맵을 덮게 되고, 지울 쪽(insertions)은 이미 사라진 내 맵 대신 기록만 다시 쓰게 된다.
+ */
 function pinTakenOver(step: StackItem, doc: Y.Doc): boolean {
   const { pins } = tripMaps(doc);
+  const takenOver = (item: Y.Item): boolean => {
+    const shown =
+      item.parentSub === null ? null : pins._map.get(item.parentSub);
+    return (
+      shown !== undefined &&
+      shown !== null &&
+      !shown.deleted &&
+      live(doc.store, item) !== shown
+    );
+  };
+  for (const [client, ranges] of step.insertions.clients) {
+    for (const { clock, len } of ranges) {
+      for (let at = clock; at < clock + len; at++) {
+        const item: Y.Item | Y.GC = Y.getItem(
+          doc.store,
+          Y.createID(client, at),
+        );
+        if (
+          item instanceof Y.Item &&
+          item.parent === pins &&
+          item.deleted &&
+          takenOver(item)
+        ) {
+          return true;
+        }
+      }
+    }
+  }
   for (const [client, ranges] of step.deletions.clients) {
     for (const { clock, len } of ranges) {
       for (let at = clock; at < clock + len; at++) {
@@ -62,8 +93,7 @@ function pinTakenOver(step: StackItem, doc: Y.Doc): boolean {
         ) {
           continue;
         }
-        const shown = pins._map.get(item.parentSub);
-        if (shown && !shown.deleted && live(doc.store, item) !== shown) {
+        if (takenOver(item)) {
           return true;
         }
       }
