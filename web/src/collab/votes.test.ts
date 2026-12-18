@@ -174,7 +174,7 @@ describe("동시에 투표", () => {
 
   it("핀을 지우는 동안 남이 투표하면 표가 고아로 남고 세지 않는다", () => {
     const [a, b] = twoDocs(withPins("p1"));
-    deletePin(a, "p1", ORIGIN);
+    deletePin(a, "p1", { participantId: "u1", origin: ORIGIN });
     vote(b, "p1", "u2", ORIGIN, () => 1);
     sync(a, b);
 
@@ -195,7 +195,7 @@ describe("observeVotes", () => {
     expect(listener).toHaveBeenCalled();
 
     listener.mockClear();
-    deletePin(b, "p2", ORIGIN);
+    deletePin(b, "p2", { participantId: "u1", origin: ORIGIN });
     sync(a, b);
     expect(listener).toHaveBeenCalled();
 

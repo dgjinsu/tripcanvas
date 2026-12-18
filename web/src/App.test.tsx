@@ -159,6 +159,41 @@ describe("첫 화면: 로그인 전", () => {
   });
 });
 
+describe("첫 화면: 인터넷이 없을 때 (결정 0077)", () => {
+  function saveTrip(id: string, title: string, token: string | null) {
+    localStorage.setItem(
+      `tripcanvas.saved.${id}`,
+      JSON.stringify({
+        v: 1,
+        trip: { ...trip, id, title },
+        participants: [owner, minji],
+        savedAt: 1,
+      }),
+    );
+    if (token !== null) {
+      localStorage.setItem(`tripcanvas.token.${id}`, token);
+    }
+  }
+
+  it("토큰이 있는 저장본을 보여 주고, 만료된 토큰이어도 연다", async () => {
+    vi.stubGlobal("fetch", fakeFetch({}).fetch);
+    saveTrip("t-1", "부산 2박 3일", makeToken({ trip: "t-1", exp: 1 }));
+    saveTrip("t-2", "토큰 없는 여행", null);
+    renderApp("/");
+    const list = await screen.findByRole("region", {
+      name: "이 기기에 저장된 여행",
+    });
+    expect(
+      within(list).getByRole("link", { name: /부산 2박 3일/ }),
+    ).toBeTruthy();
+    expect(within(list).queryByText("토큰 없는 여행")).toBeNull();
+    expect(screen.getByRole("button", { name: "다시 시도" })).toBeTruthy();
+    expect(
+      screen.queryByRole("link", { name: "카카오로 시작하기" }),
+    ).toBeNull();
+  });
+});
+
 describe("첫 화면: 로그인 뒤", () => {
   it("내 여행을 다가오는 여행과 지난 여행으로 나눠 장소 수, 기간, 참여자와 함께 보여 준다", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -258,6 +293,7 @@ describe("첫 화면: 로그인 뒤", () => {
     });
     vi.stubGlobal("fetch", api.fetch);
     localStorage.setItem("tripcanvas.token.t-1", makeToken({ trip: "t-1" }));
+    localStorage.setItem("tripcanvas.saved.t-1", "{}");
     renderApp("/");
     await screen.findByRole("list", { name: /^내가 만든 여행/ });
 
@@ -269,6 +305,8 @@ describe("첫 화면: 로그인 뒤", () => {
     const logout = api.calls.find((c) => c.url === "/api/logout");
     expect(logout?.headers["X-XSRF-TOKEN"]).toBe("csrf-1");
     expect(localStorage.getItem("tripcanvas.token.t-1")).toBeNull();
+    // 끊겼을 때 보려고 둔 여행 정보도 지운다(결정 0077).
+    expect(localStorage.getItem("tripcanvas.saved.t-1")).toBeNull();
   });
 });
 
@@ -356,5 +394,102 @@ describe("여행 만들기", () => {
     expect(
       await screen.findByText("입력한 내용을 다시 확인해 주세요."),
     ).toBeTruthy();
+  });
+});
+
+describe("여행 복사 (결정 0079)", () => {
+  it("카드에서 복사하면 새 여행을 만들고, 새 여행 문서를 열 때 복사본을 넣는다", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-owner" }),
+    );
+    const copied = { ...trip, id: "t-2", title: "부산 2박 3일 복사본" };
+    const api = fakeFetch({
+      "GET /api/me": { status: 200, body: { nickname: "진수" } },
+      "GET /api/trips": {
+        status: 200,
+        body: [{ ...trip, pinCount: 1, participants: [owner] }],
+      },
+      "POST /api/trips": {
+        status: 201,
+        body: {
+          trip: copied,
+          participantToken: makeToken({ trip: "t-2", sub: "p-new" }),
+        },
+      },
+      // 목록을 띄운 사이 남이 기간을 하루 늘렸다. 복사는 다시 받은 기간을 쓴다.
+      "GET /api/trips/t-1": {
+        status: 200,
+        body: { ...trip, endDate: "2026-03-17" },
+      },
+      "GET /api/trips/t-2": { status: 200, body: copied },
+      "GET /api/trips/t-2/participants": {
+        status: 200,
+        body: [{ ...owner, id: "p-new" }],
+      },
+      "GET /api/trips/t-2/invites": {
+        status: 200,
+        body: { edit: "e-2", view: "v-2" },
+      },
+    });
+    vi.stubGlobal("fetch", api.fetch);
+    renderApp("/");
+
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "부산 2박 3일 복사해서 새 여행",
+      }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "복사해서 새 여행" });
+    expect(within(dialog).getByRole("status").textContent).toContain(
+      "불러오는 중",
+    );
+    expect(fakeConnection.connectTrip).toHaveBeenCalledWith(
+      expect.objectContaining({ tripId: "t-1", persistLocally: true }),
+    );
+    // 서버와 맞춘 문서에 장소 하나가 있다.
+    const { createKakaoPin } = await import("./collab/pins");
+    createKakaoPin(
+      fakeConnection.lastDoc(),
+      { placeId: "77", query: "부산타워", name: "타워" },
+      { participantId: "p-owner", origin: "test" },
+    );
+    fakeConnection.emit({ status: "synced" });
+
+    expect(await within(dialog).findByText(/장소 1곳/)).toBeTruthy();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "복사해서 만들기" }),
+    );
+
+    expect(await screen.findByTestId("location")).toHaveProperty(
+      "textContent",
+      "/trips/t-2",
+    );
+    const create = api.calls.find(
+      (c) => c.method === "POST" && c.url === "/api/trips",
+    );
+    expect(create?.body).toEqual({
+      title: "부산 2박 3일 복사본",
+      startDate: "2026-03-14",
+      endDate: "2026-03-17",
+      region: "부산",
+    });
+    await waitFor(() =>
+      expect(fakeConnection.connectTrip).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tripId: "t-2" }),
+      ),
+    );
+    const { readPins } = await import("./collab/pins");
+    const pins = readPins(fakeConnection.lastDoc());
+    expect(pins).toHaveLength(1);
+    expect(pins[0]).toMatchObject({
+      name: "타워",
+      createdBy: "p-new",
+      kakao: { placeId: "77", query: "부산타워" },
+    });
+    // 서버와 맞췄고 보낼 것이 없으니 둔 복사본을 지운다.
+    await waitFor(() =>
+      expect(localStorage.getItem("tripcanvas.copy.t-2")).toBeNull(),
+    );
   });
 });

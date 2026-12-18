@@ -253,7 +253,7 @@ describe("동시 편집", () => {
     const [a, b] = twoDocs("h1", "h2");
 
     confirmLodging(a, "h1", [1, 2], ctx());
-    deletePin(b, "h1", ORIGIN);
+    deletePin(b, "h1", { participantId: "u1", origin: ORIGIN });
     sync(a, b);
 
     expect(lodgingOf(a)).toEqual(lodgingOf(b));
@@ -272,7 +272,7 @@ describe("동시 편집", () => {
     confirmLodging(a, "h1", [1, 2], ctx());
     sync(a, b);
 
-    deletePin(a, "h1", ORIGIN);
+    deletePin(a, "h1", { participantId: "u1", origin: ORIGIN });
     confirmLodging(b, "h2", [2], ctx("u2"));
     sync(a, b);
 

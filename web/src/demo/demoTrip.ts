@@ -12,6 +12,7 @@ import {
 } from "../collab/packing";
 import {
   createDroppedPin,
+  deletePin,
   setPinMemo,
   setPinPrice,
   type Category,
@@ -224,6 +225,13 @@ export function seedDemo(doc: Y.Doc, now: number): DemoSeed {
   // 아직 정하지 않은 곳
   addPin("용두산공원", "sight", 35.1006, 129.0324, MINJI, [MINJI, JUNHO]);
   addPin("다대포해수욕장", "sight", 35.0467, 128.966, SEOYEON, [SEOYEON]);
+
+  // 지운 장소(결정 0078). 되살려 볼 수 있게 표와 댓글을 단 뒤 지운다.
+  const igidae = addPin("이기대공원", "sight", 35.1239, 129.1205, SEOYEON, [
+    SEOYEON,
+  ]);
+  comment(igidae, JUNHO, "둘째 날은 바다만 봐도 충분해요");
+  deletePin(doc, igidae, by(JUNHO));
 
   const lodgings = LODGINGS.map((lodging) => {
     const { lat, lng } = lodging.position;

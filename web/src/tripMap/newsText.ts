@@ -20,6 +20,7 @@ export interface NewsTarget {
 
 export interface NewsRow {
   id: string;
+  kind: NewsEvent["kind"];
   avatar: { nickname: string; color: string };
   /** 한 사람의 이름 */
   name: string;
@@ -29,7 +30,7 @@ export interface NewsRow {
   detail: string | null;
   /** "2시간 전"이나 "오후 2:05". 언제인지 모르면 null이다 */
   time: string | null;
-  /** 누르면 열 카드. 준비물이나 여러 장소를 묶은 줄이면 null이다 */
+  /** 누르면 열 카드. 준비물, 지운 장소, 여러 장소를 묶은 줄이면 null이다 */
   pinId: string | null;
   /** 묶은 장소. 둘 이상일 때만 있다 */
   targets: NewsTarget[];
@@ -114,6 +115,19 @@ function describe(
         text: `${pin} 댓글에서 나를 ${many ? `${count}번 ` : ""}불렀어요`,
         detail: said,
       };
+    case "delete": {
+      // 지운 핀은 pinName으로 찾을 수 없다. 기록의 이름을 쓴다.
+      const label = first.text ?? "";
+      return many
+        ? {
+            text: `장소 ${count}곳을 지웠어요`,
+            detail: listNames(
+              events.map((e) => e.text ?? ""),
+              "곳",
+            ),
+          }
+        : { text: `${withObject(label)} 지웠어요`, detail: null };
+    }
     case "packing": {
       const item = first.text ?? "";
       return many
@@ -192,15 +206,18 @@ export function buildNewsDays(
     const at = shownTime(first.at, now);
     const date = at === null ? null : localDate(at);
     const { text, detail } = describe(events, names);
-    const samePin = events.every((e) => e.pinId === first.pinId);
+    // 지운 장소는 카드가 없다. 묶은 줄도 펼치지 않고 지운 장소를 연다.
+    const deleted = first.kind === "delete";
+    const samePin = deleted || events.every((e) => e.pinId === first.pinId);
     const row: NewsRow = {
       id,
+      kind: first.kind,
       avatar: person ?? UNKNOWN_PERSON,
       name,
       rest: `${withSubject(name).slice(name.length)} ${text}`,
       detail,
       time: at === null ? null : timeText(at, now, date === today),
-      pinId: samePin ? first.pinId : null,
+      pinId: samePin && !deleted ? first.pinId : null,
       targets: samePin
         ? []
         : events.flatMap(({ key, pinId }) =>

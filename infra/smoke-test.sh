@@ -53,13 +53,16 @@ c -D "$tmp/h" -o /dev/null "$ORIGIN/"
 check "보안 머리글을 붙이고 다른 사이트의 틀 안에 들어가지 않는다" 'grep -qi "^x-content-type-options: nosniff" "$tmp/h" && grep -qi "^content-security-policy: frame-ancestors .none." "$tmp/h"'
 csp_rules="script-src 'self' dapi.kakao.com t1.kakaocdn.net;"
 check "스크립트 CSP는 처음에 콘솔에 적기만 한다(결정 0054)" 'grep -i "^content-security-policy-report-only: " "$tmp/h" | grep -qF "$csp_rules" && ! grep -i "^content-security-policy: " "$tmp/h" | grep -q "script-src"'
-check "실시간 연결 주소가 CSP에 들어 있다" 'grep -i "^content-security-policy-report-only: " "$tmp/h" | grep -qF "connect-src '"'self'"' wss://${ORIGIN#https://};"'
+check "실시간 연결과 서비스 워커가 받는 글꼴 주소가 CSP에 들어 있다" 'grep -i "^content-security-policy-report-only: " "$tmp/h" | grep -qF "connect-src '"'self'"' wss://${ORIGIN#https://} fonts.googleapis.com fonts.gstatic.com;"'
+check "서비스 워커는 우리 주소의 것만 받는다(결정 0077)" 'grep -i "^content-security-policy-report-only: " "$tmp/h" | grep -qF "worker-src '"'self'"';"'
 CSP_MODE=enforce $COMPOSE up -d --no-deps --wait nginx > /dev/null 2>&1 || true
 c -D "$tmp/h" -o /dev/null "$ORIGIN/" || true
 check "CSP_MODE=enforce면 막는 CSP로 바뀌고 frame-ancestors도 남는다" 'grep -i "^content-security-policy: " "$tmp/h" | grep -qF "$csp_rules" && grep -qi "^content-security-policy: frame-ancestors .none." "$tmp/h" && ! grep -qi "^content-security-policy-report-only:" "$tmp/h"'
 $COMPOSE up -d --no-deps --wait nginx > /dev/null 2>&1 || true
 type=$(c -o "$tmp/manifest" -w '%{http_code} %{content_type}' "$ORIGIN/manifest.webmanifest")
 check "매니페스트를 알맞은 종류로 내준다 ($type)" '[ "$type" = "200 application/manifest+json" ] && grep -q "\"share_target\"" "$tmp/manifest"'
+c -D "$tmp/sw" -o "$tmp/sw.js" "$ORIGIN/sw.js"
+check "서비스 워커를 캐시하지 않고 내준다(결정 0077)" 'grep -qi "^cache-control: no-cache" "$tmp/sw" && grep -qi "^content-type: .*javascript" "$tmp/sw" && grep -q "tripcanvas-shell-" "$tmp/sw.js"'
 marker=smoke-share-$(date +%s)
 code=$(c -D "$tmp/h" -o "$tmp/share.html" -w '%{http_code}' "$ORIGIN/share?text=$marker")
 check "공유받기 경로가 화면을 주고 Referer에 주소를 싣지 않게 한다 ($code)" '[ "$code" = 200 ] && grep -q "<div id=\"root\">" "$tmp/share.html" && grep -qi "^referrer-policy: strict-origin.\{0,1\}$" "$tmp/h"'

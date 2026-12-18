@@ -20,5 +20,7 @@ export default defineConfig({
     locale: "ko-KR",
     timezoneId: "Asia/Seoul",
     trace: "off",
+    // 서비스 워커(결정 0077)가 받아 두는 일이 재는 숫자에 섞이지 않게 막는다.
+    serviceWorkers: "block",
   },
 });

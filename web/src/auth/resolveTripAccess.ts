@@ -1,10 +1,11 @@
-import { isApiError } from "../api/client";
+import { isApiError, NETWORK_ERROR_STATUS } from "../api/client";
 import {
   decodeParticipantToken,
   type ParticipantClaims,
 } from "./participantToken";
 import {
   readInviteCode,
+  readStoredToken,
   readUsableToken,
   removeToken,
   saveToken,
@@ -15,6 +16,7 @@ import {
 // 1. 이 기기에 쓸 수 있는 토큰이 있으면 쓴다.
 // 2. 없으면 로그인한 만든 사람인지 보고 세션으로 다시 받는다.
 // 3. 만든 사람이 아니고 초대 코드가 남아 있으면 그 입장 화면으로 보낸다.
+// 서버에 닿지 못하면 만료된 토큰이라도 이 기기의 것을 쓴다. 끊긴 동안 저장본을 보여 준다(결정 0077).
 
 export type TripAccess =
   | { kind: "token"; token: string; claims: ParticipantClaims }
@@ -54,6 +56,23 @@ export async function resolveTripAccess(
     }
   }
 
+  try {
+    return await askServer(tripId, deps);
+  } catch (error) {
+    const kept = isApiError(error, NETWORK_ERROR_STATUS)
+      ? readStoredToken(deps.storage, tripId)
+      : null;
+    if (kept === null) {
+      throw error;
+    }
+    return { kind: "token", ...kept };
+  }
+}
+
+async function askServer(
+  tripId: string,
+  deps: AccessDeps,
+): Promise<TripAccess> {
   const loggedIn = await deps.isLoggedIn();
   if (loggedIn) {
     try {

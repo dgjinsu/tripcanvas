@@ -231,6 +231,7 @@ export type PanelType =
   | "ledger"
   | "decisions"
   | "news"
+  | "deleted"
   | "settings"
   | "export"
   | "recap";
@@ -294,6 +295,7 @@ export function toolbarHint({
   mobile,
   board = false,
   settled = false,
+  noMap = false,
 }: {
   undoNote: string | null;
   pastePlacing: boolean;
@@ -302,6 +304,8 @@ export function toolbarHint({
   board?: boolean;
   /** 장소를 몇 개 넣어 본 여행. 지도에 찍는 방법을 더 알리지 않는다 */
   settled?: boolean;
+  /** 인터넷이 없어 지도를 띄우지 못했다(결정 0077). 지도에 찍는 방법을 알리지 않는다 */
+  noMap?: boolean;
 }): string | null {
   if (undoNote !== null) {
     return undoNote;
@@ -313,6 +317,9 @@ export function toolbarHint({
   }
   if (board) {
     return "카드를 끌어 Day와 순서를 정해요.";
+  }
+  if (noMap) {
+    return null;
   }
   return mobile || settled
     ? null

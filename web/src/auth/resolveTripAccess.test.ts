@@ -73,6 +73,36 @@ describe("resolveTripAccess", () => {
     });
   });
 
+  it("서버에 닿지 못하면 만료된 토큰이라도 이 기기의 것을 쓴다 (결정 0077)", async () => {
+    const offline = () => Promise.reject(new ApiError(0, null, null));
+    const d = deps({ isLoggedIn: offline });
+    const old = makeToken({ trip: "t-1", exp: expired });
+    saveToken(d.storage, "t-1", old);
+    await expect(resolveTripAccess("t-1", d)).resolves.toMatchObject({
+      kind: "token",
+      token: old,
+    });
+    // 서버가 거절한 토큰은 지운 뒤라 쓸 것이 없다.
+    await expect(
+      resolveTripAccess("t-1", d, { discardStored: true }),
+    ).rejects.toMatchObject({ status: 0 });
+    // 다른 여행의 토큰은 쓰지 않는다.
+    saveToken(d.storage, "t-1", makeToken({ trip: "t-2", exp: expired }));
+    await expect(resolveTripAccess("t-1", d)).rejects.toMatchObject({
+      status: 0,
+    });
+  });
+
+  it("서버가 닿았는데 실패하면 만료된 토큰을 쓰지 않는다", async () => {
+    const d = deps({
+      isLoggedIn: () => Promise.reject(new ApiError(500, null, null)),
+    });
+    saveToken(d.storage, "t-1", makeToken({ trip: "t-1", exp: expired }));
+    await expect(resolveTripAccess("t-1", d)).rejects.toMatchObject({
+      status: 500,
+    });
+  });
+
   it("로그인하지 않았고 초대 코드도 없으면 로그인을 묻는다", async () => {
     await expect(resolveTripAccess("t-1", deps())).resolves.toEqual({
       kind: "login",

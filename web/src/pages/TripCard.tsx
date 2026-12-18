@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Participant, Trip } from "../api/endpoints";
 import { Avatar } from "../components/ui";
@@ -74,6 +75,7 @@ export function TripSections<T extends Trip>({
   today,
   label,
   card,
+  action,
   nested = false,
 }: {
   trips: { upcoming: T[]; past: T[] };
@@ -81,6 +83,8 @@ export function TripSections<T extends Trip>({
   /** 목록 이름 앞에 붙인다. 예: "내가 만든 여행" */
   label: string;
   card: (trip: T) => { pinCount?: number; participants: Participant[] };
+  /** 카드 아래에 두는 단추. 카드가 링크라서 안에 넣지 않는다 */
+  action?: (trip: T) => ReactNode;
   /** 다른 제목 아래에 들어가면 한 단계 낮은 제목을 쓴다 */
   nested?: boolean;
 }) {
@@ -101,6 +105,9 @@ export function TripSections<T extends Trip>({
                 {list.map((trip) => (
                   <li key={trip.id}>
                     <TripCard trip={trip} today={today} {...card(trip)} />
+                    {action && (
+                      <div className="trip-actions">{action(trip)}</div>
+                    )}
                   </li>
                 ))}
               </ul>

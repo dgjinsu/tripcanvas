@@ -9,6 +9,8 @@ import {
 } from "../api/endpoints";
 import { removeToken, saveToken } from "../auth/tokenStorage";
 import { Loading, Notice, TopBar } from "../components/ui";
+import { forgetTripOnDevice } from "../offline/forgetTrip";
+import { ListCopyDialog } from "../tripCopy/ListCopyDialog";
 import { splitTrips, todayDate } from "../trip/tripList";
 import { JoinedTrips } from "./JoinedTrips";
 import { NewTripForm } from "./NewTripForm";
@@ -33,6 +35,7 @@ export function MyTrips({
   const [formOpen, setFormOpen] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [copying, setCopying] = useState<TripSummary | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -57,9 +60,11 @@ export function MyTrips({
       return;
     }
     // 같은 기기를 다른 사람이 써도 내 여행에 들어가지 못하게 만든 사람의 토큰을 지운다.
+    // 끊겼을 때 보려고 둔 여행 정보와 문서 저장본도 지운다(결정 0077).
     if (trips.status === "ok") {
       for (const trip of trips.trips) {
         removeToken(localStorage, trip.id);
+        void forgetTripOnDevice(trip.id);
       }
     }
     onLoggedOut();
@@ -154,6 +159,23 @@ export function MyTrips({
               pinCount: trip.pinCount,
               participants: trip.participants,
             })}
+            action={(trip) => (
+              <button
+                type="button"
+                className="btn link"
+                aria-label={`${trip.title} 복사해서 새 여행`}
+                onClick={() => setCopying(trip)}
+              >
+                복사해서 새 여행
+              </button>
+            )}
+          />
+        )}
+        {copying !== null && (
+          <ListCopyDialog
+            trip={copying}
+            onClose={() => setCopying(null)}
+            onCopied={(created) => void navigate(`/trips/${created.trip.id}`)}
           />
         )}
         {trips.status === "ok" && (

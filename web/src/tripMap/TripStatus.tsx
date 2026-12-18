@@ -13,14 +13,17 @@ export function PanelStatus({
   state,
   canEdit,
   viewOnly = false,
+  offline = false,
   onReconnect,
 }: {
   state: ConnectionState;
   canEdit: boolean;
   viewOnly?: boolean;
+  /** 저장본으로 열었다(결정 0077) */
+  offline?: boolean;
   onReconnect: () => void;
 }) {
-  const notice = connectionNotice(state, canEdit);
+  const notice = connectionNotice(state, canEdit, offline);
   const banner = notice.kind === "banner" && !viewOnly ? notice : null;
   if (banner === null && canEdit) {
     return null;
@@ -45,19 +48,22 @@ export function PanelStatus({
 export function TripStatus({
   state,
   canEdit,
+  offline = false,
   onReconnect,
   onBottom,
   children,
 }: {
   state: ConnectionState;
   canEdit: boolean;
+  /** 저장본으로 열었다(결정 0077) */
+  offline?: boolean;
   onReconnect: () => void;
   /** 띠들의 아래 끝(화면 위에서 px)이 바뀌면 부른다. 띠가 없으면 0이다. 렌더마다 같은 함수여야 한다 */
   onBottom?: (bottom: number) => void;
   /** 그 아래에 둘 띠. 따라가기가 쓴다 */
   children?: ReactNode;
 }) {
-  const notice = connectionNotice(state, canEdit);
+  const notice = connectionNotice(state, canEdit, offline);
   const banner = notice.kind === "banner" ? notice : null;
   const ref = useRef<HTMLDivElement>(null);
   // 글이 줄을 바꾸면 띠 높이가 달라져서 재어 알린다. jsdom에는 ResizeObserver가 없다.

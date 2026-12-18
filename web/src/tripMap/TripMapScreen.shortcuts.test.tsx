@@ -271,7 +271,7 @@ describe("데스크톱 단축키", () => {
     openCard();
     press("?", { shiftKey: true });
     act(() => {
-      deletePin(doc, pinId, "remote");
+      deletePin(doc, pinId, { participantId: "u1", origin: "remote" });
     });
     press("Escape");
     expect(document.activeElement).toBe(
@@ -286,7 +286,7 @@ describe("데스크톱 단축키", () => {
     memo.focus();
     press("a");
     act(() => {
-      deletePin(doc, pinId, "remote");
+      deletePin(doc, pinId, { participantId: "u1", origin: "remote" });
     });
     expect(memo.isConnected).toBe(false);
     press("b");

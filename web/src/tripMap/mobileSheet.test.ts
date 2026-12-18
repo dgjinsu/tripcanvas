@@ -141,6 +141,14 @@ describe("툴바 안내", () => {
       "그대로 뒀어요.",
     );
   });
+
+  it("지도를 띄우지 못했으면 지도에 찍는 방법을 알리지 않는다", () => {
+    const noMap = { pastePlacing: false, mobile: false, noMap: true };
+    expect(toolbarHint({ undoNote: null, ...noMap })).toBeNull();
+    expect(toolbarHint({ undoNote: "그대로 뒀어요.", ...noMap })).toBe(
+      "그대로 뒀어요.",
+    );
+  });
 });
 
 describe("화면 밖 커서를 붙일 가장자리", () => {

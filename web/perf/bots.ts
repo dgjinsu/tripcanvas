@@ -125,7 +125,10 @@ export async function startCrowd(trip: PerfTrip): Promise<Crowd> {
         // 만든 핀은 다음 차례에 지운다. 핀 수를 300개로 지킨다.
         const old = mine.pop();
         if (old) {
-          deletePin(old.bot.doc, old.id, origin);
+          deletePin(old.bot.doc, old.id, {
+            participantId: old.bot.member.id,
+            origin,
+          });
         } else {
           const id = createDroppedPin(
             doc,

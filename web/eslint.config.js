@@ -37,6 +37,11 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
   },
   {
+    // 서비스 워커(결정 0077). 빌드 때 vite.serviceWorker.ts가 값을 채워 dist/sw.js로 낸다
+    files: ["sw/*.js"],
+    languageOptions: { globals: globals.serviceworker },
+  },
+  {
     files: ["**/*.js"],
     extends: [tseslint.configs.disableTypeChecked],
   },

@@ -1,18 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { isApiError, NETWORK_ERROR_STATUS } from "../api/client";
 import { errorMessage } from "../api/errorMessages";
 import { getMe, type Me } from "../api/endpoints";
 import { listUsableTokens } from "../auth/tokenStorage";
 import { KakaoLoginButton, Loading, Notice, TopBar } from "../components/ui";
+import { listOpenableSavedTrips } from "../offline/savedTrips";
 import { JoinedTrips } from "./JoinedTrips";
 import { LandingSteps } from "./LandingSteps";
 import { MyTrips } from "./MyTrips";
+import { SavedTrips } from "./SavedTrips";
 
 type MeState =
   | { status: "loading" }
   | { status: "loggedOut" }
   | { status: "loggedIn"; me: Me }
-  | { status: "error"; message: string };
+  /** `offline`이면 서버에 닿지 못했다. 이 기기에 저장된 여행을 보여 준다(결정 0077) */
+  | { status: "error"; message: string; offline: boolean };
 
 /** `/`. 로그인 전이면 첫 화면, 로그인 뒤면 내 여행 목록이다. */
 export function HomePage() {
@@ -31,7 +35,11 @@ export function HomePage() {
       },
       (error: unknown) => {
         if (active) {
-          setState({ status: "error", message: errorMessage(error) });
+          setState({
+            status: "error",
+            message: errorMessage(error),
+            offline: isApiError(error, NETWORK_ERROR_STATUS),
+          });
         }
       },
     );
@@ -58,6 +66,7 @@ export function HomePage() {
         ) : (
           <Landing
             serverError={state.status === "error" ? state.message : null}
+            offline={state.status === "error" && state.offline}
             onRetry={() => {
               setState({ status: "loading" });
               setAttempt((n) => n + 1);
@@ -71,9 +80,11 @@ export function HomePage() {
 
 function Landing({
   serverError,
+  offline,
   onRetry,
 }: {
   serverError: string | null;
+  offline: boolean;
   onRetry: () => void;
 }) {
   const [params] = useSearchParams();
@@ -86,6 +97,24 @@ function Landing({
     (count: number) => setJoined(count > 0 ? "some" : "none"),
     [],
   );
+  // 인터넷이 없으면 서버에 묻지 않고 이 기기에 저장된 여행을 보여 준다.
+  const saved = useMemo(
+    () => (offline ? listOpenableSavedTrips(localStorage) : []),
+    [offline],
+  );
+  if (saved.length > 0) {
+    return (
+      <>
+        <Notice tone="warn">
+          <span>{serverError}</span>
+          <button type="button" className="btn" onClick={onRetry}>
+            다시 시도
+          </button>
+        </Notice>
+        <SavedTrips saved={saved} />
+      </>
+    );
+  }
 
   return (
     <>

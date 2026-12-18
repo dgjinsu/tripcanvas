@@ -72,6 +72,8 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
 - 초대 코드, 여행 기록 토큰, API 주소의 `?` 뒤는 접근 로그에 `***`로 남는다. `/api`와 `/realtime`의 오류 로그는 `crit`부터만 남는다. 뒤 서버가 죽은 것은 접근 로그의 502로 본다([결정 0051](../docs/decisions/0051-realtime-limits-origin-and-log-masking.md)).
 - 실시간 서버는 `Origin`과 `Host`가 다르면 403을 준다. 앞에 다른 프록시를 둘 때 `Host`를 바꾸지 않는다.
 - Nginx가 화면이 불러올 수 있는 주소를 정한 머리글(CSP)을 붙인다. 처음에는 막지 않고 브라우저 콘솔에만 적는다. 아래 '스크립트 CSP 켜기'를 본다.
+- 화면의 서비스 워커(`/sw.js`)는 캐시하지 않는다(`Cache-Control: no-cache`). 파일 이름이 늘 같아서 오래 두면 새 화면을 배포해도 옛 껍데기를 계속 준다([결정 0077](../docs/decisions/0077-offline-view-service-worker-and-saved-trip.md)).
+- 서비스 워커가 글꼴을 받아 두려고 `fonts.googleapis.com`, `fonts.gstatic.com`을 부른다. 그래서 CSP의 `connect-src`에 두 주소가 있다. 서비스 워커 자체는 `worker-src 'self'`로 우리 주소의 것만 받는다.
 - 앱 이미지 셋은 루트가 아닌 사용자로 돈다. Nginx도 그래서 컨테이너 안에서는 8080·8443을 받는다.
 - 운영 값은 서버의 `.env` 하나에 둔다. 루트 `.env.example`의 모든 구역을 채운다. 맨 아래 '운영 서버' 구역이 운영에만 쓰는 값이다.
 
@@ -117,6 +119,7 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
    - `ALERT_WEBHOOK_URL`은 경보를 받을 Discord 웹훅 주소다. 비워 둬도 된다. 만드는 방법은 아래 '경보'에 있다.
    - `HEARTBEAT_URL`은 바깥 감시 서비스가 준 주소다. 비워 둬도 된다. 만드는 방법은 아래 '바깥 감시'에 있다.
    - `CSP_MODE`는 `report`로 둔다.
+   - `PLACE_EXTRACT_API_KEY`는 Anthropic 콘솔에서 받은 API 키다. 비워 두면 AI 장소 뽑기만 꺼진다. 채우면 그 키의 워크스페이스에 콘솔에서 지출 한도를 건다([결정 0081](../docs/decisions/0081-ai-place-extract-names-only.md)).
    - `VITE_KAKAO_JS_KEY`는 서버 `.env`에 넣어도 쓰이지 않는다. 화면 이미지를 빌드할 때 박히므로 GitHub 저장소 변수에 넣는다.
 
 7. **카카오 개발자 콘솔에 운영 주소를 더한다.**
@@ -188,7 +191,7 @@ Actions 탭의 deploy에서 **Run workflow**로 손으로 돌릴 수도 있다.
 CSP는 화면이 어느 주소의 스크립트와 사진을 불러올 수 있는지 브라우저에 알려 주는 머리글이다([결정 0054](../docs/decisions/0054-csp-config-redeploy-and-heartbeat.md)). 누가 화면에 스크립트를 몰래 넣어도 브라우저가 돌리지 않는다. 운영 주소에서 카카오 지도를 본 적이 없어서 처음에는 막지 않고 적기만 한다(`CSP_MODE=report`).
 
 1. 운영 주소를 열고 브라우저 개발자 도구의 콘솔을 켠다.
-2. 여행 지도, 장소 검색, 핀 페이지와 사진, 링크 붙여넣기, 카카오 로그인, `/share`를 써 본다.
+2. 여행 지도, 장소 검색, 핀 페이지와 사진, 링크 붙여넣기, 카카오 로그인, `/share`를 써 본다. 개발자 도구의 Application 탭에서 서비스 워커가 `activated`인지 보고, Network 탭의 `Offline`으로 연 적 있는 여행을 다시 열어 본다.
 3. 콘솔에서 `Content Security Policy`를 찾는다. **지도를 열 때마다 `Evaluating a string as JavaScript`가 하나 나오는 것은 정상이다.** 카카오 지도 SDK가 옛 브라우저인지 보는 코드이고, 막혀도 지도는 뜬다.
 4. 다른 위반이 없으면 서버 `.env`에 `CSP_MODE=enforce`를 넣고 배포 폴더에서 아래를 돌린다.
 

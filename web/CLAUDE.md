@@ -73,7 +73,8 @@ src/
   share/          공유받기(F-11). 공유 글 읽기, 여행 고르기, 후보로 넣기
   export/         일정 내보내기(결정 0065). 글, 인쇄 모양, 캘린더 파일
   recap/          여행 기록(결정 0082). 요약 만들기, 기록 한 장, 만들기 다이얼로그
-  photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기
+  tripCopy/       여행 복사(결정 0079). 다이얼로그, 새 여행 만들기, 넣기 전 복사본 두기
+  offline/        오프라인 보기(결정 0077). 서비스 워커 등록, 여행 정보 저장본, 기기 저장본 지우기
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기. 사진 위치 읽기와 묶기(결정 0076)
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
@@ -86,6 +87,8 @@ e2e/
   seed.ts         여행과 초대를 테스트 DB에 넣기
   vite.config.ts  E2E용 화면 설정
   fakes/          가짜 카카오 서버(로그인, 장소 검색), 가짜 지도 SDK, 지어낸 장소
+sw/
+  sw.js           서비스 워커 원본. 빌드 때 vite.serviceWorker.ts가 파일 목록을 채워 dist/sw.js로 낸다
 perf/
   pins300.perf.ts 재는 장면과 기기(데스크톱, 느린 노트북, 휴대폰)
   trip.ts         핀 300개와 표, 동선, 숙소가 든 여행 만들기
@@ -110,7 +113,7 @@ perf/
 - 들어갈 수 없을 때는 `pages/LinkErrorPage.tsx`가 안내한다(W52, 결정 0037). 경우는 `auth/linkProblem.ts`의 다섯 가지다. 없는 초대(404), 만료된 초대(410), 새 토큰까지 거절됨, 로그인 필요, 내 여행이 아님.
 - 없는 여행(토큰을 받거나 여행을 받을 때 404)과 모르는 경로는 `pages/NotFoundPage.tsx`를 보여 준다(W53).
 - API나 실시간 서버가 토큰을 거절하면 토큰을 지우고 한 번만 다시 찾는다.
-- 로그아웃하면 내 여행 목록에 있는 여행의 토큰을 지운다. 같은 기기를 다른 사람이 쓰는 경우를 막는다.
+- 로그아웃하면 내 여행 목록에 있는 여행의 토큰을 지운다. 같은 기기를 다른 사람이 쓰는 경우를 막는다. 그 여행의 저장본도 지운다(아래 '오프라인 보기').
 - 첫 화면은 이 기기에 쓸 수 있는 토큰이 있는 여행(`listUsableTokens`)을 "초대받은 여행"(로그인 전에는 "이 기기에서 들어간 여행")으로 보여 준다. 내가 만든 여행은 뺀다. 그 토큰으로 여행과 참여자를 받고, 401이나 404면 토큰을 지운다.
 - 내 여행 목록은 다가오는 여행(하는 중 포함, 출발이 가까운 순서)과 지난 여행(최근 순서)으로 나눈다(`trip/tripList.ts`). 카드에 기간, N박 M일, D-n, 장소 수, 참여자 아바타를 보여 준다.
 - 만든 사람은 참여자의 `owner`로 알아본다. 색으로 알아보지 않는다. 입장 화면의 이름 고르기에서 빼고, 여행 화면 참여자 목록에 "만든 사람"을 붙인다.
@@ -135,6 +138,7 @@ perf/
 - 핀 페이지는 `usePageConnection(문서 이름, 토큰, 기기 저장 여부)`로 따로 연결한다. 페이지를 열 때 연결하고 닫으면 버린다. 상태와 다시 시도는 여행 문서와 같다(`connectPage`).
   - 문서 이름은 `trip/links.ts`의 `pageDocumentName(여행 id, 핀 id)`로 짓는다. 핀 id가 소문자 UUID가 아니면 `null`이고, 그 핀은 페이지 열기를 보여 주지 않는다.
   - `connectDocument`의 `prepare`는 문서를 만들자마자, 기기 저장본과 서버보다 먼저 부른다. 핀 페이지는 여기서 씨앗을 넣는다(`collab/pinPage.ts`의 `seedPage`).
+- 여행 화면은 `useTripConnection`의 `prepare`로 복사해서 만든 여행의 복사본을 넣는다(`tripCopy/pendingCopy.ts`, 결정 0079).
 
 ## Yjs 로직 (`src/collab/`)
 
@@ -180,11 +184,18 @@ perf/
   - 고치기 함수를 만들지 않는다. 남이 동시에 지운 댓글이 되살아난다.
   - `addComment`는 `added`, `no-pin`(남이 막 지운 핀), `full`(1,000개)을 돌려준다.
   - 누가 지울 수 있는지는 화면이 `canDeleteComment`로 본다.
-- 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`, 읽기만 하는 `collab/pagePhotos.ts`(결정 0082)만 안다(결정 0028, 0055).
   - 부른 사람은 글 안의 `<@참여자 id>`다(결정 0075). 만들고 나누고 세는 것은 `collab/mentions.ts`가 한다. 글을 그대로 보여 주는 곳을 새로 만들면 `splitMentions`나 `mentionText`로 이름을 넣는다.
-- 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`만 안다(결정 0028, 0055).
+- 지운 장소는 `collab/deletedRecord.ts`(기록 모양, 모으기, 버리기)와 `collab/deletedPins.ts`(읽기, 되살리기)가 맡는다(결정 0078).
+  - `deletePin(doc, pinId, ctx)`는 지운 사람(`participantId`)을 받는다. 지우는 트랜잭션에서 기록을 쓰고 오래된 기록을 버린다. 핀을 가리키는 값을 새 맵에 두면 `snapshotPin`과 `restorePin`에도 더한다.
+  - `restorePin(doc, pinId, { origin, dayCount })`는 `restored`, `live`(이미 있음), `gone`(기록 없음)을 돌려준다. `restored`에는 기간 밖 Day와 돌려놓지 못한 밤, 자리가 있다.
+  - `readDeletedPins(doc, 지금)`은 30일 안, 핀이 살아 있지 않은 기록만 최근 것부터 200개 돌려준다.
+- 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`, 읽기만 하는 `collab/pagePhotos.ts`(결정 0082)만 안다(결정 0028, 0055).
   - 내용은 BlockNote가 조각 `document-store`(`pageFragment(doc)`)에 쓴다. 다른 코드는 페이지 문서에 쓰지 않는다.
   - 편집기를 붙이기 전에 `seedPage(doc)`로 씨앗을 넣는다. 빈 페이지를 둘이 따로 처음 고쳐도 글이 사라지지 않는다. 씨앗의 모양과 clientID는 바꾸지 않는다.
+- 여행 복사는 `collab/tripCopy.ts`가 한다(결정 0079).
+  - `buildTripCopy`는 지금 문서를 읽어 복사본을 **Yjs 업데이트 바이트로 한 번** 짓는다. 넣을 때는 `applyTripCopy`로 그 바이트를 넣는다. 같은 바이트라서 두 창이 함께 넣어도 한 번만 들어간다.
+  - 바이트를 다시 짓지 않는다. 다시 지으면 핀 id와 clientID가 달라져 핀이 두 벌 생긴다.
+  - 복사본에 새 값을 더하면 `readPins` 같은 읽기 함수로 거른 값만 쓴다. 표, 댓글, 가계부, 사람에게 맡긴 것, 체크는 옮기지 않는다.
 - 되돌리기는 `createTripUndo`로만 한다. 한 번에 한 단계만 꺼낸다. 효과가 없어진 단계면 `undo()`가 `false`이고 아무것도 바뀌지 않는다(결정 0017).
 
 ## 장소 검색 (`src/places/`)
@@ -326,6 +337,7 @@ perf/
   - 본 소식은 `newsSeen.ts`가 `tripcanvas.newsSeen.{여행 id}`에 해시로 적는다. 이름과 글은 적지 않는다. 여행을 지우면 키도 지운다.
   - 처음의 기준, 보는 동안 들어온 것, 패널을 연 동안의 새것 표시는 `useNews.ts`가 맡는다.
   - `readNews`는 저장소의 값이 바뀔 때만 부른다. 접속 상태로 바뀌는 값을 넘기지 않는다.
+- 지운 장소(결정 0078)는 새 소식 패널의 `지운 장소 보기`나 "지웠어요" 줄로 `DeletedPanel`을 연다. 글은 `deletedViews.ts`가 만든다. 되살리기는 `synced`일 때만 누른다. 이름은 사람이 쓴 이름이나 검색어다. `pinLabel`을 쓰지 않는다.
   - 나를 부른 댓글은 `mention` 소식이다. 패널은 `partitionMentions`로 새것 가운데 맨 위에 따로 모은다.
 - 붙여넣기(F-11)는 툴바의 `붙여넣기`로 오른쪽 패널을 연다(결정 0024).
   - 상태는 `pasteReview.ts`에 있다. 패널을 닫아도 확인 중인 줄을 지킨다. 할 일이 남지 않은 결과(`isPasteDone`)면 다시 열 때 입력칸부터 보여 준다. 여는 자리는 모두 `openPaste`를 부른다.
@@ -420,11 +432,21 @@ perf/
 - 사람이 쓴 이름과 단추가 한 줄에 서면 `row spread head-row`를 쓴다. 띄어쓰기 없는 긴 이름은 줄을 바꾸고 단추를 밀어내지 않는다.
 - 지도 위에 뜬 것은 서로 덮지 않는다. 띠가 떠 있는 동안 오른쪽 패널이 내려가고(`--push-banner`, `--push-bar`), 여행 카드와 패널은 아래 툴바 위에서 끝난다.
 
+## 여행 복사 (`src/tripCopy/`)
+
+자세한 이유는 결정 0079에 있다.
+
+- 여행 설정(만든 사람)과 내 여행 목록 카드 아래의 `복사해서 새 여행`이 `CopyTripDialog`를 연다. 폼은 `TripForm`이다.
+- 복사할 문서는 서버와 맞춘 뒤에만 쓴다(`CopySource`). 여행 화면은 `everSynced`, 내 여행 목록은 `ListCopyDialog`가 그 여행에 따로 연결해 본다.
+- `copyTrip`이 복사할 여행을 다시 받고(`loadSourceTrip`), 새 여행을 만들고, 새 토큰의 참여자 id로 복사본을 지어 `tripcanvas.copy.{새 여행 id}`에 둔다. 그다음 새 여행으로 간다. 옛 문서의 Day는 다시 받은 기간으로 나눈다.
+- `TripView`가 문서를 만들자마자 둔 복사본을 넣고(`applyPendingCopy`), 서버가 받았으면(`synced`이고 `hasUnsent()`가 거짓) 지운다. `localLoaded`로는 지우지 않는다. 여행을 지우면 키도 지운다.
+- 견본 여행에는 만든 사람 도구(`OwnerTools`)가 없어서 복사 단추가 없다.
+
 ## 공유받기 (`src/share/`)
 
 자세한 이유는 결정 0039에 있다.
 
-- `public/manifest.webmanifest`의 `share_target`이 `/share?title=...&text=...&url=...`를 연다. 서비스 워커는 없다. 아이콘은 `public/icons/`에 있다.
+- `public/manifest.webmanifest`의 `share_target`이 `/share?title=...&text=...&url=...`를 연다. 공유는 서비스 워커를 거치지 않는다. 아이콘은 `public/icons/`에 있다.
 - 공유 글은 `sharedText.ts`의 `readSharedContent`로만 읽는다. 믿을 수 없는 입력이다. 링크는 `isWebUrl`을 지난 것만 쓰고, 누를 수 없게 글로만 그린다.
 - 고를 여행은 `shareTrips.ts`의 `loadShareTrips`가 모은다. 하나뿐이면 바로 고르고, 여럿이면 사람이 고른다. 내가 만든 여행에 토큰이 없으면 고를 때 받는다(`issueShareToken`). 이미 있는 쓸 수 있는 토큰은 덮지 않는다.
 - 확인 단계는 붙여넣기의 `pasteReview.ts`를 그대로 쓴다(`shareReview.ts`). 여행을 바꿔도 링크를 다시 읽지 않는다.
@@ -434,6 +456,24 @@ perf/
 - `connection.hasUnsent()`와 `subscribeUnsent`는 `TrackedConnection`에 있다. 테스트는 `fakeConnection.setUnsent`로 바꾸고, `lastDoc()`으로 쓴 문서를 본다.
 - 고른 여행의 지역에서 가까운 장소를 먼저 찾는다(결정 0040). 여행을 바꿔 지역이 달라지면 다시 찾는다. 사람이 고른 장소와 하나뿐인 결과는 지킨다.
 - 개발 서버로 볼 때는 `/share?text=https://...`를 직접 연다. 실제 공유 목록은 HTTPS로 연 사이트를 안드로이드에 설치해야 뜬다.
+
+## 오프라인 보기 (`src/offline/`, `sw/`)
+
+자세한 이유는 결정 0077에 있다.
+
+- 서비스 워커는 빌드한 화면에서만 켠다(`offline/serviceWorker.ts`). 개발 서버에는 `/sw.js`가 없고, 같은 주소에 남은 것은 지운다. HMR을 가리지 않는다.
+- 원본은 `sw/sw.js`다. 빌드 때 `vite.serviceWorker.ts`가 이번 빌드의 파일 목록과 지문을 채워 `dist/sw.js`로 낸다. 확인은 `npm run build` 뒤 `npm run preview`로 한다.
+- 서비스 워커가 받아 두는 것은 우리 파일과 Google Fonts뿐이다. `/api/`, `/oauth2/`, `/login/oauth2/`, `/realtime`과 카카오 주소는 손대지 않는다(결정 0007). 새 바깥 주소를 받아 둘 일이 생기면 `infra/nginx/nginx-start.sh`의 `connect-src`에도 더한다.
+- 화면 주소는 서버에 먼저 묻고, 닿지 못하면 받아 둔 `index.html`을 준다. `skipWaiting`을 부르지 않는다.
+- 여행 정보는 `offline/savedTrips.ts`가 `tripcanvas.saved.{여행 id}`에 둔다. `TripView`가 서버에서 받을 때마다 쓴다.
+- 서버에 닿지 못하면(`status` 0) 저장본으로 연다. `TripMapScreen`의 `offline`이 참이다. 서버가 답한 실패는 지금처럼 알린다.
+- 토큰이 만료됐어도 서버에 닿지 못하면 `resolveTripAccess`가 `readStoredToken`으로 이 기기의 토큰을 쓴다.
+- `offline`이면 `connectionNotice`가 처음 연결하는 중에도 띠를 띄운다. 장소 검색, 붙여넣기, 장소 넣기, 설정을 감춘다(`canSearch`). 문서 쓰기는 막지 않는다.
+- 지도를 받지 못하면 `MapCanvas`의 `다시 시도` 대신 상태 띠 아래에 "지도를 띄우지 못했어요"를 쌓고(`failedNote`가 null), 툴바의 지도 찍기 안내를 감추고, 휴대폰 시트를 펼친다. 인터넷이 돌아오면 못 찾은 카카오 핀을 다시 찾는다.
+- 첫 화면은 서버에 닿지 못하면 토큰이 있는 저장본(`listOpenableSavedTrips`)을 `SavedTrips`로 보여 준다.
+- 로그아웃과 여행 지우기는 `forgetTripOnDevice`로 저장본, 여행 문서와 핀 페이지의 IndexedDB를 지운다. 이 기기에 여행 내용을 새로 두면 여기서도 지운다.
+- E2E와 성능 재기는 서비스 워커를 막는다(`serviceWorkers: "block"`).
+- 직접 볼 때는 `npm run preview`로 연 뒤 브라우저의 오프라인 흉내를 켜고 연 적 있는 여행을 다시 연다.
 
 ## 견본 여행 (`src/demo/`)
 

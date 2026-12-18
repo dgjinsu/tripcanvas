@@ -305,6 +305,44 @@ export async function previewCandidates(
   return result.candidates;
 }
 
+// --- 2단계: 글에서 AI로 장소 이름 뽑기(결정 0081) ---
+// 서버가 Anthropic API를 부른다. 키는 서버에만 있다. 이름만 받고 위치는 searchPlaces로 따로 찾는다.
+
+/** AI 장소 뽑기를 쓸 수 있는지. 서버에 키가 없으면 enabled가 false다 */
+export interface PlaceExtractStatus {
+  enabled: boolean;
+  /** 한 번에 보낼 수 있는 글자 수 */
+  maxLength: number;
+}
+
+export function getPlaceExtractStatus(
+  tripId: string,
+  token: string,
+): Promise<PlaceExtractStatus> {
+  return apiRequest<PlaceExtractStatus>(
+    "GET",
+    path("trips", tripId, "candidates", "extract"),
+    { auth: participant(token) },
+  );
+}
+
+/**
+ * 대화나 블로그 글에서 장소 이름을 뽑는다. 편집 권한 토큰이어야 한다.
+ * 이름은 글에 그대로 있는 말이고 20개까지다. 사람마다 하루에 부를 수 있는 횟수가 정해져 있다.
+ */
+export async function extractPlaceNames(
+  tripId: string,
+  token: string,
+  text: string,
+): Promise<string[]> {
+  const result = await apiRequest<{ names: string[] }>(
+    "POST",
+    path("trips", tripId, "candidates", "extract"),
+    { auth: participant(token), body: { text } },
+  );
+  return result.names;
+}
+
 // --- M4: 숙소 비교의 가까운 역(F-13, 결정 0023) ---
 
 /** 가장 가까운 지하철역. 반경 5km 안에 역이 없으면 셋 다 null이다 */
