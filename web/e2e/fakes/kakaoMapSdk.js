@@ -183,6 +183,65 @@
     setMap() {}
   }
 
+  /** 위도 1도의 길이(m). 이 가짜는 평면이라 반지름을 위도로 바꿔 그린다 */
+  const METERS_PER_DEGREE = 111_320;
+
+  // 원은 지도 상자 안에 실제로 그린다. E2E가 숙소 반경 원이 몇 개인지 센다.
+  // 누르기는 지도로 넘긴다(pointer-events: none).
+  class Circle {
+    constructor({ map, center, radius, strokeOpacity, fillOpacity }) {
+      this.center = center;
+      this.radius = radius;
+      this.map = null;
+      this.element = document.createElement("div");
+      this.element.dataset.fakeCircle = "";
+      Object.assign(this.element.style, {
+        position: "absolute",
+        borderRadius: "50%",
+        border: "1px solid #1a1d23",
+        background: "#1a1d23",
+        pointerEvents: "none",
+        zIndex: "0",
+      });
+      this.setOptions({ strokeOpacity, fillOpacity });
+      this.setMap(map ?? null);
+    }
+    setPosition(center) {
+      this.center = center;
+      this.draw();
+    }
+    setRadius(radius) {
+      this.radius = radius;
+      this.draw();
+    }
+    setOptions({ strokeOpacity, fillOpacity }) {
+      this.element.dataset.strokeOpacity = String(strokeOpacity);
+      this.element.style.opacity = String(Math.max(fillOpacity ?? 0, 0.1));
+    }
+    setMap(map) {
+      this.map?.overlays.delete(this);
+      this.element.remove();
+      this.map = map;
+      if (map) {
+        map.overlays.add(this);
+        map.container.append(this.element);
+        this.draw();
+      }
+    }
+    draw() {
+      if (this.map) {
+        const { x, y } = this.map.toPoint(this.center);
+        const r = (this.radius / METERS_PER_DEGREE) * this.map.scale();
+        Object.assign(this.element.style, {
+          left: `${x - r}px`,
+          top: `${y - r}px`,
+          width: `${2 * r}px`,
+          height: `${2 * r}px`,
+        });
+      }
+    }
+  }
+
   window.kakao = {
     maps: {
       load: (callback) => callback(),
@@ -192,6 +251,7 @@
       Map: FakeMap,
       CustomOverlay,
       Polyline,
+      Circle,
       event: {
         addListener(target, type, handler) {
           const handlers = target.handlers.get(type) ?? new Set();

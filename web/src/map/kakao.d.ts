@@ -80,6 +80,28 @@ declare namespace kakao.maps {
     setMap(map: Map | null): void;
   }
 
+  interface CircleOptions {
+    map?: Map | null;
+    center?: LatLng;
+    /** 반지름(m) */
+    radius?: number;
+    strokeWeight?: number;
+    strokeColor?: string;
+    strokeOpacity?: number;
+    strokeStyle?: string;
+    fillColor?: string;
+    fillOpacity?: number;
+    zIndex?: number;
+  }
+
+  class Circle {
+    constructor(options: CircleOptions);
+    setPosition(center: LatLng): void;
+    setRadius(meters: number): void;
+    setOptions(options: CircleOptions): void;
+    setMap(map: Map | null): void;
+  }
+
   /** click, rightclick 같은 지도 마우스 이벤트가 넘기는 값 */
   interface MouseEvent {
     latLng: LatLng;

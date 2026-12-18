@@ -24,6 +24,11 @@ import {
 import type { PinView } from "./pinView";
 
 const NO_CLUSTERS: readonly PinCluster[] = [];
+/** 목록에서 이어 보이는 핀 id를 담은 저장소 */
+export interface LinkedPinStore {
+  subscribe: (listener: () => void) => () => void;
+  getSnapshot: () => string | null;
+}
 
 /**
  * 핀을 지도에 그린다. 화면에 따로 그리는 것은 없고 지도 어댑터의 addMarker로 얹는다.
@@ -36,12 +41,18 @@ export function PinLayer({
   map,
   pins,
   onOpenCluster,
+  linked,
   ...callbacks
 }: {
   map: MapView;
   pins: readonly PinView[];
   /** 묶음을 눌렀다. 지도를 옮기는 것은 부르는 쪽이 한다 */
   onOpenCluster?: (cluster: PinCluster) => void;
+  /**
+   * 목록에서 이어 보이는 핀 id(결정 0073). 여기서 구독해 요소의 클래스만 바꾼다.
+   * 부르는 쪽은 이 값으로 다시 그리지 않는다.
+   */
+  linked?: LinkedPinStore | undefined;
 } & PinLayerCallbacks) {
   const callbacksRef = useRef<PinLayerCallbacks>(callbacks);
   const openRef = useRef(onOpenCluster);
@@ -107,6 +118,19 @@ export function PinLayer({
     layerRef.current?.update(next.pins);
     clusterLayerRef.current?.update(next.clusters);
   }, [map, pins, clustered]);
+
+  useEffect(() => {
+    if (!linked) {
+      return;
+    }
+    const apply = () => layerRef.current?.setLinked(linked.getSnapshot());
+    apply();
+    const off = linked.subscribe(apply);
+    return () => {
+      off();
+      layerRef.current?.setLinked(null);
+    };
+  }, [map, linked]);
 
   return null;
 }

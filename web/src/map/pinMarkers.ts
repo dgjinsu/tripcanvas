@@ -10,6 +10,18 @@ import {
 } from "./mapView";
 import { renderPin, samePinLook, type PinView } from "./pinView";
 
+/** 목록에서 이어 보이는 핀의 클래스(결정 0073) */
+export const LINKED_CLASS = "map-pin--linked";
+
+/** 마우스로 누른 초점은 잇지 않는다. 키보드로 온 초점만 본다 */
+function keyboardFocus(element: Element): boolean {
+  try {
+    return element.matches(":focus-visible");
+  } catch {
+    return true;
+  }
+}
+
 /** 이만큼 움직여야 끌기로 본다. 그보다 적으면 누르기(고르기)다 */
 export const PIN_DRAG_THRESHOLD_PX = 4;
 
@@ -31,12 +43,22 @@ export interface PinLayerCallbacks {
    * 끌 수 없게 바뀌었다. 핀은 문서 위치로 돌아간다. 문서에는 쓰지 않는다
    */
   onDragCancel?: (id: string) => void;
+  /**
+   * 마우스를 올리거나 키보드 초점이 왔다(`on`이 true), 또는 벗어났다.
+   * 왼쪽 목록에서 그 줄을 칠하는 데 쓴다(결정 0073). 손가락으로 누른 것은 알리지 않는다.
+   */
+  onHover?: (id: string, on: boolean) => void;
 }
 
 export interface PinLayer {
   update(pins: readonly PinView[]): void;
   /** 누르고 있는 핀. 아직 끌기로 정해지지 않았어도 준다. 없으면 null */
   pressedId(): string | null;
+  /**
+   * 목록에서 이어 보이는 핀. 이름표를 띄우고 다른 핀 위로 올린다(결정 0073).
+   * 뷰 모델을 다시 만들지 않고 요소의 클래스만 바꾼다. 없는 핀이면 그 핀이 생길 때 붙인다.
+   */
+  setLinked(id: string | null): void;
   destroy(): void;
 }
 
@@ -67,6 +89,12 @@ export function createPinLayer(
 ): PinLayer {
   const entries = new Map<string, Entry>();
   let drag: Drag | null = null;
+  let linked: string | null = null;
+
+  /** renderPin이 클래스를 다시 쓰므로 그릴 때마다 붙인다 */
+  const markLinked = (entry: Entry) => {
+    entry.element.classList.toggle(LINKED_CLASS, entry.view.id === linked);
+  };
 
   const containerPoint = (event: PointerEvent): Point => {
     const rect = map.container.getBoundingClientRect();
@@ -192,6 +220,38 @@ export function createPinLayer(
       }
     };
 
+    // 마우스만 본다. 손가락으로 누르면 pointerenter가 오지만 떼어도 pointerleave가 늦게 오거나 오지 않는다.
+    const onPointerEnter = (event: PointerEvent) => {
+      if (event.pointerType === "mouse") {
+        hovered = true;
+        report();
+      }
+    };
+    const onPointerLeave = (event: PointerEvent) => {
+      if (event.pointerType === "mouse") {
+        hovered = false;
+        report();
+      }
+    };
+    const onFocus = () => {
+      focused = keyboardFocus(element);
+      report();
+    };
+    const onBlur = () => {
+      focused = false;
+      report();
+    };
+    let hovered = false;
+    let focused = false;
+    let reported = false;
+    const report = () => {
+      const on = hovered || focused;
+      if (on !== reported) {
+        reported = on;
+        callbacks().onHover?.(id, on);
+      }
+    };
+
     const onClick = () => {
       if (entry.swallowClick) {
         entry.swallowClick = false;
@@ -206,7 +266,20 @@ export function createPinLayer(
     element.addEventListener("pointercancel", onPointerCancel);
     element.addEventListener("lostpointercapture", onPointerCancel);
     element.addEventListener("click", onClick);
+    element.addEventListener("pointerenter", onPointerEnter);
+    element.addEventListener("pointerleave", onPointerLeave);
+    element.addEventListener("focus", onFocus);
+    element.addEventListener("blur", onBlur);
     entry.off = () => {
+      if (reported) {
+        // 올린 채로 핀이 사라졌다. 목록의 줄을 칠한 채 두지 않는다.
+        reported = false;
+        callbacks().onHover?.(id, false);
+      }
+      element.removeEventListener("pointerenter", onPointerEnter);
+      element.removeEventListener("pointerleave", onPointerLeave);
+      element.removeEventListener("focus", onFocus);
+      element.removeEventListener("blur", onBlur);
       element.removeEventListener("pointerdown", onPointerDown);
       element.removeEventListener("pointermove", onPointerMove);
       element.removeEventListener("pointerup", onPointerUp);
@@ -249,6 +322,7 @@ export function createPinLayer(
             off: () => undefined,
           };
           attach(created);
+          markLinked(created);
           entries.set(pin.id, created);
           continue;
         }
@@ -257,6 +331,7 @@ export function createPinLayer(
           renderPin(entry.element, pin);
         }
         entry.view = pin;
+        markLinked(entry);
         if (!pin.draggable && drag?.id === pin.id) {
           // 끄는 도중 끌 수 없게 바뀌었다(권한이 바뀌었거나 카카오 핀이 됐다).
           cancelDrag(entry);
@@ -269,6 +344,15 @@ export function createPinLayer(
     },
 
     pressedId: () => drag?.id ?? null,
+    setLinked(id) {
+      if (id === linked) {
+        return;
+      }
+      linked = id;
+      for (const entry of entries.values()) {
+        markLinked(entry);
+      }
+    },
 
     destroy() {
       for (const entry of [...entries.values()]) {
