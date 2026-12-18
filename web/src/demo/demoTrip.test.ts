@@ -9,6 +9,7 @@ import { readRoute } from "../collab/route";
 import { readTripPins } from "../collab/slots";
 import { readVotes } from "../collab/votes";
 import { parseDate, tripDays } from "../trip/days";
+import { deletedLabel } from "../tripMap/deletedViews";
 import { readNews } from "../tripMap/newsEvents";
 import { demoTrip, DEMO_PARTICIPANTS, ME, seedDemo } from "./demoTrip";
 
@@ -138,6 +139,11 @@ describe("견본 여행의 내용", () => {
       comments: readComments(doc),
       lodging: readLodging(doc, 3),
       packing: readPackingChecks(doc, readPacking(doc)),
+      // 지운 장소(결정 0078)는 부른 댓글보다 먼저 일어나 본 것이다.
+      deleted: readDeletedPins(doc, Date.now()).map((pin) => ({
+        pin,
+        label: deletedLabel(pin),
+      })),
       meId: ME,
     });
     const fresh = news.filter((e) => e.at === null || e.at > seed.seenUntil);

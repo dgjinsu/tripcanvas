@@ -309,8 +309,8 @@ describe("buildTripCopy", () => {
 
   it("지운 핀을 가리키는 숙소, 자리 후보, 정한 장소는 옮기지 않는다", () => {
     const { doc: source, hotel, candidate } = sourceTrip();
-    deletePin(source, hotel, origin);
-    deletePin(source, candidate, origin);
+    deletePin(source, hotel, { participantId: ME, origin });
+    deletePin(source, candidate, { participantId: ME, origin });
     // 지우는 동안 남이 넣은 고아 항목
     tripMaps(source).lodging.set("1", { pinId: hotel, by: ME, at: 1 });
     const copy = fresh(copyOf(source, 3));
@@ -381,7 +381,7 @@ describe("applyTripCopy", () => {
     const b = new Y.Doc();
     applyTripCopy(a, update);
     const market = byName(a).get("시장")?.id as string;
-    deletePin(a, market, origin);
+    deletePin(a, market, { participantId: ME, origin });
 
     // 다른 기기가 늦게 같은 복사본을 넣고 합친다.
     applyTripCopy(b, update);
