@@ -337,8 +337,8 @@ perf/
   - 본 소식은 `newsSeen.ts`가 `tripcanvas.newsSeen.{여행 id}`에 해시로 적는다. 이름과 글은 적지 않는다. 여행을 지우면 키도 지운다.
   - 처음의 기준, 보는 동안 들어온 것, 패널을 연 동안의 새것 표시는 `useNews.ts`가 맡는다.
   - `readNews`는 저장소의 값이 바뀔 때만 부른다. 접속 상태로 바뀌는 값을 넘기지 않는다.
-- 지운 장소(결정 0078)는 새 소식 패널의 `지운 장소 보기`나 "지웠어요" 줄로 `DeletedPanel`을 연다. 글은 `deletedViews.ts`가 만든다. 되살리기는 `synced`일 때만 누른다. 이름은 사람이 쓴 이름이나 검색어다. `pinLabel`을 쓰지 않는다.
   - 나를 부른 댓글은 `mention` 소식이다. 패널은 `partitionMentions`로 새것 가운데 맨 위에 따로 모은다.
+- 지운 장소(결정 0078)는 새 소식 패널의 `지운 장소 보기`나 "지웠어요" 줄로 `DeletedPanel`을 연다. 글은 `deletedViews.ts`가 만든다. 되살리기는 `synced`일 때만 누른다. 이름은 사람이 쓴 이름이나 검색어다. `pinLabel`을 쓰지 않는다.
 - 붙여넣기(F-11)는 툴바의 `붙여넣기`로 오른쪽 패널을 연다(결정 0024).
   - 상태는 `pasteReview.ts`에 있다. 패널을 닫아도 확인 중인 줄을 지킨다. 할 일이 남지 않은 결과(`isPasteDone`)면 다시 열 때 입력칸부터 보여 준다. 여는 자리는 모두 `openPaste`를 부른다.
   - 글 길이와 후보 수는 `places/pastedText.ts`의 `pasteProblem`으로 보내기 전에 막는다. 서버와 같은 방법으로 센다.
