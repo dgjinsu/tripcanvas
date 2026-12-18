@@ -72,6 +72,7 @@ src/
   demo/           견본 여행(/demo). 채울 내용, 서버 대신 쓰는 것, 가짜 친구 커서
   share/          공유받기(F-11). 공유 글 읽기, 여행 고르기, 후보로 넣기
   export/         일정 내보내기(결정 0065). 글, 인쇄 모양, 캘린더 파일
+  tripCopy/       여행 복사(결정 0079). 다이얼로그, 새 여행 만들기, 넣기 전 복사본 두기
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
@@ -133,6 +134,7 @@ perf/
 - 핀 페이지는 `usePageConnection(문서 이름, 토큰, 기기 저장 여부)`로 따로 연결한다. 페이지를 열 때 연결하고 닫으면 버린다. 상태와 다시 시도는 여행 문서와 같다(`connectPage`).
   - 문서 이름은 `trip/links.ts`의 `pageDocumentName(여행 id, 핀 id)`로 짓는다. 핀 id가 소문자 UUID가 아니면 `null`이고, 그 핀은 페이지 열기를 보여 주지 않는다.
   - `connectDocument`의 `prepare`는 문서를 만들자마자, 기기 저장본과 서버보다 먼저 부른다. 핀 페이지는 여기서 씨앗을 넣는다(`collab/pinPage.ts`의 `seedPage`).
+- 여행 화면은 `useTripConnection`의 `prepare`로 복사해서 만든 여행의 복사본을 넣는다(`tripCopy/pendingCopy.ts`, 결정 0079).
 
 ## Yjs 로직 (`src/collab/`)
 
@@ -181,6 +183,10 @@ perf/
 - 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`만 안다(결정 0028, 0055).
   - 내용은 BlockNote가 조각 `document-store`(`pageFragment(doc)`)에 쓴다. 다른 코드는 페이지 문서에 쓰지 않는다.
   - 편집기를 붙이기 전에 `seedPage(doc)`로 씨앗을 넣는다. 빈 페이지를 둘이 따로 처음 고쳐도 글이 사라지지 않는다. 씨앗의 모양과 clientID는 바꾸지 않는다.
+- 여행 복사는 `collab/tripCopy.ts`가 한다(결정 0079).
+  - `buildTripCopy`는 지금 문서를 읽어 복사본을 **Yjs 업데이트 바이트로 한 번** 짓는다. 넣을 때는 `applyTripCopy`로 그 바이트를 넣는다. 같은 바이트라서 두 창이 함께 넣어도 한 번만 들어간다.
+  - 바이트를 다시 짓지 않는다. 다시 지으면 핀 id와 clientID가 달라져 핀이 두 벌 생긴다.
+  - 복사본에 새 값을 더하면 `readPins` 같은 읽기 함수로 거른 값만 쓴다. 표, 댓글, 가계부, 사람에게 맡긴 것, 체크는 옮기지 않는다.
 - 되돌리기는 `createTripUndo`로만 한다. 한 번에 한 단계만 꺼낸다. 효과가 없어진 단계면 `undo()`가 `false`이고 아무것도 바뀌지 않는다(결정 0017).
 
 ## 장소 검색 (`src/places/`)
@@ -385,6 +391,16 @@ perf/
 - 투표 단추는 `VoteButton` 하나를 쓴다. 후보 목록, 핀 카드, 숙소 비교가 같은 모양이다.
 - 사람이 쓴 이름과 단추가 한 줄에 서면 `row spread head-row`를 쓴다. 띄어쓰기 없는 긴 이름은 줄을 바꾸고 단추를 밀어내지 않는다.
 - 지도 위에 뜬 것은 서로 덮지 않는다. 띠가 떠 있는 동안 오른쪽 패널이 내려가고(`--push-banner`, `--push-bar`), 여행 카드와 패널은 아래 툴바 위에서 끝난다.
+
+## 여행 복사 (`src/tripCopy/`)
+
+자세한 이유는 결정 0079에 있다.
+
+- 여행 설정(만든 사람)과 내 여행 목록 카드 아래의 `복사해서 새 여행`이 `CopyTripDialog`를 연다. 폼은 `TripForm`이다.
+- 복사할 문서는 서버와 맞춘 뒤에만 쓴다(`CopySource`). 여행 화면은 `everSynced`, 내 여행 목록은 `ListCopyDialog`가 그 여행에 따로 연결해 본다.
+- `copyTrip`이 복사할 여행을 다시 받고(`loadSourceTrip`), 새 여행을 만들고, 새 토큰의 참여자 id로 복사본을 지어 `tripcanvas.copy.{새 여행 id}`에 둔다. 그다음 새 여행으로 간다. 옛 문서의 Day는 다시 받은 기간으로 나눈다.
+- `TripView`가 문서를 만들자마자 둔 복사본을 넣고(`applyPendingCopy`), 서버가 받았으면(`synced`이고 `hasUnsent()`가 거짓) 지운다. `localLoaded`로는 지우지 않는다. 여행을 지우면 키도 지운다.
+- 견본 여행에는 만든 사람 도구(`OwnerTools`)가 없어서 복사 단추가 없다.
 
 ## 공유받기 (`src/share/`)
 

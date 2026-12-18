@@ -13,6 +13,9 @@ import type { InviteCodes, Participant, Trip } from "../api/endpoints";
 import { InviteDialog } from "./InviteDialog";
 import { TripSettingsDialog } from "./TripSettingsDialog";
 import type { OwnerTools } from "./tripManage";
+import * as Y from "yjs";
+import { createKakaoPin } from "../collab/pins";
+import { confirmPin } from "../collab/route";
 
 const trip: Trip = {
   id: "t-1",
@@ -45,6 +48,7 @@ function ownerTools(
     closeInvite: vi.fn(() => Promise.resolve()),
     removeParticipant: vi.fn(() => Promise.resolve()),
     deleteTrip: vi.fn(() => Promise.resolve()),
+    copyTrip: vi.fn(() => Promise.resolve()),
     ...overrides,
   };
 }
@@ -257,6 +261,85 @@ describe("여행 설정 (W43)", () => {
     expect(editSwitch.checked).toBe(false);
     await user.click(editSwitch);
     expect(owner.renewInvite).toHaveBeenCalledWith("EDIT");
+  });
+
+  it("복사해서 새 여행은 제목과 기간을 고르게 하고 문서와 값을 넘긴다", async () => {
+    const user = userEvent.setup();
+    const owner = ownerTools();
+    const doc = new Y.Doc();
+    const ctx = { participantId: "p-owner", origin: "test" };
+    const pin = createKakaoPin(doc, { placeId: "1", query: "부산타워" }, ctx);
+    confirmPin(doc, pin, 3, ctx);
+    const view = render(
+      <TripSettingsDialog
+        trip={trip}
+        participants={participants}
+        meId="p-owner"
+        onlineIds={new Set()}
+        owner={owner}
+        copySource={{ status: "loading" }}
+        onClose={() => undefined}
+      />,
+    );
+    const copy = screen.getByRole("region", { name: "복사" });
+    await user.click(
+      within(copy).getByRole("button", { name: "복사해서 새 여행" }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "복사해서 새 여행" });
+    expect(within(dialog).getByRole("status").textContent).toContain(
+      "불러오는 중",
+    );
+
+    view.rerender(
+      <TripSettingsDialog
+        trip={trip}
+        participants={participants}
+        meId="p-owner"
+        onlineIds={new Set()}
+        owner={owner}
+        copySource={{ status: "ready", doc }}
+        onClose={() => undefined}
+      />,
+    );
+    const title = within(dialog).getByLabelText<HTMLInputElement>("제목");
+    expect(title.value).toBe("부산 2박 3일 복사본");
+    expect(dialog.textContent).toContain("장소 1곳, 준비물 0개");
+    expect(dialog.textContent).toContain("표, 댓글, 가계부");
+
+    const end = within(dialog).getByLabelText("끝 날짜");
+    await user.clear(end);
+    await user.type(end, "2026-03-15");
+    expect(dialog.textContent).toContain(
+      "Day 3의 장소 1곳은 Day를 정하지 않은 확정 장소로 들어가요.",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "복사해서 만들기" }),
+    );
+    await waitFor(() =>
+      expect(owner.copyTrip).toHaveBeenCalledWith(doc, {
+        title: "부산 2박 3일 복사본",
+        startDate: "2026-03-14",
+        endDate: "2026-03-15",
+        region: "부산",
+      }),
+    );
+  });
+
+  it("만든 사람이 아니면 복사 단추가 없다", () => {
+    render(
+      <TripSettingsDialog
+        trip={trip}
+        participants={participants}
+        meId="p-minji"
+        onlineIds={new Set()}
+        onSave={() => Promise.resolve()}
+        owner={null}
+        onClose={() => undefined}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "복사해서 새 여행" }),
+    ).toBeNull();
   });
 
   it("여행 삭제는 한 번 더 묻고 지운다", async () => {

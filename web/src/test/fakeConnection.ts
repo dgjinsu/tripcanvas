@@ -28,26 +28,29 @@ let unsent = false;
 let docs: Y.Doc[] = [];
 
 export const fakeConnection = {
-  connectTrip: vi.fn((): TrackedConnection => {
-    const doc = new Y.Doc();
-    docs.push(doc);
-    return {
-      doc,
-      awareness,
-      getState: () => state,
-      subscribe(listener) {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-      hasUnsent: () => unsent,
-      subscribeUnsent: (listener) => {
-        unsentListeners.add(listener);
-        return () => unsentListeners.delete(listener);
-      },
-      reconnect: fakeReconnect,
-      destroy: () => undefined,
-    };
-  }),
+  connectTrip: vi.fn(
+    (options?: { prepare?: (doc: Y.Doc) => void }): TrackedConnection => {
+      const doc = new Y.Doc();
+      options?.prepare?.(doc);
+      docs.push(doc);
+      return {
+        doc,
+        awareness,
+        getState: () => state,
+        subscribe(listener) {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        hasUnsent: () => unsent,
+        subscribeUnsent: (listener) => {
+          unsentListeners.add(listener);
+          return () => unsentListeners.delete(listener);
+        },
+        reconnect: fakeReconnect,
+        destroy: () => undefined,
+      };
+    },
+  ),
 
   /** 마지막으로 연결한 여행 문서. 남의 변경을 넣거나 쓴 내용을 본다 */
   lastDoc(): Y.Doc {
