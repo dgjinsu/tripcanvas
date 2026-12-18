@@ -8,7 +8,8 @@ import type {
 import type { TripServices } from "../tripMap/tripServices";
 import { startDemoFriend } from "./demoFriend";
 import { createDemoServices } from "./demoServices";
-import { DEMO_FRIEND, demoTrip, seedDemo } from "./demoTrip";
+import { newsSeenKey } from "../tripMap/newsSeen";
+import { DEMO_FRIEND, demoTrip, ME, seedDemo } from "./demoTrip";
 
 /**
  * 서버에 잇지 않으므로 처음부터 끝까지 이 상태다. 이 기기에도 저장하지 않는다.
@@ -35,7 +36,8 @@ export function openDemo({
   still: boolean;
 }): Demo {
   const doc = new Y.Doc();
-  const { lodgings } = seedDemo(doc, now);
+  const { lodgings, seenUntil } = seedDemo(doc, now);
+  const trip = demoTrip(now);
   // 친구의 것을 먼저 만든다. 까닭은 startDemoFriend에 있다.
   const friendAwareness = new Awareness(new Y.Doc());
   const awareness = new Awareness(doc);
@@ -47,8 +49,15 @@ export function openDemo({
     { still },
   );
   return {
-    trip: demoTrip(now),
-    services: createDemoServices(),
+    trip,
+    // 처음 여는 사람처럼 모두 지난 소식이면 부른 댓글을 볼 수 없다. 부른 댓글만 새 소식으로 남긴다(결정 0075).
+    services: createDemoServices({
+      [newsSeenKey(trip.id)]: JSON.stringify({
+        me: ME,
+        until: seenUntil,
+        keys: [],
+      }),
+    }),
     connection: {
       doc,
       awareness,

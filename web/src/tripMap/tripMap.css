@@ -660,6 +660,55 @@
   content: attr(data-text) " ";
 }
 
+/* 부른 사람(결정 0075). 색은 그 사람 색을 글에 바로 넣는다 */
+.mention {
+  font-weight: 600;
+}
+
+.mention.gone {
+  color: var(--text-faint);
+}
+
+/* @를 치면 입력칸 위에 뜨는 참여자 목록 */
+.mention-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  max-width: 100%;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+  list-style: none;
+}
+
+.mention-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.mention-option > .av {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
+}
+
+.mention-option.active {
+  background: var(--accent-soft);
+}
+
 .comment-problem {
   color: var(--danger-text);
   font-size: 12px;

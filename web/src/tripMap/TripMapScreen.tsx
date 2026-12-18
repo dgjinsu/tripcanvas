@@ -69,6 +69,8 @@ import { periodImpact } from "./periodEdit";
 import { ALL_TAB, CANDIDATES_TAB, shownTab, tripTabNumbers } from "./tabKeys";
 import { ExportDialog } from "../export/ExportDialog";
 import { isLatLng, type LatLng } from "../geo/latLng";
+import { CircleLayer } from "../map/CircleLayer";
+import type { CircleView } from "../map/mapCircles";
 import { LineLayer } from "../map/LineLayer";
 import { MapCanvas } from "../map/MapCanvas";
 import { PinLayer } from "../map/PinLayer";
@@ -164,7 +166,14 @@ import {
   createCommentsSeenStore,
   isUnread,
 } from "./commentsSeen";
-import { buildLodgingRows, routeCenter } from "./lodgingViews";
+import {
+  buildLodgingRows,
+  DEFAULT_LODGING_RADIUS,
+  lodgingCircles,
+  radiusMeters,
+  routeCenter,
+  type LodgingRadius,
+} from "./lodgingViews";
 import { FocusPanel } from "./FocusPanel";
 import { FollowFrame, FollowStatus } from "./FollowStatus";
 import { InviteDialog } from "./InviteDialog";
@@ -287,6 +296,8 @@ const FOCUS_LEVEL = 4;
 const REGION_LEVEL = 8;
 /** 댓글이 없는 핀. 렌더마다 같은 배열이어야 읽은 표시가 다시 돌지 않는다 */
 const NO_PIN_COMMENTS: readonly PinComment[] = [];
+/** 숙소 비교를 닫았을 때의 원. 렌더마다 같은 배열이라 원 층이 다시 그리지 않는다 */
+const NO_CIRCLES: readonly CircleView[] = [];
 
 /** 되돌리기 안내를 보여 주는 시간 */
 const UNDO_NOTE_MS = 4000;
@@ -518,6 +529,11 @@ export function TripMapScreen({
   const [addDay, setAddDay] = useState<number | null>(null);
   // 숙소 비교를 여는 동안 지도에 숙소 핀만 그린다. 패널에서 끌 수 있다.
   const [onlyLodging, setOnlyLodging] = useState(true);
+  // 숙소 반경 원과 고른 숙소. 화면 상태라 문서와 접속 상태에 쓰지 않는다(결정 0080).
+  const [lodgingRadius, setLodgingRadius] = useState<LodgingRadius>(
+    DEFAULT_LODGING_RADIUS,
+  );
+  const [radiusFocus, setRadiusFocus] = useState<string | null>(null);
   const focusDay = days.some((d) => d.number === tab) ? tab : null;
   const [searchText, setSearchText] = useState("");
   const [guideClosed, setGuideClosed] = useState(false);
@@ -956,8 +972,25 @@ export function TripMapScreen({
         states: stayStates,
         center,
         comments: commentCounts,
+        radius: radiusMeters(lodgingRadius.minutes),
       }),
-    [pins, places, votes, stayStates, center, commentCounts],
+    [
+      pins,
+      places,
+      votes,
+      stayStates,
+      center,
+      commentCounts,
+      lodgingRadius.minutes,
+    ],
+  );
+  // 숙소 비교를 연 동안만 그린다. 카카오에서 받은 위치는 그리는 데만 쓴다(결정 0007).
+  const circles = useMemo(
+    () =>
+      lodgingOpen
+        ? lodgingCircles(lodgingRows, lodgingRadius, radiusFocus)
+        : NO_CIRCLES,
+    [lodgingOpen, lodgingRows, lodgingRadius, radiusFocus],
   );
   // 숙소 핀의 상태는 숙소 줄만 쓴다. 동선 줄에는 숙소가 없어 넘겨도 같다.
   const rowsFor = useCallback(
@@ -1203,6 +1236,7 @@ export function TripMapScreen({
 
   const toggleLodging = () => {
     setOnlyLodging(true);
+    setRadiusFocus(null);
     setPanel((current) =>
       current?.type === "lodging" ? null : { type: "lodging" },
     );
@@ -1738,6 +1772,7 @@ export function TripMapScreen({
         <MapCanvas loadMap={loadMap} onReady={setMap}>
           {(view) => (
             <>
+              <CircleLayer map={view} circles={circles} />
               <LineLayer map={view} lines={lines} />
               <PinLayer
                 map={view}
@@ -2149,8 +2184,11 @@ export function TripMapScreen({
             canEdit={canEdit}
             hasCenter={center !== null}
             onlyLodging={onlyLodging}
+            radius={lodgingRadius}
             findStation={services.nearestStation}
             onOnlyLodging={setOnlyLodging}
+            onRadius={setLodgingRadius}
+            onFocusRow={setRadiusFocus}
             onPaste={() => openPaste("lodging")}
             onSelect={showPin}
             onRetry={(row) => {
@@ -2367,6 +2405,7 @@ export function TripMapScreen({
                 comments={pinComments}
                 isUnread={(comment) => isUnread(comment, seenComments, meId)}
                 participants={participants}
+                meId={meId}
                 canEdit={canEdit}
                 canDelete={(comment) =>
                   canEdit && canDeleteComment(comment, meId, me?.owner === true)

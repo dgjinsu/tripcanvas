@@ -103,8 +103,14 @@ export function createMemoryStorage(): KeyValueStorage {
   };
 }
 
-export function createDemoServices(): TripServices {
+/** `seed`는 처음부터 저장소에 둘 값이다. 견본은 새 소식의 본 표시를 넣는다 */
+export function createDemoServices(
+  seed: Readonly<Record<string, string>> = {},
+): TripServices {
   const storage = createMemoryStorage();
+  for (const [key, value] of Object.entries(seed)) {
+    storage.setItem(key, value);
+  }
   return {
     search: demoPlaceSearch,
     searchSource:
