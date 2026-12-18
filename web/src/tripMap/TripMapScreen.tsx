@@ -124,7 +124,13 @@ import { ledgerPeople } from "./ledgerViews";
 import { PackingPanel, type PackingActions } from "./PackingPanel";
 import { packingPeople } from "./packingViews";
 import { PastePanel } from "./PastePanel";
-import { PasteUnavailable } from "./PasteUnavailable";
+import { readPhotoFile } from "../photos/photoExif";
+import {
+  createPhotoReview,
+  isPhotoDone,
+  isPhotoRowReady,
+  photoRowToPin,
+} from "../photos/photoReview";
 import {
   createPasteReview,
   isPasteDone,
@@ -364,6 +370,10 @@ export function TripMapScreen({
       nearby: area,
     }),
   );
+  // 사진으로 후보 넣기(결정 0076). 읽은 위치와 찍은 시각은 이 화면의 메모리에만 있다.
+  const [photoReview] = useState(() =>
+    createPhotoReview({ read: readPhotoFile }),
+  );
   // 구간 이동 시간(결정 0050). 받은 값은 이 화면의 메모리에만 있다. 구독은 그리는 쪽이 한다.
   const [travelTimes] = useState(() =>
     createTravelTimeStore(services.travelTime),
@@ -454,6 +464,11 @@ export function TripMapScreen({
     pasteReview.getState,
   );
   const [pasteSummary, setPasteSummary] = useState<string | null>(null);
+  const photoState = useSyncExternalStore(
+    photoReview.subscribe,
+    photoReview.getState,
+  );
+  const [photoSummary, setPhotoSummary] = useState<string | null>(null);
   const [subscribeUndo] = useState(
     () => (listener: () => void) => undo.onChange(listener),
   );
@@ -462,6 +477,11 @@ export function TripMapScreen({
 
   const [map, setMap] = useState<MapView | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  /** 붙여넣기 패널이 열려 있는지. 사진을 다 읽은 뒤에 본다 */
+  const pasteOpen = useRef(false);
+  useEffect(() => {
+    pasteOpen.current = panel?.type === "paste";
+  });
   // '정할 것'에서 펼친 자리. 후보 카드를 보고 돌아와도 그대로 펼쳐져 있게 패널 밖에 둔다.
   const [openSlotId, setOpenSlotId] = useState<string | null>(null);
   const [panelFocus] = useState(() =>
@@ -802,12 +822,16 @@ export function TripMapScreen({
     return () => window.removeEventListener("keydown", onKey);
   }, [canEdit, runUndo, onChatKey]);
 
-  // 붙여넣기에서 고른 장소도 점선 미리보기로 그린다. 자리를 찍는 동안에는 그리지 않는다(결정 0007).
+  // 붙여넣기에서 고른 장소와 사진으로 찾은 자리도 점선 미리보기로 그린다.
+  // 자리를 찍는 동안에는 그리지 않는다(결정 0007).
   const previews = useMemo(() => {
     if (pastePlacing) {
       return [];
     }
-    const byPlace = new Map(searchState.places.map((p) => [p.placeId, p]));
+    const byPlace = new Map<
+      string,
+      Pick<Place, "placeId" | "name" | "lat" | "lng">
+    >(searchState.places.map((p) => [p.placeId, p]));
     if (panel?.type === "paste") {
       for (const row of pasteState.rows) {
         if (
@@ -819,8 +843,25 @@ export function TripMapScreen({
         }
       }
     }
+    if (panel?.type === "paste" && photoState.phase === "review") {
+      for (const row of photoState.rows) {
+        if (row.result === null) {
+          byPlace.set(`photo:${row.key}`, {
+            placeId: `photo:${row.key}`,
+            name: row.name,
+            ...row.position,
+          });
+        }
+      }
+    }
     return [...byPlace.values()];
-  }, [pastePlacing, searchState.places, panel?.type, pasteState.rows]);
+  }, [
+    pastePlacing,
+    searchState.places,
+    panel?.type,
+    pasteState.rows,
+    photoState,
+  ]);
 
   /** 지금 내가 지도에서 끄는 핀 */
   const [dragId, setDragId] = useState<string | null>(null);
@@ -1036,6 +1077,16 @@ export function TripMapScreen({
       ? mobilePinPadding(next, sheet, view.container.clientHeight, statusBottom)
       : undefined;
 
+  /** 사진으로 찾은 자리로 지도를 옮긴다. 핀이 아니라 미리보기다 */
+  const focusSpot = (position: LatLng) => {
+    setSearchOpen(false);
+    setView("map");
+    if (map) {
+      const level = Math.min(map.getView().level, FOCUS_LEVEL);
+      moveMap.toPlace(position, level, coverOf(map, "sheet"));
+    }
+  };
+
   /** 장소로 지도를 옮긴다. 그 장소의 핀이 있으면 pinId를 넘긴다 */
   const focusPlace = (place: Place, pinId?: string) => {
     // 휴대폰은 검색이 지도를 가린다. 고른 장소를 지도에서 보게 검색을 닫는다. 미리보기는 남긴다.
@@ -1105,6 +1156,34 @@ export function TripMapScreen({
         ? `${created}곳을 넣었어요. ${existed}곳은 이미 있어요.`
         : `${created}곳을 넣었어요.`,
     );
+  };
+
+  // 사진으로 찾은 자리 가운데 체크한 것을 한 트랜잭션에서 직접 핀으로 넣는다(결정 0076).
+  const addPhotos = () => {
+    const rows = photoState.rows.filter(isPhotoRowReady);
+    if (rows.length === 0) {
+      return;
+    }
+    const results = addCandidates(doc, rows.map(photoRowToPin), ctx);
+    photoReview.markAdded(
+      rows.map((row) => row.key),
+      results,
+    );
+    setPhotoSummary(`${results.length}곳을 넣었어요.`);
+  };
+
+  /**
+   * 사진을 읽고, 찾은 첫 자리로 지도를 옮긴다.
+   * 읽는 사이 다시 골랐거나 패널을 닫았으면 옮기지 않는다. 다른 화면을 보는 중일 수 있다
+   */
+  const pickPhotos = (files: File[], category?: Category) => {
+    setPhotoSummary(null);
+    void photoReview.pick(files, category).then((current) => {
+      const [first] = photoReview.getState().rows;
+      if (current && first && pasteOpen.current) {
+        focusSpot(first.position);
+      }
+    });
   };
 
   const retryRow = (row: PinRow) => {
@@ -1398,6 +1477,10 @@ export function TripMapScreen({
     setPasteSummary(null);
     if (isPasteDone(pasteState, (placeId) => pinnedByPlace.has(placeId))) {
       pasteReview.reset();
+    }
+    setPhotoSummary(null);
+    if (isPhotoDone(photoState)) {
+      photoReview.reset();
     }
     setPanel({ type: "paste", ...(category ? { category } : {}) });
   };
@@ -2014,11 +2097,21 @@ export function TripMapScreen({
           onClose={() => setPanel(null)}
         />
       )}
-      {panel?.type === "paste" && canEdit && services.preview !== null && (
+      {panel?.type === "paste" && canEdit && (
         <FocusPanel focus={panelFocus} label="붙여넣기" className="wide">
           {panelStatus}
           <PastePanel
             state={pasteState}
+            textAvailable={services.preview !== null}
+            photo={{
+              state: photoState,
+              review: photoReview,
+              summary: photoSummary,
+              onPick: (files) => pickPhotos(files, panel.category),
+              onAdd: addPhotos,
+              onFocusSpot: focusSpot,
+              findAddress,
+            }}
             review={pasteReview}
             pinnedByPlace={pinnedByPlace}
             pinIds={pinIds}
@@ -2036,12 +2129,6 @@ export function TripMapScreen({
             onClose={() => setPanel(null)}
             {...(panel.category ? { category: panel.category } : {})}
           />
-        </FocusPanel>
-      )}
-      {panel?.type === "paste" && canEdit && services.preview === null && (
-        <FocusPanel focus={panelFocus} label="붙여넣기">
-          {panelStatus}
-          <PasteUnavailable onClose={() => setPanel(null)} />
         </FocusPanel>
       )}
       {panel?.type === "lodging" && (
