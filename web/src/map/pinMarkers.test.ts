@@ -4,6 +4,7 @@ import { createFakeMapView, type FakeMapView } from "../test/fakeMapView";
 import { MARKER_ATTRIBUTE, SEOUL_CITY_HALL } from "./mapView";
 import {
   createPinLayer,
+  LINKED_CLASS,
   type PinLayer,
   type PinLayerCallbacks,
 } from "./pinMarkers";
@@ -75,6 +76,7 @@ describe("핀 층", () => {
       onDragMove: vi.fn(),
       onDragEnd: vi.fn(() => true),
       onDragCancel: vi.fn(),
+      onHover: vi.fn(),
     };
     layer = createPinLayer(map, () => callbacks);
   });
@@ -399,6 +401,54 @@ describe("핀 층", () => {
       fire(element, "pointerdown", grab.x, grab.y, 1);
       fire(element, "pointermove", grab.x + 100, grab.y, 2);
       expect(callbacks.onDragMove).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("목록과 잇기 (결정 0073)", () => {
+    const hover = (element: HTMLElement, type: string, pointerType = "mouse") =>
+      element.dispatchEvent(new PointerEvent(type, { pointerType }));
+
+    it("이어 보이는 핀에만 클래스를 붙이고, 모양을 다시 그려도 지킨다", () => {
+      layer.update([pin(), pin({ id: "p2" })]);
+      layer.setLinked("p2");
+      expect(elementOf("p2").classList).toContain(LINKED_CLASS);
+      expect(elementOf("p1").classList).not.toContain(LINKED_CLASS);
+
+      layer.update([pin(), pin({ id: "p2", label: "새 이름" })]);
+      expect(elementOf("p2").classList).toContain(LINKED_CLASS);
+
+      layer.setLinked("p1");
+      expect(elementOf("p1").classList).toContain(LINKED_CLASS);
+      expect(elementOf("p2").classList).not.toContain(LINKED_CLASS);
+
+      layer.setLinked(null);
+      expect(elementOf("p1").classList).not.toContain(LINKED_CLASS);
+    });
+
+    it("아직 없는 핀을 이으면 그 핀이 생길 때 붙인다", () => {
+      layer.setLinked("p3");
+      layer.update([pin({ id: "p3" })]);
+      expect(elementOf("p3").classList).toContain(LINKED_CLASS);
+    });
+
+    it("마우스를 올리고 내리면 알린다. 손가락은 알리지 않는다", () => {
+      layer.update([pin()]);
+      const element = elementOf("p1");
+      hover(element, "pointerenter", "touch");
+      expect(callbacks.onHover).not.toHaveBeenCalled();
+
+      hover(element, "pointerenter");
+      expect(callbacks.onHover).toHaveBeenLastCalledWith("p1", true);
+      hover(element, "pointerleave");
+      expect(callbacks.onHover).toHaveBeenLastCalledWith("p1", false);
+      expect(callbacks.onHover).toHaveBeenCalledTimes(2);
+    });
+
+    it("올린 채로 핀이 사라지면 벗어난 것으로 알린다", () => {
+      layer.update([pin()]);
+      hover(elementOf("p1"), "pointerenter");
+      layer.update([]);
+      expect(callbacks.onHover).toHaveBeenLastCalledWith("p1", false);
     });
   });
 });

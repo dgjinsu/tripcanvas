@@ -12,6 +12,7 @@ import { createCategoryIcon, type PinCategory } from "./pinIcons";
  * center: 동선 중심 점(F-13). 문서의 핀이 아니고 누를 수 없다.
  *
  * 이름표는 늘 그려 두고 CSS로 감춘다. 마우스를 올리거나, 초점이 오거나, 카드를 열었을 때만 보인다(결정 0071).
+ * 왼쪽 목록에서 그 줄에 마우스를 올려도 보인다. 그 클래스(`map-pin--linked`)는 핀 층이 붙인다(결정 0073).
  */
 export type PinKind =
   | "candidate"
