@@ -302,6 +302,11 @@
   background: var(--field);
 }
 
+/* 지도에서 마우스를 올린 핀의 줄, 그리고 이 줄에 올리면 지도의 핀과 이어진다(결정 0073) */
+.pin-row[data-linked] .pin-row-main {
+  background: var(--accent-soft);
+}
+
 .result-main strong,
 .result-main span,
 .pin-row-text strong {
@@ -942,6 +947,43 @@
   background: var(--card);
   font: inherit;
   font-size: 12px;
+}
+
+/* 사진으로 넣기(결정 0076). 글 붙여넣기 아래에 선을 긋고 둔다 */
+.photo-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.photo-pick p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.paste-unavailable p {
+  margin: 0 0 6px;
+}
+
+.photo-note {
+  display: block;
+}
+
+.photo-address {
+  font-size: 12px;
+}
+
+.photo-map {
+  flex: none;
+  margin-left: auto;
+}
+
+.input.photo-name {
+  flex: 1;
+  min-width: 0;
 }
 
 .pin-photo {

@@ -17,6 +17,10 @@ import {
   PASTE_TEXT_MAX,
   pasteProblem,
 } from "../places/pastedText";
+import type { PhotoReview, PhotoState } from "../photos/photoReview";
+import type { Address } from "../api/endpoints";
+import type { LatLng } from "../geo/latLng";
+import { PhotoPick, PhotoReviewStep } from "./PhotoStep";
 import {
   isRowReady,
   NO_PLACES_FOUND,
@@ -27,6 +31,18 @@ import {
   type PasteState,
 } from "./pasteReview";
 
+/** 사진으로 넣기(결정 0076)에 넘기는 것 */
+export interface PhotoPanelProps {
+  state: PhotoState;
+  review: PhotoReview;
+  summary: string | null;
+  onPick: (files: File[]) => void;
+  onAdd: () => void;
+  onFocusSpot: (position: LatLng) => void;
+  /** 자리의 주소. 보여 주기만 한다. 렌더마다 같은 함수여야 한다 */
+  findAddress: (latlng: LatLng) => Promise<Address>;
+}
+
 /** 여러 곳이 나왔을 때 처음 보여 주는 결과 수 */
 const CHOICES_SHOWN = 5;
 
@@ -35,9 +51,12 @@ const CHOICES_SHOWN = 5;
  * 링크와 장소 이름을 줄마다 받아 장소를 찾고, 사람이 확인한 줄만 후보 핀으로 넣는다.
  * 찾은 장소의 이름과 주소는 화면 메모리에만 있다(결정 0007).
  * 서버에 AI가 켜져 있으면 대화나 블로그 글에서 장소 이름을 뽑는 단추도 보인다(결정 0081).
+ * 아래의 `사진으로 넣기`는 사진의 찍은 위치로 직접 핀 후보를 넣는다(결정 0076).
  */
 export function PastePanel({
   state,
+  photo,
+  textAvailable = true,
   review,
   pinnedByPlace,
   pinIds,
@@ -51,6 +70,9 @@ export function PastePanel({
   category = "other",
 }: {
   state: PasteState;
+  photo: PhotoPanelProps;
+  /** 글 붙여넣기를 쓸 수 있는지. 견본 여행에서는 사진으로 넣기만 된다(결정 0068) */
+  textAvailable?: boolean;
   review: PasteReview;
   /** AI로 장소 이름 뽑기를 쓸 수 있으면 한 번에 보낼 수 있는 글자 수. null이면 단추를 그리지 않는다 */
   aiExtract?: { maxLength: number } | null;
@@ -79,7 +101,18 @@ export function PastePanel({
         </h2>
         <CloseButton onClick={onClose} />
       </div>
-      {state.phase === "review" ? (
+      {photo.state.phase !== "idle" ? (
+        <PhotoReviewStep
+          state={photo.state}
+          review={photo.review}
+          pinIds={pinIds}
+          summary={photo.summary}
+          findAddress={photo.findAddress}
+          onAdd={photo.onAdd}
+          onFocusSpot={photo.onFocusSpot}
+          onShowPin={onShowPin}
+        />
+      ) : state.phase === "review" ? (
         <ReviewStep
           state={state}
           review={review}
@@ -92,14 +125,37 @@ export function PastePanel({
           onShowPin={onShowPin}
         />
       ) : (
-        <InputStep
-          state={state}
-          review={review}
-          category={category}
-          aiExtract={aiExtract}
-        />
+        <>
+          {textAvailable ? (
+            <InputStep
+              state={state}
+              review={review}
+              category={category}
+              aiExtract={aiExtract}
+            />
+          ) : (
+            <TextUnavailable />
+          )}
+          <PhotoPick onPick={photo.onPick} />
+        </>
       )}
     </section>
+  );
+}
+
+/** 견본 여행에서 글 붙여넣기 자리에 두는 안내(결정 0068) */
+function TextUnavailable() {
+  return (
+    <div className="paste-unavailable">
+      <p>
+        링크와 장소 이름 붙여넣기는 견본에서 쓸 수 없어요. 내 여행에서는 지도,
+        숙소, 블로그 링크나 장소 이름을 붙여 넣어 후보를 모아요.
+      </p>
+      <p className="sub">
+        견본에서는 장소를 검색하거나, 지도를 우클릭하거나 길게 누르거나, 아래
+        사진으로 후보를 넣어 보세요.
+      </p>
+    </div>
   );
 }
 
