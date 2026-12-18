@@ -11,27 +11,39 @@ map $http_upgrade $connection_upgrade {
 # 공유받기 주소(/share?text=...)에는 사람이 공유한 글이 들어 있다(결정 0039).
 # 그 화면에서 나가는 요청의 Referer에 주소를 싣지 않아 접근 로그에 남지 않게 한다.
 # 출처는 보낸다. 카카오 지도 SDK가 Referer로 등록한 도메인인지 확인한다.
+# 여행 기록(/recap/{토큰}, 결정 0082)의 주소도 토큰이 곧 열쇠라 같다.
 map $request_uri $referrer_policy {
     default        "strict-origin-when-cross-origin";
     ~^/share(\?|$) "strict-origin";
+    ~^/+recap/     "strict-origin";
+}
+
+# 여행 기록 페이지는 검색 엔진에 올리지 않는다(결정 0082). 값이 비면 머리글을 보내지 않는다.
+# 기록 API(/api/recaps/)는 API 서버가 같은 머리글을 붙인다.
+map $request_uri $robots_tag {
+    default    "";
+    ~^/+recap/ "noindex, nofollow, noarchive";
 }
 
 # 접근 로그에 남길 주소(결정 0051). 로그는 Loki에 14일 남는다.
-# 초대 코드는 그것만으로 여행에 들어오는 열쇠라 가린다. API 주소의 ? 뒤에는 검색어, 좌표, 카카오 로그인 코드가 있어 가린다.
+# 초대 코드와 여행 기록 토큰(결정 0082)은 그것만으로 여는 열쇠라 가린다. API 주소의 ? 뒤에는 검색어, 좌표, 카카오 로그인 코드가 있어 가린다.
 map $request_uri $logged_uri {
     default                                                  $request_uri;
     ~*^/+share([/?].*)?$                                     "/share";
     ~*^(?<invite_path>/+(?:api/+invites|join)/+)[^/?]+(?<invite_action>/join)?
                                                              "$invite_path***$invite_action";
+    ~*^(?<recap_path>/+(?:api/+recaps|recap)/+)[^/?]+(?<recap_rest>/photos/[^?]*)?
+                                                             "$recap_path***$recap_rest";
     ~*^(?<api_path>/+(?:api|oauth2|login)(?:/[^?]*)?)\?      "$api_path?***";
 }
 
-# 초대 화면(/join/{코드})에서 나간 요청의 Referer에도 코드가 있다.
+# 초대 화면(/join/{코드})과 기록 화면(/recap/{토큰})에서 나간 요청의 Referer에도 열쇠가 있다.
 map $http_referer $logged_referer {
     default                                                  $http_referer;
     ""                                                       "-";
     ~*^(?<invite_page>https?://[^/]+/+join/+)[^/?]+          "$invite_page***";
     ~*^(?<shared_page>https?://[^/]+/+share)[/?]             "$shared_page";
+    ~*^(?<recap_page>https?://[^/]+/+recap/+)[^/?]+          "$recap_page***";
 }
 
 # nginx의 combined와 같은 모양이다. 주소와 Referer만 가린 값으로 쓴다.
@@ -109,6 +121,7 @@ server {
     add_header Content-Security-Policy "${CSP_ENFORCE}" always;
     add_header Content-Security-Policy-Report-Only "${CSP_REPORT}" always;
     add_header Referrer-Policy $referrer_policy always;
+    add_header X-Robots-Tag $robots_tag always;
 
     # 업스트림 이름을 요청 때마다 Docker DNS로 푼다. API가 다시 뜨는 중이어도 Nginx는 뜬다.
     resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;

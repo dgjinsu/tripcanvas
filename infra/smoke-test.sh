@@ -64,17 +64,21 @@ marker=smoke-share-$(date +%s)
 code=$(c -D "$tmp/h" -o "$tmp/share.html" -w '%{http_code}' "$ORIGIN/share?text=$marker")
 check "공유받기 경로가 화면을 주고 Referer에 주소를 싣지 않게 한다 ($code)" '[ "$code" = 200 ] && grep -q "<div id=\"root\">" "$tmp/share.html" && grep -qi "^referrer-policy: strict-origin.\{0,1\}$" "$tmp/h"'
 c -o /dev/null "http://localhost:$HTTP_PORT/share?text=$marker"
+code=$(c -D "$tmp/h" -o "$tmp/recap.html" -w '%{http_code}' "$ORIGIN/recap/code-$marker")
+check "여행 기록 경로가 화면을 주고 검색 엔진과 Referer를 막는다(결정 0082, $code)" '[ "$code" = 200 ] && grep -q "<div id=\"root\">" "$tmp/recap.html" && grep -qi "^referrer-policy: strict-origin.\{0,1\}$" "$tmp/h" && grep -qi "^x-robots-tag: noindex" "$tmp/h"'
 # 다른 주소는 남는지도 본다. 로그를 못 읽어서 통과하는 일을 막는다.
 c -o /dev/null "$ORIGIN/?plain=$marker"
 # 초대 코드와 API 주소의 ? 뒤는 가린다(결정 0051). HTTP로 온 것도, 초대 화면이 보낸 Referer도 같다.
 for url in "$ORIGIN/api/invites/code-$marker" "$ORIGIN/join/code-$marker?x=1" "http://localhost:$HTTP_PORT/join/code-$marker" \
-  "$ORIGIN/api/places/search?query=code-$marker" "$ORIGIN/login/oauth2/code/kakao?code=code-$marker&state=1"; do
+  "$ORIGIN/api/places/search?query=code-$marker" "$ORIGIN/login/oauth2/code/kakao?code=code-$marker&state=1" \
+  "$ORIGIN/recap/code-$marker" "$ORIGIN/api/recaps/code-$marker/photos/x"; do
   c -o /dev/null -e "$ORIGIN/join/code-$marker" "$url"
 done
+c -o /dev/null -e "$ORIGIN/recap/code-$marker" "$ORIGIN/?from=recap"
 sleep 1
 $COMPOSE logs nginx > "$tmp/nginx.log" 2>/dev/null || true
 check "공유받은 글이 접근 로그에 남지 않는다" 'grep -q "plain=$marker" "$tmp/nginx.log" && ! grep -q "text=$marker" "$tmp/nginx.log"'
-check "초대 코드, 검색어, 로그인 코드가 로그에 남지 않는다" 'grep -q "/api/invites/\*\*\*" "$tmp/nginx.log" && ! grep -q "code-$marker" "$tmp/nginx.log"'
+check "초대 코드, 기록 토큰, 검색어, 로그인 코드가 로그에 남지 않는다" 'grep -q "/api/invites/\*\*\*" "$tmp/nginx.log" && grep -q "/api/recaps/\*\*\*/photos/x" "$tmp/nginx.log" && ! grep -q "code-$marker" "$tmp/nginx.log"'
 issuer=$(echo | openssl s_client -connect "${ORIGIN#https://}" -servername localhost 2>/dev/null | openssl x509 -noout -subject 2>/dev/null || true)
 check "인증서를 내준다 ($issuer)" '[ -n "$issuer" ]'
 
