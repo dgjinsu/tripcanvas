@@ -499,7 +499,12 @@ export function TripMapScreen({
   const askedAiExtract = useRef(false);
   const pasteShown = panel?.type === "paste";
   useEffect(() => {
-    if (!pasteShown || askedAiExtract.current || !canEdit || !services.extract) {
+    if (
+      !pasteShown ||
+      askedAiExtract.current ||
+      !canEdit ||
+      !services.extract
+    ) {
       return;
     }
     askedAiExtract.current = true;
