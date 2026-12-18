@@ -7,6 +7,7 @@ import {
   type Trip,
 } from "../api/endpoints";
 import { listUsableTokens, removeToken } from "../auth/tokenStorage";
+import { forgetSavedTrip } from "../offline/savedTrips";
 import { splitTrips, todayDate } from "../trip/tripList";
 import { TripSections } from "./TripCard";
 
@@ -50,6 +51,7 @@ export function JoinedTrips({
           .catch((error: unknown) => {
             if (isApiError(error, 401) || isApiError(error, 404)) {
               removeToken(localStorage, tripId);
+              forgetSavedTrip(localStorage, tripId);
             }
             return null;
           }),

@@ -28,5 +28,12 @@ const PIN_ID_PATTERN =
  * 핀 id가 소문자 UUID가 아니면 서버가 받지 않으므로 null이다. 그런 핀은 페이지를 열 수 없다.
  */
 export function pageDocumentName(tripId: string, pinId: string): string | null {
-  return PIN_ID_PATTERN.test(pinId) ? `page:${tripId}:${pinId}` : null;
+  return PIN_ID_PATTERN.test(pinId)
+    ? `${pageDocumentPrefix(tripId)}${pinId}`
+    : null;
+}
+
+/** 이 여행의 핀 페이지 문서 이름이 모두 이것으로 시작한다. 기기 저장본을 지울 때 쓴다 */
+export function pageDocumentPrefix(tripId: string): string {
+  return `page:${tripId}:`;
 }

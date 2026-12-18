@@ -159,6 +159,41 @@ describe("첫 화면: 로그인 전", () => {
   });
 });
 
+describe("첫 화면: 인터넷이 없을 때 (결정 0077)", () => {
+  function saveTrip(id: string, title: string, token: string | null) {
+    localStorage.setItem(
+      `tripcanvas.saved.${id}`,
+      JSON.stringify({
+        v: 1,
+        trip: { ...trip, id, title },
+        participants: [owner, minji],
+        savedAt: 1,
+      }),
+    );
+    if (token !== null) {
+      localStorage.setItem(`tripcanvas.token.${id}`, token);
+    }
+  }
+
+  it("토큰이 있는 저장본을 보여 주고, 만료된 토큰이어도 연다", async () => {
+    vi.stubGlobal("fetch", fakeFetch({}).fetch);
+    saveTrip("t-1", "부산 2박 3일", makeToken({ trip: "t-1", exp: 1 }));
+    saveTrip("t-2", "토큰 없는 여행", null);
+    renderApp("/");
+    const list = await screen.findByRole("region", {
+      name: "이 기기에 저장된 여행",
+    });
+    expect(
+      within(list).getByRole("link", { name: /부산 2박 3일/ }),
+    ).toBeTruthy();
+    expect(within(list).queryByText("토큰 없는 여행")).toBeNull();
+    expect(screen.getByRole("button", { name: "다시 시도" })).toBeTruthy();
+    expect(
+      screen.queryByRole("link", { name: "카카오로 시작하기" }),
+    ).toBeNull();
+  });
+});
+
 describe("첫 화면: 로그인 뒤", () => {
   it("내 여행을 다가오는 여행과 지난 여행으로 나눠 장소 수, 기간, 참여자와 함께 보여 준다", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -258,6 +293,7 @@ describe("첫 화면: 로그인 뒤", () => {
     });
     vi.stubGlobal("fetch", api.fetch);
     localStorage.setItem("tripcanvas.token.t-1", makeToken({ trip: "t-1" }));
+    localStorage.setItem("tripcanvas.saved.t-1", "{}");
     renderApp("/");
     await screen.findByRole("list", { name: /^내가 만든 여행/ });
 
@@ -269,6 +305,8 @@ describe("첫 화면: 로그인 뒤", () => {
     const logout = api.calls.find((c) => c.url === "/api/logout");
     expect(logout?.headers["X-XSRF-TOKEN"]).toBe("csrf-1");
     expect(localStorage.getItem("tripcanvas.token.t-1")).toBeNull();
+    // 끊겼을 때 보려고 둔 여행 정보도 지운다(결정 0077).
+    expect(localStorage.getItem("tripcanvas.saved.t-1")).toBeNull();
   });
 });
 

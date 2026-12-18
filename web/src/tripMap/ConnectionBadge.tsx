@@ -6,9 +6,16 @@ import { connectionNotice } from "./connectionNotice";
  * 이어져 있으면 낭독기만 읽는다(결정 0070). 일정보다 먼저 눈에 띄지 않게 한다.
  * 끊기거나 서버가 문서를 열지 못하면 숨긴다. 그때는 지도 위 알림 띠(`TripStatus`)가 알린다.
  */
-export function ConnectionBadge({ state }: { state: ConnectionState }) {
+export function ConnectionBadge({
+  state,
+  offline = false,
+}: {
+  state: ConnectionState;
+  /** 저장본으로 열었다. 그동안은 띠가 알린다(결정 0077) */
+  offline?: boolean;
+}) {
   // 딱지 글은 권한과 상관없다.
-  const notice = connectionNotice(state, true);
+  const notice = connectionNotice(state, true, offline);
   if (notice.kind !== "badge") {
     return null;
   }

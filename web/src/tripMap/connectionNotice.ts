@@ -28,10 +28,38 @@ export function savedWhileOffline(state: ConnectionState, canEdit: boolean) {
   return "이 기기에 저장하지 못하고 있어요. 다시 연결될 때까지 창을 닫지 말아 주세요.";
 }
 
+/** 인터넷이 없어 저장본으로 연 여행의 띠 제목(시안 M11, W50, 결정 0077) */
+export const OFFLINE_TITLE = "인터넷이 없어 이 기기에 저장된 내용을 보여 줘요";
+
+/** 저장본으로 열었을 때 고친 것이 어디에 남는지 */
+function savedOpenDetail(state: ConnectionState, canEdit: boolean) {
+  if (!canEdit) {
+    return "보기 전용 여행은 장소를 이 기기에 저장하지 않아요. 인터넷이 돌아오면 보여 줘요.";
+  }
+  if (state.localLoaded) {
+    return "고친 것은 이 기기에 남고, 인터넷이 돌아오면 합쳐져요.";
+  }
+  return savedWhileOffline(state, canEdit);
+}
+
+/**
+ * `offline`이면 여행 정보를 서버에서 받지 못해 이 기기의 저장본으로 열었다.
+ * 그때는 처음 연결하는 중에도 띠를 띄운다. 실시간 서버와 맞추면 여느 때처럼 딱지로 돌아간다.
+ */
 export function connectionNotice(
   state: ConnectionState,
   canEdit: boolean,
+  offline = false,
 ): ConnectionNotice {
+  if (offline && state.status !== "synced" && state.status !== "rejected") {
+    return {
+      kind: "banner",
+      tone: "warn",
+      title: OFFLINE_TITLE,
+      detail: savedOpenDetail(state, canEdit),
+      canReconnect: true,
+    };
+  }
   switch (state.status) {
     case "connecting":
       return { kind: "badge", text: "연결하는 중이에요", tone: "" };

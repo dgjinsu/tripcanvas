@@ -44,6 +44,22 @@ export function readUsableToken(
   return { token, claims };
 }
 
+/**
+ * 이 여행의 토큰을 만료와 상관없이 꺼낸다. 다른 여행의 토큰이거나 읽지 못하면 null이다.
+ * 인터넷이 없어 새 토큰을 받지 못할 때 저장본을 열려고 쓴다(결정 0077).
+ */
+export function readStoredToken(
+  storage: KeyValueStorage,
+  tripId: string,
+): StoredToken | null {
+  const token = storage.getItem(tokenKey(tripId));
+  const claims = token === null ? null : decodeParticipantToken(token);
+  if (token === null || claims === null || claims.tripId !== tripId) {
+    return null;
+  }
+  return { token, claims };
+}
+
 export function saveToken(
   storage: KeyValueStorage,
   tripId: string,

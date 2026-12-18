@@ -26,6 +26,8 @@ export function MapCanvas({
   loadMap = loadKakaoMap,
   initialView = INITIAL_VIEW,
   onReady,
+  failedNote,
+  onFailed,
   children,
 }: {
   /** 테스트는 가짜 지도를 넘긴다. 기본은 카카오맵이다 */
@@ -34,6 +36,13 @@ export function MapCanvas({
   initialView?: MapViewState;
   /** 지도를 만들었을 때와 치울 때(null) 부른다 */
   onReady?: (map: MapView | null) => void;
+  /**
+   * 지도를 불러오지 못했을 때 `다시 시도` 대신 보여 줄 글. 인터넷이 없을 때 쓴다(결정 0077).
+   * null이면 아무것도 보이지 않는다. 부르는 쪽이 다른 자리에 알린다
+   */
+  failedNote?: string | null;
+  /** 지도를 불러오지 못했을 때 부른다 */
+  onFailed?: () => void;
   children?: (map: MapView) => ReactNode;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
@@ -42,9 +51,11 @@ export function MapCanvas({
   const [status, setStatus] = useState<Status>("loading");
   const [attempt, setAttempt] = useState(0);
   const onReadyRef = useRef(onReady);
+  const onFailedRef = useRef(onFailed);
 
   useLayoutEffect(() => {
     onReadyRef.current = onReady;
+    onFailedRef.current = onFailed;
   });
 
   useEffect(() => {
@@ -58,6 +69,7 @@ export function MapCanvas({
       if (active) {
         console.error("지도를 불러오지 못했다", error);
         setStatus("failed");
+        onFailedRef.current?.();
       }
     };
     loadMap().then((create) => {
@@ -98,7 +110,12 @@ export function MapCanvas({
           지도를 불러오는 중이에요.
         </div>
       )}
-      {status === "failed" && (
+      {status === "failed" && failedNote != null && (
+        <div className="map-status" role="status">
+          <p>{failedNote}</p>
+        </div>
+      )}
+      {status === "failed" && failedNote === undefined && (
         <div className="map-status" role="alert">
           <p>지도를 불러오지 못했어요</p>
           <button type="button" className="btn" onClick={retry}>

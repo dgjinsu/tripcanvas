@@ -550,6 +550,89 @@ describe("여행 정보 다시 받기 (결정 0033)", () => {
   });
 });
 
+describe("인터넷 없이 열기 (결정 0077)", () => {
+  const expired = Math.floor(Date.now() / 1000) - 10;
+
+  it("받은 여행 정보를 이 기기에 두고, 서버에 닿지 못하면 저장본으로 연다", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
+    );
+    setup(tripRoutes());
+    await screen.findByRole("heading", { name: "부산 2박 3일" });
+    await waitFor(() =>
+      expect(localStorage.getItem("tripcanvas.saved.t-1")).toContain(
+        "부산 2박 3일",
+      ),
+    );
+    cleanup();
+    fakeConnection.reset();
+
+    // 끊긴 동안 토큰이 만료돼도 새 토큰을 받지 못하니 이 기기의 것으로 연다.
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT", exp: expired }),
+    );
+    const routes: Record<string, FakeReply> = {};
+    setup(routes);
+    expect(
+      await screen.findByRole("heading", { name: "부산 2박 3일" }),
+    ).toBeTruthy();
+    fakeConnection.emit({ status: "connecting", localLoaded: true });
+    expect(
+      screen.getByText("인터넷이 없어 이 기기에 저장된 내용을 보여 줘요"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("고친 것은 이 기기에 남고, 인터넷이 돌아오면 합쳐져요."),
+    ).toBeTruthy();
+    // 띠와 딱지를 함께 보이지 않는다.
+    expect(screen.queryByText("연결하는 중이에요")).toBeNull();
+    // 장소 검색, 붙여넣기, 설정은 API 서버가 있어야 해서 감춘다.
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "붙여넣기" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "설정" })).toBeNull();
+
+    // 인터넷이 돌아오면 다시 받아 여느 화면으로 돌아간다.
+    Object.assign(routes, tripRoutes());
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByText("인터넷이 없어 이 기기에 저장된 내용을 보여 줘요"),
+      ).toBeNull(),
+    );
+    expect(screen.getByRole("button", { name: "붙여넣기" })).toBeTruthy();
+  });
+
+  it("저장본이 없으면 여느 때처럼 서버에 닿지 못했다고 알린다", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
+    );
+    setup({});
+    expect(
+      await screen.findByRole("button", { name: "다시 시도" }),
+    ).toBeTruthy();
+  });
+
+  it("지워진 여행이면 저장본도 지운다", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
+    );
+    localStorage.setItem("tripcanvas.saved.t-1", "{}");
+    setup(
+      tripRoutes({
+        "GET /api/trips/t-1": problem(404, "TRIP_NOT_FOUND"),
+      }),
+    );
+    await waitFor(() =>
+      expect(localStorage.getItem("tripcanvas.saved.t-1")).toBeNull(),
+    );
+  });
+});
+
 describe("복사해서 만든 여행 (결정 0079)", () => {
   it("둔 복사본을 문서를 열 때 넣고, 서버가 받은 뒤에 지운다", async () => {
     const Y = await import("yjs");

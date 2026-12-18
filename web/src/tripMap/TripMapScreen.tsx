@@ -310,6 +310,9 @@ const NO_CIRCLES: readonly CircleView[] = [];
 
 /** 되돌리기 안내를 보여 주는 시간 */
 const UNDO_NOTE_MS = 4000;
+/** 저장본으로 열었는데 카카오 지도 SDK를 받지 못했을 때 지도 자리의 글(결정 0077) */
+const OFFLINE_MAP_NOTE =
+  "인터넷이 없어 지도를 띄우지 못했어요. 동선은 일정 목록에서 봐요.";
 
 /**
  * 여행 지도 화면(M3). 지도가 화면을 채우고 카드가 그 위에 뜬다(design-rules.md의 B안).
@@ -324,6 +327,7 @@ export function TripMapScreen({
   connection,
   state,
   owner,
+  offline = false,
   onUnknownParticipant,
   onSaveTrip,
   services: givenServices,
@@ -340,6 +344,11 @@ export function TripMapScreen({
   /** 만든 사람이면 초대 링크와 여행 관리가 있다(결정 0036). 아니면 null이다 */
   owner: OwnerTools | null;
   /**
+   * 서버에 닿지 못해 이 기기의 저장본으로 열었다(결정 0077).
+   * 띠로 알리고 검색과 붙여넣기를 감춘다. 고친 것은 여느 때처럼 이 기기에 남는다
+   */
+  offline?: boolean;
+  /**
    * 문서나 접속 상태에서 목록에 없는 참여자를 만났다. 부르는 쪽이 목록을 다시 받는다(결정 0008).
    * 받기가 실패하면 거절되는 약속을 돌려준다
    */
@@ -355,6 +364,8 @@ export function TripMapScreen({
 }) {
   const { doc, awareness } = connection;
   const canEdit = !readOnly;
+  // 장소 검색과 붙여넣기는 API 서버를 거친다. 저장본으로 열었으면 감춘다(결정 0077).
+  const canSearch = canEdit && !offline;
 
   // 화면 하나에 하나씩. 토큰이 바뀌면 TripPage가 key로 TripView째 새로 만들어 연결도 새것이 된다.
   // 되돌리기는 따로 치우지 않는다. 연결을 닫으면 문서가 없어지고 그때 함께 없어진다.
@@ -591,6 +602,13 @@ export function TripMapScreen({
   /** 지도 위 상태 띠의 아래 끝(px). 띠가 없으면 0이다 */
   const [statusBottom, setStatusBottom] = useState(0);
   const sheetDrag = useSheetDrag(sheet, setSheet, statusBottom);
+  // 저장본으로 열고 지도를 띄우지 못하면 지도 대신 일정 목록을 보여 준다. 휴대폰은 시트를 펼친다.
+  const [mapFailed, setMapFailed] = useState(false);
+  const showListInstead = useCallback(() => {
+    setMapFailed(true);
+    setSheet("expanded");
+  }, []);
+  const noMap = offline && mapFailed;
   const [searchOpen, setSearchOpen] = useState(false);
   // 보드 보기(F-07). 데스크톱에만 있다. 지도는 그대로 두고 위를 덮는다(결정 0038).
   const [view, setView] = useState<"map" | "board">("map");
@@ -716,6 +734,19 @@ export function TripMapScreen({
       pins.flatMap((pin) => (pin.kind === "kakao" ? [pin.kakao] : [])),
     );
   }, [pins, lookupStore]);
+  // 저장본으로 연 동안 찾지 못한 카카오 핀은 인터넷이 돌아오면 다시 찾는다(결정 0077).
+  // 그동안 이름은 사람이 쓴 이름이나 검색어다(pinLabel).
+  const openedOffline = useRef(offline);
+  useEffect(() => {
+    if (openedOffline.current && !offline) {
+      for (const pin of pins) {
+        if (pin.kind === "kakao" && pinLocated(pin, places) === "error") {
+          lookupStore.retry(pin.kakao);
+        }
+      }
+    }
+    openedOffline.current = offline;
+  }, [offline, pins, places, lookupStore]);
 
   // 접속 상태: 나는 누구인지, 무엇을 골랐는지.
   useEffect(() => {
@@ -1643,6 +1674,7 @@ export function TripMapScreen({
     onTab: chooseTab,
     onView: setView,
     onPaste: () =>
+      canSearch &&
       panel?.type !== "paste" &&
       panel?.type !== "packing" &&
       panel?.type !== "ledger" &&
@@ -1700,7 +1732,7 @@ export function TripMapScreen({
     onRetry: retryRow,
   };
   const renderAdd = (day: number) =>
-    canEdit && (
+    canSearch && (
       <DayAdd
         key={`add-${day}`}
         day={day}
@@ -1735,11 +1767,12 @@ export function TripMapScreen({
     mobile,
     board,
     settled: pins.length >= SETTLED_PINS,
+    noMap,
   });
   const tripHeader = (
     <TripHeader
       trip={trip}
-      status={!mobile && <ConnectionBadge state={state} />}
+      status={!mobile && <ConnectionBadge state={state} offline={offline} />}
       onExport={() => setPanel({ type: "export" })}
       {...((canEdit && onSaveTrip) || owner
         ? { onOpenSettings: () => setPanel({ type: "settings" }) }
@@ -1767,7 +1800,7 @@ export function TripMapScreen({
       숙소
     </button>
   );
-  const pasteButton = canEdit && (
+  const pasteButton = canSearch && (
     <button
       type="button"
       className="btn"
@@ -1799,10 +1832,11 @@ export function TripMapScreen({
     <PanelStatus
       state={state}
       canEdit={canEdit}
+      offline={offline}
       onReconnect={() => connection.reconnect()}
     />
   );
-  const searchView = canEdit && (
+  const searchView = canSearch && (
     <SearchBox
       text={searchText}
       state={searchState}
@@ -1840,7 +1874,11 @@ export function TripMapScreen({
       }
     >
       <div className="trip-map">
-        <MapCanvas loadMap={loadMap} onReady={setMap}>
+        <MapCanvas
+          loadMap={loadMap}
+          onReady={setMap}
+          {...(offline ? { failedNote: null, onFailed: showListInstead } : {})}
+        >
           {(view) => (
             <>
               <CircleLayer map={view} circles={circles} />
@@ -1900,7 +1938,7 @@ export function TripMapScreen({
           />
         )}
         {tripHeader}
-        {mobile && <ConnectionBadge state={state} />}
+        {mobile && <ConnectionBadge state={state} offline={offline} />}
         {!mobile && searchView}
         {mobile && todayNumber !== null && (
           <TodaySwitch mode={sheetMode} onMode={setSheetMode} />
@@ -2059,9 +2097,15 @@ export function TripMapScreen({
       <TripStatus
         state={state}
         canEdit={canEdit}
+        offline={offline}
         onReconnect={() => connection.reconnect()}
         onBottom={setStatusBottom}
       >
+        {noMap && (
+          <p className="follow-note" role="status" aria-label="지도">
+            {OFFLINE_MAP_NOTE}
+          </p>
+        )}
         {chat.note !== null && (
           <p className="follow-note" role="status" aria-label="커서 채팅">
             {chat.note}
@@ -2141,7 +2185,7 @@ export function TripMapScreen({
           }
         />
       )}
-      {mobile && canEdit && (
+      {mobile && canSearch && (
         <MobileAddButton onClick={() => setSearchOpen(true)} />
       )}
       {mobile && searchOpen && (

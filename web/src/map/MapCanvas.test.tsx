@@ -66,6 +66,23 @@ describe("MapCanvas", () => {
     expect(loadMap).toHaveBeenCalledTimes(2);
   });
 
+  it("실패 글을 받으면 다시 시도 대신 그 글을 보이고 알린다 (결정 0077)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const onFailed = vi.fn();
+    render(
+      <MapCanvas
+        loadMap={() => Promise.reject(new Error("인터넷 없음"))}
+        failedNote="인터넷이 없어 지도를 띄우지 못했어요."
+        onFailed={onFailed}
+      />,
+    );
+    expect(
+      await screen.findByText("인터넷이 없어 지도를 띄우지 못했어요."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
+    expect(onFailed).toHaveBeenCalledTimes(1);
+  });
+
   it("지도를 만들다 실패해도 안내한다", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const loadMap = () =>

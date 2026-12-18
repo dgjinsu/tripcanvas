@@ -25,6 +25,8 @@ export default defineConfig({
     locale: "ko-KR",
     timezoneId: "Asia/Seoul",
     trace: "retain-on-failure",
+    // 빌드한 화면이라 서비스 워커(결정 0077)가 뜬다. 받아 둔 파일이 가짜로 바꾼 바깥 주소를 가리지 않게 막는다.
+    serviceWorkers: "block",
     screenshot: "only-on-failure",
   },
 });
