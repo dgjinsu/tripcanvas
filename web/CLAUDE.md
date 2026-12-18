@@ -178,6 +178,7 @@ perf/
   - 고치기 함수를 만들지 않는다. 남이 동시에 지운 댓글이 되살아난다.
   - `addComment`는 `added`, `no-pin`(남이 막 지운 핀), `full`(1,000개)을 돌려준다.
   - 누가 지울 수 있는지는 화면이 `canDeleteComment`로 본다.
+  - 부른 사람은 글 안의 `<@참여자 id>`다(결정 0075). 만들고 나누고 세는 것은 `collab/mentions.ts`가 한다. 글을 그대로 보여 주는 곳을 새로 만들면 `splitMentions`나 `mentionText`로 이름을 넣는다.
 - 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`만 안다(결정 0028, 0055).
   - 내용은 BlockNote가 조각 `document-store`(`pageFragment(doc)`)에 쓴다. 다른 코드는 페이지 문서에 쓰지 않는다.
   - 편집기를 붙이기 전에 `seedPage(doc)`로 씨앗을 넣는다. 빈 페이지를 둘이 따로 처음 고쳐도 글이 사라지지 않는다. 씨앗의 모양과 clientID는 바꾸지 않는다.
@@ -304,11 +305,13 @@ perf/
   - 쓰다 만 글은 `createCommentDrafts`가 화면 메모리에 핀마다 둔다. 카드를 닫았다 열어도 남는다.
   - 목록의 개수는 `countComments`로 한 번 세어 행에 넣는다(`PinRow.comments`). 그리는 것은 `CommentCountText`다.
   - 댓글이 있는 핀은 확정한 장소라도 지우기 전에 묻는다.
+  - `@`를 치면 입력칸 위에 참여자 목록을 띄운다. 입력칸에는 `@이름`이 보이고, 고른 사람은 따로 든다. 보낼 때와 쓰다 만 글을 둘 때 `encodeMentions`로 문서 모양으로 바꾼다.
 - 새 소식은 아바타 옆의 종(`NewsBell`)으로 `NewsPanel`을 연다(결정 0067). 문서에 쓰지 않는다.
   - `newsEvents.ts`의 `readNews`가 남이 한 일을 읽고 `groupNews`가 묶는다. 글과 날짜는 `newsText.ts`가 만든다. 사람과 시각이 있는 값을 문서에 새로 두면 여기에 더한다.
   - 본 소식은 `newsSeen.ts`가 `tripcanvas.newsSeen.{여행 id}`에 해시로 적는다. 이름과 글은 적지 않는다. 여행을 지우면 키도 지운다.
   - 처음의 기준, 보는 동안 들어온 것, 패널을 연 동안의 새것 표시는 `useNews.ts`가 맡는다.
   - `readNews`는 저장소의 값이 바뀔 때만 부른다. 접속 상태로 바뀌는 값을 넘기지 않는다.
+  - 나를 부른 댓글은 `mention` 소식이다. 패널은 `partitionMentions`로 새것 가운데 맨 위에 따로 모은다.
 - 붙여넣기(F-11)는 툴바의 `붙여넣기`로 오른쪽 패널을 연다(결정 0024).
   - 상태는 `pasteReview.ts`에 있다. 패널을 닫아도 확인 중인 줄을 지킨다. 할 일이 남지 않은 결과(`isPasteDone`)면 다시 열 때 입력칸부터 보여 준다. 여는 자리는 모두 `openPaste`를 부른다.
   - 글 길이와 후보 수는 `places/pastedText.ts`의 `pasteProblem`으로 보내기 전에 막는다. 서버와 같은 방법으로 센다.
