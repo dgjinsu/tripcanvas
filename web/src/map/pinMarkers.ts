@@ -35,6 +35,8 @@ export interface PinLayerCallbacks {
 
 export interface PinLayer {
   update(pins: readonly PinView[]): void;
+  /** 누르고 있는 핀. 아직 끌기로 정해지지 않았어도 준다. 없으면 null */
+  pressedId(): string | null;
   destroy(): void;
 }
 
@@ -265,6 +267,8 @@ export function createPinLayer(
         }
       }
     },
+
+    pressedId: () => drag?.id ?? null,
 
     destroy() {
       for (const entry of [...entries.values()]) {

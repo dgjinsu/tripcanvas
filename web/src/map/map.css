@@ -46,7 +46,8 @@
   -webkit-user-select: none;
 }
 
-/* 겹치면 동선 번호와 정한 숙소가 후보 위에, 이름표를 보이는 핀이 맨 위에 온다.
+/* 겹치면 동선 번호와 정한 숙소가 후보 위에, 후보 묶음(결정 0074)이 그 위에, 이름표를 보이는 핀이 맨 위에 온다.
+   묶음은 눌러 확대하면 풀리므로 가려지지 않게 한다.
    핀은 지도 라이브러리가 만든 상자 안에 있어 그 상자의 차례를 바꾼다.
    보통 핀은 3이다(kakaoMapView.ts의 MARKER_Z_INDEX). */
 div:has(> .map-pin--stop),
@@ -54,13 +55,19 @@ div:has(> .map-pin--stay) {
   z-index: 4 !important;
 }
 
-div:has(> .map-pin--open) {
+div:has(> .map-cluster) {
   z-index: 5 !important;
 }
 
-div:has(> .map-pin:hover),
-div:has(> .map-pin:focus-visible) {
+div:has(> .map-pin--open) {
   z-index: 6 !important;
+}
+
+div:has(> .map-pin:hover),
+div:has(> .map-pin:focus-visible),
+div:has(> .map-cluster:hover),
+div:has(> .map-cluster:focus-visible) {
+  z-index: 7 !important;
 }
 
 /* 미리보기는 누를 일이 없다. 누르고 끌면 아래 지도가 받는다 */
@@ -200,4 +207,42 @@ div:has(> .map-pin:focus-visible) {
 .map-pin:focus-visible .map-pin-dot {
   outline: 2px solid var(--accent, #2563eb);
   outline-offset: 3px;
+}
+
+/* 겹친 후보 묶음(결정 0074). 채운 색은 Day를 뜻하므로 흰 바탕에 겹 테두리와 숫자로 그린다 */
+.map-cluster {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  min-width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  border: 2px solid #6b7280;
+  background: #fff;
+  color: #1a1d23;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  box-shadow:
+    0 0 0 3px rgba(255, 255, 255, 0.9),
+    0 0 0 5px rgba(107, 114, 128, 0.45),
+    0 2px 6px rgba(16, 24, 40, 0.3);
+}
+
+.map-cluster:hover {
+  border-color: #1a1d23;
+}
+
+.map-cluster:focus-visible {
+  outline: 2px solid var(--accent, #2563eb);
+  outline-offset: 6px;
 }

@@ -75,6 +75,7 @@
 | [0070](0070-whole-trip-in-docked-panel.md) | 데스크톱 왼쪽은 전체 일정을 이어 보여 주는 붙박이 패널이다 | 2026-12-17 |
 | [0071](0071-map-shows-only-picked-day.md) | 지도에 이름을 늘 적지 않고, 고른 Day만 그린다 | 2026-12-17 |
 | [0072](0072-pin-card-shows-values-first.md) | 핀 카드는 지금 값을 먼저 보여 주고, 고르는 단추는 누를 때 연다 | 2026-12-17 |
+| [0074](0074-cluster-overlapping-candidates.md) | `전체`와 `후보`에서 겹치는 후보 핀을 숫자 하나로 묶는다 | 2026-12-18 |
 
 ## 쓰는 방법
 

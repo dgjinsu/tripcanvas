@@ -229,6 +229,11 @@ perf/
 - 커서는 기기마다 그리고, 아바타는 참여자 id마다 그린다.
 - `MapCanvas`는 부모를 가득 채운다. 크기는 부모가 정한다.
 - 선은 `addLine(점들, { color, width, opacity })`로 그린다. 핀 아래에 놓인다. `LineLayer`가 `mapLines.ts`로 바뀐 선만 고친다. 가짜 지도는 `lines()`로 그린 선을 돌려준다.
+- 겹친 후보 묶기(결정 0074)는 `map/pinClusters.ts`(순수 함수), `clusterMarkers.ts`(묶음 마커), `PinLayer`의 `onOpenCluster`다.
+  - `PinView.clusterable`인 핀만 묶는다. 정하는 것은 `tripMap/pinViews.ts`의 `buildPinViews`다.
+  - 같은 확대에서는 지도를 끌어도 묶음이 같다. `PinLayer`는 확대 레벨(`getView().level`)이 바뀔 때와 핀이 바뀔 때만 다시 센다. 묶음이 그대로면 마커를 고치지 않는다.
+  - 카카오 레벨 3보다 크게 확대하면 묶지 않는다(`CLUSTER_MIN_LEVEL`).
+  - 묶음 자리는 카카오 좌표에서 나온 값이다. 그리는 데만 쓰고 문서와 접속 상태에 넣지 않는다.
 
 ## 여행 지도 화면 (`src/tripMap/`)
 
@@ -335,6 +340,8 @@ perf/
   - Day를 고르면 핀도 그 Day의 것만 그린다(결정 0071). 거르는 것은 `pinViews.ts`의 `dayFilter`다. 카드를 연 핀처럼 지금 보고 있는 것은 `watchedPins`가 남긴다. 지도에 장소를 보여 주는 화면을 새로 만들면 여기에 더한다.
   - 탭을 누르면 `chooseTab`이 지도도 맞춘다. Day는 `move.toDay`, 전체는 `move.toAll`이다. `toDay`로 맞춘 자리는 카카오 좌표에서 나온 값이라 접속 상태로 보내지 않는다.
   - 이름표(`.map-pin-label`)는 늘 DOM에 있고 CSS가 감춘다. 시험에서 글이 있다고 화면에 보이는 것은 아니다.
+  - `전체`와 `후보`에서는 화면에서 겹치는 후보와 숙소 후보를 숫자 동그라미(`.map-cluster`)로 묶는다(결정 0074). 동선 번호, Day가 없는 확정 핀, 정한 숙소, `watchedPins`의 핀, 연 카드, 남이 끄는 핀, 미리보기는 묶지 않는다. 묶인 핀은 `[data-pin-id]` 요소가 없다.
+  - 묶음을 누르면 `openCluster`가 `move.toDay`로 묶인 핀이 보이게 맞춘다. 비울 자리는 `chooseTab`과 같다.
 - 보드 보기(F-07, W41)는 툴바의 `보드 보기`로 연다. 데스크톱에만 있다(결정 0038).
   - `TripBoard`가 지도를 덮는다. `.trip-screen`의 `data-view="board"`가 지도를 `visibility: hidden`으로, 여행 카드를 `display: none`으로 숨긴다. 둘 다 DOM에는 남는다. CSS는 `board.css`다.
   - 놓은 자리의 뜻은 `boardViews.ts`의 `boardDrop`(끌기)과 `sideStep`(키보드)이 정한다. 문서에는 `moveStop`, `placePin`, `setPinDay(null)` 가운데 하나를 한 번 부른다.

@@ -42,6 +42,8 @@ export interface PinView {
   /** stop일 때 Day 색과 그 Day 안의 순서 번호(1부터) */
   dayColor?: string;
   number?: number;
+  /** 화면에서 가까운 핀과 숫자 동그라미 하나로 묶어도 된다(결정 0074). 모양에는 쓰지 않는다 */
+  clusterable?: boolean;
 }
 
 export function samePinView(a: PinView, b: PinView): boolean {
@@ -57,7 +59,8 @@ export function samePinView(a: PinView, b: PinView): boolean {
     (a.selectedColor ?? "") === (b.selectedColor ?? "") &&
     (a.draggable ?? false) === (b.draggable ?? false) &&
     (a.dayColor ?? "") === (b.dayColor ?? "") &&
-    (a.number ?? 0) === (b.number ?? 0)
+    (a.number ?? 0) === (b.number ?? 0) &&
+    (a.clusterable ?? false) === (b.clusterable ?? false)
   );
 }
 
