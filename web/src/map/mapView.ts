@@ -41,6 +41,29 @@ export interface LineHandle {
   remove(): void;
 }
 
+/** addCircle로 그린 원의 모양 */
+export interface CircleStyle {
+  /** 테두리 `#RRGGBB` */
+  strokeColor: string;
+  /** 테두리 두께(px) */
+  strokeWidth: number;
+  /** 0~1 */
+  strokeOpacity: number;
+  /** 안쪽 `#RRGGBB` */
+  fillColor: string;
+  /** 0~1 */
+  fillOpacity: number;
+}
+
+/** addCircle로 그린 원. 선보다 아래에 그린다 */
+export interface CircleHandle {
+  setCenter(center: LatLng): void;
+  /** 반지름(m) */
+  setRadius(meters: number): void;
+  setStyle(style: CircleStyle): void;
+  remove(): void;
+}
+
 /** addMarker로 얹은 요소. 지도가 움직여도 지도가 위치를 맞춘다. */
 export interface MarkerHandle {
   setPosition(latlng: LatLng): void;
@@ -92,6 +115,11 @@ export interface MapView {
   addMarker(element: HTMLElement, latlng: LatLng): MarkerHandle;
   /** 점들을 차례로 잇는 선을 그린다. 동선 연결선에 쓴다. 핀 아래에 놓인다 */
   addLine(path: readonly LatLng[], style: LineStyle): LineHandle;
+  /**
+   * center를 가운데로 반지름 meters(m)인 원을 그린다. 숙소 반경에 쓴다.
+   * 선과 핀 아래에 놓이고, 누르기와 끌기를 지도에 그대로 넘긴다
+   */
+  addCircle(center: LatLng, meters: number, style: CircleStyle): CircleHandle;
   /** 핀을 끄는 동안 지도 끌기를 막는다 */
   setDraggable(enabled: boolean): void;
   /** 어댑터가 단 이벤트를 모두 뗀다. 지도 상자는 그대로 둔다 */

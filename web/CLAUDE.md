@@ -230,6 +230,7 @@ perf/
 - 커서는 기기마다 그리고, 아바타는 참여자 id마다 그린다.
 - `MapCanvas`는 부모를 가득 채운다. 크기는 부모가 정한다.
 - 선은 `addLine(점들, { color, width, opacity })`로 그린다. 핀 아래에 놓인다. `LineLayer`가 `mapLines.ts`로 바뀐 선만 고친다. 가짜 지도는 `lines()`로 그린 선을 돌려준다.
+- 원은 `addCircle(가운데, 반지름 m, 모양)`으로 그린다. 선 아래에 놓이고 이벤트를 달지 않는다. `CircleLayer`가 `mapCircles.ts`로 바뀐 원만 고친다. 가짜 지도는 `circles()`로, E2E 가짜 SDK는 `[data-fake-circle]` 요소로 그린다.
 
 ## 여행 지도 화면 (`src/tripMap/`)
 
@@ -362,10 +363,12 @@ perf/
   - 보기 권한이면 가격과 메모를 입력칸이 아니라 글로 그린다.
   - 확정은 밤 체크 칸에서 고른다. 모든 밤이 기본이고, 다른 숙소가 있던 밤은 바뀐다고 알린다.
   - 밤 고르기는 표 위에 열리고 초점을 받는다. 닫으면 연 버튼으로, 확정하면 그 숙소의 줄로 초점을 돌려준다(`data-nights-opener`). Esc는 밤 고르기만 닫는다.
-  - 칸 너비와 카드 배치는 `lodging.css`가 창이 아니라 패널 너비(`@container lodging`)로 정한다. 660px보다 좁으면 카드다. 누르는 영역 44px만 `@media (max-width: 767px)`다. 카드일 때는 `display: block`이라 낭독기가 표로 읽도록 표의 `role`을 직접 적는다.
+  - 칸 너비와 카드 배치는 `lodging.css`가 창이 아니라 패널 너비(`@container lodging`)로 정한다. 740px보다 좁으면 카드다. 반경 안 장소 수 칸(결정 0080)을 더하며 660에서 올렸다. 누르는 영역 44px만 `@media (max-width: 767px)`다. 카드일 때는 `display: block`이라 낭독기가 표로 읽도록 표의 `role`을 직접 적는다.
   - `확정`과 `확정 되돌리기`는 투표 칸에 있다. 카드에서는 표 수, 투표, 아바타와 한 줄에 선다(M08). 칸 너비는 "확정 되돌리기"가 한 줄에 드는 만큼이다.
   - "숙소 링크 붙여넣기"는 붙여넣기 패널을 카테고리 숙소로 연다(`PastePanel`의 `category`).
   - "지도에 숙소만 보기"는 화면 상태다. 패널을 열면 켠다.
+  - 숙소 반경 원(결정 0080)도 화면 상태다. `lodgingViews.ts`의 `lodgingCircles`가 그릴 원을, `buildLodgingRows`의 `nearbyCount`가 원 안 확정 장소 수를 셈한다. 걸음은 `LODGING_RADII`(10·15·20분 = 직선 800m·1.2km·1.6km)이고 처음은 15분, 모두에 옅게다.
+  - 고른 숙소는 비교표 줄에서 정한다. 마우스는 올린 동안, 손가락은 누른 줄, 키보드는 초점이 든 줄이다(`onFocusRow`). 이동 시간 API는 부르지 않는다.
   - Day 탭은 `routeViews.ts`의 `dayPlan`·`planLegs`로 시작·끝 숙소와 구간 거리를 넣는다. 지도 선(`buildRouteLines`)도 같다. 시작과 끝이 같은 숙소이고 장소가 없는 Day는 끝을 넣지 않는다.
   - 지도에서 확정된 숙소는 검은 동그라미(`stay`), 후보는 검은 테두리 동그라미(`lodging`), 탈락한 숙소는 흐리게 그린다.
 - 정할 자리와 '정할 것' 목록(결정 0062)은 `decisions.ts`가 계산한다. 자리 카드와 `DecisionPanel`이 `SlotCandidates`를 함께 쓴다. 후보를 넣거나 정하는 화면은 여기 한 곳만 고친다.

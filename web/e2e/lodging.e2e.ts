@@ -109,6 +109,10 @@ test("숙소 링크를 모아 투표하고 확정하면 두 사람의 동선에 
     for (const { name } of LODGINGS) {
       await expect(lodgingRow(jimin, name)).toBeVisible();
     }
+    // 숙소 비교를 연 동안 숙소마다 걸어서 15분 반경 원을 그린다(결정 0080).
+    for (const page of [jimin, junho]) {
+      await expect(page.locator("[data-fake-circle]")).toHaveCount(4);
+    }
   });
 
   await test.step("1박 가격을 둘이 나눠 적고 서로 본다", async () => {
@@ -153,6 +157,10 @@ test("숙소 링크를 모아 투표하고 확정하면 두 사람의 동선에 
       for (const name of LOSERS) {
         await expect(lodgingRow(page, name)).toContainText("탈락");
       }
+      // 탈락한 숙소의 반경 원은 내린다. 마우스를 올린 숙소는 탈락이어도 그리므로 마우스를 표 밖으로 뺀다.
+      // 1등 카드가 사라지며 표가 올라가 마우스 밑의 줄이 바뀔 수 있다.
+      await page.mouse.move(0, 0);
+      await expect(page.locator("[data-fake-circle]")).toHaveCount(1);
 
       const day1 = await openDay(page, 1);
       await expect(day1.last()).toContainText(WINNER);
