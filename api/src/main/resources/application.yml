@@ -99,6 +99,20 @@ tripcanvas:
     cleanup-delay: 1h
     # 지운 여행의 사진 파일을 정리하는 주기. 저장소가 실패하면 이만큼 뒤에 다시 한다.
     cleanup-interval: 10m
+  place-extract:
+    # 붙여 넣은 글에서 AI로 장소 이름 뽑기(결정 0081). Anthropic Messages API를 서버에서만 부른다.
+    # 키가 비어 있으면 기능이 꺼진다. 화면은 단추를 감추고, 서버는 503 AI_DISABLED를 준다.
+    # ANTHROPIC_API_KEY가 아니라 따로 이름을 둔다. 개발자 컴퓨터에 있는 키를 모르고 쓰지 않게 한다.
+    api-key: ${PLACE_EXTRACT_API_KEY:}
+    # 가장 싼 최신 Claude다. 구조화된 출력과 effort를 받는 모델이어야 한다.
+    model: ${PLACE_EXTRACT_MODEL:claude-haiku-5-5}
+    # 테스트는 가짜 서버 주소로 바꾼다.
+    base-url: https://api.anthropic.com
+    # 한 번 부를 때 기다리는 시간. 넘으면 502 AI_UNAVAILABLE이다.
+    timeout: 20s
+    # 모든 사람을 합쳐 하루에 부르는 횟수. 넘으면 429 AI_QUOTA_EXCEEDED다. 메모리에 센다.
+    # 한 번에 많아야 입력 약 6천, 출력 약 4천 토큰이다. Haiku 5.5로 한 번에 0.3센트쯤, 하루 많아야 1달러쯤이다.
+    daily-limit: ${PLACE_EXTRACT_DAILY_LIMIT:300}
   rate-limit:
     # 호출 제한(결정 0045). 넘으면 429 TOO_MANY_REQUESTS다. person은 참여자마다, address는 접속한 주소마다 센다.
     # capacity는 한꺼번에 부를 수 있는 횟수, refill-per-minute는 1분마다 다시 채워지는 횟수다.
@@ -125,6 +139,12 @@ tripcanvas:
     invite:
       # 로그인 전이라 주소로만 센다. 한 사람이 들어올 때 두세 번 부른다.
       address: { capacity: 120, refill-per-minute: 60 }
+    place-extract:
+      # AI 장소 뽑기(결정 0081). 부를 때마다 돈이 든다. 하루 단위로 천천히 채운다.
+      # 한 사람은 처음 하루에 20번, 그 뒤로 하루 10번까지다.
+      person: { capacity: 10, refill-per-day: 10 }
+      # 한 주소는 처음 하루에 60번, 그 뒤로 하루 30번까지다.
+      address: { capacity: 30, refill-per-day: 30 }
 
 management:
   endpoints:

@@ -72,7 +72,9 @@ src/
   demo/           견본 여행(/demo). 채울 내용, 서버 대신 쓰는 것, 가짜 친구 커서
   share/          공유받기(F-11). 공유 글 읽기, 여행 고르기, 후보로 넣기
   export/         일정 내보내기(결정 0065). 글, 인쇄 모양, 캘린더 파일
+  tripCopy/       여행 복사(결정 0079). 다이얼로그, 새 여행 만들기, 넣기 전 복사본 두기
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기
+  photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기. 사진 위치 읽기와 묶기(결정 0076)
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
 e2e/
@@ -133,6 +135,7 @@ perf/
 - 핀 페이지는 `usePageConnection(문서 이름, 토큰, 기기 저장 여부)`로 따로 연결한다. 페이지를 열 때 연결하고 닫으면 버린다. 상태와 다시 시도는 여행 문서와 같다(`connectPage`).
   - 문서 이름은 `trip/links.ts`의 `pageDocumentName(여행 id, 핀 id)`로 짓는다. 핀 id가 소문자 UUID가 아니면 `null`이고, 그 핀은 페이지 열기를 보여 주지 않는다.
   - `connectDocument`의 `prepare`는 문서를 만들자마자, 기기 저장본과 서버보다 먼저 부른다. 핀 페이지는 여기서 씨앗을 넣는다(`collab/pinPage.ts`의 `seedPage`).
+- 여행 화면은 `useTripConnection`의 `prepare`로 복사해서 만든 여행의 복사본을 넣는다(`tripCopy/pendingCopy.ts`, 결정 0079).
 
 ## Yjs 로직 (`src/collab/`)
 
@@ -186,6 +189,10 @@ perf/
 - 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`만 안다(결정 0028, 0055).
   - 내용은 BlockNote가 조각 `document-store`(`pageFragment(doc)`)에 쓴다. 다른 코드는 페이지 문서에 쓰지 않는다.
   - 편집기를 붙이기 전에 `seedPage(doc)`로 씨앗을 넣는다. 빈 페이지를 둘이 따로 처음 고쳐도 글이 사라지지 않는다. 씨앗의 모양과 clientID는 바꾸지 않는다.
+- 여행 복사는 `collab/tripCopy.ts`가 한다(결정 0079).
+  - `buildTripCopy`는 지금 문서를 읽어 복사본을 **Yjs 업데이트 바이트로 한 번** 짓는다. 넣을 때는 `applyTripCopy`로 그 바이트를 넣는다. 같은 바이트라서 두 창이 함께 넣어도 한 번만 들어간다.
+  - 바이트를 다시 짓지 않는다. 다시 지으면 핀 id와 clientID가 달라져 핀이 두 벌 생긴다.
+  - 복사본에 새 값을 더하면 `readPins` 같은 읽기 함수로 거른 값만 쓴다. 표, 댓글, 가계부, 사람에게 맡긴 것, 체크는 옮기지 않는다.
 - 되돌리기는 `createTripUndo`로만 한다. 한 번에 한 단계만 꺼낸다. 효과가 없어진 단계면 `undo()`가 `false`이고 아무것도 바뀌지 않는다(결정 0017).
 
 ## 장소 검색 (`src/places/`)
@@ -234,6 +241,11 @@ perf/
 - 커서는 기기마다 그리고, 아바타는 참여자 id마다 그린다.
 - `MapCanvas`는 부모를 가득 채운다. 크기는 부모가 정한다.
 - 선은 `addLine(점들, { color, width, opacity })`로 그린다. 핀 아래에 놓인다. `LineLayer`가 `mapLines.ts`로 바뀐 선만 고친다. 가짜 지도는 `lines()`로 그린 선을 돌려준다.
+- 겹친 후보 묶기(결정 0074)는 `map/pinClusters.ts`(순수 함수), `clusterMarkers.ts`(묶음 마커), `PinLayer`의 `onOpenCluster`다.
+  - `PinView.clusterable`인 핀만 묶는다. 정하는 것은 `tripMap/pinViews.ts`의 `buildPinViews`다.
+  - 같은 확대에서는 지도를 끌어도 묶음이 같다. `PinLayer`는 확대 레벨(`getView().level`)이 바뀔 때와 핀이 바뀔 때만 다시 센다. 묶음이 그대로면 마커를 고치지 않는다.
+  - 카카오 레벨 3보다 크게 확대하면 묶지 않는다(`CLUSTER_MIN_LEVEL`).
+  - 묶음 자리는 카카오 좌표에서 나온 값이다. 그리는 데만 쓰고 문서와 접속 상태에 넣지 않는다.
 - 원은 `addCircle(가운데, 반지름 m, 모양)`으로 그린다. 선 아래에 놓이고 이벤트를 달지 않는다. `CircleLayer`가 `mapCircles.ts`로 바뀐 원만 고친다. 가짜 지도는 `circles()`로, E2E 가짜 SDK는 `[data-fake-circle]` 요소로 그린다.
 
 ## 여행 지도 화면 (`src/tripMap/`)
@@ -326,6 +338,13 @@ perf/
   - 결과가 여럿이어도 여행 지역 안에 이름이 같은 곳이 하나면 바로 고른다(`placeByName`, `row.byName`).
   - `지도에서 직접 찍기`를 고른 동안의 우클릭은 그 줄의 자리가 된다. 지도의 미리보기를 지우고 찍는다.
   - 링크 사진은 `referrerPolicy="no-referrer"`로 그린다. 원본 링크와 사진 주소는 `isWebUrl`을 지난 값만 쓴다.
+  - 견본 여행(`services.preview`가 null)이면 글 붙여넣기 자리에 쓸 수 없다고 알리고, 사진으로 넣기는 그대로 둔다.
+- 사진으로 넣기(결정 0076)는 붙여넣기 패널 아래의 `PhotoPick`, 확인은 `PhotoReviewStep`(`PhotoStep.tsx`)이다.
+  - 읽기는 `photos/photoExif.ts`의 `readPhotoFile`이다. 파일 앞 256KB만 읽는다. 사진을 서버로 보내거나 저장하지 않는다.
+  - 묶기와 거르기는 `photos/photoSpots.ts`의 `sortPhotos`, 상태는 `photos/photoReview.ts`다. 패널을 닫아도 확인 중인 줄을 지키고, 다 넣었으면(`isPhotoDone`) 다시 열 때 고르기부터 보여 준다.
+  - 넣기는 `addCandidates`로 직접 핀을 한 트랜잭션에서 쓴다. 넣지 않은 자리는 `photo:{key}` 미리보기로만 그린다.
+  - 주소는 `findAddress`로 보여 주기만 한다. 찍은 시각과 사진 수는 문서에 쓰지 않는다.
+  - 시험용 위치 든 JPEG 조각은 `src/test/exifJpeg.ts`다.
 - 왼쪽 일정 패널(결정 0070)은 1100px 이상에서 화면에 붙고, 그보다 좁으면 카드로 뜬다.
   - 붙인 너비는 `.trip-screen`의 `--dock`, 일정 패널을 피한 자리는 `--card-edge`다. 지도 위에 새로 띄우는 것은 화면이 아니라 이 값으로 자리를 잡는다. 가운데는 `calc(50% + var(--dock) / 2)`다.
   - 탭은 `TripTabs`, 탭 번호는 `tabKeys.ts`다. `ALL_TAB`은 `전체`, `CANDIDATES_TAB`은 후보다. `전체`이면 `focusDay`가 null이라 지도에 모든 선과 핀을 그린다.
@@ -344,6 +363,8 @@ perf/
   - Day를 고르면 핀도 그 Day의 것만 그린다(결정 0071). 거르는 것은 `pinViews.ts`의 `dayFilter`다. 카드를 연 핀처럼 지금 보고 있는 것은 `watchedPins`가 남긴다. 지도에 장소를 보여 주는 화면을 새로 만들면 여기에 더한다.
   - 탭을 누르면 `chooseTab`이 지도도 맞춘다. Day는 `move.toDay`, 전체는 `move.toAll`이다. `toDay`로 맞춘 자리는 카카오 좌표에서 나온 값이라 접속 상태로 보내지 않는다.
   - 이름표(`.map-pin-label`)는 늘 DOM에 있고 CSS가 감춘다. 시험에서 글이 있다고 화면에 보이는 것은 아니다.
+  - `전체`와 `후보`에서는 화면에서 겹치는 후보와 숙소 후보를 숫자 동그라미(`.map-cluster`)로 묶는다(결정 0074). 동선 번호, Day가 없는 확정 핀, 정한 숙소, `watchedPins`의 핀, 연 카드, 남이 끄는 핀, 미리보기는 묶지 않는다. 묶인 핀은 `[data-pin-id]` 요소가 없다.
+  - 묶음을 누르면 `openCluster`가 `move.toDay`로 묶인 핀이 보이게 맞춘다. 비울 자리는 `chooseTab`과 같다.
   - 목록 줄과 지도 핀은 마우스와 키보드 초점으로 잇는다(결정 0073). 올린 핀 id는 `pinLink.ts`의 `createPinLink` 저장소에만 둔다. 문서와 접속 상태에 쓰지 않는다.
     - `TripMapScreen`은 이 값을 구독하지 않는다. `PinLayer`의 `linked`가 핀 요소에 `map-pin--linked`만 붙이고, 줄은 `LinkedRow`가 `PinLinkContext`로 구독해 `data-linked`를 붙인다.
     - 지도 핀을 가리키는 목록 줄은 `li` 대신 `LinkedRow`로 그린다. 새 목록을 만들면 여기에 더한다.
@@ -401,6 +422,16 @@ perf/
 - 투표 단추는 `VoteButton` 하나를 쓴다. 후보 목록, 핀 카드, 숙소 비교가 같은 모양이다.
 - 사람이 쓴 이름과 단추가 한 줄에 서면 `row spread head-row`를 쓴다. 띄어쓰기 없는 긴 이름은 줄을 바꾸고 단추를 밀어내지 않는다.
 - 지도 위에 뜬 것은 서로 덮지 않는다. 띠가 떠 있는 동안 오른쪽 패널이 내려가고(`--push-banner`, `--push-bar`), 여행 카드와 패널은 아래 툴바 위에서 끝난다.
+
+## 여행 복사 (`src/tripCopy/`)
+
+자세한 이유는 결정 0079에 있다.
+
+- 여행 설정(만든 사람)과 내 여행 목록 카드 아래의 `복사해서 새 여행`이 `CopyTripDialog`를 연다. 폼은 `TripForm`이다.
+- 복사할 문서는 서버와 맞춘 뒤에만 쓴다(`CopySource`). 여행 화면은 `everSynced`, 내 여행 목록은 `ListCopyDialog`가 그 여행에 따로 연결해 본다.
+- `copyTrip`이 복사할 여행을 다시 받고(`loadSourceTrip`), 새 여행을 만들고, 새 토큰의 참여자 id로 복사본을 지어 `tripcanvas.copy.{새 여행 id}`에 둔다. 그다음 새 여행으로 간다. 옛 문서의 Day는 다시 받은 기간으로 나눈다.
+- `TripView`가 문서를 만들자마자 둔 복사본을 넣고(`applyPendingCopy`), 서버가 받았으면(`synced`이고 `hasUnsent()`가 거짓) 지운다. `localLoaded`로는 지우지 않는다. 여행을 지우면 키도 지운다.
+- 견본 여행에는 만든 사람 도구(`OwnerTools`)가 없어서 복사 단추가 없다.
 
 ## 공유받기 (`src/share/`)
 

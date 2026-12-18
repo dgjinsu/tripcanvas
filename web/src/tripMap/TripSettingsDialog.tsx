@@ -11,6 +11,7 @@ import {
   sameTripValues,
   type TripFormValues,
 } from "../trip/tripForm";
+import { CopyTripDialog, type CopySource } from "../tripCopy/CopyTripDialog";
 import { describeImpact, type PeriodImpact } from "./periodEdit";
 import { InviteLinkRow, MemberList } from "./TripSharing";
 import { inviteCodeOf, ROLE_LABELS, type OwnerTools } from "./tripManage";
@@ -21,7 +22,7 @@ const ROLES: Role[] = ["EDIT", "VIEW"];
 /**
  * 여행 설정(시안 W43, 결정 0036).
  * 편집 권한이면 기본 정보(제목, 기간, 지역)를 고친다(결정 0033).
- * 만든 사람에게는 참여자, 링크 관리, 여행 지우기가 더 있다.
+ * 만든 사람에게는 참여자, 링크 관리, 복사해서 새 여행(결정 0079), 여행 지우기가 더 있다.
  */
 export function TripSettingsDialog({
   trip,
@@ -31,6 +32,7 @@ export function TripSettingsDialog({
   onSave,
   impactOf,
   owner,
+  copySource = { status: "loading" },
   onClose,
 }: {
   trip: Trip;
@@ -41,8 +43,21 @@ export function TripSettingsDialog({
   onSave?: (values: TripFormValues) => Promise<void>;
   impactOf?: (values: TripFormValues) => PeriodImpact | null;
   owner: OwnerTools | null;
+  /** 복사할 여행 문서. 만든 사람에게만 쓴다 */
+  copySource?: CopySource;
   onClose: () => void;
 }) {
+  const [copying, setCopying] = useState(false);
+  if (owner && copying) {
+    return (
+      <CopyTripDialog
+        trip={trip}
+        source={copySource}
+        onClose={onClose}
+        onCopy={owner.copyTrip}
+      />
+    );
+  }
   return (
     <Dialog
       title="여행 설정"
@@ -70,6 +85,21 @@ export function TripSettingsDialog({
             />
           </section>
           <LinkSection owner={owner} />
+          <section className="dialog-section" aria-label="복사">
+            <div className="row spread">
+              <span>
+                장소와 동선을 그대로 두고 새 여행을 만들어요. 표와 댓글은 옮기지
+                않아요.
+              </span>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setCopying(true)}
+              >
+                복사해서 새 여행
+              </button>
+            </div>
+          </section>
           <DangerSection tripTitle={trip.title} owner={owner} />
         </>
       )}

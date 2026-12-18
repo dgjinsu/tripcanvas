@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
+import type * as Y from "yjs";
 import { realtimeUrl } from "../trip/links";
 import {
   connectTrip,
@@ -18,6 +19,7 @@ export interface TripConnectionHandle {
  * 토큰이 바뀌면 부르는 쪽이 `key`로 컴포넌트를 새로 만들어 상태를 처음부터 센다.
  * `persistLocally`는 편집 권한일 때만 true로 준다.
  * `waitForLocal`은 서버가 내 변경을 받았는지 알아야 하는 화면(공유받기)만 true로 준다.
+ * `prepare`는 문서를 만들자마자, 기기 저장본과 서버보다 먼저 부른다. 여행 화면은 둔 복사본을 넣는다(결정 0079).
  */
 export function useTripConnection(
   tripId: string,
@@ -25,12 +27,14 @@ export function useTripConnection(
   persistLocally: boolean,
   onRejected: () => void,
   waitForLocal = false,
+  prepare?: (doc: Y.Doc) => void,
 ): TripConnectionHandle {
   const [handle, setHandle] = useState<TripConnectionHandle>({
     state: INITIAL_CONNECTION_STATE,
     connection: null,
   });
   const handleRejected = useEffectEvent(onRejected);
+  const prepareDoc = useEffectEvent((doc: Y.Doc) => prepare?.(doc));
 
   useEffect(() => {
     const connection = connectTrip({
@@ -39,6 +43,7 @@ export function useTripConnection(
       url: realtimeUrl(window.location),
       persistLocally,
       ...(waitForLocal ? { waitForLocal } : {}),
+      prepare: (doc) => prepareDoc(doc),
     });
     let active = true;
     const publish = (state: ConnectionState) => {

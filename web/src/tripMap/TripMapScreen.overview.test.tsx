@@ -269,3 +269,42 @@ describe("전체 일정 (결정 0070)", () => {
     expect(screen.queryByRole("tab", { name: "전체" })).toBeNull();
   });
 });
+
+describe("겹친 후보 묶기 (결정 0074)", () => {
+  const cluster = () =>
+    screen.queryByRole("button", { name: /^가까운 장소 \d+곳/ });
+
+  it("전체 탭에서 가까운 후보를 묶고, 누르면 묶인 핀이 보이게 맞춘다. Day를 고르면 묶지 않는다", async () => {
+    const { map } = await open((doc) => {
+      const ctx = { ...CTX, now: () => 1 };
+      createDroppedPin(
+        doc,
+        { position: { lat: 35, lng: 129 }, name: "가" },
+        ctx,
+      );
+      createDroppedPin(
+        doc,
+        { position: { lat: 35.01, lng: 129 }, name: "나" },
+        ctx,
+      );
+      addStop(doc, "부산역", 1, 1);
+    });
+    expect(selectedTab()).toBe("전체");
+    expect(cluster()?.textContent).toBe("2");
+    // 동선 번호는 묶지 않는다.
+    expect(document.querySelector('[aria-label="부산역"]')).not.toBeNull();
+    expect(document.querySelector('[aria-label="가"]')).toBeNull();
+
+    map.fitBounds.mockClear();
+    await userEvent.click(cluster()!);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    const [fitted] = map.fitBounds.mock.calls[0]!;
+    expect([...fitted].sort((a, b) => a.lat - b.lat)).toEqual([
+      { lat: 35, lng: 129 },
+      { lat: 35.01, lng: 129 },
+    ]);
+
+    await userEvent.click(screen.getByRole("tab", { name: /^Day 1/ }));
+    expect(cluster()).toBeNull();
+  });
+});
