@@ -38,7 +38,11 @@ export async function installProbe(
     window.__perf = probe;
 
     const countPins = () => {
-      const count = document.getElementsByClassName("map-pin").length;
+      // 묶인 후보(결정 0074)는 묶음의 숫자로 센다.
+      let count = document.getElementsByClassName("map-pin").length;
+      for (const cluster of document.getElementsByClassName("map-cluster")) {
+        count += Number(cluster.textContent) || 0;
+      }
       if (count > 0) {
         probe.open.firstPin ??= performance.now();
       }

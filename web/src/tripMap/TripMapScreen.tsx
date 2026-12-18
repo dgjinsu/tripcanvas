@@ -74,6 +74,7 @@ import type { CircleView } from "../map/mapCircles";
 import { LineLayer } from "../map/LineLayer";
 import { MapCanvas } from "../map/MapCanvas";
 import { PinLayer } from "../map/PinLayer";
+import type { PinCluster } from "../map/pinClusters";
 import { loadKakaoMap } from "../map/kakaoMapView";
 import {
   sameView,
@@ -1477,6 +1478,18 @@ export function TripMapScreen({
         : besideCard(cardRef.current, map.container),
     );
   };
+  // 묶음을 누르면 묶인 핀이 모두 보이게 확대한다(결정 0074). 맞춘 자리는 카카오 좌표에서 나와 보내지 않는다.
+  const openCluster = (cluster: PinCluster) => {
+    if (!map) {
+      return;
+    }
+    moveMap.toDay(
+      cluster.positions,
+      mobile
+        ? sheetFitPadding(sheet, window.innerHeight)
+        : besideCard(cardRef.current, map.container),
+    );
+  };
   const focusSearch = () => {
     if (mobile) {
       setSearchOpen(true);
@@ -1711,6 +1724,7 @@ export function TripMapScreen({
               <PinLayer
                 map={view}
                 pins={views}
+                onOpenCluster={focusDay === null ? openCluster : undefined}
                 linked={pinLink}
                 onSelect={(id) => {
                   if (!isPreviewPinId(id) && id !== CENTER_PIN_ID) {

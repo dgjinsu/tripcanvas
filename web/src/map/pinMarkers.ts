@@ -52,6 +52,8 @@ export interface PinLayerCallbacks {
 
 export interface PinLayer {
   update(pins: readonly PinView[]): void;
+  /** 누르고 있는 핀. 아직 끌기로 정해지지 않았어도 준다. 없으면 null */
+  pressedId(): string | null;
   /**
    * 목록에서 이어 보이는 핀. 이름표를 띄우고 다른 핀 위로 올린다(결정 0073).
    * 뷰 모델을 다시 만들지 않고 요소의 클래스만 바꾼다. 없는 핀이면 그 핀이 생길 때 붙인다.
@@ -341,6 +343,7 @@ export function createPinLayer(
       }
     },
 
+    pressedId: () => drag?.id ?? null,
     setLinked(id) {
       if (id === linked) {
         return;
