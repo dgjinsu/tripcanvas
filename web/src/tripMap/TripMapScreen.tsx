@@ -68,6 +68,7 @@ import type { TripFormValues } from "../trip/tripForm";
 import { periodImpact } from "./periodEdit";
 import { ALL_TAB, CANDIDATES_TAB, shownTab, tripTabNumbers } from "./tabKeys";
 import { ExportDialog } from "../export/ExportDialog";
+import { RecapDialog } from "../recap/RecapDialog";
 import { isLatLng, type LatLng } from "../geo/latLng";
 import { LineLayer } from "../map/LineLayer";
 import { MapCanvas } from "../map/MapCanvas";
@@ -247,6 +248,8 @@ type Panel =
   | { type: "settings" }
   /** 일정 내보내기 다이얼로그(결정 0065) */
   | { type: "export" }
+  /** 여행 기록 다이얼로그(결정 0082) */
+  | { type: "recap" }
   /** 숙소 비교에서 열면 줄마다 처음 고를 카테고리가 숙소다 */
   | { type: "paste"; category?: Category }
   | { type: "lodging" }
@@ -1553,6 +1556,7 @@ export function TripMapScreen({
       trip={trip}
       status={!mobile && <ConnectionBadge state={state} />}
       onExport={() => setPanel({ type: "export" })}
+      onRecap={() => setPanel({ type: "recap" })}
       {...((canEdit && onSaveTrip) || owner
         ? { onOpenSettings: () => setPanel({ type: "settings" }) }
         : {})}
@@ -2011,6 +2015,21 @@ export function TripMapScreen({
           route={route}
           lodging={lodging}
           dayStarts={dayStarts}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel?.type === "recap" && (
+        <RecapDialog
+          ready={docReady}
+          trip={trip}
+          pins={pins}
+          route={route}
+          lodging={lodging}
+          dayStarts={dayStarts}
+          participants={participants}
+          owner={owner !== null}
+          photosSource={services.recapPhotos}
+          linkApi={services.recapLink}
           onClose={() => setPanel(null)}
         />
       )}

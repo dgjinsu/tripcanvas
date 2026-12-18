@@ -30,3 +30,8 @@ const PIN_ID_PATTERN =
 export function pageDocumentName(tripId: string, pinId: string): string | null {
   return PIN_ID_PATTERN.test(pinId) ? `page:${tripId}:${pinId}` : null;
 }
+
+/** 여행 기록 링크(결정 0082). 로그인 없이 연다 */
+export function recapLink(origin: string, token: string): string {
+  return `${origin}/recap/${encodeURIComponent(token)}`;
+}

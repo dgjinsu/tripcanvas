@@ -114,5 +114,8 @@ export function createDemoServices(): TripServices {
     travelTime: null,
     pages: false,
     openStorage: () => storage,
+    // 핀 페이지가 없어서 사진도 없다. 기록은 미리 보기만 하고 링크를 만들지 않는다(결정 0082).
+    recapPhotos: null,
+    recapLink: null,
   };
 }

@@ -1,11 +1,17 @@
 // 여행 지도 화면이 바깥에 맡기는 일을 한 묶음으로 모은다(결정 0068).
 // 진짜 여행은 API 서버와 이 기기의 저장소를 쓴다. 견본 여행은 demo/demoServices.ts로 통째로 바꿔 끼운다.
 import {
+  closeRecap,
+  fetchPhoto,
+  getRecapState,
   nearestStation,
   previewCandidates,
+  publishRecap,
   travelTime,
   type NearestStation,
   type PastedCandidate,
+  type RecapContent,
+  type RecapState,
 } from "../api/endpoints";
 import type { KeyValueStorage } from "../auth/tokenStorage";
 import type { LatLng } from "../geo/latLng";
@@ -14,7 +20,28 @@ import {
   PLACE_SEARCH_ATTRIBUTION,
   type PlaceSearch,
 } from "../places/placeSearch";
+import {
+  findPagePhotos,
+  type PagePhotoResult,
+} from "../realtime/pagePhotoFinder";
 import type { FetchTravelTime } from "./travelTimeStore";
+
+/** 여행 기록에 고를 사진(결정 0082). 핀 페이지에서 찾고, 고르는 동안 작게 보여 줄 사진을 받는다 */
+export interface RecapPhotoSource {
+  /** 핀 id → 그 페이지에 올린 이 여행의 사진 id. 읽지 못한 페이지는 `failed`에 있다. `signal`로 멈춘다 */
+  find: (
+    pinIds: readonly string[],
+    signal: AbortSignal,
+  ) => Promise<PagePhotoResult>;
+  load: (photoId: string) => Promise<Blob>;
+}
+
+/** 여행 기록의 링크. 만든 사람의 세션으로 부른다(결정 0082) */
+export interface RecapLinkApi {
+  state: () => Promise<RecapState>;
+  publish: (content: RecapContent) => Promise<RecapState>;
+  close: () => Promise<void>;
+}
 
 export interface TripServices {
   /** 장소 검색과 좌표의 주소 */
@@ -30,6 +57,10 @@ export interface TripServices {
   pages: boolean;
   /** 읽은 댓글과 다녀온 곳을 적는 이 기기의 저장소. 꺼내기만 해도 던질 수 있다 */
   openStorage: () => KeyValueStorage;
+  /** 여행 기록의 사진. null이면 사진 없이 미리 본다 */
+  recapPhotos: RecapPhotoSource | null;
+  /** 여행 기록의 링크. 만든 사람에게만 쓴다. null이면 미리 보기만 한다 */
+  recapLink: RecapLinkApi | null;
 }
 
 /** 진짜 여행이 쓰는 것. 참여자 토큰으로 API 서버를 부른다 */
@@ -42,5 +73,16 @@ export function createApiServices(tripId: string, token: string): TripServices {
     travelTime: (mode, from, to) => travelTime(token, mode, from, to),
     pages: true,
     openStorage: () => localStorage,
+    recapPhotos: {
+      find: (pinIds, signal) =>
+        findPagePhotos(pinIds, { tripId, token, signal }),
+      load: (photoId) =>
+        fetchPhoto(token, `/api/trips/${tripId}/photos/${photoId}`),
+    },
+    recapLink: {
+      state: () => getRecapState(tripId),
+      publish: (content) => publishRecap(tripId, content),
+      close: () => closeRecap(tripId),
+    },
   };
 }

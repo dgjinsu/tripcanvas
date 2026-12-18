@@ -1,0 +1,289 @@
+/* 여행 기록(결정 0082). 링크로 여는 페이지와 다이얼로그의 미리 보기가 함께 쓴다 */
+
+.recap {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.recap-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.recap-kicker {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.recap-title {
+  font-size: 24px;
+  line-height: 1.3;
+}
+
+.recap[data-embedded] .recap-title {
+  font-size: 18px;
+}
+
+.recap-period,
+.recap-people {
+  color: var(--text-sub);
+  font-size: 14px;
+}
+
+.recap-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.recap-map {
+  height: 320px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--field);
+}
+
+.recap[data-embedded] .recap-map {
+  height: 240px;
+}
+
+.recap-map-marker {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  font:
+    700 12px/1 "Noto Sans KR",
+    system-ui,
+    sans-serif;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+}
+
+.recap-day {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 12px;
+  border-left: 4px solid var(--day, var(--accent));
+}
+
+.recap-day-title {
+  font-size: 16px;
+}
+
+.recap-stops {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recap-stop {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.recap-num {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--day, var(--accent));
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.recap-stop-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.recap-stop-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.recap-time {
+  color: var(--text-sub);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.recap-memo {
+  color: var(--text-sub);
+  white-space: pre-line;
+}
+
+.recap-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.recap-photos img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--field);
+}
+
+.recap-night {
+  color: var(--text-sub);
+}
+
+/* 링크로 여는 페이지 */
+
+.recap-main {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+}
+
+.recap-gone {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 40px 0;
+}
+
+.recap-gone h1 {
+  font-size: 20px;
+}
+
+.recap-foot {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+/* 다이얼로그 */
+
+.recap-dialog {
+  width: min(720px, 100%);
+}
+
+.recap-link {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recap-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.recap-link-row .input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.recap-confirm {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.recap-check {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.recap-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.recap-pick-name {
+  font-weight: 600;
+}
+
+.recap-pick-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.recap-thumb {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 64px;
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--field);
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.recap-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.recap-thumb[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.recap-thumb[aria-pressed="false"] img {
+  opacity: 0.55;
+}
+
+.recap-thumb:disabled {
+  cursor: not-allowed;
+}
+
+.recap-preview {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+@media (max-width: 767px) {
+  .recap-title {
+    font-size: 20px;
+  }
+
+  .recap-map {
+    height: 240px;
+  }
+
+  .recap-link-row .btn,
+  .recap-thumb {
+    min-height: 44px;
+  }
+}

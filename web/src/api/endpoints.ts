@@ -402,3 +402,88 @@ export function uploadPhoto(
 export function fetchPhoto(token: string, url: string): Promise<Blob> {
   return apiGetBlob(url, token);
 }
+
+// --- 여행 기록(결정 0082) ---
+
+/** 기록의 한 곳. 사람이 쓴 이름과 찾은 말, 사람이 찍은 좌표, 카카오 장소 id만 든다(결정 0007) */
+export interface RecapPlace {
+  name: string;
+  kakaoPlaceId: string | null;
+  lat: number | null;
+  lng: number | null;
+}
+
+export interface RecapStop extends RecapPlace {
+  /** 사람이 적은 방문 시각. "08:30" */
+  visit: string | null;
+  memo: string | null;
+  /** 이 곳의 핀 페이지에서 고른 사진 */
+  photoIds: string[];
+}
+
+export interface RecapDay {
+  number: number;
+  stops: RecapStop[];
+  /** 그날 밤 묵은 곳 */
+  night: RecapPlace | null;
+}
+
+/** 브라우저가 여행 문서로 만들어 올리는 기록의 내용 */
+export interface RecapContent {
+  days: RecapDay[];
+  /** 만든 사람이 넣기로 했을 때만 있다 */
+  people: string[] | null;
+}
+
+/** 링크로 여는 기록. 제목과 기간은 지금의 여행 값이다 */
+export interface PublicRecap extends RecapContent {
+  title: string;
+  startDate: string;
+  endDate: string;
+  region: string;
+  updatedAt: string;
+}
+
+/** 만든 사람이 보는 기록의 상태. 꺼져 있으면 token이 null이다 */
+export interface RecapState {
+  token: string | null;
+  updatedAt: string | null;
+  photoIds: string[];
+}
+
+/** 내 여행의 기록 상태. 만든 사람의 세션으로 부른다 */
+export function getRecapState(tripId: string): Promise<RecapState> {
+  return apiRequest<RecapState>("GET", path("trips", tripId, "recap"), {
+    auth: session,
+  });
+}
+
+/** 기록을 올린다. 꺼져 있었으면 새 링크로 켠다. 켜져 있으면 링크는 그대로다 */
+export function publishRecap(
+  tripId: string,
+  content: RecapContent,
+): Promise<RecapState> {
+  return apiRequest<RecapState>("PUT", path("trips", tripId, "recap"), {
+    auth: session,
+    body: content,
+  });
+}
+
+/** 기록 링크를 끈다. 바로 막힌다. 다시 켜면 새 링크다 */
+export function closeRecap(tripId: string): Promise<void> {
+  return apiRequest<void>("DELETE", path("trips", tripId, "recap"), {
+    auth: session,
+  });
+}
+
+/** 링크로 기록을 연다. 로그인하지 않는다 */
+export function getPublicRecap(token: string): Promise<PublicRecap> {
+  return apiRequest<PublicRecap>("GET", path("recaps", token), {
+    auth: { type: "none" },
+  });
+}
+
+/** 링크로 여는 기록의 사진 주소. 기록에 고른 사진만 받을 수 있다 */
+export function recapPhotoUrl(token: string, photoId: string): string {
+  return path("recaps", token, "photos", photoId);
+}

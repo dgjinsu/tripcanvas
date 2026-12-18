@@ -172,6 +172,24 @@ describe("견본 여행", () => {
     expect(screen.getByRole("button", { name: "지도 보기" })).toBeTruthy();
   });
 
+  it("여행 기록은 사진과 링크 없이 미리 보기만 한다", async () => {
+    await open();
+    await click("여행 기록");
+    const dialog = screen.getByRole("dialog", { name: "여행 기록" });
+    expect(
+      within(dialog).getByText(/견본 여행은 링크를 만들지 않아요/),
+    ).toBeTruthy();
+    expect(
+      within(dialog).getByText("견본 여행에는 사진이 없어요."),
+    ).toBeTruthy();
+    expect(
+      within(dialog).queryByRole("button", { name: "링크 만들기" }),
+    ).toBeNull();
+    expect(within(dialog).getAllByText("감천문화마을").length).toBeGreaterThan(
+      0,
+    );
+  });
+
   it("휴대폰에서도 열린다", async () => {
     await open({ phone: true });
     await click("숙소");
