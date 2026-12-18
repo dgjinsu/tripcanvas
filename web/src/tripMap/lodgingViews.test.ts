@@ -5,9 +5,15 @@ import type { Voter } from "../collab/votes";
 import { distanceMeters } from "../geo/distance";
 import {
   buildLodgingRows,
+  DEFAULT_LODGING_RADIUS,
+  FAINT_RADIUS_STYLE,
+  FOCUS_RADIUS_STYLE,
+  lodgingCircles,
   lodgingPick,
+  radiusMeters,
   routeCenter,
   sortLodgingRows,
+  type LodgingRow,
 } from "./lodgingViews";
 
 const pin = (id: string, extra: Partial<DroppedPin> = {}): DroppedPin => ({
@@ -113,5 +119,111 @@ describe("비교표 줄", () => {
     );
     expect(lodgingPick(tied)).toMatchObject({ kind: "tie" });
     expect(lodgingPick(rows.map((r) => ({ ...r, voters: [] })))).toBeNull();
+  });
+});
+
+describe("숙소 반경", () => {
+  // 위도 0.001도는 약 111m다.
+  const lodgingAt = { lat: 35.15, lng: 129.1 };
+  const place = (id: string, dLat: number, extra: Partial<DroppedPin> = {}) =>
+    pin(id, {
+      category: "sight",
+      confirmed,
+      position: { lat: lodgingAt.lat + dLat, lng: lodgingAt.lng },
+      ...extra,
+    });
+  const pins: Pin[] = [
+    pin("stay", { position: lodgingAt }),
+    pin("lost", { position: null }),
+    place("p500", 0.0045),
+    place("p1000", -0.009),
+    place("p1400", 0.0126),
+    place("p3000", 0.027),
+    // 확정이 아닌 장소, 위치를 모르는 장소, 다른 숙소는 세지 않는다.
+    place("candidate", 0.001, { confirmed: undefined }),
+    place("nowhere", 0, { position: null }),
+    pin("other-stay", { position: { lat: 35.151, lng: 129.1 } }),
+  ];
+  const rowsFor = (minutes: 10 | 15 | 20) =>
+    buildLodgingRows({
+      pins,
+      places: new Map(),
+      votes: new Map(),
+      states: new Map(),
+      center: null,
+      radius: radiusMeters(minutes),
+    });
+
+  it("걸어서 10·15·20분은 직선 800m·1.2km·1.6km다", () => {
+    expect([10, 15, 20].map((m) => radiusMeters(m as 10 | 15 | 20))).toEqual([
+      800, 1200, 1600,
+    ]);
+    expect(DEFAULT_LODGING_RADIUS).toEqual({
+      on: true,
+      minutes: 15,
+      show: "all",
+    });
+  });
+
+  it("반경 안에 드는 확정 장소만 센다", () => {
+    expect(rowsFor(10)[0]?.nearbyCount).toBe(1);
+    expect(rowsFor(15)[0]?.nearbyCount).toBe(2);
+    expect(rowsFor(20)[0]?.nearbyCount).toBe(3);
+  });
+
+  it("숙소 위치를 모르거나 확정한 장소가 없으면 세지 않는다", () => {
+    expect(rowsFor(15)[1]?.nearbyCount).toBeNull();
+    const [row] = buildLodgingRows({
+      pins: [pin("stay")],
+      places: new Map(),
+      votes: new Map(),
+      states: new Map(),
+      center: null,
+    });
+    expect(row?.nearbyCount).toBeNull();
+  });
+
+  describe("지도 원", () => {
+    const row = (id: string, extra: Partial<LodgingRow> = {}): LodgingRow => ({
+      ...rowsFor(15)[0]!,
+      id,
+      ...extra,
+    });
+    const rows = [
+      row("a"),
+      row("b", { position: { lat: 35.2, lng: 129.2 } }),
+      row("out", { state: { status: "rejected" } }),
+      row("lost", { position: null }),
+    ];
+
+    it("모두면 위치를 아는 숙소에 옅게 그리고 탈락은 뺀다. 고른 숙소는 진하다", () => {
+      const circles = lodgingCircles(rows, DEFAULT_LODGING_RADIUS, "b");
+      expect(circles.map((c) => [c.id, c.radius, c.style])).toEqual([
+        ["a", 1200, FAINT_RADIUS_STYLE],
+        ["b", 1200, FOCUS_RADIUS_STYLE],
+      ]);
+      expect(circles[1]?.center).toEqual({ lat: 35.2, lng: 129.2 });
+    });
+
+    it("탈락한 숙소도 고르면 그린다", () => {
+      const ids = lodgingCircles(rows, DEFAULT_LODGING_RADIUS, "out").map(
+        (c) => c.id,
+      );
+      expect(ids).toEqual(["a", "b", "out"]);
+    });
+
+    it("고른 숙소만이면 그 숙소 하나만, 고른 것이 없으면 그리지 않는다", () => {
+      const one = { ...DEFAULT_LODGING_RADIUS, show: "one" as const };
+      expect(lodgingCircles(rows, one, "a").map((c) => c.id)).toEqual(["a"]);
+      expect(lodgingCircles(rows, one, null)).toEqual([]);
+      expect(lodgingCircles(rows, one, "lost")).toEqual([]);
+    });
+
+    it("끄면 그리지 않고, 걸음을 바꾸면 반지름이 바뀐다", () => {
+      const off = { ...DEFAULT_LODGING_RADIUS, on: false };
+      expect(lodgingCircles(rows, off, "a")).toEqual([]);
+      const far = { ...DEFAULT_LODGING_RADIUS, minutes: 20 as const };
+      expect(lodgingCircles(rows, far, null)[0]?.radius).toBe(1600);
+    });
   });
 });

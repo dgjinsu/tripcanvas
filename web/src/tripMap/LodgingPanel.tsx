@@ -10,9 +10,13 @@ import { formatDateRange, nightText, type TripDay } from "../trip/days";
 import { formatWon, parseWon } from "../trip/price";
 import { CommentCountText } from "./CommentCountText";
 import {
+  LODGING_RADII,
   LODGING_SORTS,
   lodgingPick,
+  RADIUS_SHOWS,
+  radiusMeters,
   sortLodgingRows,
+  type LodgingRadius,
   type LodgingRow,
   type LodgingSort,
 } from "./lodgingViews";
@@ -42,8 +46,11 @@ export function LodgingPanel({
   canEdit,
   hasCenter,
   onlyLodging,
+  radius,
   findStation,
   onOnlyLodging,
+  onRadius,
+  onFocusRow,
   onPaste,
   onSelect,
   onRetry,
@@ -66,9 +73,14 @@ export function LodgingPanel({
   /** 확정한 장소가 있어 동선 중심을 셀 수 있는지 */
   hasCenter: boolean;
   onlyLodging: boolean;
+  /** 지도의 숙소 반경 원. 화면 상태다(결정 0080) */
+  radius: LodgingRadius;
   /** 렌더마다 같은 함수여야 한다. 바뀌면 가까운 역을 다시 찾는다 */
   findStation: (latlng: LatLng) => Promise<NearestStation>;
   onOnlyLodging: (on: boolean) => void;
+  onRadius: (next: LodgingRadius) => void;
+  /** 마우스를 올리거나 초점이 들어간 숙소. 지도에서 그 숙소의 원을 진하게 그린다 */
+  onFocusRow: (pinId: string | null) => void;
   onPaste: () => void;
   onSelect: (pinId: string) => void;
   onRetry: (row: LodgingRow) => void;
@@ -97,6 +109,7 @@ export function LodgingPanel({
     // 남이 그 숙소를 지웠다. 되돌려 돌아와도 다시 열지 않는다. 쓰던 칸에서 초점을 뺏지 않으려고다.
     setConfirming(null);
   }
+  const radiusText = `걸어서 ${radius.minutes}분 안`;
   // 이미 정한 숙소가 있으면 그 숙소가 표가 더 많을 수 있다. 남은 후보끼리의 순위라고 적는다.
   const amongRest = lodging.nights.size > 0 ? "남은 후보 중에서는 " : "";
 
@@ -170,6 +183,8 @@ export function LodgingPanel({
           </div>
         </div>
       )}
+
+      {rows.length > 0 && <RadiusTools radius={radius} onRadius={onRadius} />}
 
       {nights.length > 0 && (
         <ul className="lodging-nights" aria-label="밤마다 정한 숙소">
@@ -285,6 +300,9 @@ export function LodgingPanel({
                 동선 중심까지
               </th>
               <th role="columnheader" scope="col">
+                {radiusText}
+              </th>
+              <th role="columnheader" scope="col">
                 가까운 역
               </th>
               <th role="columnheader" scope="col">
@@ -302,6 +320,8 @@ export function LodgingPanel({
                 row={row}
                 station={stations.get(row)}
                 hasCenter={hasCenter}
+                radiusText={radiusText}
+                onFocusRow={onFocusRow}
                 participants={participants}
                 meId={meId}
                 canEdit={canEdit}
@@ -323,10 +343,70 @@ export function LodgingPanel({
         <p className="faint">
           가격은 날짜마다 바뀌어서 직접 적어요.
           {canEdit && " 칸을 누르면 바로 고칠 수 있어요."} 거리는 동선
-          중심(확정한 장소들의 가운데)까지 직선 거리예요.
+          중심(확정한 장소들의 가운데)까지 직선 거리예요. &ldquo;걸어서{" "}
+          {radius.minutes}분&rdquo;은 직선{" "}
+          {formatKm(radiusMeters(radius.minutes))}로 어림한 값이라 실제로 걷는
+          시간과 다를 수 있어요.
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * 지도의 숙소 반경 원을 켜고 끄고, 걸음과 그릴 숙소를 고른다(결정 0080).
+ * 직선 거리라 이동 시간 API는 부르지 않는다.
+ */
+function RadiusTools({
+  radius,
+  onRadius,
+}: {
+  radius: LodgingRadius;
+  onRadius: (next: LodgingRadius) => void;
+}) {
+  return (
+    <div className="lodging-radius">
+      <button
+        type="button"
+        className="btn small lodging-radius-toggle"
+        aria-pressed={radius.on}
+        onClick={() => onRadius({ ...radius, on: !radius.on })}
+      >
+        지도에 반경 원
+      </button>
+      <div className="lodging-sorts" role="group" aria-label="반경">
+        {LODGING_RADII.map((option) => (
+          <button
+            key={option.minutes}
+            type="button"
+            className="lodging-sort"
+            aria-pressed={radius.minutes === option.minutes}
+            onClick={() => onRadius({ ...radius, minutes: option.minutes })}
+          >
+            걸어서 {option.minutes}분
+          </button>
+        ))}
+      </div>
+      {radius.on && (
+        <div
+          className="lodging-sorts lodging-radius-show"
+          role="group"
+          aria-label="원을 그릴 숙소"
+        >
+          {RADIUS_SHOWS.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              className="lodging-sort"
+              aria-pressed={radius.show === option.key}
+              onClick={() => onRadius({ ...radius, show: option.key })}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -423,6 +503,8 @@ function LodgingTableRow({
   row,
   station,
   hasCenter,
+  radiusText,
+  onFocusRow,
   participants,
   meId,
   canEdit,
@@ -439,6 +521,8 @@ function LodgingTableRow({
   row: LodgingRow;
   station: StationLookup | null;
   hasCenter: boolean;
+  radiusText: string;
+  onFocusRow: (pinId: string | null) => void;
   participants: readonly Participant[];
   meId: string;
   canEdit: boolean;
@@ -459,7 +543,32 @@ function LodgingTableRow({
   const rejected = state.status === "rejected";
   const confirmText = state.status === "confirmed" ? "밤 더 고르기" : "확정";
   return (
-    <tr role="row" className={rejected ? "lodging-rejected" : undefined}>
+    <tr
+      role="row"
+      className={rejected ? "lodging-rejected" : undefined}
+      // 마우스는 올린 동안, 손가락은 누른 숙소를 다른 숙소를 누를 때까지 고른다. 키보드는 초점이 든 줄이다.
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") {
+          onFocusRow(row.id);
+        }
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === "mouse") {
+          onFocusRow(null);
+        }
+      }}
+      onPointerDown={(event) => {
+        if (event.pointerType !== "mouse") {
+          onFocusRow(row.id);
+        }
+      }}
+      onFocus={() => onFocusRow(row.id)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          onFocusRow(null);
+        }
+      }}
+    >
       <th role="rowheader" scope="row">
         <div className="lodging-name">
           <LodgingPhoto key={row.imageUrl} url={row.imageUrl} />
@@ -530,6 +639,15 @@ function LodgingTableRow({
         ) : (
           <span className="faint">
             {hasCenter ? "위치를 몰라요" : "확정한 장소가 없어요"}
+          </span>
+        )}
+      </td>
+      <td role="cell" data-label={radiusText}>
+        {row.nearbyCount !== null ? (
+          <span>확정 {row.nearbyCount}곳</span>
+        ) : (
+          <span className="faint">
+            {!hasCenter ? "확정한 장소가 없어요" : "위치를 몰라요"}
           </span>
         )}
       </td>
