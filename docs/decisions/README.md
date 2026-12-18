@@ -78,6 +78,7 @@
 | [0073](0073-list-row-links-map-pin.md) | 목록 줄과 지도 핀을 마우스와 누르기로 잇는다 | 2026-12-18 |
 | [0074](0074-cluster-overlapping-candidates.md) | `전체`와 `후보`에서 겹치는 후보 핀을 숫자 하나로 묶는다 | 2026-12-18 |
 | [0075](0075-comment-mentions-inside-text.md) | 댓글에서 부른 사람은 글 안에 참여자 id로 담고, 이름은 그릴 때 찾는다 | 2026-12-18 |
+| [0076](0076-photo-location-candidates-in-browser.md) | 사진 위치로 후보 넣기는 브라우저에서 EXIF만 읽고, 사진은 어디에도 보내지 않는다 | 2026-12-18 |
 | [0080](0080-lodging-walk-radius-circles.md) | 숙소 비교를 연 동안 숙소 둘레에 "걸어서 15분" 직선 반경 원을 그린다 | 2026-12-18 |
 
 ## 쓰는 방법
