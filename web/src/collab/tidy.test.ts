@@ -157,7 +157,10 @@ describe("낡은 제안", () => {
   it.each<[string, (doc: Y.Doc) => unknown]>([
     ["순서", (doc) => moveStop(doc, "p5", 1, null, "p1", ORIGIN)],
     ["장소 빼기", (doc) => setPinDay(doc, "p5", 2, ORIGIN)],
-    ["장소 지우기", (doc) => deletePin(doc, "p5", ORIGIN)],
+    [
+      "장소 지우기",
+      (doc) => deletePin(doc, "p5", { participantId: "u1", origin: ORIGIN }),
+    ],
     ["장소 넣기", (doc) => addPin(doc, "p6")],
     ["위치", (doc) => movePin(doc, "p2", { lat: 36, lng: 129 }, ORIGIN)],
     ["방문 시각", (doc) => setPinArriveAt(doc, "p2", 600, ORIGIN)],
@@ -317,7 +320,7 @@ describe.each([
     reorder(a, next);
     addPin(b, "p6");
     setPinDay(b, "p5", 2, ORIGIN);
-    deletePin(b, "p2", ORIGIN);
+    deletePin(b, "p2", { participantId: "u1", origin: ORIGIN });
     sync(a, b);
     expectMerged(a, b, ["p1", "p3", "p4", "p6"]);
     expect(dayList(a, 2)).toEqual(["p5"]);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { readComments } from "../collab/comments";
+import { readDeletedPins } from "../collab/deletedPins";
 import { readLodging } from "../collab/lodging";
 import { readPackingChecks } from "../collab/packingChecks";
 import { EACH, readPacking } from "../collab/packing";
@@ -8,6 +9,7 @@ import { readRoute } from "../collab/route";
 import { readTripPins } from "../collab/slots";
 import { readVotes } from "../collab/votes";
 import { parseDate, tripDays } from "../trip/days";
+import { deletedLabel } from "../tripMap/deletedViews";
 import { readNews } from "../tripMap/newsEvents";
 import { demoTrip, DEMO_PARTICIPANTS, ME, seedDemo } from "./demoTrip";
 
@@ -46,6 +48,18 @@ describe("견본 여행의 내용", () => {
     }
     return pin;
   };
+
+  it("지운 장소가 하나 있고 표와 댓글을 함께 되살릴 수 있다", () => {
+    expect(readDeletedPins(doc, NOW)).toEqual([
+      expect.objectContaining({
+        name: "이기대공원",
+        by: "demo-junho",
+        votes: 1,
+        comments: 1,
+      }),
+    ]);
+    expect(pins.some((pin) => pin.name === "이기대공원")).toBe(false);
+  });
 
   it("핀은 모두 직접 핀이고 자리만 빼고 위치와 이름이 있다", () => {
     for (const pin of pins) {
@@ -125,6 +139,11 @@ describe("견본 여행의 내용", () => {
       comments: readComments(doc),
       lodging: readLodging(doc, 3),
       packing: readPackingChecks(doc, readPacking(doc)),
+      // 지운 장소(결정 0078)는 부른 댓글보다 먼저 일어나 본 것이다.
+      deleted: readDeletedPins(doc, Date.now()).map((pin) => ({
+        pin,
+        label: deletedLabel(pin),
+      })),
       meId: ME,
     });
     const fresh = news.filter((e) => e.at === null || e.at > seed.seenUntil);

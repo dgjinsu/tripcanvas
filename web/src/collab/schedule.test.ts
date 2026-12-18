@@ -260,7 +260,7 @@ describe.each([
 
   it("핀을 지우는 동안 적은 방문 시각은 사라지고, 되돌린 핀에는 없다", () => {
     const { a, b, undoA, merge } = start();
-    deletePin(a, "p1", undoA.origin);
+    deletePin(a, "p1", { participantId: "u1", origin: undoA.origin });
     setPinArriveAt(b, "p1", 1080, "b");
     merge();
     expect(readPin(a, "p1")).toBeNull();
@@ -324,7 +324,7 @@ describe.each([
 
   it("핀을 지우는 동안 고친 시간은 사라지고, 되돌린 핀은 지우기 전 시간이다", () => {
     const { a, b, undoA, merge } = start();
-    deletePin(a, "p1", undoA.origin);
+    deletePin(a, "p1", { participantId: "u1", origin: undoA.origin });
     setPinStay(b, "p1", 90, "b");
     merge();
     expect(readPin(a, "p1")).toBeNull();
@@ -337,7 +337,7 @@ describe.each([
 
   it("혼자 지운 핀을 되돌리면 시간도 돌아온다", () => {
     const { a, undoA, merge } = start();
-    deletePin(a, "p1", undoA.origin);
+    deletePin(a, "p1", { participantId: "u1", origin: undoA.origin });
     merge();
     undoA.undo();
     merge();

@@ -254,7 +254,8 @@ export interface PinViewInput {
   /** 남이 고른 핀. 핀 id → 고른 사람 색 */
   selections: ReadonlyMap<string, string>;
   /** 검색 결과. 아직 넣지 않은 장소를 점선 핀으로 그린다 */
-  previews: readonly Place[];
+  /** 점선 미리보기. 검색 결과와 붙여넣기에서 고른 장소, 사진으로 찾은 자리다 */
+  previews: readonly Pick<Place, "placeId" | "name" | "lat" | "lng">[];
   /** 편집 권한이면 직접 핀을 끌 수 있다 */
   canEdit: boolean;
   /** 핀 id → 투표한 사람들 */

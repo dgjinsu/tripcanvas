@@ -773,6 +773,11 @@
   line-height: 1.5;
 }
 
+/* 확인하기와 AI로 장소 뽑기(결정 0081)가 한 줄을 나눠 쓴다 */
+.paste-submit > .btn {
+  flex: 1;
+}
+
 .paste-help {
   display: flex;
   flex-direction: column;
@@ -942,6 +947,43 @@
   background: var(--card);
   font: inherit;
   font-size: 12px;
+}
+
+/* 사진으로 넣기(결정 0076). 글 붙여넣기 아래에 선을 긋고 둔다 */
+.photo-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.photo-pick p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.paste-unavailable p {
+  margin: 0 0 6px;
+}
+
+.photo-note {
+  display: block;
+}
+
+.photo-address {
+  font-size: 12px;
+}
+
+.photo-map {
+  flex: none;
+  margin-left: auto;
+}
+
+.input.photo-name {
+  flex: 1;
+  min-width: 0;
 }
 
 .pin-photo {

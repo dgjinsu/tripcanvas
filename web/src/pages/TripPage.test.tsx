@@ -100,6 +100,7 @@ describe("여행 화면", () => {
       token,
       url: "ws://localhost:3000/realtime",
       persistLocally: true,
+      prepare: expect.any(Function) as unknown,
     });
     expect(screen.getByText("연결하는 중이에요")).toBeTruthy();
     fakeConnection.emit({ status: "synced" });
@@ -629,5 +630,44 @@ describe("인터넷 없이 열기 (결정 0077)", () => {
     await waitFor(() =>
       expect(localStorage.getItem("tripcanvas.saved.t-1")).toBeNull(),
     );
+  });
+});
+
+describe("복사해서 만든 여행 (결정 0079)", () => {
+  it("둔 복사본을 문서를 열 때 넣고, 서버가 받은 뒤에 지운다", async () => {
+    const Y = await import("yjs");
+    const { createKakaoPin, readPins } = await import("../collab/pins");
+    const { buildTripCopy } = await import("../collab/tripCopy");
+    const { savePendingCopy } = await import("../tripCopy/pendingCopy");
+    const source = new Y.Doc();
+    createKakaoPin(
+      source,
+      { placeId: "77", query: "부산타워" },
+      { participantId: "p-old", origin: "test" },
+    );
+    savePendingCopy(
+      localStorage,
+      "t-1",
+      buildTripCopy(source, {
+        sourceDays: 3,
+        dayCount: 3,
+        participantId: "p-minji",
+      }),
+    );
+    const token = makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" });
+    localStorage.setItem("tripcanvas.token.t-1", token);
+    setup(tripRoutes());
+    await screen.findByRole("heading", { name: "부산 2박 3일" });
+
+    expect(readPins(fakeConnection.lastDoc())).toHaveLength(1);
+    // 기기 저장본만으로는 지우지 않는다. 처음 저장이 실패해도 다 읽었다고 알릴 수 있다.
+    fakeConnection.emit({ localLoaded: true });
+    expect(localStorage.getItem("tripcanvas.copy.t-1")).not.toBeNull();
+    // 맞췄어도 아직 보내지 않은 변경이 있으면 남긴다.
+    fakeConnection.setUnsent(true);
+    fakeConnection.emit({ status: "synced" });
+    expect(localStorage.getItem("tripcanvas.copy.t-1")).not.toBeNull();
+    fakeConnection.setUnsent(false);
+    expect(localStorage.getItem("tripcanvas.copy.t-1")).toBeNull();
   });
 });

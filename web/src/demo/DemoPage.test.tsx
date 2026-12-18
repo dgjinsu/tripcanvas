@@ -12,6 +12,7 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { seoulJpeg } from "../test/exifJpeg";
 import { fakeMapLoader } from "../test/fakeMapView";
 import { fakeFetch, problem } from "../test/helpers";
 import { renderApp } from "../test/renderApp";
@@ -120,15 +121,35 @@ describe("견본 여행", () => {
     expect(within(card).queryByRole("button", { name: /페이지/ })).toBeNull();
   });
 
-  it("붙여넣기는 쓸 수 없다고 알린다", async () => {
+  it("글 붙여넣기는 쓸 수 없다고 알리고, 사진으로는 후보를 넣는다", async () => {
     await open();
     await click("붙여넣기");
+    const panel = screen.getByRole("region", { name: "후보 모으기" });
     expect(
-      screen.getByRole("heading", { name: "붙여넣기는 견본에서 쓸 수 없어요" }),
+      within(panel).getByText(/붙여넣기는 견본에서 쓸 수 없어요/),
     ).toBeTruthy();
-    expect(screen.queryByRole("textbox", { name: /붙여/ })).toBeNull();
-    await click("닫기");
-    expect(screen.queryByText(/붙여넣기는 견본에서/)).toBeNull();
+    expect(within(panel).queryByRole("textbox")).toBeNull();
+
+    const photo = new File([seoulJpeg()], "seoul.jpg", { type: "image/jpeg" });
+    fireEvent.change(within(panel).getByLabelText("사진 파일"), {
+      target: { files: [photo] },
+    });
+    const list = await within(panel).findByRole("list", {
+      name: "사진에서 찾은 곳",
+    });
+    expect(within(list).getByText("1번째 곳 · 사진 1장")).toBeTruthy();
+    expect(
+      await within(list).findByText("견본에서는 주소를 찾지 않아요"),
+    ).toBeTruthy();
+    await userEvent.type(
+      within(list).getByRole("textbox", { name: "1번째 곳 이름" }),
+      "시청 앞",
+    );
+    await click("1곳을 후보에 추가");
+    expect(within(panel).getByText("1곳을 넣었어요.")).toBeTruthy();
+    await click("1번째 곳 보기");
+    const card = await screen.findByRole("group", { name: "핀 카드" });
+    expect(within(card).getByRole("heading", { name: "시청 앞" })).toBeTruthy();
   });
 
   it("서버가 있어야 하는 단추는 없다", async () => {
@@ -168,6 +189,10 @@ describe("견본 여행", () => {
     expect(screen.getByText("3개가 남았어요.")).toBeTruthy();
     await click("준비물");
     expect(screen.getByText("돗자리")).toBeTruthy();
+    await click(/^새 소식/);
+    await click("지운 장소 보기");
+    await click("이기대공원 되살리기");
+    expect(screen.getByText("이기대공원을 되살렸어요.")).toBeTruthy();
     await click("보드 보기");
     expect(screen.getByRole("button", { name: "지도 보기" })).toBeTruthy();
   });

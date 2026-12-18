@@ -343,7 +343,7 @@ describe("동시에 확정", () => {
 
   it("핀을 지우는 동안 남이 확정하면 동선 항목이 고아로 남고 동선에 나오지 않는다", () => {
     const [a, b] = twoDocs(withPins("p1"));
-    deletePin(a, "p1", ORIGIN);
+    deletePin(a, "p1", { participantId: "u1", origin: ORIGIN });
     confirmPin(b, "p1", 1, ctx("u2"));
     sync(a, b);
 
@@ -580,7 +580,7 @@ describe("동시에 순서 바꾸기", () => {
       confirmAll(doc, 1, "p1", "p2", "p3");
     });
     moveStop(a, "p3", 2, null, null, ORIGIN);
-    deletePin(b, "p3", ORIGIN);
+    deletePin(b, "p3", { participantId: "u1", origin: ORIGIN });
     sync(a, b);
 
     expect(readPin(a, "p3")).toBeNull();
@@ -639,7 +639,7 @@ describe("동시에 순서 바꾸기", () => {
       confirmAll(doc, 2, "p4", "p5");
     });
     const undo = createTripUndo(a);
-    deletePin(a, "p2", undo.origin);
+    deletePin(a, "p2", { participantId: "u1", origin: undo.origin });
     sync(a, b);
     // B가 p2가 있던 p1과 p3 사이에 p4를 넣는다. 같은 이웃이라 p2와 같은 키가 된다.
     moveStop(b, "p4", 1, "p1", "p3", ORIGIN);
@@ -883,7 +883,7 @@ describe("보드에서 놓기 (결정 0038)", () => {
     const [a, b] = twoDocs(withPins("gone", "stay"));
     placePin(a, "gone", 1, null, null, ctx("u1"));
     placePin(a, "stay", 1, "gone", null, ctx("u1"));
-    deletePin(b, "gone", ORIGIN);
+    deletePin(b, "gone", { participantId: "u1", origin: ORIGIN });
     setPinCategory(b, "stay", "lodging", ORIGIN);
     sync(a, b);
 

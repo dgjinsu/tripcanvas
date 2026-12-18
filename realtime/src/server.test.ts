@@ -787,10 +787,17 @@ describe("저장", () => {
     });
     const firstSavedAt = (await tripSummary(tripId))?.updated_at;
 
-    // 다시 들어와 하나를 지우면 2로 덮어쓴다.
+    // 다시 들어와 하나를 지우면 2로 덮어쓴다. 화면처럼 지운 장소 기록(결정 0078)도 같은 트랜잭션에서 남긴다.
+    // 기록은 세지 않는다.
     const second = connect(url, name, await token({ tripId }));
     await second.synced;
-    second.document.getMap("pins").delete(pinIds[0] ?? "");
+    const gone = pinIds[0] ?? "";
+    second.document.transact(() => {
+      second.document.getMap("pins").delete(gone);
+      second.document
+        .getMap("deletedPins")
+        .set(gone, { by: "u1", at: 1, pin: { name: "해운대" } });
+    });
     await untilServerApplied(second.provider);
     second.provider.destroy();
     await eventually(async () => {
@@ -802,6 +809,9 @@ describe("저장", () => {
     );
     const stored = await storedDocument(name);
     expect(stored?.getMap("pins").size).toBe(2);
+    expect(stored?.getMap("deletedPins").toJSON()).toEqual({
+      [gone]: { by: "u1", at: 1, pin: { name: "해운대" } },
+    });
   });
 
   it("여행 행이 없으면(지운 여행) 저장하지 않고 다시 하지도 않는다", async () => {

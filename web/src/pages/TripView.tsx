@@ -4,6 +4,7 @@ import { isApiError, NETWORK_ERROR_STATUS } from "../api/client";
 import { errorMessage } from "../api/errorMessages";
 import {
   closeInvite,
+  createTrip,
   deleteTrip,
   getInviteCodes,
   removeParticipant,
@@ -38,6 +39,13 @@ import { commentsSeenKey } from "../tripMap/commentsSeen";
 import { newsSeenKey } from "../tripMap/newsSeen";
 import { visitedKey } from "../tripMap/todayVisited";
 import type { OwnerTools } from "../tripMap/tripManage";
+import { copyTrip } from "../tripCopy/copyTrip";
+import {
+  applyPendingCopy,
+  clearPendingCopy,
+  hasPendingCopy,
+  pendingCopyKey,
+} from "../tripCopy/pendingCopy";
 import { NotFoundPage } from "./NotFoundPage";
 
 type Loaded<T> =
@@ -74,12 +82,30 @@ export function TripView({
     [onTokenRejected, token],
   );
   // 기기 저장은 편집 권한일 때만 한다. 보기 연결은 서버가 변경을 받지 않기 때문이다.
+  // 복사해서 만든 여행이면 문서를 열자마자 둔 복사본을 넣는다(결정 0079). 같은 바이트라 여러 번 넣어도 한 번만 들어간다.
   const { state, connection } = useTripConnection(
     tripId,
     token,
     claims.role === "EDIT",
     rejectToken,
+    false,
+    (doc) => applyPendingCopy(localStorage, tripId, doc),
   );
+
+  // 서버가 받았으면 둔 복사본을 지운다. 그전에는 남겨 두고 문서를 열 때마다 다시 넣는다.
+  // 기기 저장본(localLoaded)은 믿지 않는다. y-indexeddb는 처음 저장이 실패해도 다 읽었다고 알린다.
+  useEffect(() => {
+    if (connection === null || !hasPendingCopy(localStorage, tripId)) {
+      return;
+    }
+    const check = () => {
+      if (state.status === "synced" && !connection.hasUnsent()) {
+        clearPendingCopy(localStorage, tripId);
+      }
+    };
+    check();
+    return connection.subscribeUnsent(check);
+  }, [connection, state, tripId]);
   const [data, setData] = useState<Loaded<TripData>>({ status: "loading" });
   const [invites, setInvites] = useState<InviteCodes | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -285,10 +311,19 @@ export function TripView({
         localStorage.removeItem(commentsSeenKey(tripId));
         localStorage.removeItem(newsSeenKey(tripId));
         void forgetTripOnDevice(tripId);
+        localStorage.removeItem(pendingCopyKey(tripId));
         void navigate("/", { replace: true });
       },
+      copyTrip: async (doc, values) => {
+        const created = await copyTrip(doc, values, {
+          loadSourceTrip: () => getTrip(tripId, token),
+          createTrip,
+          storage: localStorage,
+        });
+        void navigate(`/trips/${created.trip.id}`);
+      },
     };
-  }, [invites, tripId, refreshParticipants, navigate, awareness]);
+  }, [invites, tripId, token, refreshParticipants, navigate, awareness]);
 
   const saveTripInfo = useCallback(
     async (values: TripFormValues) => {

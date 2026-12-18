@@ -34,6 +34,8 @@ export interface TripMaps {
   expenseSharers: Y.Map<unknown>;
   /** Day 번호. 없으면 Day가 없다 */
   expenseDays: Y.Map<unknown>;
+  /** 지운 핀 id → `{ by, at, pin, stop, votes, ... }` 한 값. 되살릴 때 쓴다(결정 0078) */
+  deletedPins: Y.Map<unknown>;
 }
 
 /** 최상위 맵은 이름으로 꺼낼 때 생기고 모든 문서에서 같은 맵으로 합쳐진다. 중첩 맵과 달리 동시에 만들어도 사라지지 않는다. */
@@ -54,6 +56,7 @@ export function tripMaps(doc: Y.Doc): TripMaps {
     expensePayers: doc.getMap<unknown>("expensePayers"),
     expenseSharers: doc.getMap<unknown>("expenseSharers"),
     expenseDays: doc.getMap<unknown>("expenseDays"),
+    deletedPins: doc.getMap<unknown>("deletedPins"),
   };
 }
 

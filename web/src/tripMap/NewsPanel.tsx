@@ -22,6 +22,7 @@ export function NewsPanel({
   ready,
   onPin,
   onPacking,
+  onDeleted,
   onClose,
 }: {
   news: News;
@@ -30,6 +31,8 @@ export function NewsPanel({
   ready: boolean;
   onPin: (pinId: string) => void;
   onPacking: () => void;
+  /** 지운 장소(결정 0078)를 연다 */
+  onDeleted: () => void;
   onClose: () => void;
 }) {
   const id = useId();
@@ -60,7 +63,9 @@ export function NewsPanel({
 
   const press = (row: NewsRow) => {
     if (row.targets.length === 0) {
-      if (row.pinId === null) {
+      if (row.kind === "delete") {
+        onDeleted();
+      } else if (row.pinId === null) {
         onPacking();
       } else {
         onPin(row.pinId);
@@ -187,9 +192,11 @@ export function NewsPanel({
         tabIndex={-1}
         data-focus-next={total > limit ? undefined : ""}
       >
-        내가 한 일은 나오지 않아요. 지운 장소와 바뀐 순서, 고친 메모도 나오지
-        않아요.
+        내가 한 일은 나오지 않아요. 바뀐 순서와 고친 메모도 나오지 않아요.
       </p>
+      <button type="button" className="btn" onClick={onDeleted}>
+        지운 장소 보기
+      </button>
     </section>
   );
 }
