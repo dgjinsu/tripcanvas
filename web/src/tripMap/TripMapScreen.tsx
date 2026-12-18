@@ -360,6 +360,7 @@ export function TripMapScreen({
   const [pasteReview] = useState(() =>
     createPasteReview({
       preview: services.preview ?? (() => Promise.resolve([])),
+      ...(services.extract ? { extract: services.extract.names } : {}),
       search,
       nearby: area,
     }),
@@ -462,6 +463,26 @@ export function TripMapScreen({
 
   const [map, setMap] = useState<MapView | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  // AI 장소 뽑기(결정 0081). 붙여넣기를 처음 열 때 한 번 묻는다. 못 받으면 단추를 그리지 않는다.
+  const [aiExtract, setAiExtract] = useState<{ maxLength: number } | null>(
+    null,
+  );
+  const askedAiExtract = useRef(false);
+  const pasteOpen = panel?.type === "paste";
+  useEffect(() => {
+    if (!pasteOpen || askedAiExtract.current || !canEdit || !services.extract) {
+      return;
+    }
+    askedAiExtract.current = true;
+    services.extract.status().then(
+      (status) => {
+        if (status.enabled) {
+          setAiExtract({ maxLength: status.maxLength });
+        }
+      },
+      () => {},
+    );
+  }, [pasteOpen, canEdit, services.extract]);
   // '정할 것'에서 펼친 자리. 후보 카드를 보고 돌아와도 그대로 펼쳐져 있게 패널 밖에 둔다.
   const [openSlotId, setOpenSlotId] = useState<string | null>(null);
   const [panelFocus] = useState(() =>
@@ -2023,6 +2044,7 @@ export function TripMapScreen({
             pinnedByPlace={pinnedByPlace}
             pinIds={pinIds}
             summary={pasteSummary}
+            aiExtract={aiExtract}
             onAdd={addPasted}
             onStartPlacing={(key) => {
               if (key !== null) {
