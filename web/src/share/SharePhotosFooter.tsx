@@ -8,6 +8,7 @@ import {
 import { Link } from "react-router";
 import { decodeParticipantToken } from "../auth/participantToken";
 import { addCandidates, type CandidateResult } from "../collab/candidates";
+import { hasDeleteRecord } from "../collab/deletedPins";
 import type { Pin } from "../collab/pins";
 import { Notice } from "../components/ui";
 import {
@@ -47,6 +48,7 @@ export function SharePhotosFooter({
   doneCount,
   onAdded,
   onDelivered,
+  onDocPins,
   onRejected,
 }: {
   option: ShareTrip;
@@ -57,7 +59,10 @@ export function SharePhotosFooter({
   /** 이 화면에서 넣었고 서버가 받은 곳의 수 */
   doneCount: number;
   onAdded: (pending: PendingPhotos) => void;
-  onDelivered: () => void;
+  /** 서버가 받았다. `present`는 그때 문서에 있는 넣은 핀 수다. 남이 그사이 지운 것은 빠진다 */
+  onDelivered: (present: number) => void;
+  /** 이 연결의 문서에 있는 핀 id. 확인 목록이 넣은 줄이 지금도 있는지 본다 */
+  onDocPins: (pinIds: ReadonlySet<string>) => void;
   onRejected: () => void;
 }) {
   const { trip } = option;
@@ -81,19 +86,39 @@ export function SharePhotosFooter({
   const pins = useSyncExternalStore(pinsStore.subscribe, pinsStore.getSnapshot);
   const pinIds = useMemo(() => new Set(pins.map((pin) => pin.id)), [pins]);
   const [failed, setFailed] = useState(false);
+  const pendingIds = useMemo(
+    () => pending?.results.map((result) => result.pinId) ?? null,
+    [pending],
+  );
+  // 핀이 지워지면 pins가 바뀌어 다시 그리고 다시 센다. 지운 기록은 같은 트랜잭션에서 쓴다.
+  const deleted = new Set(
+    connection === null || pendingIds === null
+      ? []
+      : pendingIds.filter((pinId) => hasDeleteRecord(connection.doc, pinId)),
+  );
+
+  const handleDocPins = useEffectEvent(onDocPins);
+  useEffect(() => {
+    handleDocPins(pinIds);
+  }, [pinIds]);
 
   const meId = decodeParticipantToken(token)?.participantId ?? null;
   const ready = state.rows.filter(isPhotoRowReady);
+  /** 이 화면에서 넣은 줄이 있다. 남이 지워 문서에 없어도 넣기는 끝났다 */
+  const anyAdded = state.rows.some((row) => row.result !== null);
   const step = photoAddState({
     ready: ready.length,
-    pending: pending?.results.map((result) => result.pinId) ?? null,
+    pending: pendingIds,
     connection: connectionState,
     hasUnsent,
     pinIds,
+    deleted,
     opensToEdit: !option.viewHere,
   });
 
-  const handleDelivered = useEffectEvent(onDelivered);
+  const handleDelivered = useEffectEvent(() =>
+    onDelivered(pendingIds?.filter((pinId) => pinIds.has(pinId)).length ?? 0),
+  );
   const done = step.kind === "done";
   useEffect(() => {
     if (done) {
@@ -155,7 +180,7 @@ export function SharePhotosFooter({
         </>
       )}
       {step.kind === "done" && tripLink}
-      {step.kind === "wait" && step.reason === "pick" && doneCount > 0
+      {step.kind === "wait" && step.reason === "pick" && anyAdded
         ? tripLink
         : (step.kind === "wait" ||
             step.kind === "ready" ||

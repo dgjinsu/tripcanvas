@@ -3,7 +3,7 @@ import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PastedCandidate } from "../api/endpoints";
-import { createKakaoPin, readPins } from "../collab/pins";
+import { createKakaoPin, deletePin, readPins } from "../collab/pins";
 import { page, place, searchRoute } from "../places/testPlaces";
 import { seoulJpeg, SEOUL_POSITION } from "../test/exifJpeg";
 import { fakeConnection } from "../test/fakeConnection";
@@ -295,7 +295,15 @@ describe("공유로 후보 넣기", () => {
     fakeConnection.emit({ status: "rejected" });
     await waitFor(() => expect(fakeConnection.lastDoc()).not.toBe(first));
     fakeConnection.setUnsent(false);
-    fakeConnection.emit({ status: "synced" });
+    // 기기 저장본을 아직 다 읽지 않았으면 옛 핀이 늦게 실릴 수 있다. 다시 누르지 못한다.
+    fakeConnection.emit({ status: "synced", localLoaded: false });
+    expect(screen.queryByText(/넣었어요/)).toBeNull();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "보내는 중이에요",
+      }).disabled,
+    ).toBe(true);
+    fakeConnection.emit({ status: "synced", localLoaded: true });
     expect(screen.queryByText(/넣었어요/)).toBeNull();
 
     await userEvent.click(addButton());
@@ -490,6 +498,45 @@ describe("공유받은 사진으로 후보 넣기", () => {
     ).toBeTruthy();
     await userEvent.click(screen.getByRole("link", { name: "여행으로 가기" }));
     expect(screen.getByTestId("location").textContent).toBe("/trips/t-1");
+  });
+
+  it("보내는 사이 남이 지운 곳은 다시 넣지 않고 지금은 없다고 보여 준다", async () => {
+    join("t-1");
+    const id = "2b3c4d5e-6f7a-4b2c-9d0e-1f2a3b4c5d6e";
+    stubInbox({
+      [`/share-inbox/${id}/meta`]: { count: 1, total: 1 },
+      [`/share-inbox/${id}/0`]: seoulJpeg(),
+    });
+    openPhotos(id, {
+      ...tripRoutes("t-1", "서울 나들이"),
+      [ADDRESS]: {
+        status: 200,
+        body: { address: "서울 중구 태평로1가 31", roadAddress: null },
+      },
+    });
+    await screen.findByText(/1곳을 찾았어요/);
+    fakeConnection.emit({ status: "synced", localLoaded: true });
+    fakeConnection.setUnsent(true);
+    await userEvent.click(
+      screen.getByRole("button", { name: "1곳을 후보로 넣기" }),
+    );
+    const doc = fakeConnection.lastDoc();
+    const [pin] = readPins(doc);
+    act(() => {
+      deletePin(doc, pin?.id ?? "", {
+        participantId: "p-owner",
+        origin: Symbol("남"),
+      });
+    });
+    fakeConnection.setUnsent(false);
+
+    expect(
+      await screen.findByText("되돌렸거나 지워져서 지금은 없어요."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/후보로 넣었어요/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /후보로 넣기/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "여행으로 가기" })).toBeTruthy();
+    expect(readPins(doc)).toEqual([]);
   });
 
   it("받아 둔 사진이 없으면 다시 공유하라고 한다", async () => {

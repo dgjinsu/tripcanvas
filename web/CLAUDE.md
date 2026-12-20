@@ -457,6 +457,7 @@ perf/
 - 고를 여행은 `shareTrips.ts`의 `loadShareTrips`가 모은다. 하나뿐이면 바로 고르고, 여럿이면 사람이 고른다. 내가 만든 여행에 토큰이 없으면 고를 때 받는다(`issueShareToken`). 이미 있는 쓸 수 있는 토큰은 덮지 않는다.
 - 확인 단계는 붙여넣기의 `pasteReview.ts`를 그대로 쓴다(`shareReview.ts`). 여행을 바꿔도 링크를 다시 읽지 않는다.
 - 누를 수 있는지와 넣은 뒤의 안내는 `addState.ts`가 정한다. `synced`일 때만 쓴다. 넣은 뒤에는 이 연결의 문서에 핀이 있고 `connection.hasUnsent()`가 `false`가 될 때까지 "넣었어요"라고 하지 않는다.
+- 넣은 핀이 문서에 없으면 `collab/deletedPins.ts`의 `hasDeleteRecord`로 남이 지운 것인지 본다. 지웠으면 넣은 것이다. 아니면 `localLoaded`이고 보낼 것이 없을 때만 다시 누르게 한다. 사진의 `photoAddState.ts`도 같다.
 - 다시 연결하면 `hasUnsent()`가 잠깐 `true`로 돌아간다. 서버가 받은 것을 한 번 보면 `delivered`로 남긴다. 넣은 결과와 `delivered`는 `ShareFlow`가 든다. 토큰을 새로 받으면 `ShareFooter`가 새로 만들어진다.
 - `hasUnsent()`를 믿으려면 `useTripConnection`의 `waitForLocal`을 켠다. 기기 저장본을 다 읽은 뒤에 연결한다. 여행 화면은 켜지 않는다.
 - `connection.hasUnsent()`와 `subscribeUnsent`는 `TrackedConnection`에 있다. 테스트는 `fakeConnection.setUnsent`로 바꾸고, `lastDoc()`으로 쓴 문서를 본다.

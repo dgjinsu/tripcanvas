@@ -8,6 +8,7 @@ import {
 import { Link } from "react-router";
 import { decodeParticipantToken } from "../auth/participantToken";
 import { addCandidates, type CandidateResult } from "../collab/candidates";
+import { hasDeleteRecord } from "../collab/deletedPins";
 import type { Pin } from "../collab/pins";
 import { Notice } from "../components/ui";
 import { useTripConnection } from "../realtime/useTripConnection";
@@ -81,6 +82,11 @@ export function ShareFooter({
     connection: state,
     hasUnsent,
     pinIds,
+    // 핀이 지워지면 pins가 바뀌어 다시 그린다. 지운 기록은 같은 트랜잭션에서 쓴다.
+    deleted:
+      connection !== null &&
+      result !== null &&
+      hasDeleteRecord(connection.doc, result.pinId),
     opensToEdit: !option.viewHere,
     alreadyPinned:
       placeId !== undefined &&

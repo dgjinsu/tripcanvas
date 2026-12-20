@@ -26,6 +26,8 @@ import "./share.css";
 
 type Load = "loading" | "missing" | "ok";
 
+const NO_PINS: ReadonlySet<string> = new Set();
+
 /** 여행을 고르기 전에는 주소를 찾지 않는다. 주소 찾기에도 여행의 토큰이 있어야 한다 */
 const waitForTrip = () => new Promise<Address>(() => undefined);
 
@@ -41,6 +43,8 @@ export function SharePhotosFlow({ id }: { id: string }) {
   const [pending, setPending] = useState<PendingPhotos | null>(null);
   const [doneCount, setDoneCount] = useState(0);
   const [leaving, setLeaving] = useState(false);
+  /** 고른 여행의 문서에 있는 핀 id. 연결하기 전에는 null이다 */
+  const [docPins, setDocPins] = useState<ReadonlySet<string> | null>(null);
   const unsent = pending !== null;
 
   useEffect(() => {
@@ -81,16 +85,6 @@ export function SharePhotosFlow({ id }: { id: string }) {
     (latlng: LatLng) =>
       search === null ? waitForTrip() : search.addressAt(latlng),
     [search],
-  );
-  // 넣은 줄의 핀은 서버가 받은 뒤에만 줄에 적는다. 그때는 문서에 있다.
-  const addedIds = useMemo(
-    () =>
-      new Set(
-        state.rows.flatMap((row) =>
-          row.result === null ? [] : [row.result.pinId],
-        ),
-      ),
-    [state.rows],
   );
 
   const reading = load === "loading" || state.phase !== "review";
@@ -145,7 +139,7 @@ export function SharePhotosFlow({ id }: { id: string }) {
                 <PhotoReviewStep
                   state={state}
                   review={review}
-                  pinIds={addedIds}
+                  pinIds={docPins ?? NO_PINS}
                   summary={null}
                   findAddress={findAddress}
                 />
@@ -170,13 +164,14 @@ export function SharePhotosFlow({ id }: { id: string }) {
           pending={pending}
           doneCount={doneCount}
           onAdded={setPending}
-          onDelivered={() => {
+          onDelivered={(present) => {
             if (pending !== null) {
               review.markAdded(pending.keys, pending.results);
-              setDoneCount((count) => count + pending.results.length);
+              setDoneCount((count) => count + present);
               setPending(null);
             }
           }}
+          onDocPins={setDocPins}
           onRejected={() => choice.reject(option, token)}
         />
       ) : (
