@@ -1,6 +1,6 @@
 # 0039. 공유받기는 서비스 워커 없이 GET share_target으로 받고, 서버가 받은 뒤에만 넣었다고 알린다
 
-- 상태: 결정. 서비스 워커는 [0077](0077-offline-view-service-worker-and-saved-trip.md)이 오프라인 보기를 위해 두었다. 공유받기는 그대로 GET으로 받는다
+- 상태: 결정. 서비스 워커는 [0077](0077-offline-view-service-worker-and-saved-trip.md)이 오프라인 보기를 위해 두었다. 사진을 받으려고 [0083](0083-share-photos-post-share-target.md)이 share_target을 POST로 바꿨다. 서비스 워커가 글과 링크를 아래의 GET 주소로 다시 열어서 이 결정의 나머지는 그대로다
 - 날짜: 2026-12-16
 
 ## 배경

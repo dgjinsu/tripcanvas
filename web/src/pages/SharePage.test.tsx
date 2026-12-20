@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PastedCandidate } from "../api/endpoints";
 import { createKakaoPin, readPins } from "../collab/pins";
 import { page, place, searchRoute } from "../places/testPlaces";
+import { seoulJpeg, SEOUL_POSITION } from "../test/exifJpeg";
 import { fakeConnection } from "../test/fakeConnection";
 import { fakeFetch, makeToken, problem, type FakeReply } from "../test/helpers";
 import { renderApp } from "../test/renderApp";
@@ -360,6 +361,158 @@ describe("공유로 후보 넣기", () => {
     open({}, {});
     expect(
       screen.getByRole("heading", { name: "공유받은 링크가 없어요" }),
+    ).toBeTruthy();
+  });
+});
+
+describe("공유받은 사진으로 후보 넣기", () => {
+  const ID = "0f8e4c1a-3b2d-4c5e-9f6a-7b8c9d0e1f2a";
+  const ADDRESS = `GET /api/places/address?${new URLSearchParams({
+    lat: String(SEOUL_POSITION.lat),
+    lng: String(SEOUL_POSITION.lng),
+  })}`;
+
+  /** 서비스 워커가 사진을 받아 둔 것처럼 채운 Cache Storage */
+  function stubInbox(
+    entries: Record<string, Uint8Array<ArrayBuffer> | object>,
+  ) {
+    const store = new Map(Object.entries(entries));
+    const deleted: string[] = [];
+    vi.stubGlobal("caches", {
+      has: () => Promise.resolve(true),
+      open: () =>
+        Promise.resolve({
+          match: (key: string) => {
+            const body = store.get(key);
+            return Promise.resolve(
+              body === undefined
+                ? undefined
+                : body instanceof Uint8Array
+                  ? new Response(body)
+                  : Response.json(body),
+            );
+          },
+          delete: (key: string) => {
+            deleted.push(key);
+            return Promise.resolve(store.delete(key));
+          },
+        }),
+    });
+    return deleted;
+  }
+
+  function openPhotos(id: string, routes: Record<string, FakeReply>) {
+    const api = fakeFetch({
+      "GET /api/trips": problem(401, "UNAUTHORIZED"),
+      ...routes,
+    });
+    vi.stubGlobal("fetch", api.fetch);
+    renderApp(`/share?photos=${id}`);
+    return api;
+  }
+
+  it("찍은 곳을 찾아 고른 여행에 직접 핀으로 넣고, 받아 둔 사진은 지운다", async () => {
+    join("t-1");
+    const deleted = stubInbox({
+      [`/share-inbox/${ID}/meta`]: { count: 2, total: 2 },
+      [`/share-inbox/${ID}/0`]: seoulJpeg(),
+      [`/share-inbox/${ID}/1`]: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+    });
+    openPhotos(ID, {
+      ...tripRoutes("t-1", "서울 나들이"),
+      [ADDRESS]: {
+        status: 200,
+        body: { address: "서울 중구 태평로1가 31", roadAddress: null },
+      },
+    });
+
+    expect(
+      await screen.findByText(
+        "사진 2장에서 1곳을 찾았어요. 고른 곳만 후보로 넣어요.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("공유받은 사진 2장이에요")).toBeTruthy();
+    expect(
+      screen.getByText("위치를 읽을 수 없는 파일 1장은 넣지 않았어요."),
+    ).toBeTruthy();
+    expect(await screen.findByText("서울 중구 태평로1가 31")).toBeTruthy();
+    // 지도가 없는 화면이라 지도 단추가 없다.
+    expect(screen.queryByRole("button", { name: /지도에서 보기/ })).toBeNull();
+    expect(deleted).toEqual([
+      `/share-inbox/${ID}/meta`,
+      `/share-inbox/${ID}/0`,
+      `/share-inbox/${ID}/1`,
+    ]);
+
+    const add = () =>
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: /곳을 후보로 넣기|후보로 넣기|보내는 중이에요/,
+      });
+    expect(add().disabled).toBe(true);
+    fakeConnection.emit({ status: "synced", localLoaded: true });
+    expect(add().textContent).toBe("1곳을 후보로 넣기");
+
+    await userEvent.clear(
+      screen.getByRole("textbox", { name: "1번째 곳 이름" }),
+    );
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "1번째 곳 이름" }),
+      "시청 앞",
+    );
+    expect(readPins(fakeConnection.lastDoc())).toEqual([]);
+    fakeConnection.setUnsent(true);
+    await userEvent.click(add());
+    expect(readPins(fakeConnection.lastDoc())).toMatchObject([
+      {
+        kind: "dropped",
+        name: "시청 앞",
+        category: "other",
+        position: SEOUL_POSITION,
+        createdBy: "p-minji",
+      },
+    ]);
+    expect(add().textContent).toBe("보내는 중이에요");
+    expect(
+      screen
+        .getByRole("textbox", { name: "1번째 곳 이름" })
+        .matches(":disabled"),
+    ).toBe(true);
+
+    fakeConnection.setUnsent(false);
+    expect(
+      await screen.findByText("1곳을 서울 나들이의 후보로 넣었어요."),
+    ).toBeTruthy();
+    expect(screen.getByText("넣었어요.")).toBeTruthy();
+    // 다시 연결해 보내지 않은 변경이 잠깐 생겨도 되돌리지 않는다.
+    fakeConnection.setUnsent(true);
+    expect(
+      screen.getByText("1곳을 서울 나들이의 후보로 넣었어요."),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("link", { name: "여행으로 가기" }));
+    expect(screen.getByTestId("location").textContent).toBe("/trips/t-1");
+  });
+
+  it("받아 둔 사진이 없으면 다시 공유하라고 한다", async () => {
+    join("t-1");
+    stubInbox({});
+    // 화면은 id마다 한 번만 꺼낸다. 앞 시험과 다른 id를 쓴다.
+    openPhotos(
+      "1a2b3c4d-5e6f-4a1b-8c9d-0e1f2a3b4c5d",
+      tripRoutes("t-1", "서울 나들이"),
+    );
+    expect(
+      await screen.findByText(/공유받은 사진을 찾지 못했어요/),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "내 여행으로 가기" })).toBeTruthy();
+    expect(fakeConnection.connectTrip).not.toHaveBeenCalled();
+  });
+
+  it("서비스 워커 없이 받은 공유는 앱을 연 뒤 다시 공유하라고 한다", () => {
+    vi.stubGlobal("fetch", fakeFetch({}).fetch);
+    renderApp("/share?failed=1");
+    expect(screen.getByText("공유받은 것을 읽지 못했어요")).toBeTruthy();
+    expect(
+      screen.getByText("트립캔버스를 한 번 연 뒤 다시 공유해 주세요."),
     ).toBeTruthy();
   });
 });

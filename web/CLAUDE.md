@@ -1,6 +1,6 @@
 # web/
 
-화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06), 따라가기, 오늘 모드, 구간 이동 시간, 핀 댓글, 하루 시간표, 준비물 목록, 공동 가계부, 단축키, 커서 채팅을 쓴다. 휴대폰의 공유하기로 받은 링크를 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
+화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06), 따라가기, 오늘 모드, 구간 이동 시간, 핀 댓글, 하루 시간표, 준비물 목록, 공동 가계부, 단축키, 커서 채팅을 쓴다. 휴대폰의 공유하기로 받은 링크와 사진을 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
 
 ## 명령
 
@@ -70,7 +70,7 @@ src/
   tripMap/        여행 지도 화면. 위 폴더들을 잇는다
   pinPage/        핀 페이지(F-06). BlockNote 편집기, 스키마, 페이지 머리, 남의 글 커서, 틀
   demo/           견본 여행(/demo). 채울 내용, 서버 대신 쓰는 것, 가짜 친구 커서
-  share/          공유받기(F-11). 공유 글 읽기, 여행 고르기, 후보로 넣기
+  share/          공유받기(F-11). 공유 글 읽기, 공유받은 사진 꺼내기, 여행 고르기, 후보로 넣기
   export/         일정 내보내기(결정 0065). 글, 인쇄 모양, 캘린더 파일
   recap/          여행 기록(결정 0082). 요약 만들기, 기록 한 장, 만들기 다이얼로그
   tripCopy/       여행 복사(결정 0079). 다이얼로그, 새 여행 만들기, 넣기 전 복사본 두기
@@ -444,9 +444,15 @@ perf/
 
 ## 공유받기 (`src/share/`)
 
-자세한 이유는 결정 0039에 있다.
+자세한 이유는 결정 0039와 0083에 있다.
 
-- `public/manifest.webmanifest`의 `share_target`이 `/share?title=...&text=...&url=...`를 연다. 공유는 서비스 워커를 거치지 않는다. 아이콘은 `public/icons/`에 있다.
+- `public/manifest.webmanifest`의 `share_target`은 `POST /share`다(`multipart/form-data`, 사진은 `photos`). 서비스 워커(`sw/sw.js`의 `receiveShare`)가 받아 다시 연다. 아이콘은 `public/icons/`에 있다.
+  - 사진이 없으면 `/share?title=...&text=...&url=...`로 연다. 아래 링크 공유 흐름(`ShareFlow`)이다.
+  - 사진이 있으면 앞 256KB만 Cache Storage `tripcanvas-share`에 두고 `/share?photos={id}`로 연다. 이름과 모양은 `share/sharedPhotos.ts`와 `sw/sw.js`가 같아야 한다.
+  - 서비스 워커 없이 Nginx가 받으면 `/share?failed=1`이다. 공유 안내 화면이 다시 공유하라고 알린다.
+- 여행 고르기와 토큰 받기는 `useShareTrip.ts`, 그 조각은 `ShareTripParts.tsx`다. 링크와 사진 흐름이 같이 쓴다.
+- 사진 흐름(`SharePhotosFlow`)은 `takeSharedPhotos`로 조각을 한 번 꺼내고 바로 지운다. 확인 목록은 `PhotoReviewStep`을 지도 없이(`onAdd`, `onFocusSpot`, `onShowPin` 없이) 쓴다. 넣기와 안내는 `SharePhotosFooter`와 `photoAddState.ts`다. 서버가 받은 뒤에만 줄에 넣었다고 적는다.
+- 사진 공유는 개발 서버에서 볼 수 없다. `npm run build` 뒤 `npm run preview`로 열고, 폼으로 `POST /share`에 사진을 보내 본다.
 - 공유 글은 `sharedText.ts`의 `readSharedContent`로만 읽는다. 믿을 수 없는 입력이다. 링크는 `isWebUrl`을 지난 것만 쓰고, 누를 수 없게 글로만 그린다.
 - 고를 여행은 `shareTrips.ts`의 `loadShareTrips`가 모은다. 하나뿐이면 바로 고르고, 여럿이면 사람이 고른다. 내가 만든 여행에 토큰이 없으면 고를 때 받는다(`issueShareToken`). 이미 있는 쓸 수 있는 토큰은 덮지 않는다.
 - 확인 단계는 붙여넣기의 `pasteReview.ts`를 그대로 쓴다(`shareReview.ts`). 여행을 바꿔도 링크를 다시 읽지 않는다.
@@ -463,7 +469,7 @@ perf/
 
 - 서비스 워커는 빌드한 화면에서만 켠다(`offline/serviceWorker.ts`). 개발 서버에는 `/sw.js`가 없고, 같은 주소에 남은 것은 지운다. HMR을 가리지 않는다.
 - 원본은 `sw/sw.js`다. 빌드 때 `vite.serviceWorker.ts`가 이번 빌드의 파일 목록과 지문을 채워 `dist/sw.js`로 낸다. 확인은 `npm run build` 뒤 `npm run preview`로 한다.
-- 서비스 워커가 받아 두는 것은 우리 파일과 Google Fonts뿐이다. `/api/`, `/oauth2/`, `/login/oauth2/`, `/realtime`과 카카오 주소는 손대지 않는다(결정 0007). 새 바깥 주소를 받아 둘 일이 생기면 `infra/nginx/nginx-start.sh`의 `connect-src`에도 더한다.
+- 서비스 워커가 받아 두는 것은 우리 파일과 Google Fonts, 공유받은 사진의 앞부분(결정 0083)뿐이다. `/api/`, `/oauth2/`, `/login/oauth2/`, `/realtime`과 카카오 주소는 손대지 않는다(결정 0007). 새 바깥 주소를 받아 둘 일이 생기면 `infra/nginx/nginx-start.sh`의 `connect-src`에도 더한다.
 - 화면 주소는 서버에 먼저 묻고, 닿지 못하면 받아 둔 `index.html`을 준다. `skipWaiting`을 부르지 않는다.
 - 여행 정보는 `offline/savedTrips.ts`가 `tripcanvas.saved.{여행 id}`에 둔다. `TripView`가 서버에서 받을 때마다 쓴다.
 - 서버에 닿지 못하면(`status` 0) 저장본으로 연다. `TripMapScreen`의 `offline`이 참이다. 서버가 답한 실패는 지금처럼 알린다.
