@@ -13,7 +13,7 @@ import {
 } from "../photos/photoReview";
 import { photoTakenText } from "../photos/photoSpots";
 
-/** 고를 수 있는 사진 형식. HEIC도 받아서 못 읽는다고 알린다 */
+/** 고를 수 있는 사진 형식. HEIC·HEIF도 찍은 위치를 읽는다(결정 0084) */
 const PHOTO_ACCEPT = "image/jpeg,image/heic,image/heif,.jpg,.jpeg,.heic,.heif";
 
 /** 붙여넣기 패널 아래의 `사진으로 넣기`(결정 0076). 사진은 이 기기에서 위치와 찍은 날만 읽는다 */
