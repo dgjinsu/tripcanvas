@@ -45,6 +45,7 @@ import org.springframework.context.annotation.Import;
                 "tripcanvas.rate-limit.routes.address.capacity=10000",
                 "tripcanvas.rate-limit.world-places.address.capacity=10000",
                 "tripcanvas.rate-limit.preview.address.capacity=10000",
+                "tripcanvas.rate-limit.exchange-rates.address.capacity=10000",
                 "tripcanvas.rate-limit.invite.address.capacity=" + ApiIntegrationTest.INVITES_PER_ADDRESS,
         })
 @AutoConfigureMockMvc

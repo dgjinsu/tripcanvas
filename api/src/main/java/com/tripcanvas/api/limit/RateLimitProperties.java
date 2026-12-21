@@ -13,16 +13,17 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param invite 초대 확인과 입장
  * @param recap 여행 기록 보기
  * @param recapPhoto 여행 기록의 사진
+ * @param exchangeRates 가계부의 환율(결정 0094)
  */
 @ConfigurationProperties("tripcanvas.rate-limit")
 record RateLimitProperties(Rules places, Rules worldPlaces, Rules routes, Rules preview, Rules photoUpload, Rules invite, Rules recap,
-        Rules recapPhoto) {
+        Rules recapPhoto, Rules exchangeRates) {
 
     RateLimitProperties {
         if (places == null || worldPlaces == null || routes == null || preview == null || photoUpload == null || invite == null
-                || recap == null || recapPhoto == null) {
+                || recap == null || recapPhoto == null || exchangeRates == null) {
             throw new IllegalArgumentException("tripcanvas.rate-limit: places, world-places, routes, preview, photo-upload,"
-                    + " invite, recap, recap-photo를 모두 정한다.");
+                    + " invite, recap, recap-photo, exchange-rates를 모두 정한다.");
         }
     }
 
@@ -36,6 +37,7 @@ record RateLimitProperties(Rules places, Rules worldPlaces, Rules routes, Rules 
             case INVITE -> invite;
             case RECAP -> recap;
             case RECAP_PHOTO -> recapPhoto;
+            case EXCHANGE_RATES -> exchangeRates;
         };
     }
 

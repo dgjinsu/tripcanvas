@@ -1,5 +1,14 @@
 import { generateKeyBetween } from "fractional-indexing";
 import type * as Y from "yjs";
+import {
+  isWon,
+  moneyValue,
+  moneyWon,
+  readMoney,
+  sameMoney,
+  WON_MAX,
+  type Money,
+} from "./money";
 import { compareOrder } from "./packing";
 import { compareText, isOrderKey } from "./route";
 import { tripMaps, type WriteOrigin } from "./tripDoc";
@@ -7,28 +16,29 @@ import { tripMaps, type WriteOrigin } from "./tripDoc";
 // 공동 가계부는 결정 0064를 따른다. 한 줄의 값을 맵 다섯 개에 나눠 쓴다. 키는 모두 지출 id다.
 //
 // - `expenseItems`: `{ text, order }` 한 값. 글을 고치면 통째로 바꾼다. 순서는 바꾸지 않는다.
-// - `expenseAmounts`: 금액(원). 1부터 EXPENSE_AMOUNT_MAX까지의 정수다.
+// - `expenseAmounts`: 돈(결정 0094). 원이면 금액(원) 정수, 다른 통화면 `{ currency, amount, rate }` 한 값이다.
+//   꼴과 범위는 `money.ts`가 정한다. 이 결정 전의 화면은 정수만 읽어서 다른 통화의 줄을 보지 못한다.
 // - `expensePayers`: 낸 참여자 id.
 // - `expenseSharers`: 나눌 참여자 id의 배열 한 값. "모두"라고 쓰지 않고 적을 때의 사람을 모두 적는다.
 // - `expenseDays`: Day 번호. 없으면 키가 없다.
 //
 // 앞의 네 값이 모두 맞아야 한 줄로 읽는다. 하나라도 없으면 셈할 수 없다.
 // 그래서 한 사람이 지우는 동안 남이 한 칸을 고치면 지운 것이 남는다. 고친 값은 남아 있다가 지우기를 되돌리면 함께 나온다.
-// 정산은 쓰지 않는다. `trip/settlement.ts`가 이 목록으로 계산한다.
+// 정산은 쓰지 않는다. `trip/settlement.ts`가 이 목록의 원화 값(`won`)으로 계산한다.
 
 /** 글은 앞뒤 공백을 지우고 이 길이까지 받는다. 길이는 JS 문자열 길이로 센다 */
 export const EXPENSE_TEXT_MAX = 100;
 
-/** 한 줄에 적을 수 있는 가장 큰 금액(원) */
-export const EXPENSE_AMOUNT_MAX = 100_000_000;
+/** 한 줄에 적을 수 있는 가장 큰 금액(원). 다른 통화는 원화로 바꾼 값이 이만큼까지다 */
+export const EXPENSE_AMOUNT_MAX = WON_MAX;
 
 /** 이만큼 있으면 더 넣지 않는다. 동시에 넣어 넘은 것은 모두 읽는다 */
 export const EXPENSES_MAX = 200;
 
 export interface ExpenseFields {
   text: string;
-  /** 원 */
-  amount: number;
+  /** 통화, 금액, 환율. 원이면 환율이 1이다(결정 0094) */
+  money: Money;
   /** 낸 참여자 id. 아직 여행에 있는지는 보지 않는다 */
   payer: string;
   /** 나눌 참여자 id. 겹치지 않고 코드 순서다. 한 명 이상이다 */
@@ -39,6 +49,8 @@ export interface ExpenseFields {
 
 export interface Expense extends ExpenseFields {
   id: string;
+  /** 원화로 바꾼 금액. 합, 몫, 정산은 이 값으로 한다 */
+  won: number;
 }
 
 /** 넣는 함수가 받는 맥락이다. `newId`는 테스트에서 바꿔 끼운다 */
@@ -47,12 +59,9 @@ export interface ExpenseAddContext {
   newId?: () => string;
 }
 
+/** 원 금액. 1부터 EXPENSE_AMOUNT_MAX까지의 정수다 */
 export function isExpenseAmount(value: unknown): value is number {
-  return (
-    Number.isInteger(value) &&
-    (value as number) >= 1 &&
-    (value as number) <= EXPENSE_AMOUNT_MAX
-  );
+  return isWon(value);
 }
 
 function isPerson(value: unknown): value is string {
@@ -95,16 +104,11 @@ function readOne(
 ): { expense: Expense; order: string | null } | null {
   const maps = tripMaps(doc);
   const item = readItem(maps.expenseItems.get(id));
-  const amount = maps.expenseAmounts.get(id);
+  const money = readMoney(maps.expenseAmounts.get(id));
   const payer = maps.expensePayers.get(id);
   const sharers = readSharers(maps.expenseSharers.get(id));
   const day = maps.expenseDays.get(id);
-  if (
-    item === null ||
-    !isExpenseAmount(amount) ||
-    !isPerson(payer) ||
-    sharers === null
-  ) {
+  if (item === null || money === null || !isPerson(payer) || sharers === null) {
     return null;
   }
   return {
@@ -112,7 +116,8 @@ function readOne(
     expense: {
       id,
       text: item.text,
-      amount,
+      money,
+      won: moneyWon(money),
       payer,
       sharers,
       day: isDay(day) ? day : null,
@@ -146,8 +151,10 @@ function checkFields(fields: Partial<ExpenseFields>): Partial<ExpenseFields> {
       throw new RangeError(`text: 1~${EXPENSE_TEXT_MAX}자여야 한다`);
     }
   }
-  if (fields.amount !== undefined && !isExpenseAmount(fields.amount)) {
-    throw new RangeError(`amount: 1~${EXPENSE_AMOUNT_MAX}의 정수여야 한다`);
+  if (fields.money !== undefined) {
+    // 틀린 돈은 여기서 던진다.
+    moneyValue(fields.money);
+    checked.money = { ...fields.money };
   }
   if (fields.payer !== undefined && !isPerson(fields.payer)) {
     throw new RangeError("payer: 비었다");
@@ -187,7 +194,7 @@ export function addExpense(
   const maps = tripMaps(doc);
   doc.transact(() => {
     maps.expenseItems.set(id, { text: fields.text, order });
-    maps.expenseAmounts.set(id, fields.amount);
+    maps.expenseAmounts.set(id, moneyValue(fields.money));
     maps.expensePayers.set(id, fields.payer);
     maps.expenseSharers.set(id, fields.sharers);
     if (fields.day !== null) {
@@ -221,8 +228,9 @@ export function updateExpense(
         ...(order === null ? {} : { order }),
       });
     }
-    if (next.amount !== undefined && next.amount !== expense.amount) {
-      maps.expenseAmounts.set(id, next.amount);
+    // 통화, 금액, 환율은 한 값이라 하나만 바꿔도 셋을 함께 쓴다.
+    if (next.money !== undefined && !sameMoney(next.money, expense.money)) {
+      maps.expenseAmounts.set(id, moneyValue(next.money));
     }
     if (next.payer !== undefined && next.payer !== expense.payer) {
       maps.expensePayers.set(id, next.payer);

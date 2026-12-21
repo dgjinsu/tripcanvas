@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { Expense } from "../collab/expenses";
+import { moneyWon, won, type Money } from "../collab/money";
 import {
   amountCaret,
   buildLedger,
   changedFields,
   checkExpenseDraft,
   expenseDraft,
+  lastRate,
   ledgerPeople,
   newExpenseDraft,
   personOptions,
   shareHint,
   typedAmount,
+  wonHint,
   type ExpenseDraft,
 } from "./ledgerViews";
 
@@ -23,14 +26,30 @@ const people = [
 const everyone = ["u1", "u2", "u3"];
 const trip = { title: "부산 여행", dayCount: 3 };
 
-const expense = (id: string, patch: Partial<Expense> = {}): Expense => ({
+type ExpensePatch = Partial<Omit<Expense, "money" | "won">> & {
+  /** 원 금액. `money`를 주면 쓰지 않는다 */
+  amount?: number;
+  money?: Money;
+};
+
+const expense = (
+  id: string,
+  { amount = 30_000, money = won(amount), ...patch }: ExpensePatch = {},
+): Expense => ({
   id,
   text: id,
-  amount: 30_000,
+  money,
+  won: moneyWon(money),
   payer: "u1",
   sharers: everyone,
   day: null,
   ...patch,
+});
+
+const yen = (amount: number, rate = 8.3145): Money => ({
+  currency: "JPY",
+  amount,
+  rate,
 });
 
 const ledgerOf = (...expenses: Expense[]) =>
@@ -62,7 +81,7 @@ describe("가계부 보기", () => {
   });
 
   it("누가 냈고 누가 나누는지 적는다. 기간 밖 Day는 적지 않는다", () => {
-    const note = (patch: Partial<Expense>) =>
+    const note = (patch: ExpensePatch) =>
       ledgerOf(expense("a", patch)).rows[0]?.note;
     expect(note({ day: 2 })).toBe("Day 2 · 지민이 냈어요 · 3명 모두 나눠요");
     expect(note({ day: 4, payer: "u2", sharers: ["u2"] })).toBe(
@@ -132,6 +151,16 @@ describe("금액 칸", () => {
     expect(typedAmount(typed)).toBe(shown);
   });
 
+  it.each([
+    ["1234.5", "1,234.5"],
+    ["1234.", "1,234."],
+    [".5", ".5"],
+    ["1,2345.678", "12,345.678"],
+    ["1.2.3", "1.2.3"],
+  ])("소수 자리가 있는 통화는 %s → %s", (typed, shown) => {
+    expect(typedAmount(typed, 2)).toBe(shown);
+  });
+
   it("쉼표를 다시 넣어도 커서 뒤의 숫자 수를 지키고, 쉼표 뒤에 멈추지 않는다", () => {
     expect(amountCaret("12,345", 0)).toBe(6);
     expect(amountCaret("12,345", 1)).toBe(5);
@@ -161,7 +190,7 @@ describe("입력칸 확인", () => {
       ok: true,
       fields: {
         text: "저녁",
-        amount: 12_000,
+        money: won(12_000),
         payer: "u2",
         sharers: everyone,
         day: 2,
@@ -216,8 +245,137 @@ describe("입력칸 확인", () => {
     expect(changed({})).toEqual({});
     expect(changed({ sharers: ["u3", "u2", "u1"] })).toEqual({});
     expect(changed({ amount: "31,000", day: "1" })).toEqual({
-      amount: 31_000,
+      money: won(31_000),
       day: 1,
     });
+  });
+});
+
+describe("원이 아닌 통화 (결정 0094)", () => {
+  it("줄에는 그 통화로, 아래에 원화 값을 적는다. 정산은 원화로만 한다", () => {
+    const ledger = ledgerOf(
+      expense("라멘", { money: yen(4_800), sharers: ["u1", "u2"] }),
+      expense("택시", { amount: 10_000, payer: "u2", sharers: ["u1", "u2"] }),
+      expense("기념품", { money: yen(1_000.5, 9), sharers: ["u1"] }),
+    );
+    expect(
+      ledger.rows.map((row) => [row.expense.id, row.amount, row.won]),
+    ).toEqual([
+      ["기념품", "JP¥1,000.5", "9,005원"],
+      ["택시", "10,000원", null],
+      ["라멘", "JP¥4,800", "39,910원"],
+    ]);
+    // 39,910 + 10,000 + 9,005
+    expect(ledger.total).toBe("58,915원");
+    expect(ledger.currencies).toBe("JP¥5,800.5 · 10,000원");
+    // 라멘 39,910원을 둘이 나누면 낸 지민이 19,955원, 준호가 19,955원이다.
+    expect(ledger.myShare).toBe("24,955원");
+    expect(ledger.transfers).toEqual([
+      { from: "준호", to: "지민", amount: "14,955원", mine: true },
+    ]);
+    expect(ledger.text).toBe(
+      "부산 여행 정산\n쓴 돈 58,915원 (JP¥5,800.5 · 10,000원)\n준호 → 지민 14,955원",
+    );
+  });
+
+  it("원만 있으면 통화마다의 합을 적지 않는다", () => {
+    expect(ledgerOf(expense("a")).currencies).toBeNull();
+  });
+
+  it("달러는 센트까지 적고, 원화로 몇 원인지 미리 보여 준다", () => {
+    const dollars = (patch: Partial<ExpenseDraft>) => ({
+      ...newExpenseDraft("u2", "USD"),
+      text: "택시",
+      amount: "12.5",
+      rate: "1,344.13",
+      ...patch,
+    });
+    expect(checkExpenseDraft(dollars({}), everyone)).toMatchObject({
+      ok: true,
+      fields: { money: { currency: "USD", amount: 12.5, rate: 1_344.13 } },
+    });
+    expect(wonHint(dollars({}))).toBe("원화로 16,802원이에요.");
+    expect(checkExpenseDraft(dollars({ amount: "12.505" }), everyone)).toEqual({
+      ok: false,
+      errors: { amount: "소수점 아래 2자리까지 적어요." },
+    });
+    expect(checkExpenseDraft(dollars({ rate: "" }), everyone)).toEqual({
+      ok: false,
+      errors: { rate: "환율을 적어요." },
+    });
+    expect(checkExpenseDraft(dollars({ rate: "약 1300" }), everyone)).toEqual({
+      ok: false,
+      errors: { rate: "환율을 숫자로 적어요." },
+    });
+    expect(checkExpenseDraft(dollars({ amount: "100,000" }), everyone)).toEqual(
+      {
+        ok: false,
+        errors: { amount: "원화로 1원부터 1억 원까지 적을 수 있어요." },
+      },
+    );
+    expect(wonHint(dollars({ amount: "열" }))).toBeNull();
+  });
+
+  it("엔은 소수점 없이 적고, 환율은 100엔 단위로 적는다", () => {
+    const draft = {
+      ...newExpenseDraft("u2", "JPY"),
+      text: "라멘",
+      amount: "4,800",
+      rate: "831.45",
+    };
+    expect(checkExpenseDraft(draft, everyone)).toMatchObject({
+      ok: true,
+      fields: { money: yen(4_800) },
+    });
+    expect(checkExpenseDraft({ ...draft, amount: "4800.5" }, everyone)).toEqual(
+      { ok: false, errors: { amount: "소수점 없이 적어요." } },
+    );
+  });
+
+  it("고칠 때 칸을 그대로 두면 돈을 쓰지 않는다", () => {
+    const opened = expenseDraft(
+      expense("기념품", {
+        money: { currency: "USD", amount: 12.5, rate: 1_344.13 },
+      }),
+      3,
+    );
+    expect(opened).toMatchObject({
+      amount: "12.50",
+      currency: "USD",
+      rate: "1,344.13",
+    });
+    const fields = (d: ExpenseDraft) => {
+      const result = checkExpenseDraft(d, []);
+      if (!result.ok) {
+        throw new Error("틀린 초안");
+      }
+      return result.fields;
+    };
+    expect(changedFields(fields(opened), fields(opened))).toEqual({});
+    expect(
+      changedFields(fields(opened), fields({ ...opened, rate: "1,400" })),
+    ).toEqual({ money: { currency: "USD", amount: 12.5, rate: 1_400 } });
+    expect(expenseDraft(expense("라멘", { money: yen(4_800) }), 3).rate).toBe(
+      "831.45",
+    );
+  });
+
+  it("몫은 그 통화의 가장 작은 단위로 나눈다", () => {
+    expect(shareHint("4,800", 3, "JPY")).toBe("한 사람에 JP¥1,600이에요.");
+    expect(shareHint("10", 3, "USD")).toBe(
+      "한 사람에 US$3.33이나 US$3.34이에요.",
+    );
+    expect(shareHint("10.5", 2, "USD")).toBe("한 사람에 US$5.25이에요.");
+    expect(shareHint("1.5", 2, "JPY")).toBeNull();
+  });
+
+  it("마지막에 적은 같은 통화의 환율을 찾는다", () => {
+    const list = [
+      expense("a", { money: yen(100, 9) }),
+      expense("b", { money: yen(100, 8.5) }),
+      expense("c"),
+    ];
+    expect(lastRate(list, "JPY")).toBe(8.5);
+    expect(lastRate(list, "USD")).toBeNull();
   });
 });

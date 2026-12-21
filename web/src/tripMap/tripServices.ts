@@ -3,12 +3,14 @@
 import {
   closeRecap,
   fetchPhoto,
+  getExchangeRate,
   getRecapState,
   nearestStation,
   leaveTrip,
   previewCandidates,
   publishRecap,
   travelTime,
+  type ExchangeRate,
   type NearestStation,
   type PastedCandidate,
   type RecapContent,
@@ -72,6 +74,8 @@ export interface TripServices {
   recapLink: RecapLinkApi | null;
   /** 이 참여자가 여행에서 나간다(결정 0085). null이면 `여행에서 나가기`를 그리지 않는다 */
   leaveTrip: (() => Promise<void>) | null;
+  /** 가계부의 오늘 기준 환율(결정 0094). null이면 사람이 환율을 적는다 */
+  exchangeRate: ((currency: string) => Promise<ExchangeRate>) | null;
 }
 
 /**
@@ -121,5 +125,6 @@ export function createApiServices(
         }
         throw error;
       }),
+    exchangeRate: (currency) => getExchangeRate(token, currency),
   };
 }

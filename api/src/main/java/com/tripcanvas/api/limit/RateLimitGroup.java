@@ -17,7 +17,9 @@ public enum RateLimitGroup {
     /** 로그인 없이 부르는 여행 기록 보기(결정 0082). */
     RECAP("recap"),
     /** 로그인 없이 부르는 여행 기록의 사진. 기록 한 장에 12장까지라 기록 보기보다 넉넉하다(결정 0082). */
-    RECAP_PHOTO("recap-photo");
+    RECAP_PHOTO("recap-photo"),
+    /** 가계부의 오늘 기준 환율(결정 0094). 서버가 한 시간 두지만, 바깥을 부를 수 있어 따로 센다. */
+    EXCHANGE_RATES("exchange-rates");
 
     private final String label;
 

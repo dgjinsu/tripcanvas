@@ -390,6 +390,30 @@ export async function previewCandidates(
   return result.candidates;
 }
 
+// --- 가계부 환율(결정 0094) ---
+
+/** 그 통화 1단위가 몇 원인지. API 서버가 Frankfurter에서 받아 한 시간 둔다 */
+export interface ExchangeRate {
+  /** ISO 4217 */
+  currency: string;
+  /** 1단위(1엔, 1달러)가 몇 원인지 */
+  rate: number;
+  /** 기준 날짜(`2026-12-21`) */
+  date: string;
+}
+
+/** 오늘 기준 환율. 모르는 통화면 404, 출처가 꺼졌거나 실패하면 502다 */
+export function getExchangeRate(
+  token: string,
+  currency: string,
+): Promise<ExchangeRate> {
+  return apiRequest<ExchangeRate>(
+    "GET",
+    `/api/exchange-rates/${encodeURIComponent(currency)}`,
+    { auth: participant(token) },
+  );
+}
+
 // --- M4: 숙소 비교의 가까운 역(F-13, 결정 0023) ---
 
 /** 가장 가까운 지하철역. 반경 5km 안에 역이 없으면 셋 다 null이다 */

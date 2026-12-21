@@ -80,6 +80,14 @@ tripcanvas:
     base-url: ${PHOTON_URL:https://photon.komoot.io}
     # 이 안에 연결하고 답을 받지 못하면 502 WORLD_SEARCH_UNAVAILABLE이다.
     timeout: 3s
+  exchange-rate:
+    # 가계부의 오늘 기준 환율(결정 0094). ECB 등을 묶어 주는 Frankfurter다. 키가 없다. 비우면 환율 불러오기를 끈다.
+    # GET {base-url}/v2/rate/{통화}/KRW를 부른다. 보내는 것은 통화 코드뿐이다.
+    base-url: ${EXCHANGE_RATE_URL:https://api.frankfurter.dev}
+    # 이 안에 연결하고 답을 받지 못하면 502 EXCHANGE_RATE_UNAVAILABLE이다.
+    timeout: 3s
+    # 받은 환율을 통화마다 메모리에 두는 시간. 바깥으로 나가는 요청은 통화마다 이만큼에 한 번쯤이다.
+    cache-ttl: 1h
   routes:
     # 이동 시간(결정 0050). 카카오 길찾기를 종류(걷기, 대중교통)마다 하루에 부르는 횟수다. 넘으면 429 ROUTE_QUOTA_EXCEEDED다.
     # 무료는 종류마다 하루 1,000건이다. 유료 설정을 켠 앱이면 그 뒤로 건당 10원이 든다.
@@ -151,6 +159,11 @@ tripcanvas:
     recap-photo:
       # 기록 한 장에 사진이 12장까지다. 기록을 열 때마다 다시 받는다(no-store).
       address: { capacity: 600, refill-per-minute: 240 }
+    exchange-rates:
+      # 가계부의 환율(결정 0094). 폼을 열 때와 통화를 바꿀 때 한 번씩 부른다. 서버가 한 시간 두어 바깥 요청은 적다.
+      # 한 사람은 하루 1,500번, 한 주소는 하루 7,500번까지다.
+      person: { capacity: 60, refill-per-minute: 1 }
+      address: { capacity: 300, refill-per-minute: 5 }
 
 management:
   endpoints:

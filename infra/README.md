@@ -77,6 +77,7 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
 - 서비스 워커가 글꼴을 받아 두려고 `fonts.googleapis.com`, `fonts.gstatic.com`을 부른다. 그래서 CSP의 `connect-src`에 두 주소가 있다. 서비스 워커 자체는 `worker-src 'self'`로 우리 주소의 것만 받는다.
 - 해외 여행의 지도(MapLibre)는 `tiles.openfreemap.org`에서 지도 그림을 fetch로 받는다. 그래서 `connect-src`에 이 주소도 있다. MapLibre의 워커는 우리 주소에서 내준다([결정 0087](../docs/decisions/0087-overseas-maplibre-openfreemap-photon.md)).
 - API 서버는 해외 장소 검색을 `PHOTON_URL`의 Photon 서버에 묻는다. `.env`에 없으면 공개 서버(`https://photon.komoot.io`)이고, 빈 값이면 해외 검색을 끈다.
+- API 서버는 가계부의 환율을 `EXCHANGE_RATE_URL`의 Frankfurter 서버에 묻는다. `.env`에 없으면 공개 서버(`https://api.frankfurter.dev`)이고, 빈 값이면 환율 불러오기를 끈다([결정 0094](../docs/decisions/0094-ledger-currency-row-rate-krw-settlement.md)). 화면은 바깥 주소를 부르지 않아서 CSP는 그대로다.
 - 앱 이미지 셋은 루트가 아닌 사용자로 돈다. Nginx도 그래서 컨테이너 안에서는 8080·8443을 받는다.
 - 운영 값은 서버의 `.env` 하나에 둔다. 루트 `.env.example`의 모든 구역을 채운다. 맨 아래 '운영 서버' 구역이 운영에만 쓰는 값이다.
 
@@ -124,6 +125,7 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
    - `CSP_MODE`는 `report`로 둔다.
    - `KAKAO_ADMIN_KEY`는 카카오 콘솔 [앱 > 앱 키]의 Admin 키다. 탈퇴한 사람의 카카오 연결을 끊을 때 쓴다([결정 0089](../docs/decisions/0089-account-delete-owned-trips-then-unlink.md)). 비우면 끊기만 건너뛴다.
    - `PHOTON_URL`은 해외 장소 검색 서버다. 공개 서버를 쓰면 `https://photon.komoot.io` 그대로 둔다. 직접 띄웠으면 그 주소를 넣는다.
+   - `EXCHANGE_RATE_URL`은 가계부 환율 서버다. 공개 서버를 쓰면 `https://api.frankfurter.dev` 그대로 둔다.
    - `VITE_KAKAO_JS_KEY`는 서버 `.env`에 넣어도 쓰이지 않는다. 화면 이미지를 빌드할 때 박히므로 GitHub 저장소 변수에 넣는다. 운영자 값 셋(`VITE_OPERATOR_NAME`, `VITE_CONTACT_EMAIL`, `VITE_HOSTING_PROVIDER`)도 같다.
    - `BACKUP_KEEP_DAYS`를 바꾸면 화면의 개인정보 처리방침(`web/src/legal/PrivacyPage.tsx`)의 14일도 고친다(결정 0090).
 
