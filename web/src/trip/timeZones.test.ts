@@ -108,6 +108,13 @@ describe("여행의 시간대", () => {
     expect(isKnownZone("Mars/Olympus")).toBe(false);
   });
 
+  it("고를 수 있는 해외 나라는 모두 시간대 표에 있다. 빠지면 서울로 센다", () => {
+    const missing = ALL_COUNTRY_CODES.filter(
+      (code) => code !== DOMESTIC && countryZone(code) === SEOUL,
+    );
+    expect(missing).toEqual([]);
+  });
+
   it("한 나라 목록에 같은 시간대가 두 번 나오지 않는다", () => {
     for (const code of ALL_COUNTRY_CODES) {
       const zones = zoneChoices(code)?.map((c) => c.zone) ?? [];
