@@ -99,6 +99,7 @@ perf/
 
 - `api/`, `auth/`, `trip/`, `text/`, `geo/`, `places/`는 React를 가져오지 않는 순수 함수다. 화면에서 쓸 계산은 여기에 두고 테스트한다.
 - `.tsx` 파일은 컴포넌트만 내보낸다(`react-refresh/only-export-components`). 함수와 상수는 `.ts`에 둔다.
+- 화면의 CSS는 `index.css`보다 앞에 묶인다. `main.tsx`가 `App`을 먼저 가져와서다. `.card`, `.notice` 같은 공용 클래스의 값을 덮을 때는 `.card.account-profile`처럼 공용 클래스까지 붙여 쓴다.
 
 ## API와 토큰
 

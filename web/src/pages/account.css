@@ -1,11 +1,12 @@
 /* 계정 화면(결정 0089). 시안 W70-Account, M16-Account. 지도가 없는 화면의 모양을 따른다. */
+/* 이 파일은 index.css보다 앞에 묶인다. .card를 덮는 규칙은 .card까지 붙여 쓴다. */
 
 .account .back-link {
   align-self: flex-start;
   margin-bottom: -8px;
 }
 
-.account-profile {
+.card.account-profile {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
@@ -108,8 +109,12 @@
   color: var(--accent);
 }
 
-.account-danger {
+.card.account-danger {
   border-color: var(--danger-text);
+}
+
+.account-danger .row.head-row {
+  align-items: center;
 }
 
 .account-danger .section-title {
@@ -171,7 +176,7 @@
     flex: 1 1 100%;
   }
 
-  .account-danger .head-row {
+  .account-danger .row.head-row {
     flex-wrap: wrap;
   }
 
