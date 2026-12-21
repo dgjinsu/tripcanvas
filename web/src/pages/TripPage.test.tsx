@@ -511,7 +511,16 @@ describe("여행 정보 다시 받기 (결정 0033)", () => {
     current = trip;
     await act(() => new Promise((resolve) => setTimeout(resolve, 2100)));
     fakeConnection.emit({ status: "synced" });
-    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(4));
+    await waitFor(() =>
+      expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+        "전체",
+        "Day 1",
+        "Day 2",
+        "Day 3",
+        "후보 0",
+      ]),
+    );
+    expect(tripGets()).toBe(before + 2);
   }, 10_000);
 
   it("남이 나라를 바꿔 지도 화면을 새로 만들어도 되돌리기가 이어진다 (결정 0088)", async () => {
