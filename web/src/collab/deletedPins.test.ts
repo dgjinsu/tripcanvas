@@ -637,4 +637,47 @@ describe("되살리기", () => {
     expectSame(a, b);
     expect(["h1", "h2"]).toContain(readLodging(a, 2).nights.get(1)?.pinId);
   });
+
+  describe("해외 장소 핀(결정 0088)", () => {
+    const OSAKA = { lat: 34.6873, lng: 135.5262 };
+    const osakaCastle = (doc: Y.Doc) =>
+      createDroppedPin(
+        doc,
+        { position: OSAKA, name: "Osaka Castle", osm: "way/1" },
+        ctx({ newId: () => "o1" }),
+      );
+
+    it("지우는 사이 남이 이름을 고쳐도 되살리면 OpenStreetMap id가 돌아온다", () => {
+      const [a, b] = twoDocs(osakaCastle);
+      del(a, "o1");
+      renamePin(b, "o1", "오사카성", ORIGIN);
+      sync(a, b);
+      expect(restore(a, "o1").status).toBe("restored");
+      sync(a, b);
+      expectSame(a, b);
+      expect(readPin(b, "o1")).toMatchObject({
+        kind: "dropped",
+        position: OSAKA,
+        osm: "way/1",
+      });
+    });
+
+    it("지우기를 되돌려도 OpenStreetMap id가 남는다", () => {
+      const [a, b] = twoDocs(osakaCastle);
+      const undo = createTripUndo(a);
+      deletePin(a, "o1", {
+        participantId: "u1",
+        origin: undo.origin,
+        now: () => NOW,
+      });
+      sync(a, b);
+      expect(undo.undo()).toBe(true);
+      sync(a, b);
+      expectSame(a, b);
+      expect(readPin(b, "o1")).toMatchObject({
+        osm: "way/1",
+        name: "Osaka Castle",
+      });
+    });
+  });
 });

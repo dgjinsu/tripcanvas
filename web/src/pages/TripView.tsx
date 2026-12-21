@@ -31,7 +31,9 @@ import {
   hasNewTripRevision,
   remoteTripRevisions,
 } from "../presence/awareness";
+import { createTripUndo } from "../collab/undo";
 import { useTripConnection } from "../realtime/useTripConnection";
+import { tripCountry } from "../trip/countries";
 import type { TripFormValues } from "../trip/tripForm";
 import { createTripRefresher, type TripRefresher } from "../trip/tripRefresh";
 import { TripMapScreen } from "../tripMap/TripMapScreen";
@@ -125,6 +127,13 @@ export function TripView({
     rejectToken,
     false,
     (doc) => applyPendingCopy(localStorage, tripId, doc),
+  );
+
+  // 되돌리기는 문서 하나에 하나다. 나라가 바뀌어 지도 화면을 새로 만들어도 같은 것을 넘겨 단계를 잇는다(결정 0088).
+  // 따로 치우지 않는다. 연결을 닫으면 문서가 없어지고 그때 함께 없어진다.
+  const undo = useMemo(
+    () => (connection === null ? null : createTripUndo(connection.doc)),
+    [connection],
   );
 
   // 서버가 받았으면 둔 복사본을 지운다. 그전에는 남겨 두고 문서를 열 때마다 다시 넣는다.
@@ -429,6 +438,9 @@ export function TripView({
   if (data.status === "ok" && connection !== null) {
     return (
       <TripMapScreen
+        // 나라가 바뀌면 지도, 검색, 핀 다시 찾기가 통째로 바뀐다. 화면을 새로 만든다(결정 0088).
+        // 되돌리기는 위의 undo로 잇는다. 쓰다 만 글과 열어 둔 패널은 사라진다.
+        key={tripCountry(data.data.trip)}
         trip={data.data.trip}
         participants={data.data.participants}
         meId={claims.participantId}
@@ -442,6 +454,7 @@ export function TripView({
         leave={leave}
         {...(data.saved ? {} : { onSaveTrip: saveTripInfo })}
         {...(loadMap ? { loadMap } : {})}
+        {...(undo ? { undo } : {})}
       />
     );
   }

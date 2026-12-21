@@ -433,6 +433,7 @@ describe("여행 설정 (W43)", () => {
         startDate: "2026-03-14",
         endDate: "2026-03-15",
         region: "부산",
+        country: "KR",
       }),
     );
   });

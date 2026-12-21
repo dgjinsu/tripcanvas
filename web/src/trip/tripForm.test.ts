@@ -12,6 +12,7 @@ const good = {
   startDate: "2027-03-14",
   endDate: "2027-03-16",
   region: "부산",
+  country: "KR",
 };
 
 describe("validateTripForm", () => {
@@ -26,12 +27,19 @@ describe("validateTripForm", () => {
 
   it("비어 있는 칸마다 안내한다", () => {
     expect(
-      validateTripForm({ title: "  ", startDate: "", endDate: "", region: "" }),
+      validateTripForm({
+        title: "  ",
+        startDate: "",
+        endDate: "",
+        region: "",
+        country: "",
+      }),
     ).toEqual({
       ok: false,
       errors: {
         title: "제목을 넣어 주세요.",
         region: "지역을 넣어 주세요.",
+        country: "나라를 골라 주세요.",
         startDate: "시작 날짜를 골라 주세요.",
         endDate: "끝 날짜를 골라 주세요.",
       },
@@ -101,6 +109,7 @@ describe("mergeTripEdit", () => {
     startDate: "2027-03-14",
     endDate: "2027-03-16",
     region: "부산",
+    country: "KR",
   };
 
   it("남이 바꾼 칸은 지금 값을, 내가 바꾼 칸은 내 값을 쓴다", () => {
@@ -132,11 +141,34 @@ describe("mergeTripEdit", () => {
   it("같은 값인지 본다", () => {
     expect(sameTripValues(opened, { ...opened })).toBe(true);
     expect(sameTripValues(opened, { ...opened, region: "해운대" })).toBe(false);
+    expect(sameTripValues(opened, { ...opened, country: "JP" })).toBe(false);
+  });
+
+  it("나라도 내가 바꿨을 때만 내 값을 쓴다", () => {
+    const current = { ...opened, country: "JP" };
+    expect(mergeTripEdit(opened, { ...opened }, current).country).toBe("JP");
+    expect(
+      mergeTripEdit(opened, { ...opened, country: "VN" }, current).country,
+    ).toBe("VN");
+  });
+
+  it("모르는 나라 코드는 받지 않는다", () => {
+    expect(validateTripForm({ ...opened, country: "XX" })).toEqual({
+      ok: false,
+      errors: { country: "나라를 골라 주세요." },
+    });
+    expect(validateTripForm({ ...opened, country: "JP" }).ok).toBe(true);
   });
 });
 
 describe("시작 날짜를 따라가는 끝 날짜", () => {
-  const values = { title: "", region: "", startDate: "", endDate: "" };
+  const values = {
+    title: "",
+    region: "",
+    startDate: "",
+    endDate: "",
+    country: "KR",
+  };
 
   it("끝 날짜를 고르기 전에는 다음 날이다", () => {
     const first = followStart(values, "2027-02-28", false);

@@ -75,6 +75,8 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
 - Nginx가 화면이 불러올 수 있는 주소를 정한 머리글(CSP)을 붙인다. 처음에는 막지 않고 브라우저 콘솔에만 적는다. 아래 '스크립트 CSP 켜기'를 본다.
 - 화면의 서비스 워커(`/sw.js`)는 캐시하지 않는다(`Cache-Control: no-cache`). 파일 이름이 늘 같아서 오래 두면 새 화면을 배포해도 옛 껍데기를 계속 준다([결정 0077](../docs/decisions/0077-offline-view-service-worker-and-saved-trip.md)).
 - 서비스 워커가 글꼴을 받아 두려고 `fonts.googleapis.com`, `fonts.gstatic.com`을 부른다. 그래서 CSP의 `connect-src`에 두 주소가 있다. 서비스 워커 자체는 `worker-src 'self'`로 우리 주소의 것만 받는다.
+- 해외 여행의 지도(MapLibre)는 `tiles.openfreemap.org`에서 지도 그림을 fetch로 받는다. 그래서 `connect-src`에 이 주소도 있다. MapLibre의 워커는 우리 주소에서 내준다([결정 0087](../docs/decisions/0087-overseas-maplibre-openfreemap-photon.md)).
+- API 서버는 해외 장소 검색을 `PHOTON_URL`의 Photon 서버에 묻는다. `.env`에 없으면 공개 서버(`https://photon.komoot.io`)이고, 빈 값이면 해외 검색을 끈다.
 - 앱 이미지 셋은 루트가 아닌 사용자로 돈다. Nginx도 그래서 컨테이너 안에서는 8080·8443을 받는다.
 - 운영 값은 서버의 `.env` 하나에 둔다. 루트 `.env.example`의 모든 구역을 채운다. 맨 아래 '운영 서버' 구역이 운영에만 쓰는 값이다.
 
@@ -120,6 +122,7 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
    - `ALERT_WEBHOOK_URL`은 경보를 받을 Discord 웹훅 주소다. 비워 둬도 된다. 만드는 방법은 아래 '경보'에 있다.
    - `HEARTBEAT_URL`은 바깥 감시 서비스가 준 주소다. 비워 둬도 된다. 만드는 방법은 아래 '바깥 감시'에 있다.
    - `CSP_MODE`는 `report`로 둔다.
+   - `PHOTON_URL`은 해외 장소 검색 서버다. 공개 서버를 쓰면 `https://photon.komoot.io` 그대로 둔다. 직접 띄웠으면 그 주소를 넣는다.
    - `VITE_KAKAO_JS_KEY`는 서버 `.env`에 넣어도 쓰이지 않는다. 화면 이미지를 빌드할 때 박히므로 GitHub 저장소 변수에 넣는다.
 
 7. **카카오 개발자 콘솔에 운영 주소를 더한다.**

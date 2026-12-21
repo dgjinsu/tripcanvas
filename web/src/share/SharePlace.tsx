@@ -4,6 +4,7 @@ import type { Place } from "../api/endpoints";
 import { CATEGORIES, PIN_TEXT_MAX, type Category } from "../collab/pins";
 import { CategoryIcon } from "../map/CategoryIcon";
 import { MapCanvas } from "../map/MapCanvas";
+import { loadWorldMap } from "../map/loadWorldMap";
 import { CATEGORY_LABELS } from "../map/pinIcons";
 import { PinLayer } from "../map/PinLayer";
 import type { PinView } from "../map/pinView";
@@ -18,9 +19,12 @@ const PLACE_LEVEL = 4;
 export function SharePlace({
   row,
   review,
+  attribution = PLACE_SEARCH_ATTRIBUTION,
 }: {
   row: PasteRow;
   review: PasteReview;
+  /** 검색 결과 아래에 적는 출처. 해외 여행이면 OpenStreetMap이다(결정 0087) */
+  attribution?: string;
 }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
@@ -108,7 +112,7 @@ export function SharePlace({
             </p>
           </>
         )}
-        <p className="attribution">{PLACE_SEARCH_ATTRIBUTION}</p>
+        <p className="attribution">{attribution}</p>
       </section>
 
       <section className="share-place" aria-labelledby={`${id}-category`}>
@@ -163,6 +167,9 @@ function PlaceMap({ place, category }: { place: Place; category: Category }) {
   return (
     <div className="share-map">
       <MapCanvas
+        // 해외 장소는 MapLibre 지도에 그린다(결정 0087). 지도를 바꾸면 새로 띄운다.
+        key={place.osm ? "world" : "kakao"}
+        {...(place.osm ? { loadMap: loadWorldMap } : {})}
         initialView={{ center: { lat, lng }, level: PLACE_LEVEL }}
         // 화면을 내리려고 쓸어 올릴 때 지도가 대신 움직이지 않게 한다.
         onReady={(map) => map?.setDraggable(false)}

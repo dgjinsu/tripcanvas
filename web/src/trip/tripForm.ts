@@ -1,3 +1,4 @@
+import { isCountryCode } from "./countries";
 import { addDays, dayCount, parseDate } from "./days";
 
 // 입력 규칙은 docs/architecture.md의 'API'와 같다. 서버도 같은 규칙으로 다시 본다.
@@ -13,6 +14,8 @@ export interface TripFormValues {
   startDate: string;
   endDate: string;
   region: string;
+  /** 나라 코드(결정 0088). KR이면 국내다 */
+  country: string;
 }
 
 export type TripFormErrors = Partial<Record<keyof TripFormValues, string>>;
@@ -35,6 +38,10 @@ export function validateTripForm(values: TripFormValues): TripFormResult {
     errors.region = "지역을 넣어 주세요.";
   } else if (region.length > REGION_MAX) {
     errors.region = `지역은 ${REGION_MAX}자까지 쓸 수 있어요.`;
+  }
+
+  if (!isCountryCode(values.country)) {
+    errors.country = "나라를 골라 주세요.";
   }
 
   const start = parseDate(values.startDate);
@@ -60,6 +67,7 @@ export function validateTripForm(values: TripFormValues): TripFormResult {
       region,
       startDate: values.startDate,
       endDate: values.endDate,
+      country: values.country,
     },
   };
 }
@@ -118,6 +126,8 @@ export function mergeTripEdit(
     title: edited.title !== opened.title.trim() ? edited.title : current.title,
     region:
       edited.region !== opened.region.trim() ? edited.region : current.region,
+    country:
+      edited.country !== opened.country ? edited.country : current.country,
     startDate: periodEdited ? edited.startDate : current.startDate,
     endDate: periodEdited ? edited.endDate : current.endDate,
   };
@@ -128,6 +138,7 @@ export function sameTripValues(a: TripFormValues, b: TripFormValues): boolean {
   return (
     a.title === b.title &&
     a.region === b.region &&
+    a.country === b.country &&
     a.startDate === b.startDate &&
     a.endDate === b.endDate
   );

@@ -18,6 +18,8 @@ import {
 import { legTime, type TravelTimeStore } from "./travelTimeStore";
 import type { ScheduleInput } from "../trip/schedule";
 import { TRAVEL_TIME_ATTRIBUTION } from "../trip/travelTime";
+import { googleRouteLink } from "../trip/mapLinks";
+import { useOverseas } from "./overseasContext";
 import "./today.css";
 
 // 휴대폰 시트의 오늘 모드(결정 0049). 시안은 화면 시안 M13-Today다(docs/mockups/README.md).
@@ -409,10 +411,32 @@ function PlaceHead({
   );
 }
 
-/** 길찾기는 지도 앱에 맡긴다. 네이버 지도에는 사람이 쓴 글만 넘긴다(결정 0007) */
+/**
+ * 길찾기는 지도 앱에 맡긴다. 네이버 지도에는 사람이 쓴 글만 넘긴다(결정 0007).
+ * 해외 여행은 카카오맵과 네이버 지도 대신 구글 지도로 길을 찾는다(결정 0088). 카카오 핀만 카카오맵이다.
+ */
 function RouteLinks({ pin, label }: { pin: Pin | null; label: string }) {
+  const overseas = useOverseas();
+  if (overseas && pin?.kind === "dropped") {
+    if (!pin.position) {
+      return null;
+    }
+    return (
+      <div className="today-links">
+        <a
+          className="btn today-kakao"
+          href={googleRouteLink(pin.position)}
+          target="_blank"
+          rel="noreferrer noopener"
+          aria-label={`${label} 구글 지도로 길찾기`}
+        >
+          구글 지도로 길찾기
+        </a>
+      </div>
+    );
+  }
   const kakao = pin && kakaoRouteLink(pin);
-  const naver = pin && naverSearchLink(pin);
+  const naver = overseas ? null : pin && naverSearchLink(pin);
   if (!kakao && !naver) {
     return null;
   }

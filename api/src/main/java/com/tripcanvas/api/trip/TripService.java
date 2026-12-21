@@ -62,7 +62,9 @@ public class TripService {
     @Transactional
     public CreateTripResponse create(KakaoAccount me, TripRequest request) {
         requireRoomForTrip(me);
-        Trip trip = trips.save(new Trip(request.title(), request.startDate(), request.endDate(), request.region()));
+        String country = request.country() == null ? Countries.DOMESTIC : request.country();
+        Trip trip = trips.save(new Trip(request.title(), request.startDate(), request.endDate(), request.region(),
+                country));
         Participant owner = participants.save(new Participant(trip, me.nickname(), ParticipantColor.OWNER, me.id()));
         // 여행과 만든 사람은 서로를 가리킨다. 둘 다 저장한 뒤 채운다(api/CLAUDE.md 'DB').
         trip.setCreatedBy(owner);
@@ -185,7 +187,7 @@ public class TripService {
     }
 
     /**
-     * 제목, 기간, 지역을 바꾼다. 편집 권한이면 누구나 한다(결정 0033).
+     * 제목, 기간, 지역, 나라를 바꾼다. 편집 권한이면 누구나 한다(결정 0033, 0088).
      * 핀과 동선은 Day 번호로 붙어 있다. 기간이 줄어 밖으로 나간 Day의 동선과 밤의 숙소는 지우지 않고 숨긴다.
      */
     @Transactional
@@ -195,7 +197,7 @@ public class TripService {
             throw new ApiException(ErrorCode.FORBIDDEN, "보기 권한으로는 여행 정보를 고칠 수 없다.");
         }
         Trip trip = trips.findById(tripId).orElseThrow(TripService::tripNotFound);
-        trip.update(request.title(), request.startDate(), request.endDate(), request.region());
+        trip.update(request.title(), request.startDate(), request.endDate(), request.region(), request.country());
         return TripResponse.of(trip);
     }
 

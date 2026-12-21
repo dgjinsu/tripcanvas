@@ -72,7 +72,7 @@ class InviteApiTest {
         assertThat(result).hasStatusOk().bodyJson().isStrictlyEqualTo("""
                 {
                   "trip": {"id": "%s", "title": "부산 2박 3일", "startDate": "2027-03-14", "endDate": "2027-03-16",
-                           "region": "부산"},
+                           "region": "부산", "country": "KR"},
                   "role": "VIEW",
                   "participants": [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true,
                                     "removed": false}],

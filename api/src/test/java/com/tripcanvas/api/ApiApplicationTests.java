@@ -59,7 +59,7 @@ class ApiApplicationTests {
     @DisplayName("Flyway가 마이그레이션을 모두 적용해 열한 테이블을 만든다")
     void flywayCreatesTables() {
         assertThat(flyway.info().pending()).isEmpty();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("9");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("10");
 
         List<String> tables = jdbc.queryForList(
                 "select table_name from information_schema.tables where table_schema = 'public'",
@@ -73,7 +73,7 @@ class ApiApplicationTests {
     @Transactional
     @DisplayName("여행, 만든 사람, 초대를 저장하고 다시 읽는다")
     void savesTripWithOwnerAndInvite() {
-        Trip trip = new Trip("부산 2박 3일", LocalDate.of(2027, 3, 14), LocalDate.of(2027, 3, 16), "부산");
+        Trip trip = new Trip("부산 2박 3일", LocalDate.of(2027, 3, 14), LocalDate.of(2027, 3, 16), "부산", "KR");
         em.persist(trip);
         Participant owner = new Participant(trip, "나", "#2563EB", 1234567890L);
         em.persist(owner);

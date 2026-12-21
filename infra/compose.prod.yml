@@ -79,6 +79,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env에 POSTGRES_PASSWORD를 넣는다}
       KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:?.env에 KAKAO_REST_API_KEY를 넣는다}
       KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
+      # 해외 장소 검색(결정 0087). .env에 없으면 공개 서버, 빈 값이면 끈다.
+      PHOTON_URL: ${PHOTON_URL-https://photon.komoot.io}
       JWT_SECRET: ${JWT_SECRET:?.env에 JWT_SECRET을 넣는다}
       # 사진 저장소(결정 0034). 주소는 Compose가 정한다. 키는 rustfs와 같은 값이다.
       S3_ENDPOINT: http://rustfs:9000

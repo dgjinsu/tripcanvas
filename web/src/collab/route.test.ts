@@ -133,7 +133,7 @@ describe("확정", () => {
 });
 
 describe("장소를 Day에 바로 넣기", () => {
-  const place = (placeId: string) => ({ placeId, query: "국밥" });
+  const place = (placeId: string) => ({ kakao: { placeId, query: "국밥" } });
 
   it("핀과 확정과 동선을 한 번에 쓰고, 되돌리기 한 번에 사라진다", () => {
     const doc = new Y.Doc();
@@ -168,6 +168,38 @@ describe("장소를 Day에 바로 넣기", () => {
     expect(mine).not.toBe(theirs);
     expect(dayList(a, 1)).toEqual(dayList(b, 1));
     expect(dayList(a, 1)).toHaveLength(2);
+  });
+
+  it("해외 장소는 위치, 이름, OpenStreetMap id를 담은 직접 핀으로 Day에 넣는다", () => {
+    const [a, b] = twoDocs(() => undefined);
+    const mine = addPlaceToDay(
+      a,
+      {
+        position: { lat: 34.6687, lng: 135.5023 },
+        osm: "node/2345678901",
+        name: "Ichiran Dotonbori",
+      },
+      1,
+      ctx("u1"),
+    );
+    const theirs = addPlaceToDay(
+      b,
+      { position: { lat: 34.6687, lng: 135.5023 }, osm: "node/2345678901" },
+      1,
+      ctx("u2"),
+    );
+    sync(a, b);
+    expect(dayList(a, 1)).toEqual(dayList(b, 1));
+    expect([...dayList(a, 1)].sort()).toEqual([mine, theirs].sort());
+    expect(snapshot(a)).toEqual(snapshot(b));
+    expect(readPin(a, mine)).toMatchObject({
+      kind: "dropped",
+      position: { lat: 34.6687, lng: 135.5023 },
+      osm: "node/2345678901",
+      name: "Ichiran Dotonbori",
+      confirmed: { by: "u1" },
+    });
+    expect(readPin(b, theirs)).toEqual(readPin(a, theirs));
   });
 
   it("넣은 뒤 남이 Day를 바꿔도 되돌리면 핀과 동선 항목이 함께 사라진다", () => {

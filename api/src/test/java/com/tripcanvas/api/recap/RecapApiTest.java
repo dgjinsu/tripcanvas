@@ -87,7 +87,7 @@ class RecapApiTest {
         MvcTestResult viewed = view(token);
         assertThat(viewed).hasStatusOk().bodyJson().isLenientlyEqualTo("""
                 {"title": "부산 2박 3일", "startDate": "2027-03-14", "endDate": "2027-03-16", "region": "부산",
-                 "people": null,
+                 "country": "KR", "people": null,
                  "days": [
                   {"number": 1, "stops": [
                     {"name": "해운대", "visit": "10:30", "memo": "바다", "kakaoPlaceId": null,
