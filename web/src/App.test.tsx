@@ -363,9 +363,9 @@ describe("여행 만들기", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "여행 만들기" }));
 
-    expect(await screen.findByTestId("location")).toHaveProperty(
-      "textContent",
-      "/trips/t-1",
+    // 주소 칸은 처음부터 있다. 서버 응답 뒤의 이동은 나눠 그려질 수 있어 글이 바뀔 때까지 기다린다.
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).toBe("/trips/t-1"),
     );
     const create = api.calls.find(
       (c) => c.method === "POST" && c.url === "/api/trips",
@@ -444,8 +444,11 @@ describe("여행 복사 (결정 0079)", () => {
     expect(within(dialog).getByRole("status").textContent).toContain(
       "불러오는 중",
     );
-    expect(fakeConnection.connectTrip).toHaveBeenCalledWith(
-      expect.objectContaining({ tripId: "t-1", persistLocally: true }),
+    // 만든 사람 토큰을 받은 뒤에 문서에 잇는다. 응답과 그리기가 끝날 때까지 기다린다.
+    await waitFor(() =>
+      expect(fakeConnection.connectTrip).toHaveBeenCalledWith(
+        expect.objectContaining({ tripId: "t-1", persistLocally: true }),
+      ),
     );
     // 서버와 맞춘 문서에 장소 하나가 있다.
     const { createKakaoPin } = await import("./collab/pins");
@@ -461,9 +464,8 @@ describe("여행 복사 (결정 0079)", () => {
       within(dialog).getByRole("button", { name: "복사해서 만들기" }),
     );
 
-    expect(await screen.findByTestId("location")).toHaveProperty(
-      "textContent",
-      "/trips/t-2",
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).toBe("/trips/t-2"),
     );
     const create = api.calls.find(
       (c) => c.method === "POST" && c.url === "/api/trips",
