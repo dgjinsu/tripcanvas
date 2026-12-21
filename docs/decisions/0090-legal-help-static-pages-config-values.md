@@ -67,10 +67,11 @@
 | 로그아웃과 나가기 때 지우는 것 | `forgetTripOnDevice`, `TripView`의 `forgetJoinedTrip` |
 | 초대 링크로 들어오기 전에 보이는 것 | `GET /api/invites/{code}`. 여행 모양(`TripResponse`)에 나라가 든다 |
 | 여행 기록에 들어가는 것 | `trip_recap.summary`([결정 0082](0082-trip-recap-saved-summary-link.md)) |
-| 맡기는 바깥 서비스 | 카카오(로그인, 로컬 API, 길찾기, 지도 SDK), OpenFreeMap, Photon, 호스팅 업체, Google Fonts |
+| 맡기는 바깥 서비스 | 카카오(로그인, 로컬 API, 길찾기, 지도 SDK), OpenFreeMap, Photon, Nominatim, 호스팅 업체, Google Fonts |
 | 카카오 지도와 검색은 국내 여행에서만 쓴다 | 해외 여행은 `loadWorldMap`, `createWorldPlaceSearch`, `NO_KAKAO_SEARCH`이고 `nearestStation`·`travelTime`이 `null`이다(`tripServices.ts`, 결정 0088) |
 | 해외 지도는 브라우저가 OpenFreeMap에서 바로 받는다. 공개한 여행 기록도 같다 | `map/worldMapView.ts`의 `WORLD_MAP_STYLE`, `map/worldRecapMap.ts`, `infra/nginx/nginx-start.sh`의 `connect-src tiles.openfreemap.org` |
 | 해외 검색은 API 서버가 Photon에 검색어와 위치만 보낸다. 누가 찾는지는 보내지 않는다 | `PhotonClient`. 보내는 값은 검색어, 여행 지역의 중심 좌표(`worldArea.ts`), 주소를 찾을 좌표다. `User-Agent`는 서비스 이름뿐이다. 검색어와 응답을 저장하거나 로그에 남기지 않는다. 주소는 `PHOTON_URL`, 기본값은 komoot의 공개 서버 `https://photon.komoot.io`다 |
+| 한국어 해외 검색은 API 서버가 Nominatim에 검색어와 위치만 보낸다. 누가 찾는지는 보내지 않는다 | `NominatimClient`([결정 0096](0096-korean-overseas-search-nominatim.md)). 보내는 값은 한글이 든 검색어와 여행 지역의 중심으로 만든 범위(`viewbox`)다. `User-Agent`는 서비스 이름뿐이고, `email`은 운영자 연락 메일을 정했을 때만 보낸다. 옮긴 결과만 하루 동안 메모리에 둔다. 검색어와 응답을 로그에 남기지 않는다. 주소는 `NOMINATIM_URL`, 기본값은 OpenStreetMap 재단의 공개 서버 `https://nominatim.openstreetmap.org`다 |
 | 장소 링크는 누를 때만 그 사이트를 연다 | `pinPage/pageFacts.ts`의 `pinMapLink`·`kakaoMapLink`, `trip/mapLinks.ts`(구글 지도는 좌표만), `places/worldPlaceSearch.ts`의 `osmPlaceUrl`(OSM 장소 번호), 오늘 모드의 `naverSearchLink`(이름) |
 | 탈퇴하면 만든 여행을 모두 지우고 카카오 연결을 끊는다. 끊을 때까지 회원번호만 둔다. 초대받은 여행의 참여자 행은 남는다 | [결정 0089](0089-account-delete-owned-trips-then-unlink.md)의 `DELETE /api/me`, `kakao_unlink` |
 | 바깥에서 닿지 않는 저장소 | `infra/compose.prod.yml`에서 바깥에 여는 포트는 Nginx뿐이다 |
@@ -79,6 +80,7 @@
 - 운영자가 `BACKUP_KEEP_DAYS`를 바꾸면 처리방침의 14일도 고친다.
 - 운영 서버에 `KAKAO_ADMIN_KEY`가 없으면 탈퇴할 때 카카오 연결 끊기를 건너뛴다(결정 0089). 처리방침의 "카카오 연결을 끊어요"가 맞으려면 운영에 이 키를 넣는다.
 - 운영자가 `PHOTON_URL`을 다른 Photon 서버로 바꾸면 처리방침의 Photon 줄도 고친다. 비워서 해외 검색을 끄면 그 줄을 뺀다.
+- 운영자가 `NOMINATIM_URL`을 다른 Nominatim 서버로 바꾸면 처리방침의 Nominatim 줄도 고친다. 비워서 한국어 검색을 끄면 그 줄을 뺀다.
 - 해외 지도 스타일 주소(`WORLD_MAP_STYLE`)를 다른 타일로 바꾸면 처리방침의 OpenFreeMap 줄도 고친다.
 
 ### 같은 때 들어온 기능
