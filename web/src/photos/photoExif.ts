@@ -1,18 +1,42 @@
-// 사진 파일의 앞부분에서 찍은 위치와 찍은 시각만 읽는다(결정 0076).
-// 사진은 서버로 보내지 않는다. 브라우저 안에서 앞 256KB만 읽고 버린다.
+// 사진 파일에서 찍은 위치와 찍은 시각만 읽는다(결정 0076, 0084).
+// 사진은 서버로 보내지 않는다. 브라우저 안에서 앞 256KB와, HEIC면 메타 상자와 Exif 자리만 더 읽고 버린다.
 // React, DOM, Yjs를 가져오지 않는 순수 함수다. 읽을 수 없는 값은 던지지 않고 없는 것으로 본다.
 import { isLatLng, type LatLng } from "../geo/latLng";
 
 /** 읽는 앞부분 크기. JPEG의 EXIF(APP1)는 64KB를 넘지 않고 파일 앞쪽에 있다 */
 export const PHOTO_HEAD_BYTES = 256 * 1024;
+/** HEIF의 메타 상자를 이보다 크면 읽지 않는다. 아이폰 48MP 사진도 수십 KB다 */
+export const HEIF_META_MAX_BYTES = 1024 * 1024;
+/** HEIF의 Exif 항목은 앞에서 이만큼만 읽는다. 뒤에 붙은 작은 사진은 필요 없다 */
+export const HEIF_EXIF_MAX_BYTES = 256 * 1024;
+/** 메타 상자를 찾을 때 따라가는 맨 위 상자 수 */
+const HEIF_TOP_BOX_MAX = 32;
+/** Exif 항목의 조각(extent) 수 */
+const HEIF_EXTENT_MAX = 16;
 
 export type PhotoMeta =
-  /** JPEG다. 위치나 시각이 없으면 null이다 */
-  | { type: "jpeg"; position: LatLng | null; takenAt: string | null }
-  /** HEIC·HEIF·AVIF다. 아직 읽지 않는다 */
-  | { type: "heic" }
+  /** 위치를 읽은 사진이다. heif는 HEIC·HEIF·AVIF다. 위치나 시각이 없으면 null이다 */
+  | {
+      type: "jpeg" | "heif";
+      position: LatLng | null;
+      takenAt: string | null;
+    }
+  /** HEIC·HEIF·AVIF인데 상자가 깨졌거나 Exif 자리를 따라가지 못했다 */
+  | { type: "heif-unread" }
   /** 그 밖의 형식이거나 깨진 파일이다 */
   | { type: "unknown" };
+
+/** 파일 안의 바이트 범위. 끝은 빼고 센다 */
+export interface ByteRange {
+  start: number;
+  end: number;
+}
+
+/**
+ * 읽을 범위를 내놓고 그 바이트를 받아 가며 결과를 낸다. 범위를 다 채우지 못한 바이트가 오면 파일 끝이다.
+ * 바이트를 어디서 가져올지(앞부분 배열, 파일 조각)는 부르는 쪽이 정한다.
+ */
+type ReadSteps = Generator<ByteRange, PhotoMeta, Uint8Array>;
 
 const TAG_EXIF_IFD = 0x8769;
 const TAG_GPS_IFD = 0x8825;
@@ -52,19 +76,39 @@ const HEIF_BRANDS = new Set([
   "avif",
 ]);
 
-/** 파일 앞부분으로 형식을 보고, JPEG면 EXIF의 위치와 찍은 시각을 읽는다 */
+/**
+ * 주어진 바이트만으로 형식을 보고 위치와 찍은 시각을 읽는다.
+ * HEIF는 메타 상자와 Exif 자리가 이 바이트 안에 있어야 읽는다. 밖이면 `heif-unread`다
+ */
 export function readPhotoMeta(bytes: Uint8Array): PhotoMeta {
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8) {
-    const tiff = findExif(bytes);
-    if (tiff === null) {
-      return { type: "jpeg", position: null, takenAt: null };
-    }
-    return { type: "jpeg", ...readTiff(bytes, tiff.start, tiff.end) };
+  if (isJpeg(bytes)) {
+    return readJpeg(bytes);
   }
   if (isHeif(bytes)) {
-    return { type: "heic" };
+    return runSteps(heifSteps(bytes.length), bytes);
   }
   return { type: "unknown" };
+}
+
+function isJpeg(bytes: Uint8Array): boolean {
+  return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8;
+}
+
+function readJpeg(bytes: Uint8Array): PhotoMeta {
+  const tiff = findExif(bytes);
+  if (tiff === null) {
+    return { type: "jpeg", position: null, takenAt: null };
+  }
+  return { type: "jpeg", ...readTiff(bytes, tiff.start, tiff.end) };
+}
+
+/** 가진 바이트에서 범위를 잘라 주며 단계를 끝까지 돌린다 */
+function runSteps(steps: ReadSteps, bytes: Uint8Array): PhotoMeta {
+  let step = steps.next();
+  while (!step.done) {
+    step = steps.next(bytes.subarray(step.value.start, step.value.end));
+  }
+  return step.value;
 }
 
 function isHeif(bytes: Uint8Array): boolean {
@@ -83,6 +127,358 @@ function isHeif(bytes: Uint8Array): boolean {
     }
   }
   return false;
+}
+
+const HEIF_UNREAD: PhotoMeta = { type: "heif-unread" };
+
+/**
+ * HEIF(ISO 기본 미디어 파일)에서 Exif 항목을 찾아 읽는다.
+ * 맨 위 상자 머리를 따라 `meta`를 찾고, `iinf`에서 종류가 `Exif`인 항목을, `iloc`에서 그 자리를 찾는다.
+ * 아이폰은 `meta`와 Exif가 파일 앞 몇 KB 안에 있고, 삼성은 큰 `mdat` 뒤 파일 끝에 있다(결정 0084).
+ * 그래서 앞부분을 더 읽지 않고 필요한 상자 자리만 읽는다.
+ */
+export function* heifSteps(fileSize: number): ReadSteps {
+  let meta: Uint8Array | null = null;
+  let at = 0;
+  for (let i = 0; i < HEIF_TOP_BOX_MAX && at + 8 <= fileSize; i++) {
+    const head = yield { start: at, end: Math.min(fileSize, at + 16) };
+    const box = readBoxHeader(head, 0, fileSize - at);
+    if (box === null) {
+      return HEIF_UNREAD;
+    }
+    if (box.type === "meta") {
+      if (box.end > HEIF_META_MAX_BYTES) {
+        return HEIF_UNREAD;
+      }
+      const end = at + box.end;
+      meta = yield { start: at, end };
+      if (meta.length !== end - at) {
+        return HEIF_UNREAD;
+      }
+      break;
+    }
+    at += box.end;
+  }
+  if (meta === null) {
+    return HEIF_UNREAD;
+  }
+
+  const place = findExifItem(meta);
+  if (place === "none") {
+    return { type: "heif", position: null, takenAt: null };
+  }
+  if (place === null) {
+    return HEIF_UNREAD;
+  }
+  let payload: Uint8Array;
+  if (place.kind === "inside") {
+    payload = place.bytes;
+  } else {
+    const parts: Uint8Array[] = [];
+    let total = 0;
+    for (const extent of place.extents) {
+      const start = extent.start;
+      if (start >= fileSize) {
+        return HEIF_UNREAD;
+      }
+      // 길이 0은 "파일 끝까지"다.
+      const wanted = extent.length === 0 ? fileSize - start : extent.length;
+      const end = Math.min(
+        start + wanted,
+        fileSize,
+        start + HEIF_EXIF_MAX_BYTES - total,
+      );
+      const part = yield { start, end };
+      if (part.length !== end - start) {
+        return HEIF_UNREAD;
+      }
+      parts.push(part);
+      total += part.length;
+      if (total >= HEIF_EXIF_MAX_BYTES) {
+        break;
+      }
+    }
+    payload = concat(parts, total);
+  }
+  return readExifItem(payload);
+}
+
+/**
+ * Exif 항목의 본문. 앞 4바이트(큰 끝)는 TIFF 머리까지 건너뛸 길이다.
+ * 아이폰은 그 자리에 `Exif\0\0`을 두고 6을 적는다.
+ */
+function readExifItem(payload: Uint8Array): PhotoMeta {
+  if (payload.length < 4) {
+    return HEIF_UNREAD;
+  }
+  const start = 4 + readU32(payload, 0, false);
+  if (start + 8 > payload.length) {
+    return HEIF_UNREAD;
+  }
+  return { type: "heif", ...readTiff(payload, start, payload.length) };
+}
+
+interface BoxHeader {
+  type: string;
+  /** 본문이 시작하는 자리 */
+  body: number;
+  /** 상자 끝(뒤 상자의 자리) */
+  end: number;
+}
+
+/**
+ * `at`의 상자 머리를 읽는다. 크기 1은 뒤 8바이트의 큰 크기, 0은 `limit`까지다.
+ * 머리가 잘렸거나 크기가 머리보다 작거나 `limit`를 넘으면 null이다
+ */
+function readBoxHeader(
+  bytes: Uint8Array,
+  at: number,
+  limit: number,
+): BoxHeader | null {
+  if (at + 8 > bytes.length) {
+    return null;
+  }
+  const small = readU32(bytes, at, false);
+  const type = ascii(bytes, at + 4, 4);
+  let body = at + 8;
+  let size: number | null = small;
+  if (small === 1) {
+    size = at + 16 <= bytes.length ? readU64(bytes, at + 8) : null;
+    body = at + 16;
+  } else if (small === 0) {
+    size = limit - at;
+  }
+  if (type === "uuid") {
+    body += 16;
+  }
+  if (size === null || size < body - at || at + size > limit) {
+    return null;
+  }
+  return { type, body, end: at + size };
+}
+
+/** `start`부터 `end`까지 놓인 상자들. 깨진 상자에서 멈춘다 */
+function childBoxes(
+  bytes: Uint8Array,
+  start: number,
+  end: number,
+): BoxHeader[] {
+  const boxes: BoxHeader[] = [];
+  let at = start;
+  while (at + 8 <= end) {
+    const box = readBoxHeader(bytes, at, end);
+    if (box === null) {
+      break;
+    }
+    boxes.push(box);
+    at = box.end;
+  }
+  return boxes;
+}
+
+type ExifPlace =
+  /** 파일 안의 자리들. 이어 붙이면 Exif 항목이다 */
+  | { kind: "file"; extents: { start: number; length: number }[] }
+  /** 메타 상자의 `idat` 안에 있다 */
+  | { kind: "inside"; bytes: Uint8Array };
+
+/**
+ * 메타 상자 바이트에서 Exif 항목의 자리를 찾는다. Exif 항목이 없으면 "none",
+ * 상자가 깨졌거나 따라갈 수 없는 자리면 null이다
+ */
+function findExifItem(meta: Uint8Array): ExifPlace | "none" | null {
+  const top = readBoxHeader(meta, 0, meta.length);
+  if (top === null || top.type !== "meta" || top.body + 4 > top.end) {
+    return null;
+  }
+  // meta는 판 번호와 깃발 4바이트 뒤에 자식 상자가 온다.
+  const children = childBoxes(meta, top.body + 4, top.end);
+  const iinf = children.find((box) => box.type === "iinf");
+  if (!iinf) {
+    return null;
+  }
+  const id = findExifId(meta, iinf);
+  if (id === null) {
+    return "none";
+  }
+  const iloc = children.find((box) => box.type === "iloc");
+  const location = iloc ? findLocation(meta, iloc, id) : null;
+  if (location === null || location.extents.length === 0) {
+    return null;
+  }
+  if (location.method === 0) {
+    return {
+      kind: "file",
+      extents: location.extents.map((extent) => ({
+        start: location.base + extent.offset,
+        length: extent.length,
+      })),
+    };
+  }
+  // 방법 1: 자리는 idat 본문 안에서 센다.
+  const idat = children.find((box) => box.type === "idat");
+  if (!idat) {
+    return null;
+  }
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (const extent of location.extents) {
+    const start = idat.body + location.base + extent.offset;
+    const end = extent.length === 0 ? idat.end : start + extent.length;
+    if (start > idat.end || end > idat.end) {
+      return null;
+    }
+    parts.push(meta.subarray(start, end));
+    total += end - start;
+  }
+  return { kind: "inside", bytes: concat(parts, total) };
+}
+
+/** iinf의 infe들에서 종류가 Exif인 첫 항목의 번호. 보호한 항목은 읽지 않는다 */
+function findExifId(meta: Uint8Array, iinf: BoxHeader): number | null {
+  if (iinf.body + 4 > iinf.end) {
+    return null;
+  }
+  const version = meta[iinf.body] as number;
+  // 항목 수는 판 0이면 2바이트, 아니면 4바이트다. 수 대신 상자를 끝까지 따라간다.
+  const first = iinf.body + 4 + (version === 0 ? 2 : 4);
+  for (const infe of childBoxes(meta, first, iinf.end)) {
+    if (infe.type !== "infe" || infe.body + 4 > infe.end) {
+      continue;
+    }
+    const v = meta[infe.body] as number;
+    // 판 0·1에는 항목 종류가 없다.
+    if (v < 2) {
+      continue;
+    }
+    const idSize = v === 2 ? 2 : 4;
+    const at = infe.body + 4;
+    if (at + idSize + 6 > infe.end) {
+      continue;
+    }
+    const id =
+      idSize === 2 ? readU16(meta, at, false) : readU32(meta, at, false);
+    const protection = readU16(meta, at + idSize, false);
+    const itemType = ascii(meta, at + idSize + 2, 4);
+    if (itemType === "Exif" && protection === 0) {
+      return id;
+    }
+  }
+  return null;
+}
+
+interface Location {
+  /** 0은 파일 자리, 1은 idat 자리다. 2(다른 항목 안)는 읽지 않는다 */
+  method: 0 | 1;
+  base: number;
+  extents: { offset: number; length: number }[];
+}
+
+/** iloc에서 항목 하나의 자리를 읽는다. 판 0·1·2를 읽는다 */
+function findLocation(
+  meta: Uint8Array,
+  iloc: BoxHeader,
+  wanted: number,
+): Location | null {
+  let at = iloc.body;
+  const end = iloc.end;
+  const need = (size: number) => at + size <= end;
+  if (!need(6)) {
+    return null;
+  }
+  const version = meta[at] as number;
+  if (version > 2) {
+    return null;
+  }
+  at += 4;
+  const sizes = meta[at] as number;
+  const more = meta[at + 1] as number;
+  at += 2;
+  const offsetSize = sizes >> 4;
+  const lengthSize = sizes & 0x0f;
+  const baseSize = more >> 4;
+  const indexSize = version === 0 ? 0 : more & 0x0f;
+  if (![offsetSize, lengthSize, baseSize, indexSize].every(isFieldSize)) {
+    return null;
+  }
+  const read = (size: number): number | null => {
+    if (!need(size)) {
+      return null;
+    }
+    const value =
+      size === 0
+        ? 0
+        : size === 2
+          ? readU16(meta, at, false)
+          : size === 4
+            ? readU32(meta, at, false)
+            : readU64(meta, at);
+    at += size;
+    return value;
+  };
+
+  const count = read(version < 2 ? 2 : 4);
+  if (count === null) {
+    return null;
+  }
+  for (let i = 0; i < count; i++) {
+    const id = read(version < 2 ? 2 : 4);
+    const method = version === 0 ? 0 : read(2);
+    const reference = read(2);
+    const base = read(baseSize);
+    const extentCount = read(2);
+    if (
+      id === null ||
+      method === null ||
+      reference === null ||
+      base === null ||
+      extentCount === null
+    ) {
+      return null;
+    }
+    const extents: { offset: number; length: number }[] = [];
+    for (let e = 0; e < extentCount; e++) {
+      const index = read(indexSize);
+      const offset = read(offsetSize);
+      const length = read(lengthSize);
+      if (index === null || offset === null || length === null) {
+        return null;
+      }
+      extents.push({ offset, length });
+    }
+    if (id !== wanted) {
+      continue;
+    }
+    // 다른 파일을 가리키거나(reference) 다른 항목 안이면 따라가지 않는다.
+    const kind = method & 0x0f;
+    if (
+      reference !== 0 ||
+      (kind !== 0 && kind !== 1) ||
+      extents.length > HEIF_EXTENT_MAX
+    ) {
+      return null;
+    }
+    return { method: kind, base, extents };
+  }
+  return null;
+}
+
+/** iloc의 크기 칸은 0, 4, 8바이트다 */
+function isFieldSize(size: number): boolean {
+  return size === 0 || size === 4 || size === 8;
+}
+
+function concat(parts: Uint8Array[], total: number): Uint8Array {
+  if (parts.length === 1) {
+    return parts[0] as Uint8Array;
+  }
+  const joined = new Uint8Array(total);
+  let at = 0;
+  for (const part of parts) {
+    joined.set(part, at);
+    at += part.length;
+  }
+  return joined;
 }
 
 /**
@@ -326,6 +722,14 @@ function readU16(bytes: Uint8Array, at: number, little: boolean): number {
   return little ? a | (b << 8) : (a << 8) | b;
 }
 
+/** 큰 끝 8바이트. 안전한 정수를 넘으면 null이다 */
+function readU64(bytes: Uint8Array, at: number): number | null {
+  const high = readU32(bytes, at, false);
+  const low = readU32(bytes, at + 4, false);
+  const value = high * 0x1_0000_0000 + low;
+  return Number.isSafeInteger(value) ? value : null;
+}
+
 function readU32(bytes: Uint8Array, at: number, little: boolean): number {
   const a = bytes[at] ?? 0;
   const b = bytes[at + 1] ?? 0;
@@ -336,11 +740,32 @@ function readU32(bytes: Uint8Array, at: number, little: boolean): number {
     : ((a << 24) | (b << 16) | (c << 8) | d) >>> 0;
 }
 
-/** 파일의 앞부분만 읽어 형식과 위치를 본다. 읽기에 실패하면 알 수 없는 형식이다 */
+/**
+ * 파일의 앞부분으로 형식과 위치를 본다. HEIF면 메타 상자와 Exif 자리만 더 읽는다.
+ * 파일을 통째로 읽지 않는다. 읽기에 실패하면 알 수 없는 형식이다
+ */
 export async function readPhotoFile(file: Blob): Promise<PhotoMeta> {
   try {
-    const buffer = await file.slice(0, PHOTO_HEAD_BYTES).arrayBuffer();
-    return readPhotoMeta(new Uint8Array(buffer));
+    const head = new Uint8Array(
+      await file.slice(0, PHOTO_HEAD_BYTES).arrayBuffer(),
+    );
+    if (isJpeg(head)) {
+      return readJpeg(head);
+    }
+    if (!isHeif(head)) {
+      return { type: "unknown" };
+    }
+    const steps = heifSteps(file.size);
+    let step = steps.next();
+    while (!step.done) {
+      const { start, end } = step.value;
+      const part =
+        end <= head.length
+          ? head.subarray(start, end)
+          : new Uint8Array(await file.slice(start, end).arrayBuffer());
+      step = steps.next(part);
+    }
+    return step.value;
   } catch {
     return { type: "unknown" };
   }

@@ -39,7 +39,7 @@ describe("사진 확인 단계", () => {
       [
         photo(SEA),
         photo(MARKET),
-        photo({ type: "heic" }),
+        photo({ type: "heif-unread" }),
         photo({ type: "jpeg", position: null, takenAt: null }),
       ],
       "food",
@@ -52,7 +52,7 @@ describe("사진 확인 단계", () => {
     expect(state.skipped).toEqual({
       noLocation: 1,
       abroad: 0,
-      heic: 1,
+      heifUnread: 1,
       unknown: 0,
     });
     expect(
@@ -243,12 +243,12 @@ describe("넣지 못한 사진 알림", () => {
         position: { lat: 35.68, lng: 139.77 },
         takenAt: null,
       }),
-      photo({ type: "heic" }),
+      photo({ type: "heif-unread" }),
       photo({ type: "unknown" }),
     ]);
     expect(photoNotes(review.getState())).toEqual([
       "한국 밖에서 찍은 사진 1장은 넣지 않았어요. 지도가 국내만 보여 줘요.",
-      "HEIC 사진 1장은 아직 위치를 읽지 못해요. JPEG로 바꿔 골라 주세요.",
+      "HEIC 사진 1장은 위치를 읽지 못했어요. JPEG로 바꿔 골라 주세요.",
       "위치를 읽을 수 없는 파일 1장은 넣지 않았어요.",
     ]);
   });

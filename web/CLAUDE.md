@@ -75,7 +75,7 @@ src/
   recap/          여행 기록(결정 0082). 요약 만들기, 기록 한 장, 만들기 다이얼로그
   tripCopy/       여행 복사(결정 0079). 다이얼로그, 새 여행 만들기, 넣기 전 복사본 두기
   offline/        오프라인 보기(결정 0077). 서비스 워커 등록, 여행 정보 저장본, 기기 저장본 지우기
-  photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기. 사진 위치 읽기와 묶기(결정 0076)
+  photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기. 사진 위치 읽기와 묶기(결정 0076, 0084)
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
 e2e/
@@ -348,12 +348,15 @@ perf/
   - `지도에서 직접 찍기`를 고른 동안의 우클릭은 그 줄의 자리가 된다. 지도의 미리보기를 지우고 찍는다.
   - 링크 사진은 `referrerPolicy="no-referrer"`로 그린다. 원본 링크와 사진 주소는 `isWebUrl`을 지난 값만 쓴다.
   - 견본 여행(`services.preview`가 null)이면 글 붙여넣기 자리에 쓸 수 없다고 알리고, 사진으로 넣기는 그대로 둔다.
-- 사진으로 넣기(결정 0076)는 붙여넣기 패널 아래의 `PhotoPick`, 확인은 `PhotoReviewStep`(`PhotoStep.tsx`)이다.
-  - 읽기는 `photos/photoExif.ts`의 `readPhotoFile`이다. 파일 앞 256KB만 읽는다. 사진을 서버로 보내거나 저장하지 않는다.
+- 사진으로 넣기(결정 0076, 0084)는 붙여넣기 패널 아래의 `PhotoPick`, 확인은 `PhotoReviewStep`(`PhotoStep.tsx`)이다.
+  - 읽기는 `photos/photoExif.ts`의 `readPhotoFile`이다. 파일 앞 256KB를 읽는다. 사진을 서버로 보내거나 저장하지 않는다.
+  - HEIC·HEIF·AVIF는 `heifSteps`가 상자를 따라가 `meta`의 `iinf`·`iloc`에서 Exif 항목을 찾는다. 앞부분 밖이면(삼성) 상자 머리, `meta`, Exif 자리만 더 읽는다. 통째로 읽지 않는다.
+  - `heifSteps`는 읽을 범위를 내놓는 생성기다. 시험은 `readPhotoMeta`(가진 바이트만), 화면은 `readPhotoFile`(`Blob.slice`)로 돌린다.
+  - 읽은 HEIC(`heif`)는 JPEG와 같이 센다. 따라가지 못한 HEIC(`heif-unread`)만 따로 알린다.
   - 묶기와 거르기는 `photos/photoSpots.ts`의 `sortPhotos`, 상태는 `photos/photoReview.ts`다. 패널을 닫아도 확인 중인 줄을 지키고, 다 넣었으면(`isPhotoDone`) 다시 열 때 고르기부터 보여 준다.
   - 넣기는 `addCandidates`로 직접 핀을 한 트랜잭션에서 쓴다. 넣지 않은 자리는 `photo:{key}` 미리보기로만 그린다.
   - 주소는 `findAddress`로 보여 주기만 한다. 찍은 시각과 사진 수는 문서에 쓰지 않는다.
-  - 시험용 위치 든 JPEG 조각은 `src/test/exifJpeg.ts`다.
+  - 시험용 위치 든 JPEG 조각은 `src/test/exifJpeg.ts`, HEIC 조각은 `src/test/exifHeif.ts`의 `heifWithExif`(iloc 판, 아이폰·삼성 순서, idat, 조각 수를 고른다)다.
 - 왼쪽 일정 패널(결정 0070)은 1100px 이상에서 화면에 붙고, 그보다 좁으면 카드로 뜬다.
   - 붙인 너비는 `.trip-screen`의 `--dock`, 일정 패널을 피한 자리는 `--card-edge`다. 지도 위에 새로 띄우는 것은 화면이 아니라 이 값으로 자리를 잡는다. 가운데는 `calc(50% + var(--dock) / 2)`다.
   - 탭은 `TripTabs`, 탭 번호는 `tabKeys.ts`다. `ALL_TAB`은 `전체`, `CANDIDATES_TAB`은 후보다. `전체`이면 `focusDay`가 null이라 지도에 모든 선과 핀을 그린다.
