@@ -97,6 +97,7 @@
 | [0092](0092-comment-push-asked-by-web-sent-by-api.md) | 댓글 알림은 화면이 댓글을 쓴 뒤 API 서버에 부탁하고, API 서버가 웹 푸시로 보낸다. 구독은 여행마다 기기마다 둔다 | 2026-12-21 |
 | [0093](0093-kakao-login-terms-consent-and-welcome.md) | 카카오로 로그인한 사람만 약관 동의를 받아 판과 시각을 남기고, 처음 동의한 뒤 환영 화면을 한 번 보여 준다 | 2026-12-21 |
 | [0094](0094-ledger-currency-row-rate-krw-settlement.md) | 가계부의 줄마다 통화와 적을 때의 환율을 두고, 정산은 원화로만 한다 | 2026-12-21 |
+| [0095](0095-trip-time-zone-from-country.md) | 해외 여행의 날짜와 시각은 여행지 시간대로 센다. 시간대가 여럿인 나라는 지역 글로 짐작하거나 고른다 | 2026-12-21 |
 | [0096](0096-korean-overseas-search-nominatim.md) | 해외 장소를 한국어로 찾으면 API 서버가 Nominatim에 묻고, 사람이 검색을 누를 때만 서버 전체에서 1초에 한 번까지 부른다 | 2026-12-21 |
 
 ## 쓰는 방법

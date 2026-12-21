@@ -13,7 +13,7 @@ import { Avatar, Loading, Notice, TopBar } from "../components/ui";
 import { forgetOwnTripsOnLogout } from "../offline/forgetJoinedTrip";
 import { OWNER_COLOR } from "../trip/colors";
 import { ListCopyDialog } from "../tripCopy/ListCopyDialog";
-import { splitTrips, todayDate } from "../trip/tripList";
+import { splitTrips } from "../trip/tripList";
 import { JoinedTrips } from "./JoinedTrips";
 import { NewTripForm } from "./NewTripForm";
 import { TripSections } from "./TripCard";
@@ -70,7 +70,8 @@ export function MyTrips({
     onLoggedOut();
   };
 
-  const today = todayDate();
+  // 오늘은 여행마다 그 여행지의 시간대로 센다(결정 0095). 화면을 연 때로 센다.
+  const [now] = useState(() => Date.now());
   const mine = useMemo(
     () =>
       new Set(trips.status === "ok" ? trips.trips.map((trip) => trip.id) : []),
@@ -159,8 +160,8 @@ export function MyTrips({
         )}
         {trips.status === "ok" && trips.trips.length > 0 && (
           <TripSections
-            trips={splitTrips(trips.trips, today)}
-            today={today}
+            trips={splitTrips(trips.trips, now)}
+            now={now}
             label="내가 만든 여행"
             card={(trip) => ({
               pinCount: trip.pinCount,

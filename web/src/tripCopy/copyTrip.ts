@@ -5,7 +5,7 @@ import { saveToken, type KeyValueStorage } from "../auth/tokenStorage";
 import { buildTripCopy, summarizeTripCopy } from "../collab/tripCopy";
 import { tripCountry } from "../trip/countries";
 import { dayCount } from "../trip/days";
-import { TITLE_MAX, type TripFormValues } from "../trip/tripForm";
+import { chosenZone, TITLE_MAX, type TripFormValues } from "../trip/tripForm";
 import { savePendingCopy } from "./pendingCopy";
 
 // 내 여행을 복사해 새 여행을 만든다(결정 0079).
@@ -40,6 +40,7 @@ export function copyFormValues(trip: Trip): TripFormValues {
     endDate: trip.endDate,
     region: trip.region,
     country: tripCountry(trip),
+    timeZone: chosenZone(trip),
   };
 }
 

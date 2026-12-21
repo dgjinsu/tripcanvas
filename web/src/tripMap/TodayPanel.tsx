@@ -1,4 +1,4 @@
-import { Fragment, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useState, useSyncExternalStore } from "react";
 import type { Pin } from "../collab/pins";
 import { formatKm } from "../geo/distance";
 import { CategoryIcon } from "../map/CategoryIcon";
@@ -19,6 +19,7 @@ import { legTime, type TravelTimeStore } from "./travelTimeStore";
 import type { ScheduleInput } from "../trip/schedule";
 import { TRAVEL_TIME_ATTRIBUTION } from "../trip/travelTime";
 import { googleRouteLink } from "../trip/mapLinks";
+import { deviceOffset, localTimeNote } from "../trip/timeZones";
 import { useOverseas } from "./overseasContext";
 import "./today.css";
 
@@ -53,6 +54,57 @@ export function TodaySwitch({
   );
 }
 
+const MINUTE_MS = 60_000;
+
+/**
+ * 이 기기와 여행지의 시계가 다를 때만 여행지의 지금 시각을 적는다(결정 0095). `현지 09:30`이다.
+ * 일정의 시각(시작, 방문, 도착)도 그곳의 벽시계라서 이것과 견준다. 분이 바뀔 때와 화면으로 돌아올 때 다시 센다.
+ */
+function LocalTime({ now, zone }: { now: () => number; zone: string }) {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      let timer: ReturnType<typeof setTimeout>;
+      const wait = () => {
+        timer = setTimeout(
+          () => {
+            listener();
+            wait();
+          },
+          MINUTE_MS - (now() % MINUTE_MS),
+        );
+      };
+      const onVisible = () => {
+        if (document.visibilityState === "visible") {
+          clearTimeout(timer);
+          listener();
+          wait();
+        }
+      };
+      wait();
+      document.addEventListener("visibilitychange", onVisible);
+      return () => {
+        clearTimeout(timer);
+        document.removeEventListener("visibilitychange", onVisible);
+      };
+    },
+    [now],
+  );
+  const note = useSyncExternalStore(subscribe, () => {
+    const at = now();
+    return localTimeNote(at, zone, deviceOffset(at));
+  });
+  return (
+    note && (
+      <span
+        className="chip accent today-local"
+        title="여행지의 지금 시각이에요. 일정의 시각도 현지 시각이에요."
+      >
+        {note}
+      </span>
+    )
+  );
+}
+
 /**
  * 오늘 갈 곳. 다음 장소 카드와 그날 동선을 보여 준다.
  * 거리와 이동 시간은 동선의 앞 장소에서 잰 것이다. 내 위치는 쓰지 않는다.
@@ -74,6 +126,8 @@ export function TodayPanel({
   color,
   visited,
   canEdit,
+  now,
+  timeZone,
   onVisited,
   onSelect,
   onRetry,
@@ -95,6 +149,10 @@ export function TodayPanel({
   color: string;
   visited: ReadonlySet<string>;
   canEdit: boolean;
+  /** 지금(밀리초). 렌더마다 같은 함수다 */
+  now: () => number;
+  /** 여행지의 시간대(결정 0095). 일정의 시각은 이 시간대의 벽시계다 */
+  timeZone: string;
   onVisited: (pinId: string) => void;
   onSelect: (pinId: string) => void;
   onRetry: (row: PinRow) => void;
@@ -146,6 +204,7 @@ export function TodayPanel({
         <h2>
           Day {day.number} · {formatDate(day.date)}
         </h2>
+        <LocalTime now={now} zone={timeZone} />
         {rows.length > 0 && (
           <span className="faint">
             {[

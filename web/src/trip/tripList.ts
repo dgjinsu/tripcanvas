@@ -1,15 +1,16 @@
 import { dayCount, formatDateRange, parseDate } from "./days";
+import { tripTimeZone, zonedDate, type ZonedTrip } from "./timeZones";
 
 // 내 여행 목록의 계산. 다가오는 여행과 지난 여행을 나누고, 카드에 쓸 글을 만든다.
 
 const DAY_MS = 86_400_000;
 
-/** 오늘 날짜를 `2027-01-10` 꼴로. 이 기기의 시간대로 센다 */
-export function todayDate(now: Date = new Date()): string {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+/**
+ * 그 여행의 오늘 날짜를 `2027-01-10` 꼴로. 여행지의 시간대로 센다(결정 0095).
+ * 기기 시간대는 보지 않는다. 국내 여행은 한국 날짜다.
+ */
+export function tripToday(trip: ZonedTrip, now: number): string {
+  return zonedDate(now, tripTimeZone(trip));
 }
 
 export type TripTiming =
@@ -91,23 +92,27 @@ export function formatNightsDays(startDate: string, endDate: string): string {
   return `${days - 1}박 ${days}일`;
 }
 
-interface Dated {
+interface Dated extends ZonedTrip {
   startDate: string;
   endDate: string;
 }
 
 /**
  * 다가오는 여행(하는 중 포함)은 출발이 가까운 순서, 지난 여행은 최근에 다녀온 순서다.
- * 날짜가 같으면 받은 순서를 지킨다.
+ * 날짜가 같으면 받은 순서를 지킨다. 지났는지는 여행마다 그 여행지의 오늘로 본다.
  */
 export function splitTrips<T extends Dated>(
   trips: readonly T[],
-  today: string,
+  now: number,
 ): { upcoming: T[]; past: T[] } {
   const upcoming: T[] = [];
   const past: T[] = [];
   for (const trip of trips) {
-    const timing = tripTiming(trip.startDate, trip.endDate, today);
+    const timing = tripTiming(
+      trip.startDate,
+      trip.endDate,
+      tripToday(trip, now),
+    );
     (timing.kind === "past" ? past : upcoming).push(trip);
   }
   upcoming.sort((a, b) => cmp(a.startDate, b.startDate));

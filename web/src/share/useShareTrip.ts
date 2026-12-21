@@ -6,7 +6,6 @@ import {
   listMyTrips,
 } from "../api/endpoints";
 import { readUsableToken, removeToken } from "../auth/tokenStorage";
-import { todayDate } from "../trip/tripList";
 import {
   initialTripId,
   issueShareToken,
@@ -64,7 +63,6 @@ export function useShareTrip(): ShareTripChoice {
     void loadShareTrips({
       storage: localStorage,
       now: Date.now,
-      today: todayDate(),
       listMyTrips,
       getTrip,
       getParticipants,

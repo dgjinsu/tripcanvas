@@ -9,6 +9,7 @@ import {
 import { errorMessage, type ErrorContext } from "../api/errorMessages";
 import { Notice } from "./ui";
 import { DOMESTIC, otherCountries, POPULAR_COUNTRIES } from "../trip/countries";
+import { guessZone, zoneChoices } from "../trip/timeZones";
 import { dayCount, formatDateRange } from "../trip/days";
 import {
   followStart,
@@ -83,7 +84,10 @@ export function TripForm({
     setValues((v) =>
       name === "startDate"
         ? followStart(v, value, chosen)
-        : { ...v, [name]: value },
+        : name === "country"
+          ? // 고른 시간대는 그 나라 것이라 나라를 바꾸면 비운다. 지역 글로 다시 짐작한다.
+            { ...v, country: value, timeZone: "" }
+          : { ...v, [name]: value },
     );
   };
 
@@ -187,6 +191,12 @@ export function TripForm({
           해외 지역은 한국어나 영어로 적어요. 지도가 그 지역에서 시작해요.
         </p>
       )}
+      <TimeZoneField
+        id={`${id}-timeZone`}
+        values={values}
+        error={errors.timeZone}
+        onChange={(value) => set("timeZone")(value)}
+      />
       <p className="faint" aria-live="polite">
         {days > 0 && days <= MAX_DAYS
           ? `${formatDateRange(values.startDate, values.endDate)} · ${daysText(days)}`
@@ -252,6 +262,60 @@ function CountryField({
       {error !== undefined && (
         <span id={errorId} className="field-error">
           {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 시간대 고르기(결정 0095). 시간대가 여럿인 나라에서만 그린다.
+ * 고르기 전에는 지역 글로 짐작한 줄을 보여 준다. 지역을 고치면 따라 바뀐다. 고른 뒤에는 그대로 둔다.
+ */
+function TimeZoneField({
+  id,
+  values,
+  error,
+  onChange,
+}: {
+  id: string;
+  values: TripFormValues;
+  error: string | undefined;
+  onChange: (value: string) => void;
+}) {
+  const choices = zoneChoices(values.country);
+  if (choices === null) {
+    return null;
+  }
+  const errorId = `${id}-error`;
+  const noteId = `${id}-note`;
+  return (
+    <div className="field">
+      <label htmlFor={id}>시간대</label>
+      <select
+        id={id}
+        className="input"
+        name="timeZone"
+        value={values.timeZone || guessZone(values.country, values.region)}
+        aria-invalid={error !== undefined}
+        aria-describedby={error !== undefined ? errorId : noteId}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {choices.map((choice) => (
+          <option key={choice.zone} value={choice.zone}>
+            {choice.label}
+          </option>
+        ))}
+      </select>
+      {error !== undefined ? (
+        <span id={errorId} className="field-error">
+          {error}
+        </span>
+      ) : (
+        <span id={noteId} className="faint">
+          {values.timeZone === ""
+            ? "지역으로 골랐어요. 오늘 Day와 일정 시각을 이 시간대로 세요."
+            : "오늘 Day와 일정 시각을 이 시간대로 세요."}
         </span>
       )}
     </div>

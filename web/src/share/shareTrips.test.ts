@@ -48,8 +48,8 @@ function setup({
   }
   const deps: ShareTripsDeps = {
     storage,
-    now: Date.now,
-    today: "2026-12-16",
+    // 여행 순서는 여행지의 오늘로 본다. 토큰은 지금부터 30일 뒤에 만료되어 이때 모두 쓸 수 있다.
+    now: () => Date.parse("2026-12-16T12:00:00+09:00"),
     listMyTrips: () =>
       mine ? Promise.resolve(mine) : Promise.reject(unauthorized()),
     getTrip: getTrip ?? ((id) => Promise.resolve(trip(id))),

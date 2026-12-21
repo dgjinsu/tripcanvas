@@ -168,12 +168,12 @@ API 서버는 바깥과 통하는 일만 맡는다.
 
 | 이름 | 모양 |
 | --- | --- |
-| 여행 | `{ "id", "title", "startDate", "endDate", "region", "country" }` |
+| 여행 | `{ "id", "title", "startDate", "endDate", "region", "country", "timeZone" }`. `timeZone`은 여행 설정에서 고른 시간대이고 고르지 않았으면 null이다 |
 | 참여자 | `{ "id", "nickname", "color", "owner", "removed" }`. `owner`는 만든 사람만 `true`다. `removed`는 내보냈거나 스스로 나간 사람만 `true`다 |
 | `GET /api/me`, `POST /api/me/consent` 응답 | `{ "nickname", "consent", "consentRequired" }`. `consent`는 `{ "termsVersion", "privacyVersion", "agreedAt" }`이고 동의한 적이 없으면 `null`이다. 지금 판에 동의하지 않았으면 `consentRequired`가 `true`다 |
 | `POST /api/me/consent` 요청 | `{ "termsVersion", "privacyVersion" }`. 화면이 보여 준 판(시행일, `2026-12-21` 꼴)이다 |
 | `DELETE /api/me` | 본문 없음. 204 |
-| `POST /api/trips`, `PUT /api/trips/{id}` 요청 | `{ "title", "startDate", "endDate", "region", "country" }`. `country`는 빼도 된다. 만들 때 빼면 `"KR"`, 고칠 때 빼면 그대로다 |
+| `POST /api/trips`, `PUT /api/trips/{id}` 요청 | `{ "title", "startDate", "endDate", "region", "country", "timeZone" }`. `country`는 빼도 된다. 만들 때 빼면 `"KR"`, 고칠 때 빼면 그대로다. `timeZone`도 빼도 된다. 빈 글은 뺀 것과 같다. 고칠 때 빼면 그대로지만, 나라가 바뀌면 지운다 |
 | `PUT /api/trips/{id}` 응답 | 여행 |
 | `POST /api/trips` 응답 | `{ "trip": 여행, "participantToken" }` |
 | `GET /api/trips` | `[ { 여행의 필드, "pinCount", "participants": [ 참여자 ] } ]`. 참여자는 들어온 순서다 |
@@ -185,8 +185,9 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `POST /api/invites/{code}/join` 요청 | 새로 들어오면 `{ "nickname", "color" }`, 다시 들어오면 `{ "participantId" }` |
 | `POST /api/invites/{code}/join` 응답 | `{ "tripId", "participantId", "role", "participantToken" }` |
 
-- **입력 규칙:** 제목 1~100자, 지역 1~50자, 닉네임 1~30자다. 앞뒤 공백은 지운다. 기간은 `endDate >= startDate`이고 최대 30일이다. 나라는 JDK가 아는 ISO 3166-1 alpha-2 대문자 코드다.
+- **입력 규칙:** 제목 1~100자, 지역 1~50자, 닉네임 1~30자다. 앞뒤 공백은 지운다. 기간은 `endDate >= startDate`이고 최대 30일이다. 나라는 JDK가 아는 ISO 3166-1 alpha-2 대문자 코드다. 시간대는 JDK가 아는 IANA 시간대 이름이다.
 - **나라:** `KR`이면 국내 여행, 나머지는 해외 여행이다. 해외 여행은 지도와 장소 검색이 다르다([결정 0088](decisions/0088-trip-country-and-osm-pins.md)).
+- **시간대:** 사람이 고른 값만 둔다. 그 나라의 시간대인지는 화면이 본다. 고르지 않았거나 나라와 맞지 않으면 화면이 나라와 지역 글로 정한다. 국내 여행은 늘 `Asia/Seoul`이다([결정 0095](decisions/0095-trip-time-zone-from-country.md)).
 - **색:** 참여자 색 6개 중 하나다(`#2563EB`, `#DB2777`, `#047857`, `#B45309`, `#7048E8`, `#0E7490`). 만든 사람은 `#2563EB`이고 닉네임은 카카오 닉네임이다.
 - **색과 인원:** 지금 있는 참여자끼리 색이 겹치지 않는다. 그래서 지금 있는 사람은 6명까지다. 나간 사람과 내보낸 사람은 세지 않고, 그 색은 다시 고른다([결정 0091](decisions/0091-color-only-while-in-trip-and-participants-notice.md)). 여행의 참여자 목록에서는 지난 사람과 새 사람의 색이 같을 수 있다.
 - **만든 사람 알아보기:** 화면은 `owner`로 만든 사람을 알아본다. 색으로 알아보지 않는다.

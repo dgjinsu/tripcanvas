@@ -8,6 +8,7 @@ import { Notice } from "../components/ui";
 import { hasFinalConsonant } from "../text/korean";
 import { isOverseas, tripCountry } from "../trip/countries";
 import {
+  chosenZone,
   mergeTripEdit,
   sameTripValues,
   type TripFormValues,
@@ -126,6 +127,7 @@ function BasicSection({
     endDate: trip.endDate,
     region: trip.region,
     country: tripCountry(trip),
+    timeZone: chosenZone(trip),
   };
   // 폼을 연 때의 값. 다이얼로그를 여는 동안 그대로 둔다.
   const [opened] = useState<TripFormValues>(current);
@@ -164,6 +166,13 @@ function BasicSection({
                   " 카카오에서 찾은 장소는 해외 지도에 위치가 보이지 않아요."}
               </p>
             )}
+            {values.country === opened.country &&
+              values.timeZone !== opened.timeZone && (
+                <p className="faint">
+                  시간대를 바꾸면 모두의 오늘 Day와 내보낸 캘린더의 시각이
+                  바뀌어요. 적어 둔 시각은 그대로 현지 시각이에요.
+                </p>
+              )}
             {values.startDate !== opened.startDate && (
               <p className="faint">
                 Day 번호는 그대로예요. Day마다 날짜만 바뀌어요.

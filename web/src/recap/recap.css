@@ -28,6 +28,7 @@
 }
 
 .recap-period,
+.recap-zone,
 .recap-people {
   color: var(--text-sub);
   font-size: 14px;

@@ -681,11 +681,22 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 - 카카오에서 받은 좌표는 계산과 지도의 선에만 쓴다. 문서와 접속 상태에 넣지 않는다.
 - `collab/undoValues.ts`는 Yjs `UndoManager`의 단계를 고친다. Yjs를 올리면 `undoValues.test.ts`를 먼저 본다.
 
+## 여행지 시간대 (결정 0095)
+
+- 날짜와 시각 계산은 `trip/timeZones.ts`의 순수 함수로만 한다. `Date`의 `getDate`, `getHours`, `toLocale*`로 여행의 날짜를 세지 않는다. 기기 시간대를 따른다.
+- 여행의 시간대는 `tripTimeZone(trip)`이다. 국내는 `Asia/Seoul`, 시간대가 하나인 나라는 그 나라의 것이다. 여럿인 나라(`zoneChoices`)는 저장된 `trip.timeZone`이 그 나라의 것이면 그것, 아니면 지역 글로 짐작(`guessZone`)한다.
+- 그날의 날짜는 `zonedDate(ms, 시간대)`, 다음 날까지는 `msUntilNextDay`다. 여행 목록의 D-n과 지난 여행은 `tripToday(trip, now)`로 여행마다 센다.
+- 캘린더 파일은 `calendarFile(…, 시간대)`가 `zoneChanges`로 `VTIMEZONE`을 짓는다.
+- 폼의 `timeZone`은 빈 글이면 고르지 않은 것이다. 나라를 바꾸면 비운다. 화면에 보이는 것은 `values.timeZone || guessZone(나라, 지역)`이다.
+- 댓글, 새 소식, 확정한 때처럼 누가 언제 했는지는 기기 시간대 그대로다(`formatMoment`, `newsText.ts`).
+- 시험은 시간대를 인자로 넘긴다. 기기 시간대에 기대지 않는다. 시각은 `Date.parse("2027-03-28T01:00:00Z")`처럼 UTC 차이를 붙여 쓴다.
+
 ## 오늘 모드 (결정 0049)
 
 휴대폰 시트에서 오늘 갈 곳만 본다. 코드는 `tripMap/today*`, `TodayPanel.tsx`, `useToday.ts`에 있다.
 
-- 오늘은 한국 시각의 날짜다(`seoulDate`). 여행 목록의 `todayDate`는 기기 시간대라서 쓰지 않는다. `useToday`가 자정과 `visibilitychange`에 다시 센다.
+- 오늘은 여행지 시간대의 날짜다(결정 0095). 국내 여행은 서울이다. `TripMapScreen`이 `tripTimeZone(trip)`을 `useToday(now, 시간대)`에 넘기고, `useToday`가 여행지 자정과 `visibilitychange`에 다시 센다.
+- 기기와 여행지의 UTC 차이가 다르면 `TodayPanel`의 머리에 `현지 HH:MM` 딱지를 둔다(`localTimeNote`).
 - 시각은 `TripMapScreen`의 `now`로 바꿔 끼운다. 렌더마다 같은 함수를 넘긴다.
 - 사람이 탭을 고르지 않았으면 고른 탭은 `null`이다. 그때는 오늘 Day를 보여 준다. 여행 기간 밖이면 데스크톱은 전체, 휴대폰은 Day 1이다.
 - `오늘`과 `전체 일정`은 화면 상태다(`SheetMode`). `오늘`이면 `TripTabs`가 탭 대신 `TodayPanel`을 그린다. 고른 Day가 오늘이라 지도의 선과 핀도 오늘을 진하게 그린다.

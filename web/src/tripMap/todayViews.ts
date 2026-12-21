@@ -1,25 +1,10 @@
 // 오늘 모드의 계산(결정 0049). React와 지도 없이 계산만 한다.
-// 오늘은 이 기기의 시간대가 아니라 한국 시각의 날짜다. 여행지가 국내라서다.
+// 오늘은 이 기기의 시간대가 아니라 여행지 시간대의 날짜다(결정 0095). 계산은 trip/timeZones.ts에 있다.
 import type { Pin } from "../collab/pins";
 import { tripTiming } from "../trip/tripList";
 
-const DAY_MS = 86_400_000;
-/** 한국 시각은 UTC보다 9시간 빠르다. 서머타임이 없다 */
-const SEOUL_OFFSET_MS = 9 * 3_600_000;
-
 /** 휴대폰 시트가 보여 주는 것. `오늘`이나 `전체 일정`이다 */
 export type SheetMode = "today" | "all";
-
-/** 그 시각의 한국 날짜를 `2027-01-10` 꼴로 */
-export function seoulDate(nowMs: number): string {
-  return new Date(nowMs + SEOUL_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-/** 한국 시각으로 다음 자정까지 남은 밀리초. 0보다 크다 */
-export function msUntilNextSeoulDay(nowMs: number): number {
-  const sinceMidnight = (nowMs + SEOUL_OFFSET_MS) % DAY_MS;
-  return DAY_MS - sinceMidnight;
-}
 
 /** 오늘이 여행의 며칠째인지(1부터). 여행 기간 밖이면 null이다 */
 export function todayDayNumber(

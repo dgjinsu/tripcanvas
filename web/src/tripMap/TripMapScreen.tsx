@@ -101,6 +101,7 @@ import { hasHangul, NO_KAKAO_SEARCH } from "../places/worldPlaceSearch";
 import { placePinInput } from "../places/placePin";
 import { DOMESTIC, overseasView, tripCountry } from "../trip/countries";
 import { countryCurrency } from "../trip/currencies";
+import { tripTimeZone } from "../trip/timeZones";
 import {
   createPlaceSearchBox,
   type PlaceSearchState,
@@ -609,11 +610,13 @@ export function TripMapScreen({
   // 초대·설정 다이얼로그의 "접속 중"
   const onlineIds = useOnlineIds(awareness);
   // 오늘 모드(결정 0049). 여행 기간 안이면 오늘 Day로 시작한다. 휴대폰 시트는 오늘만 보여 줄 수 있다.
+  // 오늘은 여행지 시간대의 날짜다(결정 0095). 나라가 같아도 고른 시간대가 바뀌면 다시 센다.
   const mobile = useIsMobile();
+  const timeZone = tripTimeZone(trip);
   const todayNumber = todayDayNumber(
     trip.startDate,
     trip.endDate,
-    useToday(now),
+    useToday(now, timeZone),
   );
   const [sheetMode, setSheetMode] = useState<SheetMode>("today");
   const showToday = mobile && sheetMode === "today" && todayNumber !== null;
@@ -1914,6 +1917,8 @@ export function TripMapScreen({
         color={dayColor(day.number)}
         visited={visited}
         canEdit={canEdit}
+        now={now}
+        timeZone={timeZone}
         onVisited={visitedStore.toggle}
         onSelect={showPin}
         onRetry={retryRow}

@@ -4,6 +4,7 @@ import { Loading, Notice } from "../components/ui";
 import { calendarEvents, calendarFile, calendarFileName } from "./calendarFile";
 import { downloadText } from "./downloadText";
 import { isOverseas } from "../trip/countries";
+import { tripTimeZone } from "../trip/timeZones";
 import { buildItinerary, type ItineraryInput } from "./itinerary";
 import { itineraryText } from "./itineraryText";
 import { PrintSheet } from "./PrintSheet";
@@ -64,7 +65,7 @@ export function ExportDialog({
 
   const save = () => {
     downloadText(
-      calendarFile(itinerary.title, events, Date.now()),
+      calendarFile(itinerary.title, events, Date.now(), tripTimeZone(trip)),
       calendarFileName(itinerary.title),
       "text/calendar",
     );

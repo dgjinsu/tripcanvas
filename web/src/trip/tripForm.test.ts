@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  chosenZone,
   mergeTripEdit,
   nicknameError,
   sameTripValues,
@@ -13,6 +14,7 @@ const good = {
   endDate: "2027-03-16",
   region: "부산",
   country: "KR",
+  timeZone: "",
 };
 
 describe("validateTripForm", () => {
@@ -33,6 +35,7 @@ describe("validateTripForm", () => {
         endDate: "",
         region: "",
         country: "",
+        timeZone: "",
       }),
     ).toEqual({
       ok: false,
@@ -110,6 +113,7 @@ describe("mergeTripEdit", () => {
     endDate: "2027-03-16",
     region: "부산",
     country: "KR",
+    timeZone: "",
   };
 
   it("남이 바꾼 칸은 지금 값을, 내가 바꾼 칸은 내 값을 쓴다", () => {
@@ -159,6 +163,58 @@ describe("mergeTripEdit", () => {
     });
     expect(validateTripForm({ ...opened, country: "JP" }).ok).toBe(true);
   });
+
+  it("시간대는 그 나라에서 고를 수 있는 것만 받는다. 빈 글은 고르지 않은 것이다", () => {
+    const us = { ...opened, country: "US", region: "New York" };
+    expect(validateTripForm(us).ok).toBe(true);
+    expect(
+      validateTripForm({ ...us, timeZone: "America/Chicago" }),
+    ).toMatchObject({ ok: true, value: { timeZone: "America/Chicago" } });
+    expect(validateTripForm({ ...us, timeZone: "Europe/Paris" })).toEqual({
+      ok: false,
+      errors: { timeZone: "시간대를 골라 주세요." },
+    });
+    // 시간대가 하나인 나라는 고르지 않는다.
+    expect(
+      validateTripForm({ ...opened, country: "FR", timeZone: "Europe/Paris" })
+        .ok,
+    ).toBe(true);
+    expect(
+      validateTripForm({ ...opened, country: "FR", timeZone: "Asia/Seoul" }).ok,
+    ).toBe(false);
+  });
+
+  it("시간대도 내가 바꿨을 때만 내 값을 쓴다. 섞여 다른 나라의 것이 되면 비운다", () => {
+    const us = {
+      ...opened,
+      country: "US",
+      region: "Los Angeles",
+      timeZone: "America/Los_Angeles",
+    };
+    const current = { ...us, timeZone: "America/New_York" };
+    expect(mergeTripEdit(us, { ...us }, current).timeZone).toBe(
+      "America/New_York",
+    );
+    expect(
+      mergeTripEdit(us, { ...us, timeZone: "Pacific/Honolulu" }, current)
+        .timeZone,
+    ).toBe("Pacific/Honolulu");
+    // 남이 나라를 일본으로 바꿨는데 나는 미국 시간대만 바꿨다.
+    const japan = { ...us, country: "JP", region: "Osaka", timeZone: "" };
+    expect(
+      mergeTripEdit(us, { ...us, timeZone: "Pacific/Honolulu" }, japan),
+    ).toMatchObject({ country: "JP", timeZone: "" });
+    expect(sameTripValues(us, current)).toBe(false);
+  });
+
+  it("여행에서 고른 시간대는 그 나라 것일 때만 읽는다", () => {
+    expect(chosenZone({ country: "US", timeZone: "America/Denver" })).toBe(
+      "America/Denver",
+    );
+    expect(chosenZone({ country: "US", timeZone: null })).toBe("");
+    expect(chosenZone({ country: "JP", timeZone: "America/Denver" })).toBe("");
+    expect(chosenZone({})).toBe("");
+  });
 });
 
 describe("시작 날짜를 따라가는 끝 날짜", () => {
@@ -168,6 +224,7 @@ describe("시작 날짜를 따라가는 끝 날짜", () => {
     startDate: "",
     endDate: "",
     country: "KR",
+    timeZone: "",
   };
 
   it("끝 날짜를 고르기 전에는 다음 날이다", () => {

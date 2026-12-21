@@ -1,4 +1,5 @@
-import { isCountryCode } from "./countries";
+import { isCountryCode, tripCountry } from "./countries";
+import { isZoneOf } from "./timeZones";
 import { addDays, dayCount, parseDate } from "./days";
 
 // 입력 규칙은 docs/architecture.md의 'API'와 같다. 서버도 같은 규칙으로 다시 본다.
@@ -16,6 +17,11 @@ export interface TripFormValues {
   region: string;
   /** 나라 코드(결정 0088). KR이면 국내다 */
   country: string;
+  /**
+   * 고른 시간대(결정 0095). 빈 글이면 고르지 않은 것이고 지역 글로 짐작한다.
+   * 시간대가 여럿인 나라에서만 고른다. 나라를 바꾸면 비운다.
+   */
+  timeZone: string;
 }
 
 export type TripFormErrors = Partial<Record<keyof TripFormValues, string>>;
@@ -42,6 +48,11 @@ export function validateTripForm(values: TripFormValues): TripFormResult {
 
   if (!isCountryCode(values.country)) {
     errors.country = "나라를 골라 주세요.";
+  } else if (
+    values.timeZone !== "" &&
+    !isZoneOf(values.country, values.timeZone)
+  ) {
+    errors.timeZone = "시간대를 골라 주세요.";
   }
 
   const start = parseDate(values.startDate);
@@ -68,8 +79,19 @@ export function validateTripForm(values: TripFormValues): TripFormResult {
       startDate: values.startDate,
       endDate: values.endDate,
       country: values.country,
+      timeZone: values.timeZone,
     },
   };
+}
+
+/** 여행에서 고른 시간대. 고르지 않았거나 그 나라 것이 아니면 빈 글이다 */
+export function chosenZone(trip: {
+  country?: string | undefined;
+  timeZone?: string | null | undefined;
+}): string {
+  return trip.timeZone && isZoneOf(tripCountry(trip), trip.timeZone)
+    ? trip.timeZone
+    : "";
 }
 
 /**
@@ -122,12 +144,17 @@ export function mergeTripEdit(
 ): TripFormValues {
   const periodEdited =
     edited.startDate !== opened.startDate || edited.endDate !== opened.endDate;
+  const country =
+    edited.country !== opened.country ? edited.country : current.country;
+  const timeZone =
+    edited.timeZone !== opened.timeZone ? edited.timeZone : current.timeZone;
   return {
     title: edited.title !== opened.title.trim() ? edited.title : current.title,
     region:
       edited.region !== opened.region.trim() ? edited.region : current.region,
-    country:
-      edited.country !== opened.country ? edited.country : current.country,
+    country,
+    // 고른 시간대가 섞여 다른 나라의 것이 되면 비운다. 지역 글로 다시 짐작한다.
+    timeZone: isZoneOf(country, timeZone) ? timeZone : "",
     startDate: periodEdited ? edited.startDate : current.startDate,
     endDate: periodEdited ? edited.endDate : current.endDate,
   };
@@ -139,6 +166,7 @@ export function sameTripValues(a: TripFormValues, b: TripFormValues): boolean {
     a.title === b.title &&
     a.region === b.region &&
     a.country === b.country &&
+    a.timeZone === b.timeZone &&
     a.startDate === b.startDate &&
     a.endDate === b.endDate
   );

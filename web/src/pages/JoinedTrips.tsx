@@ -8,7 +8,7 @@ import {
 } from "../api/endpoints";
 import { listUsableTokens, removeToken } from "../auth/tokenStorage";
 import { forgetSavedTrip } from "../offline/savedTrips";
-import { splitTrips, todayDate } from "../trip/tripList";
+import { splitTrips } from "../trip/tripList";
 import { TripSections } from "./TripCard";
 
 interface JoinedTrip extends Trip {
@@ -69,14 +69,15 @@ export function JoinedTrips({
     };
   }, [exclude, onLoaded]);
 
-  const today = todayDate();
+  // 오늘은 여행마다 그 여행지의 시간대로 센다(결정 0095). 화면을 연 때로 센다.
+  const [now] = useState(() => Date.now());
   const shown = useMemo(
     () =>
       splitTrips(
         trips.filter((trip) => !exclude?.has(trip.id)),
-        today,
+        now,
       ),
-    [trips, exclude, today],
+    [trips, exclude, now],
   );
   if (shown.upcoming.length + shown.past.length === 0) {
     return null;
@@ -90,7 +91,7 @@ export function JoinedTrips({
       )}
       <TripSections
         trips={shown}
-        today={today}
+        now={now}
         label={title}
         nested={!main}
         card={(trip) => ({ participants: trip.participants })}

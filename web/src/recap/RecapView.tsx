@@ -41,6 +41,9 @@ export function RecapView({
   const period = [formatDateRange(recap.startDate, recap.endDate), recap.region]
     .filter(Boolean)
     .join(" · ");
+  // 방문 시각은 여행지의 벽시계다(결정 0095). 해외 여행이면 보는 사람의 시각이 아니라고 적는다.
+  const localTimes =
+    overseas && recap.days.some((day) => day.stops.some((stop) => stop.visit));
 
   return (
     <article className="recap" data-embedded={embedded || undefined}>
@@ -48,6 +51,9 @@ export function RecapView({
         <p className="recap-kicker">여행 기록</p>
         <Title className="recap-title">{recap.title}</Title>
         <p className="recap-period">{period}</p>
+        {localTimes && (
+          <p className="recap-zone">시각은 모두 여행지의 현지 시각이에요.</p>
+        )}
         {recap.people && recap.people.length > 0 && (
           <p className="recap-people">
             함께 간 사람: {recap.people.join(", ")}

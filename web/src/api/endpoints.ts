@@ -14,6 +14,11 @@ export interface Trip {
    * 나라를 모르던 때 이 기기에 저장한 여행 정보에는 없다. 읽을 때는 `trip/countries.ts`의 `tripCountry`를 쓴다
    */
   country?: string;
+  /**
+   * 여행 설정에서 고른 시간대(IANA 이름, 결정 0095). 시간대가 여럿인 나라에서만 고른다. 고르지 않았으면 null이다.
+   * 이 값이 없던 때 저장한 여행 정보에는 없다. 읽을 때는 `trip/timeZones.ts`의 `tripTimeZone`을 쓴다
+   */
+  timeZone?: string | null;
 }
 
 export interface TripSummary extends Trip {
@@ -62,6 +67,8 @@ export interface NewTrip {
   endDate: string;
   region: string;
   country: string;
+  /** 고른 시간대. 빈 글이면 고르지 않은 것이다. 고칠 때 나라가 바뀌었으면 서버가 지운다 */
+  timeZone: string;
 }
 
 export interface CreatedTrip {
@@ -213,7 +220,7 @@ export function getTrip(tripId: string, token: string): Promise<Trip> {
   });
 }
 
-/** 제목, 기간, 지역을 고친다. 편집 권한 토큰이어야 한다(결정 0033) */
+/** 제목, 기간, 지역, 나라, 시간대를 고친다. 편집 권한 토큰이어야 한다(결정 0033, 0088, 0095) */
 export function updateTrip(
   tripId: string,
   token: string,

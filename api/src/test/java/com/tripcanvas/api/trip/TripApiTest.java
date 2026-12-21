@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -82,13 +83,16 @@ class TripApiTest {
         assertThat(result).hasStatus(HttpStatus.CREATED);
         UUID tripId = readUuid(result, "$.trip.id");
         assertThat(result.getResponse().getHeader("Location")).isEqualTo("/api/trips/" + tripId);
-        assertThat(result).bodyJson().extractingPath("$.trip").isEqualTo(Map.of(
+        Map<String, Object> trip = new HashMap<>(Map.of(
                 "id", tripId.toString(),
                 "title", "부산 2박 3일",
                 "startDate", "2027-03-14",
                 "endDate", "2027-03-16",
                 "region", "부산",
                 "country", "KR"));
+        // 시간대를 고르지 않았다(결정 0095).
+        trip.put("timeZone", null);
+        assertThat(result).bodyJson().extractingPath("$.trip").isEqualTo(trip);
 
         Map<String, Object> owner = jdbc.queryForMap(
                 "select p.id, p.nickname, p.color, p.kakao_account_id from trip t join participant p on p.id = t.created_by"
@@ -183,6 +187,42 @@ class TripApiTest {
         assertValidationError(createTripIn(kakaoId, "JPN"));
         assertValidationError(createTripIn(kakaoId, "ZZ"));
         assertValidationError(createTripIn(kakaoId, ""));
+    }
+
+    @Test
+    @DisplayName("시간대: 보내지 않거나 빈 글이면 null이다. IANA 시간대 이름만 받는다(결정 0095)")
+    void timeZone() {
+        long kakaoId = newKakaoId();
+        MvcTestResult chosen = createTripInZone(kakaoId, "US", "\"America/New_York\"");
+
+        assertThat(chosen).hasStatus(HttpStatus.CREATED)
+                .bodyJson().extractingPath("$.trip.timeZone").isEqualTo("America/New_York");
+        assertThat(jdbc.queryForObject("select time_zone from trip where id = ?", String.class,
+                readUuid(chosen, "$.trip.id"))).isEqualTo("America/New_York");
+        MvcTestResult blank = createTripInZone(kakaoId, "US", "\"\"");
+        assertThat(blank).hasStatus(HttpStatus.CREATED);
+        assertThat(jdbc.queryForObject("select time_zone from trip where id = ?", String.class,
+                readUuid(blank, "$.trip.id"))).isNull();
+        assertThat(createTripInZone(kakaoId, "US", "null")).hasStatus(HttpStatus.CREATED);
+        assertThat(createTripIn(kakaoId, "JP")).bodyJson().extractingPath("$.trip.timeZone").isNull();
+        assertValidationError(createTripInZone(kakaoId, "US", "\"Mars/Olympus\""));
+        assertValidationError(createTripInZone(kakaoId, "US", "\"+09:00\""));
+        assertValidationError(createTripInZone(kakaoId, "US", "\"america/new_york\""));
+        // 내 여행 목록에도 나온다.
+        MvcTestResult list = mvc.get().uri("/api/trips").with(kakaoLogin(kakaoId, "진수")).exchange();
+        assertThat(JsonPath.<List<String>>read(body(list), "$[*].timeZone")).contains("America/New_York");
+    }
+
+    private MvcTestResult createTripInZone(long kakaoId, String country, String timeZoneJson) {
+        return mvc.post().uri("/api/trips")
+                .with(kakaoLogin(kakaoId, "진수"))
+                .with(xsrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"title": "미국", "startDate": "2027-03-14", "endDate": "2027-03-16", "region": "New York",
+                         "country": "%s", "timeZone": %s}
+                        """.formatted(country, timeZoneJson))
+                .exchange();
     }
 
     private MvcTestResult createTripIn(long kakaoId, String country) {
@@ -318,7 +358,7 @@ class TripApiTest {
 
             assertThat(result).hasStatusOk().bodyJson().isStrictlyEqualTo("""
                     {"id": "%s", "title": "제주 여행", "startDate": "2027-05-01", "endDate": "2027-05-03", "region": "제주",
-                     "country": "KR"}
+                     "country": "KR", "timeZone": null}
                     """.formatted(tripId));
         }
 
@@ -413,7 +453,7 @@ class TripApiTest {
 
             assertThat(result).hasStatusOk().bodyJson().isStrictlyEqualTo("""
                     {"id": "%s", "title": "부산·경주 여행", "startDate": "2027-05-02", "endDate": "2027-05-05", "region": "부산",
-                     "country": "KR"}
+                     "country": "KR", "timeZone": null}
                     """.formatted(tripId));
             assertThat(get(tripId, token)).bodyJson().extractingPath("$.endDate").isEqualTo("2027-05-05");
         }
@@ -471,6 +511,42 @@ class TripApiTest {
                      "country": "XX"}
                     """));
             assertThat(get(tripId, token)).bodyJson().extractingPath("$.country").isEqualTo("JP");
+        }
+
+        @Test
+        @DisplayName("PUT /api/trips/{id}: 시간대를 빼면 그대로 두고, 나라가 바뀌면 지운다(결정 0095)")
+        void updateTimeZone() {
+            MvcTestResult created = createTrip(newKakaoId(), "여행", "2027-05-01", "2027-05-03", "부산");
+            UUID tripId = readUuid(created, "$.trip.id");
+            String token = read(created, "$.participantToken");
+            String us = """
+                    {"title": "여행", "startDate": "2027-05-01", "endDate": "2027-05-03", "region": "Hawaii",
+                     "country": "US"%s}
+                    """;
+
+            assertThat(put(tripId, token, us.formatted(", \"timeZone\": \"Pacific/Honolulu\"")))
+                    .hasStatusOk().bodyJson().extractingPath("$.timeZone").isEqualTo("Pacific/Honolulu");
+            // 나라가 같으면 빼거나 빈 글로 보내도 그대로다.
+            assertThat(put(tripId, token, us.formatted(""))).hasStatusOk()
+                    .bodyJson().extractingPath("$.timeZone").isEqualTo("Pacific/Honolulu");
+            assertThat(put(tripId, token, us.formatted(", \"timeZone\": \"\""))).hasStatusOk()
+                    .bodyJson().extractingPath("$.timeZone").isEqualTo("Pacific/Honolulu");
+            assertThat(put(tripId, token, tripJson("나라 없이", "2027-05-01", "2027-05-03")))
+                    .hasStatusOk().bodyJson().extractingPath("$.timeZone").isEqualTo("Pacific/Honolulu");
+            assertValidationError(put(tripId, token, us.formatted(", \"timeZone\": \"Hawaii\"")));
+            // 나라를 바꾸고 시간대를 보내지 않으면 지운다. 하와이 시간은 일본 여행의 것이 아니다.
+            assertThat(put(tripId, token, """
+                    {"title": "여행", "startDate": "2027-05-01", "endDate": "2027-05-03", "region": "Osaka",
+                     "country": "JP"}
+                    """)).hasStatusOk().bodyJson().extractingPath("$.timeZone").isNull();
+            assertThat(jdbc.queryForObject("select time_zone from trip where id = ?", String.class, tripId))
+                    .isNull();
+            // 나라를 바꾸며 시간대를 함께 보내면 그 값이다.
+            assertThat(put(tripId, token, """
+                    {"title": "여행", "startDate": "2027-05-01", "endDate": "2027-05-03", "region": "Perth",
+                     "country": "AU", "timeZone": "Australia/Perth"}
+                    """)).hasStatusOk().bodyJson().extractingPath("$.timeZone").isEqualTo("Australia/Perth");
+            assertThat(get(tripId, token)).bodyJson().extractingPath("$.timeZone").isEqualTo("Australia/Perth");
         }
 
         private MvcTestResult put(UUID tripId, String token, String json) {

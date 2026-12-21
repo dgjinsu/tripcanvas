@@ -23,7 +23,7 @@ import { createSlot, setSlotPick } from "../collab/slots";
 import { vote } from "../collab/votes";
 import type { LatLng } from "../geo/latLng";
 import { addDays, parseDate } from "../trip/days";
-import { seoulDate } from "../tripMap/todayViews";
+import { SEOUL, zonedDate } from "../trip/timeZones";
 
 /** 여는 날에서 이만큼 지난 뒤의 첫 토요일에 떠난다. 오늘 모드가 켜지지 않게 늘 앞날이다 */
 const DAYS_AHEAD = 21;
@@ -52,7 +52,7 @@ export const DEMO_PARTICIPANTS: Participant[] = [
 
 /** 연 때(`now`)를 기준으로 정한 여행 정보 */
 export function demoTrip(now: number): Trip {
-  const earliest = addDays(seoulDate(now), DAYS_AHEAD);
+  const earliest = addDays(zonedDate(now, SEOUL), DAYS_AHEAD);
   const weekday = new Date(parseDate(earliest) ?? now).getUTCDay();
   const startDate = addDays(earliest, (SATURDAY - weekday + 7) % 7);
   return {
