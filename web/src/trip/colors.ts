@@ -14,6 +14,9 @@ export const PARTICIPANT_COLORS: readonly ParticipantColor[] = [
   { value: "#0E7490", name: "청록" },
 ];
 
+/** 만든 사람의 색. 서버가 여행을 만들 때 만든 사람에게 주는 색(`ParticipantColor.OWNER`)과 같다. */
+export const OWNER_COLOR = "#2563EB";
+
 /** 색을 비교할 때 대소문자를 무시한다. */
 export function sameColor(a: string, b: string): boolean {
   return a.toUpperCase() === b.toUpperCase();

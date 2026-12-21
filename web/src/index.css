@@ -108,6 +108,28 @@ p {
   gap: 12px;
 }
 
+/* 머리줄의 내 이름. 계정 화면으로 간다(결정 0089) */
+.account-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-sub);
+  text-decoration: none;
+}
+
+.account-link:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.account-link .av {
+  width: 26px;
+  height: 26px;
+  font-size: 11px;
+  border: 0;
+}
+
 .content {
   width: 100%;
   max-width: 720px;
@@ -254,6 +276,13 @@ p {
 .btn.kakao:hover {
   background: #f5dc00;
   color: #191919;
+}
+
+/* 지우기, 탈퇴처럼 되돌릴 수 없는 일 */
+.btn.danger {
+  border-color: var(--danger-text);
+  background: var(--danger-bg);
+  color: var(--danger-text);
 }
 
 .btn.link {
@@ -728,7 +757,8 @@ p {
    누르는 영역은 44px 이상이고, 입력 글자는 16px이라 iOS가 칸을 누를 때 화면을 키우지 않는다. */
 @media (max-width: 767px) {
   .btn,
-  .brand {
+  .brand,
+  .account-link {
     min-height: 44px;
   }
 

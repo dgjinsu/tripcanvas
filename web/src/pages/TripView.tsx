@@ -17,9 +17,8 @@ import {
   type Trip,
 } from "../api/endpoints";
 import type { ParticipantClaims, Role } from "../auth/participantToken";
-import { inviteKey, removeToken } from "../auth/tokenStorage";
 import { Loading, Notice, TopBar } from "../components/ui";
-import { forgetTripOnDevice } from "../offline/forgetTrip";
+import { forgetJoinedTrip } from "../offline/forgetJoinedTrip";
 import {
   forgetSavedTrip,
   readSavedTrip,
@@ -35,16 +34,12 @@ import { useTripConnection } from "../realtime/useTripConnection";
 import type { TripFormValues } from "../trip/tripForm";
 import { createTripRefresher, type TripRefresher } from "../trip/tripRefresh";
 import { TripMapScreen } from "../tripMap/TripMapScreen";
-import { commentsSeenKey } from "../tripMap/commentsSeen";
-import { newsSeenKey } from "../tripMap/newsSeen";
-import { visitedKey } from "../tripMap/todayVisited";
 import type { LeaveFlow, OwnerTools } from "../tripMap/tripManage";
 import { copyTrip } from "../tripCopy/copyTrip";
 import {
   applyPendingCopy,
   clearPendingCopy,
   hasPendingCopy,
-  pendingCopyKey,
 } from "../tripCopy/pendingCopy";
 import { NotFoundPage } from "./NotFoundPage";
 
@@ -63,21 +58,6 @@ interface TripData {
 
 /** 나가기 응답을 잃은 뒤 토큰 거절을 나간 증거로 보는 시간. 서버는 커밋하고 몇 ms 안에 연결을 닫는다 */
 const LEAVE_WAIT_MS = 10_000;
-
-/**
- * 이 기기에서 그 여행을 모두 지운다. 여행을 지웠거나 여행에서 나갔을 때 쓴다(결정 0036, 0085).
- * 토큰, 초대 코드, 저장본, IndexedDB, 다녀왔어요·읽은 댓글·본 소식, 넣기 전 복사본이다.
- * 이 기기에 여행의 값을 새로 두면 여기에도 더한다.
- */
-function forgetJoinedTrip(tripId: string): void {
-  removeToken(localStorage, tripId);
-  localStorage.removeItem(inviteKey(tripId));
-  localStorage.removeItem(visitedKey(tripId));
-  localStorage.removeItem(commentsSeenKey(tripId));
-  localStorage.removeItem(newsSeenKey(tripId));
-  localStorage.removeItem(pendingCopyKey(tripId));
-  void forgetTripOnDevice(tripId);
-}
 
 /** 여행 화면. 여행 정보와 참여자를 받고 여행 문서에 연결한 뒤 지도 화면을 띄운다. */
 export function TripView({

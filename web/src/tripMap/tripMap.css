@@ -348,12 +348,6 @@
   flex: none;
 }
 
-.btn.danger {
-  border-color: var(--danger-text);
-  background: var(--danger-bg);
-  color: var(--danger-text);
-}
-
 /* Day와 후보 탭 */
 .trip-tabs {
   display: flex;
