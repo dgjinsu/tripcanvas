@@ -4,6 +4,8 @@ package com.tripcanvas.api.limit;
 public enum RateLimitGroup {
     /** 카카오 로컬 API를 부르는 장소 검색, 주소 찾기, 가까운 역. */
     PLACES("places"),
+    /** 해외 장소 검색과 주소 찾기(결정 0087). 무료 공용 서버라 카카오보다 훨씬 적게 부른다. */
+    WORLD_PLACES("world-places"),
     /** 카카오 길찾기를 부르는 이동 시간. 하루 무료 건수가 장소 API의 100분의 1이라 따로 센다(결정 0050). */
     ROUTES("routes"),
     /** 바깥 페이지를 읽는 후보 미리보기. 한 번에 링크 20개까지 읽는다. */

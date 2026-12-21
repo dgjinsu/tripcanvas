@@ -19,7 +19,7 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
  * 로그인 시작, state 확인, 세션 고정 보호, 성공 뒤 이동은 실제 코드가 그대로 돈다.
  *
  * <p><b>로컬 API:</b> 장소 검색과 주소 찾기는 {@link FakeKakaoLocalServer}로 실제 HTTP를 주고받는다.
- * {@code tripcanvas.kakao.local.base-url}을 그 서버 주소로 바꾼다.
+ * {@code tripcanvas.kakao.local.base-url}을 그 서버 주소로 바꾼다. 해외 장소 검색({@code tripcanvas.photon.base-url})도 같은 서버다.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class FakeKakaoConfiguration {
@@ -35,7 +35,10 @@ public class FakeKakaoConfiguration {
 
     @Bean
     DynamicPropertyRegistrar fakeKakaoLocalBaseUrl(FakeKakaoLocalServer server) {
-        return registry -> registry.add("tripcanvas.kakao.local.base-url", server::baseUrl);
+        return registry -> {
+            registry.add("tripcanvas.kakao.local.base-url", server::baseUrl);
+            registry.add("tripcanvas.photon.base-url", server::baseUrl);
+        };
     }
 
     @Bean
