@@ -46,7 +46,8 @@ export function JoinedTrips({
         Promise.all([getTrip(tripId, token), getParticipants(tripId, token)])
           .then(([trip, participants]): JoinedTrip => ({
             ...trip,
-            participants,
+            // 나간 사람과 내보낸 사람은 카드에 그리지 않는다. 그 색을 새 사람이 쓸 수 있다(결정 0091).
+            participants: participants.filter((p) => p.removed !== true),
           }))
           .catch((error: unknown) => {
             if (isApiError(error, 401) || isApiError(error, 404)) {

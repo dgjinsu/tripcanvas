@@ -172,17 +172,13 @@ test("로그인해 만든 여행에 초대하고, 내보내고, 복사하고, �
 
   await test.step("손님이 스스로 나가면 그 창은 첫 화면으로 가고, 남은 사람의 목록에서도 사라진다", async () => {
     // 내보내진 사람도 링크가 있으면 새 이름으로 들어온다.
-    // 내보낸 사람의 색은 서버가 계속 차지한다. 처음 고른 색이 거절되면 화면이 다음 색을 골라 둔다(결정 0036).
+    // 내보낸 사람의 색은 더 차지하지 않는다. 처음 고른 분홍으로 바로 들어온다(결정 0091).
     await removed.goto(inviteLink);
     await removed
       .getByRole("textbox", { name: "지도에 보일 이름" })
       .fill(LEAVING);
-    const enter = removed.getByRole("button", { name: "편집자로 입장하기" });
-    await enter.click();
-    await expect(
-      removed.getByText("그 색은 방금 다른 사람이 골랐어요."),
-    ).toBeVisible();
-    await enter.click();
+    await expect(removed.getByRole("radio", { name: "분홍" })).toBeChecked();
+    await removed.getByRole("button", { name: "편집자로 입장하기" }).click();
     await expectTripOpen(removed, TITLE);
     for (const page of [owner, staying]) {
       await expect(member(page, LEAVING)).toContainText("접속 중");

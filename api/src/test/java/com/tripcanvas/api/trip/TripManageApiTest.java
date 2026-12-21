@@ -166,15 +166,42 @@ class TripManageApiTest {
     }
 
     @Test
-    @DisplayName("내보낸 사람은 이름을 골라 다시 들어올 수 없다(404). 링크가 있으면 새 참여자로는 들어오고, 색은 그대로 차지한다")
+    @DisplayName("내보낸 사람은 이름을 골라 다시 들어올 수 없다(404). 링크가 있으면 새 참여자로 처음 고른 색을 다시 고른다(결정 0091)")
     void removedCannotRejoinByName() {
         assertThat(remove(minji)).hasStatus(HttpStatus.NO_CONTENT);
 
         assertThat(join(editCode, "{\"participantId\": \"%s\"}".formatted(minji)))
                 .hasStatus(HttpStatus.NOT_FOUND).bodyJson().extractingPath("$.code").isEqualTo("NOT_FOUND");
-        assertThat(join(editCode, "{\"nickname\": \"민지\", \"color\": \"#DB2777\"}"))
+        MvcTestResult again = join(editCode, "{\"nickname\": \"민지\", \"color\": \"#DB2777\"}");
+        assertThat(again).hasStatusOk();
+        assertThat(readUuid(again, "$.participantId")).isNotEqualTo(minji);
+        // 지금 있는 사람끼리는 여전히 겹치지 않는다.
+        assertThat(join(editCode, "{\"nickname\": \"수아\", \"color\": \"#DB2777\"}"))
                 .hasStatus(HttpStatus.CONFLICT).bodyJson().extractingPath("$.code").isEqualTo("COLOR_TAKEN");
-        assertThat(join(editCode, "{\"nickname\": \"민지\", \"color\": \"#047857\"}")).hasStatusOk();
+        // 여행 화면의 목록에는 내보낸 민지와 새 민지가 같은 색으로 함께 있다. 화면이 내보낸 사람을 회색으로 그린다.
+        assertThat(JsonPath.<List<Map<String, Object>>>read(body(mvc.get().uri("/api/trips/{id}/participants", tripId)
+                        .header("Authorization", "Bearer " + ownerToken).exchange()), "$[?(@.color == '#DB2777')]"))
+                .extracting(p -> p.get("removed")).containsExactly(true, false);
+    }
+
+    @Test
+    @DisplayName("6명이 찬 여행에서 한 사람을 내보내면 새 사람을 받는다. 지금 있는 사람만 센다(결정 0091)")
+    void removedFreesSeat() {
+        String[] colors = {"#047857", "#B45309", "#7048E8", "#0E7490"};
+        for (int i = 0; i < colors.length; i++) {
+            assertThat(join(editCode, "{\"nickname\": \"친구%d\", \"color\": \"%s\"}".formatted(i, colors[i])))
+                    .hasStatusOk();
+        }
+        assertThat(join(editCode, "{\"nickname\": \"일곱째\", \"color\": \"#DB2777\"}"))
+                .hasStatus(HttpStatus.CONFLICT).bodyJson().extractingPath("$.code").isEqualTo("NO_COLOR_LEFT");
+
+        assertThat(remove(minji)).hasStatus(HttpStatus.NO_CONTENT);
+
+        assertThat(join(editCode, "{\"nickname\": \"일곱째\", \"color\": \"#DB2777\"}")).hasStatusOk();
+        assertThat(join(editCode, "{\"nickname\": \"여덟째\", \"color\": \"#047857\"}"))
+                .hasStatus(HttpStatus.CONFLICT).bodyJson().extractingPath("$.code").isEqualTo("NO_COLOR_LEFT");
+        assertThat(count("select count(*) from participant where trip_id = ? and removed_at is null", tripId))
+                .isEqualTo(6);
     }
 
     @Test

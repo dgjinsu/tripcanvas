@@ -99,6 +99,28 @@ class LeaveTripApiTest {
     }
 
     @Test
+    @DisplayName("나간 사람은 같은 링크로 처음 고른 색을 다시 골라 들어온다. 6명이 찼어도 한 사람이 나가면 새 사람을 받는다(결정 0091)")
+    void leaveFreesColor() {
+        String[] colors = {"#047857", "#B45309", "#7048E8", "#0E7490"};
+        for (int i = 0; i < colors.length; i++) {
+            assertThat(join(editCode, "{\"nickname\": \"친구%d\", \"color\": \"%s\"}".formatted(i, colors[i])))
+                    .hasStatusOk();
+        }
+        assertThat(join(editCode, "{\"nickname\": \"새 사람\", \"color\": \"#DB2777\"}"))
+                .hasStatus(HttpStatus.CONFLICT).bodyJson().extractingPath("$.code").isEqualTo("NO_COLOR_LEFT");
+
+        assertThat(leave(minjiToken)).hasStatus(HttpStatus.NO_CONTENT);
+
+        MvcTestResult again = join(editCode, "{\"nickname\": \"민지\", \"color\": \"#DB2777\"}");
+        assertThat(again).hasStatusOk();
+        assertThat(readUuid(again, "$.participantId")).isNotEqualTo(minji);
+        // 나간 행은 남아 이름을 찾는 데 쓴다. 새 행과 색이 같다.
+        assertThat(jdbc.queryForList("select removed_at is not null as gone from participant"
+                + " where trip_id = ? and color = '#DB2777' order by id", Boolean.class, tripId))
+                .containsExactly(true, false);
+    }
+
+    @Test
     @DisplayName("이미 나간 토큰으로 다시 불러도 204다. 나간 시각은 처음 그대로다")
     void leaveTwice() {
         assertThat(leave(minjiToken)).hasStatus(HttpStatus.NO_CONTENT);

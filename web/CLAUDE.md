@@ -286,11 +286,15 @@ perf/
   - 흐름은 `TripView`의 `LeaveFlow`(`tripManage.ts`)다. 편집 권한이면 `synced`이고 `hasUnsent()`가 거짓일 때만 `나가기`를 누른다.
   - 나가면 `forgetJoinedTrip`(`offline/forgetJoinedTrip.ts`)으로 이 기기의 그 여행을 지운 뒤 첫 화면으로 간다. 여행 지우기와 탈퇴도 같은 함수를 쓴다. 이 기기에 여행의 값을 새로 두면 여기에 더한다.
   - 나가기를 부른 뒤 토큰이 거절되면(`rejectToken`) 입장 화면 대신 같은 일을 한다. 서버는 응답보다 연결 닫기를 먼저 보낼 수 있다.
-  - 나간 사람은 다른 화면에서 내보낸 사람과 같다(`removed`). 다른 기기는 남의 기기가 접속 상태에서 빠지거나(`removed`가 있는 `change`) 문서를 다시 맞추면 참여자 목록을 다시 받는다. 나가는 기기의 `tripRevision`은 서버가 먼저 닫으면 버려진다.
+  - 나간 사람은 다른 화면에서 내보낸 사람과 같다(`removed`).
+  - 누가 나갔거나 내보내지면 실시간 서버가 상태 없는 메시지를 보낸다([결정 0091](../docs/decisions/0091-color-only-while-in-trip-and-participants-notice.md)). `TripView`는 `connection.subscribeNotices`로 `participants`를 받으면 참여자 목록을 다시 받는다. 메시지는 `realtime/serverNotice.ts`의 `parseServerNotice`로만 읽는다.
+  - 남의 기기가 접속 상태에서 빠지는 것으로는 다시 받지 않는다. 탭을 닫거나 잠깐 끊겨도 빠진다. 문서를 다시 맞출 때는 한 번 받는다.
+  - 다시 받기가 실패하면 `participantsStale`에 적어 두고, 화면으로 돌아올 때(`visibilitychange`)와 `online`에 다시 받는다. 메시지는 한 번만 온다.
+  - 참여자 목록은 늦게 보낸 요청의 답을 쓴다(`keepNewest`). 첫 로드와 다시 받기가 요청마다 차례를 받는다. 첫 로드가 끝나기 전에 다시 받은 목록도 버리지 않는다.
   - 내보낸 사람의 화면은 실시간 서버가 문서 연결을 닫는다. 다시 인증할 때 `permission-denied`를 받아 토큰을 버린다. 입장 화면은 거절된 토큰의 참여자가 목록에 없으면 내보낸 사람으로 보고 "처음 왔어요"를 연다(`JoinRedirectState.rejectedId`).
-  - 내보낸 사람의 색은 서버가 계속 차지하지만 초대의 참여자 목록에는 없다. 입장 화면은 `COLOR_TAKEN`을 받은 색을 쓰는 색으로 적어 둔다(`refusedColors`).
-  - 내보내면 만든 사람이 접속 상태에 `tripRevision`을 보낸다. 다른 기기는 여행과 함께 참여자 목록도 다시 받는다.
-  - 참여자의 `removed`는 이름을 찾는 데만 쓴다. 참여자 목록과 아바타에서는 뺀다.
+  - 나간 사람과 내보낸 사람의 색은 새 참여자가 고를 수 있다(결정 0091). 입장 화면은 `COLOR_TAKEN`을 받은 색을 참여자 목록을 다시 받을 때까지만 쓰는 색으로 적어 둔다(`refusedColors`).
+  - `TripView`는 참여자 목록을 받자마자 `trip/participants.ts`의 `grayOutGone`으로 `removed`인 사람의 색을 회색(`GONE_COLOR`)으로 바꾼다. 같은 색의 새 사람과 헷갈리지 않게 한다. 지난 사람의 색을 따로 그리는 곳을 만들지 않는다.
+  - 참여자의 `removed`는 이름을 찾는 데만 쓴다. 참여자 목록과 아바타에서는 뺀다. 첫 화면의 초대받은 여행 카드와 저장된 여행 카드(`SavedTrips`)에서도 뺀다.
 - `TripMapScreen`이 문서, 접속 상태, 검색, 지도를 잇는다. 계산은 `pinViews.ts`, 구독은 `stores.ts`에 두고 테스트한다.
 - 상태 표시는 이렇게 한다(결정 0037).
   - 연결 표시는 `connectionNotice.ts`가 정한다. 이어져 있거나 잇는 중이면 여행 카드의 딱지(`ConnectionBadge`. 이어져 있으면 낭독기만 읽는다), 끊기거나 문서를 못 열거나 거절되면 지도 위 가운데의 띠(`TripStatus`)다. 둘을 함께 보이지 않는다.
@@ -365,6 +369,7 @@ perf/
   - HEIC·HEIF·AVIF는 `heifSteps`가 상자를 따라가 `meta`의 `iinf`·`iloc`에서 Exif 항목을 찾는다. 앞부분 밖이면(삼성) 상자 머리, `meta`, Exif 자리만 더 읽는다. 통째로 읽지 않는다.
   - `heifSteps`는 읽을 범위를 내놓는 생성기다. 시험은 `readPhotoMeta`(가진 바이트만), 화면은 `readPhotoFile`(`Blob.slice`)로 돌린다.
   - 읽은 HEIC(`heif`)는 JPEG와 같이 센다. 따라가지 못한 HEIC(`heif-unread`)만 따로 알린다.
+  - 알리는 글은 `photoNotes(state, source)`가 고른다. 공유받은 사진(`source="share"`)은 고른 적이 없어서 JPEG로 바꿔 고르라고 하지 않고 여행 화면에서 검색해 넣으라고 한다(결정 0091).
   - 묶기와 거르기는 `photos/photoSpots.ts`의 `sortPhotos`, 상태는 `photos/photoReview.ts`다. 패널을 닫아도 확인 중인 줄을 지키고, 다 넣었으면(`isPhotoDone`) 다시 열 때 고르기부터 보여 준다.
   - 넣기는 `addCandidates`로 직접 핀을 한 트랜잭션에서 쓴다. 넣지 않은 자리는 `photo:{key}` 미리보기로만 그린다.
   - 주소는 `findAddress`로 보여 주기만 한다. 찍은 시각과 사진 수는 문서에 쓰지 않는다.
@@ -639,7 +644,7 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 
 - 순수 함수 테스트는 Node 환경에서 돈다(`vite.config.ts`의 `test.environment`).
 - 화면 테스트는 파일 첫 줄에 `// @vitest-environment jsdom`을 쓰고 Testing Library로 띄운다. `afterEach`에서 `cleanup()`을 부른다.
-- API는 `src/test/helpers.ts`의 `fakeFetch`로 흉내 낸다. `"GET /api/me"` 꼴의 키로 응답을 정하고, 정하지 않은 요청은 서버가 꺼진 것처럼 실패한다.
+- API는 `src/test/helpers.ts`의 `fakeFetch`로 흉내 낸다. `"GET /api/me"` 꼴의 키로 응답을 정하고, 정하지 않은 요청은 서버가 꺼진 것처럼 실패한다. 응답 함수가 Promise를 돌려주면 풀릴 때까지 답하지 않는다. 답 순서를 정할 때 쓴다.
 - 앱 전체는 `src/test/renderApp.tsx`의 `renderApp(주소)`로 띄운다. 지금 주소는 `data-testid="location"`에 보인다.
 - jsdom에는 카카오 SDK가 없다. 지도는 `src/test/fakeMapView.ts`의 `fakeMapLoader()`로 바꿔 끼운다.
   - 여행 화면 전체를 띄우는 테스트는 `vi.mock("../map/kakaoMapView")`로 `loadKakaoMap`을 바꾼다.

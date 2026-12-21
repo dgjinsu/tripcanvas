@@ -80,10 +80,12 @@ src/
 - **context:** 확인한 `participantId`, `tripId`, `role`을 연결의 context에 둔다.
 - **내보내기, 나가기, 여행 지우기:** API 서버가 같은 트랜잭션에서 `pg_notify('tripcanvas_access', payload)`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기, 참여자가 스스로 나가기([결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md)))나 `{여행 id}`(여행 지우기)다. 나가기도 이 서버에서는 내보내기와 같다.
   - `AccessWatcher`가 전용 연결로 `LISTEN tripcanvas_access`를 한다.
-  - 알림을 받으면 그 여행의 여행 문서와 핀 페이지 연결을 참여자마다 한 번씩 다시 본다(`recheckConnections`). 없어진 참여자의 연결은 `permission-denied` 이유로 닫는다.
+  - 알림을 받으면 `handleAccessNotice`가 그 여행의 여행 문서와 핀 페이지 연결을 참여자마다 한 번씩 다시 본다(`recheckConnections`). 없어진 참여자의 연결은 `permission-denied` 이유로 닫는다.
+  - 다 본 뒤 그 여행 문서(`trip:*`)의 남은 연결에 상태 없는 메시지 `PARTICIPANTS_CHANGED`(`{"type":"participants"}`)를 보낸다(`announceParticipantsChanged`, [결정 0091](../docs/decisions/0091-color-only-while-in-trip-and-participants-notice.md)). 화면은 받으면 참여자 목록을 다시 받는다. 핀 페이지에는 보내지 않는다. 모양을 바꾸면 `web/src/realtime/serverNotice.ts`도 고친다.
   - 닫힌 화면은 다시 인증하고, 그때 `permission-denied`로 거절되어 토큰을 버린다.
   - 다시 보다 DB가 실패하면 `document-unavailable` 이유로 닫는다(`RECHECK_FAILED_CLOSE`). 다음 알림이 언제 올지 몰라서다. 화면은 토큰을 지키고 다시 들어오고, 그때 `onAuthenticate`가 다시 본다. 붙은 뒤(`connected`) 다시 볼 때도 같다.
-  - LISTEN 연결이 끊기면 1초부터 두 배씩 30초까지 기다렸다 다시 연결한다. 다시 열리면 모든 열린 연결을 한 번 다시 본다. 끊긴 사이 놓친 알림 때문이다.
+  - LISTEN 연결이 끊기면 1초부터 두 배씩 30초까지 기다렸다 다시 연결한다. 다시 열리면 모든 열린 연결을 한 번 다시 보고, 열린 여행 문서마다 `PARTICIPANTS_CHANGED`를 보낸다. 끊긴 사이 놓친 알림 때문이다.
+  - 연결이 끊기는 것(탭 닫기)으로는 보내지 않는다.
   - LISTEN 연결은 오래 논다. 반쯤 끊겨도 오류가 오지 않을 수 있어서 `keepAlive`를 켜고 30초마다 `select 1`을 보낸다. 실패하면(쿼리 제한 10초) 끊긴 것으로 보고 다시 연결한다.
 - **저장:** 문서를 열 때 `yjs_document`에서 읽는다. 변경이 멈추고 2초 뒤에, 계속 고쳐도 10초마다 `name`으로 덮어쓴다. 마지막 연결이 끊기면 바로 저장한다.
 - **DB 실패:** 읽기는 간격을 늘려 4번까지 해 보고, 안 되면 `document-unavailable`로 거절한다. 저장은 성공할 때까지 1초에서 10초까지 간격을 늘려 다시 한다. 그동안 문서를 메모리에서 내리지 않는다. 서버를 끝내는 중이면 문서마다 한 번만 더 해 보고 끝낸다.
@@ -101,7 +103,7 @@ src/
 - DB 실패와 저장 간격은 메모리 가짜 저장소(`MemoryStorage`)와 짧은 간격(`timing` 옵션)으로 확인한다.
 - 토큰과 관계없는 실패가 `permission-denied`로 새지 않는지는 '토큰과 관계없는 실패의 거절 이유' 묶음이 본다.
 - 핀 페이지의 이름 확인, 저장, 보기 권한은 '핀 페이지' 묶음이 본다.
-- 참여자 확인이 필요 없는 테스트는 모두 들이는 가짜(`ALLOW_ALL`)로 띄운다. 내보내기와 여행 지우기는 '내보내기와 여행 지우기' 묶음이 실제 `participant` 행과 `pg_notify`로 본다(`startWatchedServer`).
+- 참여자 확인이 필요 없는 테스트는 모두 들이는 가짜(`ALLOW_ALL`)로 띄운다. 내보내기와 여행 지우기는 '내보내기와 여행 지우기' 묶음이 실제 `participant` 행과 `pg_notify`로 본다(`startWatchedServer`). 참여자 목록 알림도 여기서 본다. `connect`가 받은 상태 없는 메시지를 `statelessMessages`에 모은다.
 - DB는 Testcontainers로 `postgres:18-alpine`을 띄운다. 스키마는 `../api/src/main/resources/db/migration/*.sql`을 버전 순서대로 실행해 만든다.
 - 상한은 `limits.test.ts`가 가짜 시계로, '상한'과 'Origin' 묶음이 실제 서버로 본다. 핀 300개와 10명이 기본 상한에 걸리지 않는 것도 여기서 본다.
 - CI(`.github/workflows/realtime.yml`)는 `realtime/`이나 api 마이그레이션이 바뀌면 돈다.

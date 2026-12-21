@@ -9,6 +9,7 @@ import {
   photoNotes,
   type PhotoReview,
   type PhotoRow,
+  type PhotoSource,
   type PhotoState,
 } from "../photos/photoReview";
 import { photoTakenText } from "../photos/photoSpots";
@@ -57,7 +58,7 @@ export function PhotoPick({ onPick }: { onPick: (files: File[]) => void }) {
 /**
  * 사진에서 찾은 자리를 확인하고 고른 것만 넣는다.
  * 공유받은 사진 화면(결정 0083)에는 지도가 없고 넣기 단추가 아래에 따로 있다.
- * 그때는 `onAdd`, `onFocusSpot`, `onShowPin`을 넘기지 않는다
+ * 그때는 `onAdd`, `onFocusSpot`, `onShowPin`을 넘기지 않고 `source`를 `share`로 준다
  */
 export function PhotoReviewStep({
   state,
@@ -65,6 +66,7 @@ export function PhotoReviewStep({
   pinIds,
   summary,
   findAddress,
+  source = "pick",
   onAdd,
   onFocusSpot,
   onShowPin,
@@ -76,6 +78,8 @@ export function PhotoReviewStep({
   summary: string | null;
   /** 자리의 주소. 보여 주기만 한다(결정 0007). 렌더마다 같은 함수여야 한다 */
   findAddress: (latlng: LatLng) => Promise<Address>;
+  /** 사진이 어디서 왔는가. 넣지 못한 사진의 안내가 다르다 */
+  source?: PhotoSource;
   onAdd?: () => void;
   onFocusSpot?: (position: LatLng) => void;
   onShowPin?: (pinId: string) => void;
@@ -88,7 +92,7 @@ export function PhotoReviewStep({
     );
   }
   const addable = state.rows.filter(isPhotoRowReady).length;
-  const notes = photoNotes(state);
+  const notes = photoNotes(state, source);
   return (
     <>
       <p className="sub">
