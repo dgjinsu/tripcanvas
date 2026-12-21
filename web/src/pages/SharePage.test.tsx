@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PastedCandidate } from "../api/endpoints";
 import { createKakaoPin, deletePin, readPins } from "../collab/pins";
 import { page, place, searchRoute } from "../places/testPlaces";
+import { PHOTO_HEAD_BYTES } from "../photos/photoExif";
+import { keptRanges } from "../share/shareKeep";
+import { heifWithExif, seoulTiff } from "../test/exifHeif";
 import { seoulJpeg, SEOUL_POSITION } from "../test/exifJpeg";
 import { fakeConnection } from "../test/fakeConnection";
 import { fakeFetch, makeToken, problem, type FakeReply } from "../test/helpers";
@@ -537,6 +540,43 @@ describe("공유받은 사진으로 후보 넣기", () => {
     expect(screen.queryByRole("button", { name: /후보로 넣기/ })).toBeNull();
     expect(screen.getByRole("link", { name: "여행으로 가기" })).toBeTruthy();
     expect(readPins(doc)).toEqual([]);
+  });
+
+  it("삼성 HEIC는 서비스 워커가 받아 둔 끝의 조각으로 찍은 곳을 찾는다", async () => {
+    join("t-1");
+    const id = "3c4d5e6f-7a8b-4c3d-8e0f-2a3b4c5d6e7f";
+    // 큰 mdat 뒤의 meta에 Exif 자리가 있다. 앞 256KB만으로는 읽지 못한다.
+    const heic = heifWithExif(seoulTiff(), {
+      layout: "mdat-first",
+      imageBytes: PHOTO_HEAD_BYTES * 3,
+    });
+    const ranges = await keptRanges(new Blob([heic]));
+    const body = new Uint8Array(
+      ranges.flatMap(([start, end]) => [...heic.subarray(start, end)]),
+    );
+    stubInbox({
+      [`/share-inbox/${id}/meta`]: {
+        count: 1,
+        total: 1,
+        photos: [{ size: heic.length, ranges }],
+      },
+      [`/share-inbox/${id}/0`]: body,
+    });
+    openPhotos(id, {
+      ...tripRoutes("t-1", "서울 나들이"),
+      [ADDRESS]: {
+        status: 200,
+        body: { address: "서울 중구 태평로1가 31", roadAddress: null },
+      },
+    });
+
+    expect(
+      await screen.findByText(
+        "사진 1장에서 1곳을 찾았어요. 고른 곳만 후보로 넣어요.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/위치를 읽지 못했어요/)).toBeNull();
+    expect(await screen.findByText("서울 중구 태평로1가 31")).toBeTruthy();
   });
 
   it("받아 둔 사진이 없으면 다시 공유하라고 한다", async () => {

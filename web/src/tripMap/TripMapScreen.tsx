@@ -272,8 +272,11 @@ type Panel =
   | { type: "export" }
   /** 여행 기록 다이얼로그(결정 0082) */
   | { type: "recap" }
-  /** 숙소 비교에서 열면 줄마다 처음 고를 카테고리가 숙소다 */
-  | { type: "paste"; category?: Category }
+  /**
+   * 숙소 비교에서 열면 줄마다 처음 고를 카테고리가 숙소다.
+   * `peek`이면 휴대폰에서 줄의 `지도`를 눌러 패널을 가리고 지도를 보는 중이다. 패널은 그대로 둔다
+   */
+  | { type: "paste"; category?: Category; peek?: true }
   | { type: "lodging" }
   /** 준비물 목록(결정 0060) */
   | { type: "packing" }
@@ -528,6 +531,10 @@ export function TripMapScreen({
   useEffect(() => {
     pasteOpen.current = panel?.type === "paste";
   });
+  /** 휴대폰에서 붙여넣기의 `지도`를 누른 단추. 패널로 돌아오면 초점을 돌려준다 */
+  const peekOpener = useRef<HTMLElement | null>(null);
+  /** 휴대폰에서 붙여넣기의 자리를 보는 동안 남는 `붙여넣기로 돌아가기` */
+  const peekBack = useRef<HTMLButtonElement>(null);
   // '정할 것'에서 펼친 자리. 후보 카드를 보고 돌아와도 그대로 펼쳐져 있게 패널 밖에 둔다.
   const [openSlotId, setOpenSlotId] = useState<string | null>(null);
   const [panelFocus] = useState(() =>
@@ -599,11 +606,26 @@ export function TripMapScreen({
   // 휴대폰에서 지금 떠 있는 것. 지도를 옮기거나 남의 커서를 붙일 때 덮인 자리를 비운다.
   const pastePlacing =
     panel?.type === "paste" && pasteState.placingKey !== null;
+  const pastePeek = mobile && panel?.type === "paste" && panel.peek === true;
   const layer = mobileLayer({
     panel: panel?.type ?? null,
     searchOpen,
     pastePlacing,
+    pastePeek,
   });
+  // 자리를 보러 가면 남는 단추로, 돌아오면 누른 `지도`로 초점을 옮긴다. 가려진 단추에는 초점이 남지 못한다.
+  useEffect(() => {
+    if (pastePeek) {
+      peekBack.current?.focus({ preventScroll: true });
+      return;
+    }
+    const opener = peekOpener.current;
+    peekOpener.current = null;
+    // 그사이 다른 패널로 넘어갔으면 그 패널이 초점을 가졌다.
+    if (opener?.isConnected && document.activeElement === document.body) {
+      opener.focus({ preventScroll: true });
+    }
+  }, [pastePeek]);
   const cursorInsets = useCallback(
     (size: { height: number }) =>
       mobileEdgeInsets(layer, sheet, size.height, statusBottom),
@@ -1190,19 +1212,46 @@ export function TripMapScreen({
   };
 
   /** 휴대폰에서 지도를 옮긴 뒤 떠 있을 것이 덮는 자리. 넓은 화면은 가운데로 옮긴다 */
-  const coverOf = (view: MapView, next: "card" | "sheet") =>
+  const coverOf = (view: MapView, next: "card" | "sheet" | "peek") =>
     mobile
       ? mobilePinPadding(next, sheet, view.container.clientHeight, statusBottom)
       : undefined;
 
   /** 사진으로 찾은 자리로 지도를 옮긴다. 핀이 아니라 미리보기다 */
-  const focusSpot = (position: LatLng) => {
+  const focusSpot = (position: LatLng, next: "sheet" | "peek" = "sheet") => {
     setSearchOpen(false);
     setView("map");
     if (map) {
       const level = Math.min(map.getView().level, FOCUS_LEVEL);
-      moveMap.toPlace(position, level, coverOf(map, "sheet"));
+      moveMap.toPlace(position, level, coverOf(map, next));
     }
+  };
+
+  /**
+   * 붙여넣기 줄과 사진으로 찾은 줄의 `지도`. 그 자리로 지도를 옮긴다.
+   * 휴대폰은 패널이 화면 가득이라 패널을 가리고 지도를 보여 준다. 언마운트하지 않아 확인 중인 줄이 남는다.
+   */
+  const viewPasteSpot = (position: LatLng) => {
+    if (!mobile || panel?.type !== "paste") {
+      focusSpot(position);
+      return;
+    }
+    const active = document.activeElement;
+    peekOpener.current = active instanceof HTMLElement ? active : null;
+    setPanel({ ...panel, peek: true });
+    focusSpot(position, "peek");
+  };
+
+  /** 지도로 본 자리에서 붙여넣기 패널로 돌아간다. 보던 줄이 그대로 다시 보인다 */
+  const leavePastePeek = () => {
+    setPanel((current) =>
+      current?.type === "paste"
+        ? {
+            type: "paste",
+            ...(current.category ? { category: current.category } : {}),
+          }
+        : current,
+    );
   };
 
   /** 장소로 지도를 옮긴다. 그 장소의 핀이 있으면 pinId를 넘긴다 */
@@ -2290,7 +2339,7 @@ export function TripMapScreen({
               summary: photoSummary,
               onPick: (files) => pickPhotos(files, panel.category),
               onAdd: addPhotos,
-              onFocusSpot: focusSpot,
+              onFocusSpot: viewPasteSpot,
               findAddress,
             }}
             review={pasteReview}
@@ -2306,6 +2355,9 @@ export function TripMapScreen({
               pasteReview.startPlacing(key);
             }}
             onFocusPlace={focusPlace}
+            onViewPlace={(place) =>
+              viewPasteSpot({ lat: place.lat, lng: place.lng })
+            }
             onShowPin={showPin}
             onClose={() => setPanel(null)}
             {...(panel.category ? { category: panel.category } : {})}
@@ -2665,6 +2717,16 @@ export function TripMapScreen({
               onClick={() => pasteReview.startPlacing(null)}
             >
               찍기 취소
+            </button>
+          )}
+          {pastePeek && (
+            <button
+              ref={peekBack}
+              type="button"
+              className="btn"
+              onClick={leavePastePeek}
+            >
+              붙여넣기로 돌아가기
             </button>
           )}
         </div>

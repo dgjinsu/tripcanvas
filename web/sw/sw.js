@@ -1,5 +1,5 @@
 // 트립캔버스 서비스 워커(결정 0077). 인터넷이 없어도 앱 껍데기를 열게 한다.
-// 이 파일은 그대로 내보내지 않는다. 빌드 때 vite.serviceWorker.ts가 아래 두 값을 채워 dist/sw.js로 만든다.
+// 이 파일은 그대로 내보내지 않는다. 빌드 때 vite.serviceWorker.ts가 아래 세 값을 채워 dist/sw.js로 만든다.
 // 개발 서버(npm run dev)에는 /sw.js가 없고 등록하지도 않는다.
 
 /** 이번 빌드의 지문. 빌드 결과가 바뀌면 이 값과 파일이 바뀌어 브라우저가 새 서비스 워커를 받는다 */
@@ -30,7 +30,15 @@ const MATCH = { ignoreVary: true };
 const SHARE_INBOX_CACHE = "tripcanvas-share";
 const SHARE_INBOX_PATH = "/share-inbox/";
 const SHARE_INBOX_MAX = 50;
-/** 사진마다 받아 두는 앞부분. 화면이 찍은 위치를 읽는 만큼이다(photos/photoExif.ts의 PHOTO_HEAD_BYTES) */
+/**
+ * 사진에서 위치를 읽는 데 드는 자리를 고른다. 빌드 때 src/share/shareKeep.ts를 묶어 넣는다.
+ * 화면과 같은 읽기를 돌려서, 삼성 HEIC처럼 Exif가 파일 끝에 있으면 그 자리도 고른다(결정 0083, 0084)
+ */
+const shareKeep =
+  /** @type {{ keptRanges(file: Blob): Promise<[number, number][]> }} */ (
+    /** @type {unknown} */ ("__SHARE_KEEP__")
+  );
+/** 자리를 고르지 못했을 때 받아 두는 앞부분(photos/photoExif.ts의 PHOTO_HEAD_BYTES) */
 const SHARE_HEAD_BYTES = 256 * 1024;
 /** 공유 글은 칸마다 이만큼만 주소로 넘긴다. 화면도 이만큼만 읽는다(share/sharedText.ts) */
 const SHARE_TEXT_MAX = 10000;
@@ -166,21 +174,29 @@ async function receiveShare(request) {
     await caches.delete(SHARE_INBOX_CACHE);
     const cache = await caches.open(SHARE_INBOX_CACHE);
     const base = SHARE_INBOX_PATH + id + "/";
-    await Promise.all(
-      taken.map((photo, index) =>
-        cache.put(
+    // 사진마다 위치를 읽는 데 드는 조각만 이어 붙여 둔다. 조각의 원래 자리는 meta에 적는다.
+    const kept = await Promise.all(
+      taken.map(async (photo, index) => {
+        const ranges = await keptRanges(photo);
+        await cache.put(
           base + index,
-          new Response(photo.slice(0, SHARE_HEAD_BYTES), {
-            headers: { "Content-Type": "application/octet-stream" },
-          }),
-        ),
-      ),
+          new Response(
+            new Blob(ranges.map(([start, end]) => photo.slice(start, end))),
+            { headers: { "Content-Type": "application/octet-stream" } },
+          ),
+        );
+        return { size: photo.size, ranges };
+      }),
     );
     // 사진을 다 넣은 뒤에 쓴다. 화면은 이것이 있어야 꺼낸다.
     await cache.put(
       base + "meta",
       new Response(
-        JSON.stringify({ count: taken.length, total: photos.length }),
+        JSON.stringify({
+          count: taken.length,
+          total: photos.length,
+          photos: kept,
+        }),
         { headers: { "Content-Type": "application/json" } },
       ),
     );
@@ -188,6 +204,19 @@ async function receiveShare(request) {
   } catch {
     return back("?failed=1");
   }
+}
+
+/** @param {Blob} photo */
+async function keptRanges(photo) {
+  try {
+    const ranges = await shareKeep.keptRanges(photo);
+    if (ranges.length > 0) {
+      return ranges;
+    }
+  } catch {
+    // 아래 앞부분으로 둔다.
+  }
+  return [[0, Math.min(photo.size, SHARE_HEAD_BYTES)]];
 }
 
 function withTimeout(promise, ms) {
