@@ -11,8 +11,9 @@ import { WAVE_HOTEL } from "./fakes/places";
 import { WEB_ORIGIN } from "./settings";
 
 // 만든 사람의 여행 관리(F-01, F-02, 결정 0036).
-// 카카오로 로그인해 여행을 만들고, 초대하고, 내보내고, 손님이 스스로 나가고(결정 0085),
+// 카카오로 로그인해 약관에 동의하고(결정 0093), 여행을 만들고, 초대하고, 내보내고, 손님이 스스로 나가고(결정 0085),
 // 복사하고(결정 0079), 지우고, 로그아웃한다. 다시 로그인해 계정 화면에서 탈퇴한다(결정 0089).
+// 탈퇴한 뒤 다시 로그인하면 처음처럼 동의를 묻는다.
 
 const OWNER = OWNER_ACCOUNT.nickname;
 /** 내보낼 사람과 남을 사람 */
@@ -46,10 +47,25 @@ test("로그인해 만든 여행에 초대하고, 내보내고, 복사하고, �
     }
   });
 
-  await test.step("카카오로 로그인하면 빈 여행 목록이 나온다", async () => {
+  await test.step("처음 로그인하면 약관에 동의하고, 환영 화면에서 새 여행 만들기로 간다", async () => {
     await startLogin(owner);
     await owner.getByRole("link", { name: `${OWNER}(으)로 계속하기` }).click();
     await expect(owner).toHaveURL("/");
+    await expect(
+      owner.getByRole("heading", { name: "반가워요, 처음 오셨네요" }),
+    ).toBeVisible();
+    const agree = owner.getByRole("button", { name: "동의하고 시작하기" });
+    await expect(agree).toBeDisabled();
+    await owner.getByLabel("모두 동의해요").check();
+    await agree.click();
+
+    await expect(
+      owner.getByRole("heading", { name: `${OWNER}님, 환영해요` }),
+    ).toBeVisible();
+    await expect(
+      owner.getByRole("link", { name: "견본 여행 둘러보기" }),
+    ).toHaveAttribute("href", "/demo");
+    await owner.getByRole("button", { name: "새 여행 만들기" }).click();
     await expect(owner.getByText(`${OWNER}님`)).toBeVisible();
     await expect(owner.getByText("아직 만든 여행이 없어요.")).toBeVisible();
   });
@@ -306,6 +322,25 @@ test("로그인해 만든 여행에 초대하고, 내보내고, 복사하고, �
       owner.getByRole("link", { name: "카카오로 시작하기" }),
     ).toBeVisible();
     await expect(owner.getByText(/탈퇴했어요/)).toHaveCount(0);
+  });
+
+  await test.step("탈퇴한 뒤 다시 로그인하면 처음처럼 동의를 묻고, 거절하면 가입하지 않는다", async () => {
+    await startLogin(owner);
+    await owner.getByRole("link", { name: `${OWNER}(으)로 계속하기` }).click();
+    await expect(
+      owner.getByRole("heading", { name: "반가워요, 처음 오셨네요" }),
+    ).toBeVisible();
+    await owner.getByRole("button", { name: "동의하지 않아요" }).click();
+
+    await expect(
+      owner.getByText(
+        "약관에 동의하지 않아 가입하지 않았어요. 로그아웃했어요.",
+      ),
+    ).toBeVisible();
+    await owner.reload();
+    await expect(
+      owner.getByRole("link", { name: "카카오로 시작하기" }),
+    ).toBeVisible();
   });
 
   expect(outside).toEqual([]);

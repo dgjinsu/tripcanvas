@@ -72,6 +72,7 @@
 | 해외 지도는 브라우저가 OpenFreeMap에서 바로 받는다. 공개한 여행 기록도 같다 | `map/worldMapView.ts`의 `WORLD_MAP_STYLE`, `map/worldRecapMap.ts`, `infra/nginx/nginx-start.sh`의 `connect-src tiles.openfreemap.org` |
 | 해외 검색은 API 서버가 Photon에 검색어와 위치만 보낸다. 누가 찾는지는 보내지 않는다 | `PhotonClient`. 보내는 값은 검색어, 여행 지역의 중심 좌표(`worldArea.ts`), 주소를 찾을 좌표다. `User-Agent`는 서비스 이름뿐이다. 검색어와 응답을 저장하거나 로그에 남기지 않는다. 주소는 `PHOTON_URL`, 기본값은 komoot의 공개 서버 `https://photon.komoot.io`다 |
 | 장소 링크는 누를 때만 그 사이트를 연다 | `pinPage/pageFacts.ts`의 `pinMapLink`·`kakaoMapLink`, `trip/mapLinks.ts`(구글 지도는 좌표만), `places/worldPlaceSearch.ts`의 `osmPlaceUrl`(OSM 장소 번호), 오늘 모드의 `naverSearchLink`(이름) |
+| 만든 사람이 동의한 판과 시각을 둔다. 새 판에 동의하면 바꾸고, 탈퇴하면 지운다 | `terms_consent`(`V14__terms_consent.sql`), `TermsConsents`, `AccountService.withdraw`([결정 0093](0093-kakao-login-terms-consent-and-welcome.md)) |
 | 탈퇴하면 만든 여행을 모두 지우고 카카오 연결을 끊는다. 끊을 때까지 회원번호만 둔다. 초대받은 여행의 참여자 행은 남는다 | [결정 0089](0089-account-delete-owned-trips-then-unlink.md)의 `DELETE /api/me`, `kakao_unlink` |
 | 바깥에서 닿지 않는 저장소 | `infra/compose.prod.yml`에서 바깥에 여는 포트는 Nginx뿐이다 |
 

@@ -94,6 +94,7 @@
 | [0089](0089-account-delete-owned-trips-then-unlink.md) | 탈퇴하면 내가 만든 여행을 모두 지우고, 카카오 연결은 지운 뒤에 끊는다 | 2026-12-21 |
 | [0090](0090-legal-help-static-pages-config-values.md) | 약관, 개인정보 처리방침, 도움말은 화면 코드 안의 정적 페이지로 두고 운영자 값은 빌드 설정으로 받는다 | 2026-12-21 |
 | [0091](0091-color-only-while-in-trip-and-participants-notice.md) | 지금 있는 참여자만 색을 차지하고, 참여자 목록은 실시간 서버가 알릴 때 다시 받는다 | 2026-12-21 |
+| [0093](0093-kakao-login-terms-consent-and-welcome.md) | 카카오로 로그인한 사람만 약관 동의를 받아 판과 시각을 남기고, 처음 동의한 뒤 환영 화면을 한 번 보여 준다 | 2026-12-21 |
 
 ## 쓰는 방법
 

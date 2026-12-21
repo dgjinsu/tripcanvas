@@ -109,7 +109,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 [결정 0089](../docs/decisions/0089-account-delete-owned-trips-then-unlink.md)를 옮긴다. 사람 테이블은 없다.
 
-- `DELETE /api/me`는 세션과 CSRF로 부른다. `AccountService.withdraw`가 한 트랜잭션에서 `TripService.deleteAllOwned`로 내가 만든 여행을 모두 지우고, `KakaoUnlink.schedule`로 연결 끊기를 `kakao_unlink`에 적는다.
+- `DELETE /api/me`는 세션과 CSRF로 부른다. `AccountService.withdraw`가 한 트랜잭션에서 `TripService.deleteAllOwned`로 내가 만든 여행을 모두 지우고, `TermsConsents.delete`로 약관 동의 줄을 지우고, `KakaoUnlink.schedule`로 연결 끊기를 `kakao_unlink`에 적는다.
 - `deleteAllOwned`는 여행마다 여행 지우기와 같은 세 가지(실시간 알림, 사진 정리 적기, `trip` 행 지우기)를 한다. 여행 지우기를 고치면 이것도 같이 본다.
 - **카카오는 커밋한 뒤 트랜잭션 밖에서 부른다.** 컨트롤러가 세션을 끝낸 다음 `KakaoUnlink.tryNow`를 부른다. 트랜잭션 콜백(`afterCommit`)에서 부르지 않는다. 그 안의 DB 쓰기가 커밋되지 않을 수 있다.
 - 끊으면 줄을 지운다. 실패하면 `attempts`를 올리고 `retry-interval` 뒤로 미룬다. `@Scheduled run()`이 다시 한다.
@@ -118,6 +118,17 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 어드민 키가 없으면 줄을 적지 않고 경고 로그만 남긴다. 탈퇴는 된다.
 - 탈퇴에는 `@RateLimited`를 붙이지 않는다. 카카오를 부르지만, 한 번 부르면 세션이 끝나 다시 부르려면 카카오로 다시 로그인해야 한다.
 - 할 일 테이블(`kakao_unlink`)은 엔티티 없이 SQL로 다룬다.
+
+### 약관 동의
+
+[결정 0093](../docs/decisions/0093-kakao-login-terms-consent-and-welcome.md)을 옮긴다.
+
+- 지금 판은 `LegalVersions`의 `TERMS`, `PRIVACY`다. 시행일 꼴(`2026-12-21`)이다. **바꾸면 `web/src/legal/siteInfo.ts`의 `TERMS_VERSION`, `PRIVACY_VERSION`도 같이 바꾼다.** 화면 시험이 견준다.
+- 동의는 `terms_consent`에 사람마다 한 줄이다. `TermsConsents`가 엔티티 없이 SQL로 다룬다. 새 판에 동의하면 같은 줄을 고친다.
+- `GET /api/me`와 `POST /api/me/consent`는 `AccountController`에 있다. 응답은 `AccountDtos.MeResponse`다. 받은 판이 지금 판과 다르면 적지 않고 409 `CONSENT_OUTDATED`다.
+- **`OAuth2User`를 받는 컨트롤러 메서드는 동의 전에 막힌다.** `ConsentRequiredInterceptor`가 지금 판에 동의하지 않은 사람에게 403 `CONSENT_REQUIRED`를 던진다. 새 세션 API도 저절로 막힌다.
+- 동의 전에도 불러야 하는 메서드에만 `@AllowedBeforeConsent`를 붙인다. 지금은 `GET /api/me`, `POST /api/me/consent`, `DELETE /api/me`, `GET /api/trips` 넷이다. 늘리면 결정 0093과 `docs/architecture.md`도 고친다.
+- `OAuth2User`를 받지 않는 요청(초대, 기록 보기, 참여자 토큰 API)은 세션이 실려 와도 막지 않는다.
 
 설정은 `application.yml`의 `tripcanvas.kakao.unlink`다.
 
@@ -275,6 +286,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 오류는 `ApiException(ErrorCode, 설명)`으로 던진다. `error/ApiExceptionHandler`가 ProblemDetail(`application/problem+json`)에 `code`를 붙여 돌려준다.
 - 보안 필터의 401·403도 `auth/ProblemSupport`가 같은 처리기로 넘긴다.
 - `code`는 `docs/architecture.md` 'API'의 오류 표에 있는 것만 쓴다. 새 코드가 필요하면 문서부터 고친다.
+- `CONSENT_REQUIRED`(403)는 지금 판의 약관에 동의하지 않은 사람의 세션 API다. `CONSENT_OUTDATED`(409)는 동의할 때 보낸 판이 지금 판과 다를 때다.
 - `WORLD_SEARCH_UNAVAILABLE`(502)은 해외 장소 검색(Photon)이 꺼져 있거나 실패했을 때다.
 - `KAKAO_UNAVAILABLE`(502)은 카카오 로컬 API나 길찾기가 실패했을 때다. 카카오의 4xx·5xx, 3초 시간 초과, 연결 실패, 한도 초과, 약속과 다른 응답을 모두 이것으로 바꾼다. 우리 입력 오류는 카카오를 부르기 전에 400 `VALIDATION`으로 막는다.
 
@@ -289,7 +301,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 - 통합 테스트 클래스에는 `@ApiIntegrationTest`만 붙인다. 실제 PostgreSQL(Testcontainers, `postgres:18-alpine`)과 실제 서버 포트로 돈다. 모든 클래스가 컨텍스트와 컨테이너 하나를 나눠 쓴다.
 - 데이터를 지우지 않는다. 테스트마다 `TestSupport.newKakaoId()`로 다른 사람을 만들어 섞이지 않게 한다.
-- 로그인은 `TestSupport.kakaoLogin(...)`(spring-security-test의 `oauth2Login()`)으로 한다.
+- 로그인은 `TestSupport.kakaoLogin(...)`(spring-security-test의 `oauth2Login()`)으로 한다. 요청 전에 지금 판의 약관 동의 줄을 넣는다(결정 0093). 동의하지 않은 사람은 `TestSupport.newcomerLogin(...)`으로 로그인한다.
 - 세션 쿠키가 실제로 어떻게 오가는지 볼 때는 실제 서버 포트로 로그인을 끝까지 돌린다(`auth/BrowserSessionTest`). 카카오 토큰 발급과 사용자 정보는 `FakeKakaoConfiguration`이 흉내 낸다. `code`에 카카오 회원번호를 넣는다.
 - CSRF는 `TestSupport.xsrf()`로 붙인다. spring-security-test의 `csrf()`는 쓰지 않는다. 공유 컨텍스트의 CSRF 저장소를 바꿔 놓아서 뒤 테스트가 실제 쿠키를 받지 못한다.
 - 토큰 내용은 `TestSupport.verifiedClaims(...)`로 서버와 따로 서명을 확인하고 읽는다.

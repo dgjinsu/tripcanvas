@@ -22,7 +22,22 @@ export function SiteFooter({ info = SITE_INFO }: { info?: SiteInfo }) {
   );
 }
 
-/** 카카오 로그인 단추와 입장 단추 아래의 한 줄. 무엇을 하면 동의하는지 `action`에 쓴다 */
+/**
+ * 카카오 로그인 단추 아래의 한 줄. 로그인한 뒤 동의 화면에서 두 문서에 동의를 받는다(결정 0093).
+ */
+export function LoginConsentNote() {
+  return (
+    <p className="faint consent-note">
+      로그인한 뒤 <Link to="/terms">이용약관</Link>과{" "}
+      <Link to="/privacy">개인정보 처리방침</Link>에 동의를 받아요.
+    </p>
+  );
+}
+
+/**
+ * 입장 단추 아래의 한 줄. 무엇을 하면 동의하는지 `action`에 쓴다.
+ * 초대받은 사람은 계정이 없어 따로 동의를 받지 않고 이 안내로 갈음한다(결정 0093).
+ */
 export function ConsentNote({
   action,
   center = false,

@@ -73,6 +73,23 @@ describe("resolveTripAccess", () => {
     });
   });
 
+  it("약관에 동의하지 않았으면 초대 코드를 찾고, 없으면 동의를 받으러 간다 (결정 0093)", async () => {
+    const d = deps({
+      isLoggedIn: () => Promise.resolve(true),
+      issueOwnerToken: () =>
+        Promise.reject(new ApiError(403, "CONSENT_REQUIRED", null)),
+    });
+    await expect(resolveTripAccess("t-1", d)).resolves.toEqual({
+      kind: "consent",
+    });
+    // 초대받은 사람은 동의 없이 들어온다. 남의 여행일 수 있다.
+    saveJoin(d.storage, "t-1", "x", "code-a");
+    await expect(resolveTripAccess("t-1", d)).resolves.toEqual({
+      kind: "join",
+      inviteCode: "code-a",
+    });
+  });
+
   it("서버에 닿지 못하면 만료된 토큰이라도 이 기기의 것을 쓴다 (결정 0077)", async () => {
     const offline = () => Promise.reject(new ApiError(0, null, null));
     const d = deps({ isLoggedIn: offline });

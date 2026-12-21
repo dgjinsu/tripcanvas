@@ -26,15 +26,18 @@ type TripsState =
 /** 로그인한 사람의 첫 화면. 내가 만든 여행 목록과 여행 만들기. */
 export function MyTrips({
   me,
+  startWithForm = false,
   onLoggedOut,
 }: {
   me: Me;
+  /** 여행 만들기 칸을 열고 시작한다. 환영 화면의 `새 여행 만들기`로 왔다(결정 0093) */
+  startWithForm?: boolean;
   onLoggedOut: () => void;
 }) {
   const navigate = useNavigate();
   const [trips, setTrips] = useState<TripsState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [formOpen, setFormOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(startWithForm);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [copying, setCopying] = useState<TripSummary | null>(null);

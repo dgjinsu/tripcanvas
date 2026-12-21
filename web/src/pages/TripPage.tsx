@@ -108,6 +108,10 @@ function TripAccessGate({ tripId }: { tripId: string }) {
     if (state.access.kind === "notFound") {
       return <NotFoundPage />;
     }
+    // 약관에 동의하지 않은 만든 사람. 첫 화면이 동의 화면을 보여 준다(결정 0093).
+    if (state.access.kind === "consent") {
+      return <Navigate to="/" replace />;
+    }
     const problem = accessProblem(state.access);
     if (problem !== null) {
       return <LinkErrorPage problem={problem} />;

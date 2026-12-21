@@ -447,6 +447,20 @@ describe("여행 화면", () => {
     ).toBe("/");
   });
 
+  it("약관에 동의하지 않았으면 첫 화면의 동의 화면으로 보낸다 (결정 0093)", async () => {
+    setup({
+      "GET /api/me": {
+        status: 200,
+        body: { nickname: "진수", consent: null, consentRequired: true },
+      },
+      "POST /api/trips/t-1/token": problem(403, "CONSENT_REQUIRED"),
+    });
+    expect(
+      await screen.findByRole("heading", { name: "반가워요, 처음 오셨네요" }),
+    ).toBeTruthy();
+    expect(screen.getByTestId("location").textContent).toBe("/");
+  });
+
   it("없는 여행이면 없는 페이지를 보여 준다 (W53)", async () => {
     setup({
       "GET /api/me": { status: 200, body: { nickname: "진수" } },

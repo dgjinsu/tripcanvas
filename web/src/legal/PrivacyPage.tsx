@@ -91,6 +91,11 @@ export function PrivacyPage({ info = SITE_INFO }: { info?: SiteInfo }) {
               "카카오 회원번호, 카카오 닉네임",
               "카카오로 로그인할 때",
             ],
+            [
+              "여행을 만든 사람",
+              "동의한 이용약관과 개인정보 처리방침의 판(시행일), 동의한 시각",
+              "약관에 동의할 때",
+            ],
             ["초대받은 사람", "고른 닉네임과 색", "초대 링크로 들어올 때"],
             [
               "여행에 든 사람 모두",
@@ -143,6 +148,10 @@ export function PrivacyPage({ info = SITE_INFO }: { info?: SiteInfo }) {
           <li>카카오 회원번호는 여행을 만든 사람을 알아보는 데 써요.</li>
           <li>카카오 닉네임은 내 여행 목록과 참여자 목록에 보여요.</li>
           <li>
+            약관 동의 기록은 어느 판에 동의했는지 알고, 판이 바뀌면 다시 묻는 데
+            써요.
+          </li>
+          <li>
             닉네임과 색은 같은 여행 사람에게 누가 무엇을 했는지 보여 주는 데
             써요.
           </li>
@@ -162,6 +171,10 @@ export function PrivacyPage({ info = SITE_INFO }: { info?: SiteInfo }) {
             [
               "카카오 회원번호와 닉네임",
               "내가 만든 여행이 남아 있는 동안, 또는 탈퇴할 때까지",
+            ],
+            [
+              "약관 동의 기록(카카오 회원번호, 판, 시각)",
+              "탈퇴할 때까지. 바뀐 판에 다시 동의하면 지난 기록을 새것으로 바꿔요",
             ],
             [
               "탈퇴 뒤 카카오 연결 끊기",
@@ -308,8 +321,8 @@ export function PrivacyPage({ info = SITE_INFO }: { info?: SiteInfo }) {
           </li>
           <li>
             <strong>탈퇴.</strong> 여행을 만든 사람은 계정 설정에서 탈퇴해요.
-            내가 만든 여행이 모두 지워지고, 로그인이 끝나고, 카카오 연결을
-            끊어요. 함께 쓰던 사람에게서도 그 여행이 사라져요.
+            내가 만든 여행과 약관 동의 기록이 모두 지워지고, 로그인이 끝나고,
+            카카오 연결을 끊어요. 함께 쓰던 사람에게서도 그 여행이 사라져요.
           </li>
         </ul>
         <p>
@@ -336,6 +349,7 @@ export function PrivacyPage({ info = SITE_INFO }: { info?: SiteInfo }) {
 
       <LegalArticle section={S.update}>
         <p>이 방침을 바꾸면 위의 시행일을 고치고 이 페이지에 올려요.</p>
+        <p>여행을 만든 사람에게는 바뀐 방침에 다시 동의를 받아요.</p>
       </LegalArticle>
 
       {(info.operator !== null || info.email !== null) && (

@@ -26,6 +26,8 @@ export type TripAccess =
   | { kind: "login" }
   /** 로그인했지만 내 여행이 아니고 초대 코드도 없다. */
   | { kind: "forbidden" }
+  /** 로그인했지만 지금 판의 약관에 동의하지 않았고 초대 코드도 없다(결정 0093). 첫 화면이 동의를 받는다. */
+  | { kind: "consent" }
   | { kind: "notFound" };
 
 export interface AccessDeps {
@@ -74,6 +76,8 @@ async function askServer(
   deps: AccessDeps,
 ): Promise<TripAccess> {
   const loggedIn = await deps.isLoggedIn();
+  // 동의 확인은 내 여행인지 보기 전에 한다. 남의 여행일 수도 있어서 초대 코드를 먼저 찾는다.
+  let needsConsent = false;
   if (loggedIn) {
     try {
       const token = await deps.issueOwnerToken(tripId);
@@ -87,6 +91,8 @@ async function askServer(
       if (isApiError(error, 404)) {
         return { kind: "notFound" };
       }
+      needsConsent =
+        isApiError(error, 403) && error.code === "CONSENT_REQUIRED";
       if (!isApiError(error, 403) && !isApiError(error, 401)) {
         throw error;
       }
@@ -96,6 +102,9 @@ async function askServer(
   const inviteCode = readInviteCode(deps.storage, tripId);
   if (inviteCode !== null) {
     return { kind: "join", inviteCode };
+  }
+  if (needsConsent) {
+    return { kind: "consent" };
   }
   return loggedIn ? { kind: "forbidden" } : { kind: "login" };
 }

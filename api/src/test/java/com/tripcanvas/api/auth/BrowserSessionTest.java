@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jayway.jsonpath.JsonPath;
 import com.tripcanvas.api.ApiIntegrationTest;
 import com.tripcanvas.api.FakeKakaoConfiguration;
+import com.tripcanvas.api.account.LegalVersions;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -48,6 +49,8 @@ class BrowserSessionTest {
         HttpResponse<String> me = client.send(get("/api/me").header("Cookie", afterLogin).build(), ofString());
         assertThat(me.statusCode()).isEqualTo(200);
         assertThat((String) JsonPath.read(me.body(), "$.nickname")).isEqualTo(FakeKakaoConfiguration.NICKNAME);
+        // 처음 로그인한 사람이라 약관에 동의해야 한다(결정 0093).
+        assertThat((Boolean) JsonPath.read(me.body(), "$.consentRequired")).isTrue();
     }
 
     @Test
@@ -110,9 +113,20 @@ class BrowserSessionTest {
         }
     }
 
+    /** 화면처럼 처음 로그인하고, 약관에 동의하고, 여행을 만든다. */
     private Owner loginAndCreateTrip() throws Exception {
         String session = login(newKakaoId());
         String xsrf = UUID.randomUUID().toString();
+        HttpResponse<String> agreed = client.send(HttpRequest.newBuilder(uri("/api/me/consent"))
+                .header("Cookie", session + "; XSRF-TOKEN=" + xsrf)
+                .header("X-XSRF-TOKEN", xsrf)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"termsVersion": "%s", "privacyVersion": "%s"}
+                        """.formatted(LegalVersions.TERMS, LegalVersions.PRIVACY)))
+                .build(), ofString());
+        assertThat(agreed.statusCode()).isEqualTo(200);
+        assertThat(sessionCookie(agreed)).isEmpty();
         HttpResponse<String> created = client.send(HttpRequest.newBuilder(uri("/api/trips"))
                 .header("Cookie", session + "; XSRF-TOKEN=" + xsrf)
                 .header("X-XSRF-TOKEN", xsrf)

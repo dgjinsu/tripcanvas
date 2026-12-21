@@ -6,6 +6,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jose.crypto.MACVerifier;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import com.tripcanvas.api.account.LegalVersions;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -14,12 +15,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.OAuth2LoginRequestPostProcessor;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.web.context.support.WebApplicationContextUtils;
 
 /** 통합 테스트가 함께 쓰는 도우미. */
 public final class TestSupport {
@@ -43,7 +45,24 @@ public final class TestSupport {
         return new DefaultOAuth2User(AuthorityUtils.createAuthorityList("OAUTH2_USER"), attributes, "id");
     }
 
-    public static OAuth2LoginRequestPostProcessor kakaoLogin(long kakaoId, String nickname) {
+    /**
+     * 지금 판의 약관에 동의한 사람으로 로그인한다(결정 0093). 거의 모든 테스트가 이것을 쓴다.
+     * 요청을 보내기 전에 {@code terms_consent}에 줄이 없으면 넣는다. 있으면 그대로 둔다.
+     */
+    public static RequestPostProcessor kakaoLogin(long kakaoId, String nickname) {
+        RequestPostProcessor login = newcomerLogin(kakaoId, nickname);
+        return request -> {
+            WebApplicationContextUtils.getRequiredWebApplicationContext(request.getServletContext())
+                    .getBean(JdbcTemplate.class)
+                    .update("insert into terms_consent (kakao_account_id, terms_version, privacy_version)"
+                            + " values (?, ?, ?) on conflict (kakao_account_id) do nothing",
+                            kakaoId, LegalVersions.TERMS, LegalVersions.PRIVACY);
+            return login.postProcessRequest(request);
+        };
+    }
+
+    /** 약관 동의를 넣지 않고 로그인한다. 처음 로그인한 사람을 흉내 내거나, 테스트가 넣어 둔 동의를 그대로 쓴다. */
+    public static RequestPostProcessor newcomerLogin(long kakaoId, String nickname) {
         return oauth2Login().oauth2User(kakaoUser(kakaoId, nickname));
     }
 
