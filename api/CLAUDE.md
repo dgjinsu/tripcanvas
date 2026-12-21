@@ -34,6 +34,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | `JWT_SECRET` | 참여자 토큰(HS256) 서명 키. 문자열의 UTF-8 바이트를 그대로 쓰고 32바이트 이상이다. 실시간 서버와 같은 값이다 |
 
 - 사진 저장소 변수(`S3_*`)는 비어 있어도 서버가 뜬다. 그때 사진 API만 502 `STORAGE_UNAVAILABLE`이다.
+- `KAKAO_ADMIN_KEY`(카카오 어드민 키)는 비어 있어도 서버가 뜬다. 그때 탈퇴의 카카오 연결 끊기만 건너뛴다. 아래 '계정과 탈퇴'에 있다.
 - 카카오 개발자 콘솔의 Redirect URI에 `http://localhost:5173/login/oauth2/code/kakao`를 넣는다. 운영 주소 `https://{도메인}/login/oauth2/code/kakao`도 함께 넣는다.
 
 ## 운영 (Docker)
@@ -73,7 +74,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
   - 사진 파일은 DB 밖에 있다. 아래 '지운 여행의 사진 정리'가 나중에 지운다.
   - `yjs_document.trip_id`는 문서 이름에서 꺼낸 생성 열이다(V4). API 서버는 이 열도 읽거나 쓰지 않는다.
 - 한 사람이 가진 여행은 50개까지다(`tripcanvas.trips.max-per-owner`, [결정 0053](../docs/decisions/0053-photo-streaming-and-total-limits.md)). 넘으면 409 `TRIP_LIMIT_EXCEEDED`다. `TripService.create`가 카카오 회원번호로 advisory lock을 잡고 센다.
-- advisory lock의 키는 `hashtextextended('이름', 0)`으로 만든다. 지금 쓰는 이름은 `photo-total`과 `trip-owner:{카카오 회원번호}`다.
+- advisory lock의 키는 `hashtextextended('이름', 0)`으로 만든다. 지금 쓰는 이름은 `photo-total`과 `trip-owner:{카카오 회원번호}`다. `trip-owner`는 여행 만들기와 탈퇴가 함께 잡는다.
 - `trip_summary`는 실시간 서버가 쓴다. API 서버의 `TripSummary`는 읽기 전용(`@Immutable`)이고 저장 메서드를 두지 않는다.
 
 ## 로그인과 권한
@@ -90,7 +91,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 여행에서 나가기(`SecurityConfig.LEAVE_REQUEST`, [결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md))는 체인이 따로다. 확인기(`ParticipantTokenConfig.leaveTokenDecoder`)가 나간 사람의 행도 받아서, 이미 나간 토큰으로 다시 불러도 204다. 이 확인기는 빈으로 두지 않는다. `JwtDecoder`를 타입으로 받는 곳이 있다.
 - 참여자 토큰은 서명, `iss`, `exp`, 모양이 맞으면 마지막으로 DB를 본다(`ParticipantTokenConfig`, 결정 0036). `sub`와 `trip`이 맞고 내보내지 않은 참여자 행이 없으면 401이다. 내보낸 사람과 지운 여행의 토큰이 여기서 막힌다.
 - 초대 링크 새로 만들기·닫기, 참여자 내보내기, 여행 지우기는 만든 사람의 세션으로만 부른다. `DELETE`도 CSRF 헤더가 있어야 한다.
-- 내보내기, 나가기, 여행 지우기는 같은 트랜잭션에서 `RealtimeAccessNotifier`로 PostgreSQL `NOTIFY tripcanvas_access`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기, 나가기)나 `{여행 id}`(지우기)다. 이미 나간 사람이 다시 부르면 보내지 않는다. 실시간 서버가 이것을 받아 그 연결을 닫는다. 채널과 payload를 바꾸면 `realtime/`도 같이 고친다.
+- 내보내기, 나가기, 여행 지우기, 탈퇴는 같은 트랜잭션에서 `RealtimeAccessNotifier`로 PostgreSQL `NOTIFY tripcanvas_access`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기, 나가기)나 `{여행 id}`(지우기, 탈퇴)다. 이미 나간 사람이 다시 부르면 보내지 않는다. 실시간 서버가 이것을 받아 그 연결을 닫는다. 채널과 payload를 바꾸면 `realtime/`도 같이 고친다.
 - 참여자 토큰 체인은 세션을 건드리지 않는다. 브라우저는 토큰 요청에도 세션 쿠키를 싣는다. 그래서 이 체인의 세션 고정 보호(`sessionFixation().none()`)를 끈 채로 둔다. 켜면 토큰 요청마다 세션 ID가 바뀌어 만든 사람의 로그인이 풀린다.
 - 컨트롤러는 세션이면 `@AuthenticationPrincipal OAuth2User`를 `KakaoAccount.from(...)`으로, 토큰이면 `@AuthenticationPrincipal Jwt`를 `ParticipantToken.from(...)`으로 읽는다.
 - 장소 API는 편집과 보기 권한 모두 부른다. 토큰의 여행은 보지 않는다(결정 0016).
@@ -100,6 +101,29 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 카카오 로그인 주소가 카카오가 아니면 서버가 뜨지 않는다(`KakaoLoginAddressCheck`, [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)). `server.address`가 loopback일 때만 같은 컴퓨터의 가짜 카카오를 받아 준다. 브라우저 E2E가 쓴다.
 - "내 여행"은 `trip.created_by` 참여자의 `kakao_account_id`가 내 카카오 회원번호인 여행이다.
 - 모든 요청이 `XSRF-TOKEN` 쿠키를 심는다(`CsrfCookieFilter`). 로그인하지 않은 `GET /api/me`의 401에도 실린다.
+
+## 계정과 탈퇴 (`account`)
+
+[결정 0089](../docs/decisions/0089-account-delete-owned-trips-then-unlink.md)를 옮긴다. 사람 테이블은 없다.
+
+- `DELETE /api/me`는 세션과 CSRF로 부른다. `AccountService.withdraw`가 한 트랜잭션에서 `TripService.deleteAllOwned`로 내가 만든 여행을 모두 지우고, `KakaoUnlink.schedule`로 연결 끊기를 `kakao_unlink`에 적는다.
+- `deleteAllOwned`는 여행마다 여행 지우기와 같은 세 가지(실시간 알림, 사진 정리 적기, `trip` 행 지우기)를 한다. 여행 지우기를 고치면 이것도 같이 본다.
+- **카카오는 커밋한 뒤 트랜잭션 밖에서 부른다.** 컨트롤러가 세션을 끝낸 다음 `KakaoUnlink.tryNow`를 부른다. 트랜잭션 콜백(`afterCommit`)에서 부르지 않는다. 그 안의 DB 쓰기가 커밋되지 않을 수 있다.
+- 끊으면 줄을 지운다. 실패하면 `attempts`를 올리고 `retry-interval` 뒤로 미룬다. `@Scheduled run()`이 다시 한다.
+- 카카오가 `-101`(이 앱에 연결되지 않은 사용자)로 답하면 이미 끊은 것으로 보고 줄을 지운다.
+- **어드민 키는 모든 권한을 가진 키다.** 응답, 로그, 오류 메시지에 담지 않는다. 카카오 회원번호와 카카오 응답 본문도 로그에 남기지 않는다.
+- 어드민 키가 없으면 줄을 적지 않고 경고 로그만 남긴다. 탈퇴는 된다.
+- 탈퇴에는 `@RateLimited`를 붙이지 않는다. 카카오를 부르지만, 한 번 부르면 세션이 끝나 다시 부르려면 카카오로 다시 로그인해야 한다.
+- 할 일 테이블(`kakao_unlink`)은 엔티티 없이 SQL로 다룬다.
+
+설정은 `application.yml`의 `tripcanvas.kakao.unlink`다.
+
+| 설정 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `base-url` | `https://kapi.kakao.com` | 카카오 사용자 API 주소. 테스트는 가짜 서버로 바꾼다 |
+| `admin-key` | `${KAKAO_ADMIN_KEY:}` | `Authorization: KakaoAK {키}`. 카카오 콘솔 [앱 > 앱 키]의 Admin 키다. 비면 끊기를 건너뛴다 |
+| `timeout` | `3s` | 연결과 응답을 기다리는 시간. 넘으면 실패로 보고 나중에 다시 한다 |
+| `retry-interval` | `10m` | 끊지 못한 일을 다시 하는 주기 |
 
 ## 장소 검색 (`place`)
 
@@ -235,7 +259,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 ## 코드 구조
 
-- 기능별 패키지로 나눈다: `auth`, `error`, `limit`, `trip`, `participant`, `invite`, `place`, `preview`, `photo`, `recap`.
+- 기능별 패키지로 나눈다: `auth`, `account`, `error`, `limit`, `trip`, `participant`, `invite`, `place`, `preview`, `photo`, `recap`.
 - `place`는 카카오 로컬 API와 길찾기를 대신 부른다. `PlaceController`와 `TravelTimeController`가 입력을 확인하고, `KakaoLocalClient`가 카카오를 불러 응답 모양(`PlaceDtos`)으로 옮긴다. 카카오 응답의 모양은 `KakaoLocalClient` 밖으로 내보내지 않는다.
 - 요청·응답 모양은 패키지마다 `…Dtos`의 record로 둔다. 이름과 모양은 `docs/architecture.md`의 'API'를 그대로 따른다.
 - 엔티티는 기본 생성자를 `protected`로 두고, 바꿀 수 있는 필드에만 setter를 둔다.
@@ -248,7 +272,9 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 세션 쿠키가 실제로 어떻게 오가는지 볼 때는 실제 서버 포트로 로그인을 끝까지 돌린다(`auth/BrowserSessionTest`). 카카오 토큰 발급과 사용자 정보는 `FakeKakaoConfiguration`이 흉내 낸다. `code`에 카카오 회원번호를 넣는다.
 - CSRF는 `TestSupport.xsrf()`로 붙인다. spring-security-test의 `csrf()`는 쓰지 않는다. 공유 컨텍스트의 CSRF 저장소를 바꿔 놓아서 뒤 테스트가 실제 쿠키를 받지 못한다.
 - 토큰 내용은 `TestSupport.verifiedClaims(...)`로 서버와 따로 서명을 확인하고 읽는다.
-- 카카오 로컬 API는 `FakeKakaoLocalServer`(JDK HTTP 서버)가 흉내 낸다. `FakeKakaoConfiguration`이 띄우고 `tripcanvas.kakao.local.base-url`을 그 주소로 바꾼다. 경로마다 `reply(...)`로 응답을 정하고, `requests()`로 받은 요청(헤더, 디코딩한 파라미터)을 본다. 모든 클래스가 나눠 쓰므로 쓰는 테스트는 앞뒤로 `reset()`을 부른다.
+- 카카오 로컬 API와 연결 끊기는 `FakeKakaoLocalServer`(JDK HTTP 서버)가 흉내 낸다. `FakeKakaoConfiguration`이 띄우고 `tripcanvas.kakao.local.base-url`과 `tripcanvas.kakao.unlink.base-url`을 그 주소로 바꾼다. 경로마다 `reply(...)`로 응답을 정하고, `requests()`로 받은 요청(헤더, 디코딩한 파라미터와 form 본문)을 본다. 모든 클래스가 나눠 쓰므로 쓰는 테스트는 앞뒤로 `reset()`을 부른다.
+- 탈퇴하는 테스트는 가짜 서버의 연결 끊기 경로에 응답을 정해 둔다. 정하지 않으면 404라 `kakao_unlink`에 줄이 남는다.
+- 연결 끊기의 주기 작업도 테스트에서 돌지 않는다(`retry-interval=1d`). `account/AccountApiTest`가 `run()`을 직접 부른다. 어드민 키가 없을 때는 `KakaoUnlink`를 키 없이 따로 만들어 본다.
 - 참여자 토큰은 DB에 그 참여자가 있어야 받는다. 여행 내용과 상관없는 테스트는 `TestTrips`로 여행과 참여자 행을 넣고 토큰을 받는다(`token(권한)`, `newMember(권한)`, `join(여행 id, 권한)`).
 - 사진 저장소는 `TestcontainersConfiguration`의 RustFS 컨테이너(`rustfs/rustfs:1.0.7`)다. 테스트는 사진 한 장 64KB, 여행 하나 150KB로 상한을 줄인다(`ApiIntegrationTest`). 서버는 앞 바이트만 보므로 앞머리만 맞춘 작은 파일로 시험한다.
 - 저장소 전체 상한은 모든 테스트가 DB를 나눠 쓰므로 HTTP로 시험하지 않는다. `PhotoTotalQuotaTest`가 "지금 쓰는 양 + 여유"를 상한으로 한 `PhotoService`를 따로 만든다.

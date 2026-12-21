@@ -18,8 +18,9 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
  * {@code /login/oauth2/code/kakao?code={카카오 회원번호}&state=...}로 돌아오면 그 회원번호, 닉네임 "진수"로 로그인한다.
  * 로그인 시작, state 확인, 세션 고정 보호, 성공 뒤 이동은 실제 코드가 그대로 돈다.
  *
- * <p><b>로컬 API:</b> 장소 검색과 주소 찾기는 {@link FakeKakaoLocalServer}로 실제 HTTP를 주고받는다.
- * {@code tripcanvas.kakao.local.base-url}을 그 서버 주소로 바꾼다.
+ * <p><b>로컬 API와 연결 끊기:</b> 장소 검색, 주소 찾기, 탈퇴한 사람의 연결 끊기는 {@link FakeKakaoLocalServer}로
+ * 실제 HTTP를 주고받는다. {@code tripcanvas.kakao.local.base-url}과 {@code tripcanvas.kakao.unlink.base-url}을
+ * 그 서버 주소로 바꾼다.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class FakeKakaoConfiguration {
@@ -35,7 +36,10 @@ public class FakeKakaoConfiguration {
 
     @Bean
     DynamicPropertyRegistrar fakeKakaoLocalBaseUrl(FakeKakaoLocalServer server) {
-        return registry -> registry.add("tripcanvas.kakao.local.base-url", server::baseUrl);
+        return registry -> {
+            registry.add("tripcanvas.kakao.local.base-url", server::baseUrl);
+            registry.add("tripcanvas.kakao.unlink.base-url", server::baseUrl);
+        };
     }
 
     @Bean

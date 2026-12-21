@@ -19,15 +19,16 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 카카오 로컬 API({@code dapi.kakao.com})를 흉내 내는 HTTP 서버. 받은 요청을 적어 두고, 경로마다 정한 응답을 준다.
+ * 카카오 로컬 API({@code dapi.kakao.com})와 연결 끊기({@code kapi.kakao.com/v1/user/unlink})를 흉내 내는 HTTP 서버. 받은 요청을 적어 두고, 경로마다 정한 응답을 준다.
  *
  * <p>모든 테스트 클래스가 하나를 나눠 쓴다. 쓰는 테스트는 앞뒤로 {@link #reset()}을 부른다.
  * 정하지 않은 경로는 404다.
  */
 public final class FakeKakaoLocalServer implements AutoCloseable {
 
-    /** 받은 요청. {@code query}는 디코딩한 값이다. */
-    public record Request(String method, String path, Map<String, String> query, String authorization) {
+    /** 받은 요청. {@code query}와 {@code form}(form 본문)은 디코딩한 값이다. */
+    public record Request(String method, String path, Map<String, String> query, String authorization,
+            Map<String, String> form) {
     }
 
     private record Reply(int status, String body, boolean hang) {
@@ -99,9 +100,14 @@ public final class FakeKakaoLocalServer implements AutoCloseable {
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             String path = exchange.getRequestURI().getPath();
+            String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+            String rawForm = contentType != null && contentType.startsWith("application/x-www-form-urlencoded")
+                    ? new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)
+                    : null;
             requests.add(new Request(exchange.getRequestMethod(), path,
                     parseQuery(exchange.getRequestURI().getRawQuery()),
-                    exchange.getRequestHeaders().getFirst("Authorization")));
+                    exchange.getRequestHeaders().getFirst("Authorization"),
+                    parseQuery(rawForm)));
             Reply reply = replies.getOrDefault(path, new Reply(404, "{}", false));
             if (reply.hang()) {
                 CountDownLatch waiting = release;

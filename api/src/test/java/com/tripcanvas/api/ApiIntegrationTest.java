@@ -27,14 +27,16 @@ import org.springframework.context.annotation.Import;
         properties = {
                 "KAKAO_REST_API_KEY=" + ApiIntegrationTest.KAKAO_CLIENT_ID,
                 "KAKAO_CLIENT_SECRET=test-kakao-client-secret",
+                "KAKAO_ADMIN_KEY=" + ApiIntegrationTest.KAKAO_ADMIN_KEY,
                 "JWT_SECRET=" + ApiIntegrationTest.JWT_SECRET,
                 // 사진 상한을 작게 둬서 작은 파일로 상한과 용량을 시험한다(photo/PhotoApiTest).
                 "tripcanvas.photos.max-size=" + ApiIntegrationTest.PHOTO_MAX_SIZE,
                 "tripcanvas.photos.trip-quota=" + ApiIntegrationTest.PHOTO_TRIP_QUOTA,
                 // 한 사람이 가진 여행 수를 작게 둬서 막히는 것을 시험한다(trip/TripLimitTest).
                 "tripcanvas.trips.max-per-owner=" + ApiIntegrationTest.TRIPS_PER_OWNER,
-                // 주기 작업이 테스트 중간에 끼어들지 않게 한다. 테스트가 직접 부른다(photo/PhotoCleanupTest).
+                // 주기 작업이 테스트 중간에 끼어들지 않게 한다. 테스트가 직접 부른다(photo/PhotoCleanupTest, account/AccountApiTest).
                 "tripcanvas.photos.cleanup-interval=1d",
+                "tripcanvas.kakao.unlink.retry-interval=1d",
                 // 호출 제한을 작게 둬서 막히고 풀리는 것을 시험한다(limit/RateLimitApiTest). 1초에 한 번씩 풀린다.
                 // 사람마다의 제한은 테스트마다 참여자가 달라 섞이지 않는다.
                 "tripcanvas.rate-limit.places.person.capacity=" + ApiIntegrationTest.PLACES_PER_PERSON,
@@ -52,6 +54,9 @@ import org.springframework.context.annotation.Import;
 public @interface ApiIntegrationTest {
 
     String KAKAO_CLIENT_ID = "test-kakao-client-id";
+
+    /** 카카오 연결 끊기(결정 0089)의 어드민 키. */
+    String KAKAO_ADMIN_KEY = "test-kakao-admin-key";
 
     /** 32바이트를 넘는 테스트 키. */
     String JWT_SECRET = "test-jwt-secret-for-integration-tests-0123456789";
