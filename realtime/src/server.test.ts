@@ -1323,6 +1323,7 @@ describe("내보내기와 여행 지우기 (결정 0036)", () => {
     await insertTrip(otherTripId);
     const leaving = await insertParticipant(tripId, { color: "#DB2777" });
     const staying = await insertParticipant(tripId, { color: "#047857" });
+    const watching = await insertParticipant(tripId, { color: "#B45309" });
     const elsewhere = await insertParticipant(otherTripId, {
       color: "#DB2777",
     });
@@ -1333,6 +1334,12 @@ describe("내보내기와 여행 지우기 (결정 0036)", () => {
       await token({ tripId, participantId: leaving }),
     );
     const stayingTrip = connect(url, tripDocumentName(tripId), stayingToken);
+    // 보기 권한 연결도 참여자 목록을 보여 준다. 같이 받는다.
+    const watchingTrip = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId, participantId: watching, role: "VIEW" }),
+    );
     const stayingPage = connect(
       url,
       pageDocumentName(tripId, randomUUID()),
@@ -1346,6 +1353,7 @@ describe("내보내기와 여행 지우기 (결정 0036)", () => {
     await Promise.all([
       leavingTrip.synced,
       stayingTrip.synced,
+      watchingTrip.synced,
       stayingPage.synced,
       otherTrip.synced,
     ]);
@@ -1356,6 +1364,7 @@ describe("내보내기와 여행 지우기 (결정 0036)", () => {
     expect(await leavingTrip.closed).toBe(REJECT_REASON.permissionDenied);
     await eventually(() => {
       expect(stayingTrip.statelessMessages).toEqual([PARTICIPANTS_CHANGED]);
+      expect(watchingTrip.statelessMessages).toEqual([PARTICIPANTS_CHANGED]);
     });
     // 닫은 연결, 핀 페이지, 다른 여행에는 보내지 않는다. 보냈다면 닿았을 만큼 기다린다.
     await sleep(300);

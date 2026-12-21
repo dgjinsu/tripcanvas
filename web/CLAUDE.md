@@ -283,10 +283,12 @@ perf/
   - 나간 사람은 다른 화면에서 내보낸 사람과 같다(`removed`).
   - 누가 나갔거나 내보내지면 실시간 서버가 상태 없는 메시지를 보낸다([결정 0091](../docs/decisions/0091-color-only-while-in-trip-and-participants-notice.md)). `TripView`는 `connection.subscribeNotices`로 `participants`를 받으면 참여자 목록을 다시 받는다. 메시지는 `realtime/serverNotice.ts`의 `parseServerNotice`로만 읽는다.
   - 남의 기기가 접속 상태에서 빠지는 것으로는 다시 받지 않는다. 탭을 닫거나 잠깐 끊겨도 빠진다. 문서를 다시 맞출 때는 한 번 받는다.
+  - 다시 받기가 실패하면 `participantsStale`에 적어 두고, 화면으로 돌아올 때(`visibilitychange`)와 `online`에 다시 받는다. 메시지는 한 번만 온다.
+  - 참여자 목록은 늦게 보낸 요청의 답을 쓴다(`keepNewest`). 첫 로드와 다시 받기가 요청마다 차례를 받는다. 첫 로드가 끝나기 전에 다시 받은 목록도 버리지 않는다.
   - 내보낸 사람의 화면은 실시간 서버가 문서 연결을 닫는다. 다시 인증할 때 `permission-denied`를 받아 토큰을 버린다. 입장 화면은 거절된 토큰의 참여자가 목록에 없으면 내보낸 사람으로 보고 "처음 왔어요"를 연다(`JoinRedirectState.rejectedId`).
   - 나간 사람과 내보낸 사람의 색은 새 참여자가 고를 수 있다(결정 0091). 입장 화면은 `COLOR_TAKEN`을 받은 색을 참여자 목록을 다시 받을 때까지만 쓰는 색으로 적어 둔다(`refusedColors`).
   - `TripView`는 참여자 목록을 받자마자 `trip/participants.ts`의 `grayOutGone`으로 `removed`인 사람의 색을 회색(`GONE_COLOR`)으로 바꾼다. 같은 색의 새 사람과 헷갈리지 않게 한다. 지난 사람의 색을 따로 그리는 곳을 만들지 않는다.
-  - 참여자의 `removed`는 이름을 찾는 데만 쓴다. 참여자 목록과 아바타에서는 뺀다. 첫 화면의 초대받은 여행 카드에서도 뺀다.
+  - 참여자의 `removed`는 이름을 찾는 데만 쓴다. 참여자 목록과 아바타에서는 뺀다. 첫 화면의 초대받은 여행 카드와 저장된 여행 카드(`SavedTrips`)에서도 뺀다.
 - `TripMapScreen`이 문서, 접속 상태, 검색, 지도를 잇는다. 계산은 `pinViews.ts`, 구독은 `stores.ts`에 두고 테스트한다.
 - 상태 표시는 이렇게 한다(결정 0037).
   - 연결 표시는 `connectionNotice.ts`가 정한다. 이어져 있거나 잇는 중이면 여행 카드의 딱지(`ConnectionBadge`. 이어져 있으면 낭독기만 읽는다), 끊기거나 문서를 못 열거나 거절되면 지도 위 가운데의 띠(`TripStatus`)다. 둘을 함께 보이지 않는다.
@@ -614,7 +616,7 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 
 - 순수 함수 테스트는 Node 환경에서 돈다(`vite.config.ts`의 `test.environment`).
 - 화면 테스트는 파일 첫 줄에 `// @vitest-environment jsdom`을 쓰고 Testing Library로 띄운다. `afterEach`에서 `cleanup()`을 부른다.
-- API는 `src/test/helpers.ts`의 `fakeFetch`로 흉내 낸다. `"GET /api/me"` 꼴의 키로 응답을 정하고, 정하지 않은 요청은 서버가 꺼진 것처럼 실패한다.
+- API는 `src/test/helpers.ts`의 `fakeFetch`로 흉내 낸다. `"GET /api/me"` 꼴의 키로 응답을 정하고, 정하지 않은 요청은 서버가 꺼진 것처럼 실패한다. 응답 함수가 Promise를 돌려주면 풀릴 때까지 답하지 않는다. 답 순서를 정할 때 쓴다.
 - 앱 전체는 `src/test/renderApp.tsx`의 `renderApp(주소)`로 띄운다. 지금 주소는 `data-testid="location"`에 보인다.
 - jsdom에는 카카오 SDK가 없다. 지도는 `src/test/fakeMapView.ts`의 `fakeMapLoader()`로 바꿔 끼운다.
   - 여행 화면 전체를 띄우는 테스트는 `vi.mock("../map/kakaoMapView")`로 `loadKakaoMap`을 바꾼다.

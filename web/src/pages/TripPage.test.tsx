@@ -897,6 +897,138 @@ describe("여행에서 나가기 (결정 0085)", () => {
     expect(participantGets()).toBe(before + 1);
   });
 
+  it("알림으로 참여자 목록을 받지 못하면 화면이나 인터넷이 돌아올 때 다시 받는다 (결정 0091)", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-owner", role: "EDIT" }),
+    );
+    let members: ((typeof participants)[number] & { removed?: boolean })[] =
+      participants;
+    let failing = false;
+    const api = setup(
+      tripRoutes({
+        "GET /api/trips/t-1/participants": () =>
+          failing
+            ? problem(502, "BAD_GATEWAY")
+            : { status: 200, body: members },
+      }),
+    );
+    const participantGets = () =>
+      api.calls.filter(
+        (c) => c.method === "GET" && c.url === "/api/trips/t-1/participants",
+      ).length;
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "참여자" });
+    expect(within(dialog).getByText("민지")).toBeTruthy();
+
+    // 민지가 나갔는데 알림으로 다시 받기가 실패했다. 지금 목록을 그대로 쓴다.
+    members = [participants[0]!, { ...participants[1]!, removed: true }];
+    failing = true;
+    const before = participantGets();
+    fakeConnection.notify("participants");
+    await waitFor(() => expect(participantGets()).toBe(before + 1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(within(dialog).getByText("민지")).toBeTruthy();
+
+    // 화면으로 돌아와도 실패하면 낡은 채로 남는다.
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(participantGets()).toBe(before + 2));
+    expect(within(dialog).getByText("민지")).toBeTruthy();
+
+    // 인터넷이 돌아오면 다시 받는다. 이번에는 받는다.
+    failing = false;
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await waitFor(() => expect(within(dialog).queryByText("민지")).toBeNull());
+    expect(participantGets()).toBe(before + 3);
+
+    // 받은 뒤에는 화면으로 돌아와도 참여자 목록은 다시 받지 않는다.
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(participantGets()).toBe(before + 3);
+  });
+
+  it("끊겼다 다시 맞추면 참여자 목록도 다시 받는다. 끊긴 사이 온 알림은 받지 못했다 (결정 0085, 0091)", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-owner", role: "EDIT" }),
+    );
+    let members: ((typeof participants)[number] & { removed?: boolean })[] =
+      participants;
+    setup(
+      tripRoutes({
+        "GET /api/trips/t-1/participants": () => ({
+          status: 200,
+          body: members,
+        }),
+      }),
+    );
+    fakeConnection.emit({ status: "synced" });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "참여자" });
+    expect(within(dialog).getByText("민지")).toBeTruthy();
+
+    // 끊긴 사이 민지가 나갔다. 알림은 오지 않는다.
+    fakeConnection.emit({ status: "disconnected" });
+    members = [participants[0]!, { ...participants[1]!, removed: true }];
+    fakeConnection.emit({ status: "synced" });
+    await waitFor(() => expect(within(dialog).queryByText("민지")).toBeNull());
+  });
+
+  it("첫 로드가 끝나기 전에 알림으로 받은 참여자 목록이 첫 로드의 목록을 이긴다 (결정 0091)", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-owner", role: "EDIT" }),
+    );
+    let members: ((typeof participants)[number] & { removed?: boolean })[] =
+      participants;
+    let answerTrip: () => void = () => undefined;
+    const tripAnswered = new Promise<void>((resolve) => {
+      answerTrip = resolve;
+    });
+    const api = setup(
+      tripRoutes({
+        // 여행 정보가 늦어 첫 로드가 끝나지 않는다. 첫 로드의 참여자 목록은 민지가 있을 때 받았다.
+        "GET /api/trips/t-1": () =>
+          tripAnswered.then(() => ({ status: 200, body: trip })),
+        "GET /api/trips/t-1/participants": () => ({
+          status: 200,
+          body: members,
+        }),
+      }),
+    );
+    const participantGets = () =>
+      api.calls.filter(
+        (c) => c.method === "GET" && c.url === "/api/trips/t-1/participants",
+      ).length;
+    await waitFor(() => expect(participantGets()).toBeGreaterThan(0));
+    const before = participantGets();
+
+    // 그사이 민지가 나갔다. 서버가 알려 다시 받는다.
+    members = [participants[0]!, { ...participants[1]!, removed: true }];
+    fakeConnection.notify("participants");
+    await waitFor(() => expect(participantGets()).toBe(before + 1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    // 첫 로드가 끝난다. 먼저 받은 목록으로 되돌아가지 않는다.
+    answerTrip();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "참여자" });
+    expect(within(dialog).getByText("진수")).toBeTruthy();
+    expect(within(dialog).queryByText("민지")).toBeNull();
+  });
+
   it("만든 사람에게는 나가기가 없다", async () => {
     localStorage.setItem(
       "tripcanvas.token.t-1",

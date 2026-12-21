@@ -62,6 +62,27 @@ interface TripData {
   participants: Participant[];
 }
 
+/** 참여자 목록과 그 목록을 받으러 보낸 요청의 차례. 차례는 보낼 때 정한다 */
+interface NewestParticipants {
+  seq: number;
+  list: Participant[];
+}
+
+/**
+ * 늦게 보낸 요청이 받은 목록만 남기고, 남은 목록을 돌려준다.
+ * 첫 로드와 다시 받기는 따로 받는다. 먼저 보낸 첫 로드의 답이 늦게 와도 다시 받은 목록을 덮지 않는다.
+ */
+function keepNewest(
+  newest: { current: NewestParticipants | null },
+  seq: number,
+  list: Participant[],
+): Participant[] {
+  if (newest.current === null || seq > newest.current.seq) {
+    newest.current = { seq, list };
+  }
+  return newest.current.list;
+}
+
 /** 나가기 응답을 잃은 뒤 토큰 거절을 나간 증거로 보는 시간. 서버는 커밋하고 몇 ms 안에 연결을 닫는다 */
 const LEAVE_WAIT_MS = 10_000;
 
@@ -145,15 +166,29 @@ export function TripView({
   const [data, setData] = useState<Loaded<TripData>>({ status: "loading" });
   const [invites, setInvites] = useState<InviteCodes | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // 참여자 목록을 받으러 보낸 요청의 차례와, 가장 늦게 보낸 요청이 받은 목록이다(keepNewest).
+  // 첫 로드가 끝나기 전에 누가 나가 알림이 와도 그 알림으로 받은 목록을 쓴다.
+  const participantsSeq = useRef(0);
+  const newestParticipants = useRef<NewestParticipants | null>(null);
+  // 다시 받기가 실패해 목록이 낡았을 수 있다. 화면으로 돌아오거나 인터넷이 돌아오면 다시 받는다.
+  const participantsStale = useRef(false);
 
   useEffect(() => {
     let active = true;
+    const seq = ++participantsSeq.current;
     Promise.all([getTrip(tripId, token), getParticipants(tripId, token)]).then(
       ([trip, participants]) =>
         active &&
         setData({
           status: "ok",
-          data: { trip, participants: grayOutGone(participants) },
+          data: {
+            trip,
+            participants: keepNewest(
+              newestParticipants,
+              seq,
+              grayOutGone(participants),
+            ),
+          },
           saved: false,
         }),
       (error: unknown) => {
@@ -167,7 +202,12 @@ export function TripView({
             const { trip, participants } = saved;
             setData({
               status: "ok",
-              data: { trip, participants: grayOutGone(participants) },
+              data: {
+                trip,
+                // 그사이 다시 받은 목록이 있으면 저장본보다 새것이다.
+                participants:
+                  newestParticipants.current?.list ?? grayOutGone(participants),
+              },
               saved: true,
             });
             return;
@@ -206,6 +246,8 @@ export function TripView({
   // 나간 사람과 내보낸 사람은 회색으로 바꿔 둔다. 그 색을 새 사람이 쓸 수 있다(결정 0091).
   // 받는 중에 온 요청은 버리지 않고 끝난 뒤 한 번 더 받는다. 그사이 온 요청은 그 한 번으로 묶는다.
   // 실패하면 거절해서 부른 쪽이 다음에 다시 묻게 한다. 지금 목록은 그대로 쓴다.
+  // 실패했다고 적어 두고 화면 복귀와 인터넷 복귀 때도 다시 받는다. 알림은 한 번만 오기 때문이다.
+  // 첫 로드가 끝나기 전에 받은 목록은 버리지 않는다. 첫 로드가 끝나면 그 목록을 쓴다(keepNewest).
   const lastRefresh = useRef<Promise<void>>(Promise.resolve());
   const queuedRefresh = useRef<Promise<void> | null>(null);
   const refreshParticipants = useCallback((): Promise<void> => {
@@ -216,20 +258,24 @@ export function TripView({
       .catch(() => undefined)
       .then(() => {
         queuedRefresh.current = null;
-        return getParticipants(tripId, token);
+        const seq = ++participantsSeq.current;
+        return getParticipants(tripId, token).then((participants) =>
+          keepNewest(newestParticipants, seq, grayOutGone(participants)),
+        );
       })
-      .then((participants) =>
-        setData((current) =>
-          current.status === "ok"
-            ? {
-                ...current,
-                data: {
-                  ...current.data,
-                  participants: grayOutGone(participants),
-                },
-              }
-            : current,
-        ),
+      .then(
+        (participants) => {
+          participantsStale.current = false;
+          setData((current) =>
+            current.status === "ok"
+              ? { ...current, data: { ...current.data, participants } }
+              : current,
+          );
+        },
+        (error: unknown) => {
+          participantsStale.current = true;
+          throw error;
+        },
       );
     queuedRefresh.current = next;
     lastRefresh.current = next;
@@ -329,15 +375,26 @@ export function TripView({
     [connection, refreshParticipants],
   );
 
+  // 참여자 목록 다시 받기가 실패했으면 화면으로 돌아올 때와 인터넷이 돌아올 때 다시 받는다.
   useEffect(() => {
+    const retryParticipants = () => {
+      if (participantsStale.current) {
+        refreshParticipants().catch(() => undefined);
+      }
+    };
     const onVisible = () => {
       if (document.visibilityState === "visible") {
         refreshTrip();
+        retryParticipants();
       }
     };
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [refreshTrip]);
+    window.addEventListener("online", retryParticipants);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", retryParticipants);
+    };
+  }, [refreshTrip, refreshParticipants]);
 
   // 만든 사람의 여행 관리(결정 0036). 초대 코드를 받았으면 만든 사람이다.
   const owner = useMemo<OwnerTools | null>(() => {
