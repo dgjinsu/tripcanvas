@@ -1,7 +1,8 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { isApiError } from "../api/client";
 import { errorMessage } from "../api/errorMessages";
+import { inviteProblem, type LinkProblem } from "../auth/linkProblem";
 import {
   getInvite,
   joinInvite,
@@ -20,13 +21,14 @@ import { formatDateRange } from "../trip/days";
 import { findSameNickname, rejoinCandidates } from "../trip/participants";
 import { withTopic } from "../text/korean";
 import { NICKNAME_MAX, nicknameError } from "../trip/tripForm";
+import { LinkErrorPage } from "./LinkErrorPage";
 import type { JoinRedirectState } from "./TripPage";
 
 type InviteState =
   | { status: "loading" }
   | { status: "ok"; invite: InviteInfo }
   /** 없거나 만료된 링크. 다시 시도해도 같다. */
-  | { status: "gone"; message: string }
+  | { status: "gone"; problem: LinkProblem }
   | { status: "error"; message: string };
 
 /** `/join/{code}`. 초대 링크로 들어오는 화면(F-02, 결정 0009). */
@@ -61,11 +63,11 @@ function JoinGate({ code }: { code: string }) {
         if (!active) {
           return;
         }
-        const message = errorMessage(error, "invite");
+        const problem = inviteProblem(error);
         setState(
-          isApiError(error, 404) || isApiError(error, 410)
-            ? { status: "gone", message }
-            : { status: "error", message },
+          problem !== null
+            ? { status: "gone", problem }
+            : { status: "error", message: errorMessage(error, "invite") },
         );
       },
     );
@@ -80,6 +82,9 @@ function JoinGate({ code }: { code: string }) {
   if (state.status === "ok" && hasUsableToken(state.invite.trip.id)) {
     return <Navigate to={`/trips/${state.invite.trip.id}`} replace />;
   }
+  if (state.status === "gone") {
+    return <LinkErrorPage problem={state.problem} />;
+  }
 
   return (
     <div className="page">
@@ -87,12 +92,6 @@ function JoinGate({ code }: { code: string }) {
       <main className="content narrow">
         {state.status === "loading" && (
           <Loading label="초대 정보를 불러오는 중이에요." />
-        )}
-        {state.status === "gone" && (
-          <section className="card">
-            <h1 className="section-title">이 초대 링크로는 들어갈 수 없어요</h1>
-            <p className="sub">{state.message}</p>
-          </section>
         )}
         {state.status === "error" && (
           <Notice tone="warn">
@@ -114,6 +113,7 @@ function JoinGate({ code }: { code: string }) {
             code={code}
             invite={state.invite}
             expired={redirect?.reason === "expired"}
+            rejectedId={redirect?.rejectedId ?? null}
             onInviteChanged={(invite) => setState({ status: "ok", invite })}
           />
         )}
@@ -128,23 +128,45 @@ function JoinForm({
   code,
   invite,
   expired,
+  rejectedId,
   onInviteChanged,
 }: {
   code: string;
   invite: InviteInfo;
   expired: boolean;
+  /** 서버가 거절한 토큰의 참여자. 참여자 목록에 없으면 만든 사람이 내보낸 것이다 */
+  rejectedId: string | null;
   onInviteChanged: (invite: InviteInfo) => void;
 }) {
   const id = useId();
   const navigate = useNavigate();
   const { trip, role, participants, pinCount } = invite;
-  const freeColors = availableColors(participants);
+  /**
+   * 서버가 이미 쓰는 색이라고 거절한 색. 내보낸 사람의 색은 그대로 차지하는데(결정 0036)
+   * 초대의 참여자 목록에는 그 사람이 없다. 다시 받아도 빈 색으로 보이니 여기에 적어 둔다.
+   */
+  const [refusedColors, setRefusedColors] = useState<readonly string[]>([]);
+  const freeColors = availableColors([
+    ...participants,
+    ...refusedColors.map((color) => ({ color })),
+  ]);
   // 만든 사람은 카카오 로그인으로 들어오므로 이름 고르기에서 뺀다(결정 0009).
   const pickable = rejoinCandidates(participants);
 
+  // 내보낸 사람은 고를 이름이 없다. 남의 이름을 고르게 하지 않고 새 이름으로 들어오게 한다(결정 0036).
+  const removed =
+    rejectedId !== null && !participants.some((p) => p.id === rejectedId);
+
   const [mode, setMode] = useState<Mode>(
-    expired || freeColors.length === 0 ? "rejoin" : "new",
+    !removed && (expired || freeColors.length === 0) ? "rejoin" : "new",
   );
+  const nameInput = useRef<HTMLInputElement>(null);
+  // 마우스를 쓰는 기기에서는 바로 이름을 칠 수 있게 한다. 휴대폰에서는 키보드가 초대 내용을 가린다.
+  useEffect(() => {
+    if (window.matchMedia?.("(pointer: fine)").matches) {
+      nameInput.current?.focus();
+    }
+  }, []);
   const [nickname, setNickname] = useState("");
   const [chosenColor, setChosenColor] = useState<string | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -179,6 +201,9 @@ function JoinForm({
       if (isApiError(error, 409)) {
         // 색이 바뀌었다. 최신 참여자와 색을 다시 받는다.
         getInvite(code).then(onInviteChanged, () => undefined);
+        if (error.code === "COLOR_TAKEN" && "color" in request) {
+          setRefusedColors((colors) => [...colors, request.color]);
+        }
         if (error.code === "NO_COLOR_LEFT") {
           setMode("rejoin");
         }
@@ -186,16 +211,24 @@ function JoinForm({
     }
   };
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitted(true);
     if (mode === "rejoin") {
       if (pickedId !== null) {
         void send({ participantId: pickedId });
+      } else {
+        event.currentTarget
+          .querySelector<HTMLInputElement>('.pick input[type="radio"]')
+          ?.focus();
       }
       return;
     }
-    if (nicknameError(nickname) !== null || color === null) {
+    if (nicknameError(nickname) !== null) {
+      nameInput.current?.focus();
+      return;
+    }
+    if (color === null) {
       return;
     }
     const trimmed = nickname.trim();
@@ -236,7 +269,9 @@ function JoinForm({
       )}
       {expired && (
         <Notice tone="warn">
-          이 기기의 입장 정보가 끝났어요. 내 이름을 골라 다시 들어와 주세요.
+          {removed
+            ? "참여자에서 빠져서 더 볼 수 없어요. 다시 들어오려면 새 이름을 적어 주세요."
+            : "이 기기의 입장 정보가 끝났어요. 내 이름을 골라 다시 들어와 주세요."}
         </Notice>
       )}
 
@@ -274,6 +309,7 @@ function JoinForm({
           <div className="field">
             <label htmlFor={`${id}-name`}>지도에 보일 이름</label>
             <input
+              ref={nameInput}
               id={`${id}-name`}
               className="input"
               value={nickname}
@@ -383,7 +419,7 @@ function JoinForm({
                       onChange={() => setPickedId(p.id)}
                     />
                     <Avatar nickname={p.nickname} color={p.color} />
-                    {p.nickname}
+                    <span>{p.nickname}</span>
                   </label>
                 </li>
               ))}
@@ -410,7 +446,7 @@ function JoinForm({
           {sending ? "들어가는 중이에요" : enterLabel}
         </button>
         <p className="faint center">
-          로그인 없이 들어가요. 이 기기에서 이름이 기억돼요.
+          로그인 없이 들어가요. 이 기기가 이름을 기억해요.
         </p>
       </div>
     </form>

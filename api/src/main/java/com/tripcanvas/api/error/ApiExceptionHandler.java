@@ -29,6 +29,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(e.code(), e.getMessage());
     }
 
+    @ExceptionHandler(TooManyRequestsException.class)
+    ResponseEntity<Object> handleTooManyRequests(TooManyRequestsException e) {
+        ResponseEntity<Object> response = problem(e.code(), e.getMessage());
+        return ResponseEntity.status(response.getStatusCode())
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(e.retryAfterSeconds()))
+                .body(response.getBody());
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<Object> handleAuthentication(AuthenticationException e) {
         return problem(ErrorCode.UNAUTHORIZED, "로그인하거나 참여자 토큰을 보내야 한다.");

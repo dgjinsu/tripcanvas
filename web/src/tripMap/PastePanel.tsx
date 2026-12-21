@@ -8,7 +8,7 @@ import {
   PIN_TEXT_MAX,
   type Category,
 } from "../collab/pins";
-import { Notice } from "../components/ui";
+import { CloseButton, Notice } from "../components/ui";
 import { CATEGORY_LABELS } from "../map/pinIcons";
 import { PLACE_SEARCH_ATTRIBUTION } from "../places/placeSearch";
 import {
@@ -17,6 +17,10 @@ import {
   PASTE_TEXT_MAX,
   pasteProblem,
 } from "../places/pastedText";
+import type { PhotoReview, PhotoState } from "../photos/photoReview";
+import type { Address } from "../api/endpoints";
+import type { LatLng } from "../geo/latLng";
+import { PhotoPick, PhotoReviewStep } from "./PhotoStep";
 import {
   isRowReady,
   rowTitle,
@@ -26,6 +30,18 @@ import {
   type PasteState,
 } from "./pasteReview";
 
+/** 사진으로 넣기(결정 0076)에 넘기는 것 */
+export interface PhotoPanelProps {
+  state: PhotoState;
+  review: PhotoReview;
+  summary: string | null;
+  onPick: (files: File[]) => void;
+  onAdd: () => void;
+  onFocusSpot: (position: LatLng) => void;
+  /** 자리의 주소. 보여 주기만 한다. 렌더마다 같은 함수여야 한다 */
+  findAddress: (latlng: LatLng) => Promise<Address>;
+}
+
 /** 여러 곳이 나왔을 때 처음 보여 주는 결과 수 */
 const CHOICES_SHOWN = 5;
 
@@ -33,9 +49,12 @@ const CHOICES_SHOWN = 5;
  * 붙여넣기로 후보 모으기(F-11, 시안 W21-Paste, W22-PasteReview).
  * 링크와 장소 이름을 줄마다 받아 장소를 찾고, 사람이 확인한 줄만 후보 핀으로 넣는다.
  * 찾은 장소의 이름과 주소는 화면 메모리에만 있다(결정 0007).
+ * 아래의 `사진으로 넣기`는 사진의 찍은 위치로 직접 핀 후보를 넣는다(결정 0076).
  */
 export function PastePanel({
   state,
+  photo,
+  textAvailable = true,
   review,
   pinnedByPlace,
   pinIds,
@@ -43,11 +62,15 @@ export function PastePanel({
   onAdd,
   onStartPlacing,
   onFocusPlace,
+  onViewPlace,
   onShowPin,
   onClose,
   category = "other",
 }: {
   state: PasteState;
+  photo: PhotoPanelProps;
+  /** 글 붙여넣기를 쓸 수 있는지. 견본 여행에서는 사진으로 넣기만 된다(결정 0068) */
+  textAvailable?: boolean;
   review: PasteReview;
   /** 줄마다 처음 고를 카테고리. 숙소 비교에서 열면 숙소다(F-13) */
   category?: Category;
@@ -61,22 +84,34 @@ export function PastePanel({
   onAdd: () => void;
   /** 이 줄의 자리를 지도에서 찍기 시작한다. null이면 그만둔다 */
   onStartPlacing: (key: string | null) => void;
+  /** 여럿 가운데 하나를 골랐다. 지도를 그 장소로 옮긴다 */
   onFocusPlace: (place: Place) => void;
+  /** 줄의 `지도`를 눌렀다. 휴대폰은 패널을 가리고 그 자리를 보여 준다 */
+  onViewPlace: (place: Place) => void;
   onShowPin: (pinId: string) => void;
   onClose: () => void;
 }) {
   const id = useId();
   return (
     <section className="card paste-panel" aria-labelledby={`${id}-title`}>
-      <div className="row spread">
+      <div className="row spread head-row panel-head">
         <h2 id={`${id}-title`} className="paste-title">
           {category === "lodging" ? "숙소 링크 붙여넣기" : "후보 모으기"}
         </h2>
-        <button type="button" className="btn small" onClick={onClose}>
-          닫기
-        </button>
+        <CloseButton onClick={onClose} />
       </div>
-      {state.phase === "review" ? (
+      {photo.state.phase !== "idle" ? (
+        <PhotoReviewStep
+          state={photo.state}
+          review={photo.review}
+          pinIds={pinIds}
+          summary={photo.summary}
+          findAddress={photo.findAddress}
+          onAdd={photo.onAdd}
+          onFocusSpot={photo.onFocusSpot}
+          onShowPin={onShowPin}
+        />
+      ) : state.phase === "review" ? (
         <ReviewStep
           state={state}
           review={review}
@@ -86,12 +121,36 @@ export function PastePanel({
           onAdd={onAdd}
           onStartPlacing={onStartPlacing}
           onFocusPlace={onFocusPlace}
+          onViewPlace={onViewPlace}
           onShowPin={onShowPin}
         />
       ) : (
-        <InputStep state={state} review={review} category={category} />
+        <>
+          {textAvailable ? (
+            <InputStep state={state} review={review} category={category} />
+          ) : (
+            <TextUnavailable />
+          )}
+          <PhotoPick onPick={photo.onPick} />
+        </>
       )}
     </section>
+  );
+}
+
+/** 견본 여행에서 글 붙여넣기 자리에 두는 안내(결정 0068) */
+function TextUnavailable() {
+  return (
+    <div className="paste-unavailable">
+      <p>
+        링크와 장소 이름 붙여넣기는 견본에서 쓸 수 없어요. 내 여행에서는 지도,
+        숙소, 블로그 링크나 장소 이름을 붙여 넣어 후보를 모아요.
+      </p>
+      <p className="sub">
+        견본에서는 장소를 검색하거나, 지도를 우클릭하거나 길게 누르거나, 아래
+        사진으로 후보를 넣어 보세요.
+      </p>
+    </div>
   );
 }
 
@@ -132,7 +191,11 @@ function InputStep({
         className="input paste-text"
         rows={8}
         value={text}
-        placeholder={"https://blog.example.com/...\n자갈치시장\n흰여울문화마을"}
+        placeholder={
+          category === "lodging"
+            ? "https://hotel.example.com/...\n해운대 바다호텔"
+            : "https://blog.example.com/...\n자갈치시장\n흰여울문화마을"
+        }
         aria-invalid={message !== null}
         aria-describedby={`${id}-help`}
         disabled={loading}
@@ -172,6 +235,7 @@ function ReviewStep({
   onAdd,
   onStartPlacing,
   onFocusPlace,
+  onViewPlace,
   onShowPin,
 }: {
   state: PasteState;
@@ -182,6 +246,7 @@ function ReviewStep({
   onAdd: () => void;
   onStartPlacing: (key: string | null) => void;
   onFocusPlace: (place: Place) => void;
+  onViewPlace: (place: Place) => void;
   onShowPin: (pinId: string) => void;
 }) {
   const addable = state.rows.filter(
@@ -212,12 +277,13 @@ function ReviewStep({
             }
             onStartPlacing={onStartPlacing}
             onFocusPlace={onFocusPlace}
+            onViewPlace={onViewPlace}
             onShowPin={onShowPin}
           />
         ))}
       </ul>
       <p className="attribution">{PLACE_SEARCH_ATTRIBUTION}</p>
-      <div className="row">
+      <div className="row paste-foot">
         <button
           type="button"
           className="btn primary"
@@ -242,6 +308,7 @@ function PasteRowCard({
   pinnedId,
   onStartPlacing,
   onFocusPlace,
+  onViewPlace,
   onShowPin,
 }: {
   row: PasteRow;
@@ -253,6 +320,7 @@ function PasteRowCard({
   pinnedId: string | null;
   onStartPlacing: (key: string | null) => void;
   onFocusPlace: (place: Place) => void;
+  onViewPlace: (place: Place) => void;
   onShowPin: (pinId: string) => void;
 }) {
   const id = useId();
@@ -267,13 +335,19 @@ function PasteRowCard({
   return (
     <li className="paste-row" aria-labelledby={`${id}-title`}>
       <div className="paste-row-head">
-        <input
-          type="checkbox"
-          aria-label={`${title} 넣기`}
-          checked={row.include && canInclude}
-          disabled={!canInclude}
-          onChange={(event) => review.setInclude(row.key, event.target.checked)}
-        />
+        {!done && pinnedId === null && (
+          <label className="paste-check">
+            <input
+              type="checkbox"
+              aria-label={`${title} 넣기`}
+              checked={row.include && canInclude}
+              disabled={!canInclude}
+              onChange={(event) =>
+                review.setInclude(row.key, event.target.checked)
+              }
+            />
+          </label>
+        )}
         {image && (
           <img
             className="paste-photo"
@@ -302,7 +376,7 @@ function PasteRowCard({
       </div>
 
       {done || pinnedId !== null ? (
-        <div className="paste-status">
+        <div className="paste-status inline">
           <span
             className={
               row.result?.status === "created" && !resultGone ? "ok" : "faint"
@@ -318,6 +392,7 @@ function PasteRowCard({
             <button
               type="button"
               className="btn small"
+              aria-label={`${title} 보기`}
               onClick={() => onShowPin(shownPin)}
             >
               보기
@@ -330,6 +405,7 @@ function PasteRowCard({
             row={row}
             review={review}
             onFocusPlace={onFocusPlace}
+            onViewPlace={onViewPlace}
           />
           <QueryField row={row} review={review} />
           <div className="row paste-actions">
@@ -350,6 +426,7 @@ function PasteRowCard({
               <button
                 type="button"
                 className="btn small"
+                aria-label={`${title} ${row.spot ? "다시 찍기" : "지도에서 직접 찍기"}`}
                 onClick={() => onStartPlacing(row.key)}
               >
                 {row.spot ? "다시 찍기" : "지도에서 직접 찍기"}
@@ -384,10 +461,12 @@ function RowFindStatus({
   row,
   review,
   onFocusPlace,
+  onViewPlace,
 }: {
   row: PasteRow;
   review: PasteReview;
   onFocusPlace: (place: Place) => void;
+  onViewPlace: (place: Place) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
   const { candidate, find } = row;
@@ -417,6 +496,7 @@ function RowFindStatus({
           <button
             type="button"
             className="btn small"
+            aria-label={`${rowTitle(row)} 다시 찾기`}
             onClick={() => review.search(row.key)}
           >
             다시 찾기
@@ -439,9 +519,11 @@ function RowFindStatus({
           <span className={row.chosen ? "ok" : "faint"}>
             {single
               ? "찾았어요."
-              : row.chosen
-                ? `${find.places.length}곳 가운데 하나를 골랐어요.`
-                : `${find.places.length}곳이 나왔어요. 하나를 골라 주세요.`}
+              : row.byName
+                ? `${find.places.length}곳 가운데 이름이 같은 곳을 골랐어요. 아니면 바꿔 주세요.`
+                : row.chosen
+                  ? `${find.places.length}곳 가운데 하나를 골랐어요.`
+                  : `${find.places.length}곳이 나왔어요. 하나를 골라 주세요.`}
           </span>
           <ul className="paste-choices" aria-label="찾은 장소">
             {shown.map((place) => (
@@ -459,7 +541,10 @@ function RowFindStatus({
                     />
                   )}
                   <span className="paste-choice-text">
-                    <strong>{place.name ?? "이름 없는 장소"}</strong>
+                    {/* 하나만 나왔고 줄 제목과 같으면 이름을 두 번 적지 않는다 */}
+                    {!(single && place.name === rowTitle(row)) && (
+                      <strong>{place.name ?? "이름 없는 장소"}</strong>
+                    )}
                     <span className="faint">
                       {place.roadAddress ?? place.address ?? ""}
                     </span>
@@ -469,7 +554,7 @@ function RowFindStatus({
                   type="button"
                   className="btn link small"
                   aria-label={`${place.name ?? "이름 없는 장소"} 지도에서 보기`}
-                  onClick={() => onFocusPlace(place)}
+                  onClick={() => onViewPlace(place)}
                 >
                   지도
                 </button>
@@ -517,6 +602,7 @@ function QueryField({ row, review }: { row: PasteRow; review: PasteReview }) {
       <button
         type="submit"
         className="btn small"
+        aria-label={`${rowTitle(row)} 찾기`}
         disabled={row.query.trim() === "" || row.find.type === "searching"}
       >
         찾기

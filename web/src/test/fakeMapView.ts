@@ -2,6 +2,7 @@ import { vi, type Mock } from "vitest";
 import {
   INITIAL_VIEW,
   MARKER_ATTRIBUTE,
+  type CircleStyle,
   type Corners,
   type LatLng,
   type LineStyle,
@@ -10,6 +11,7 @@ import {
   type MapView,
   type MapViewState,
   type Point,
+  type UserMove,
 } from "../map/mapView";
 
 // 카카오 없이 지도 어댑터를 흉내 낸다. 투영은 단순한 선형이다.
@@ -19,6 +21,7 @@ import {
 //   map.moveTo({ lat: 37.5, lng: 127 });   // 끌기·확대 흉내. onViewChange와 onIdle을 부른다
 //   map.fireContextMenu({ lat, lng });      // 우클릭·길게 누르기 흉내
 //   map.lines();                            // addLine으로 그린 선의 점과 모양
+//   map.circles();                          // addCircle로 그린 원의 가운데, 반지름, 모양
 //
 // jsdom에는 레이아웃이 없어서 지도 상자의 clientWidth·clientHeight를 width·height로 박아 둔다.
 // getBoundingClientRect는 (0, 0)에서 시작하므로 clientX·clientY가 곧 지도 상자 안 좌표다.
@@ -37,18 +40,36 @@ export interface FakeLine {
   style: LineStyle;
 }
 
+export interface FakeCircle {
+  center: LatLng;
+  /** 반지름(m) */
+  radius: number;
+  style: CircleStyle;
+}
+
 export interface FakeMapView extends MapView {
   readonly width: number;
   readonly height: number;
   /** 지도를 옮긴다. onViewChange를 부르고, idle이 true면(기본) onIdle도 부른다 */
   moveTo(center: LatLng, level?: number, idle?: boolean): void;
+  /** 사람이 끌기 흉내. 지나는 가운데를 차례로 준다. onUserMove로 시작과 끝을 알린다 */
+  userDrag(...path: LatLng[]): void;
+  /** 끌기 시작만 흉내. 지도는 아직 움직이지 않는다 */
+  userDragStart(): void;
+  /** 사람이 확대 흉내. 가운데는 그대로 두거나 포인터 쪽으로 옮긴다 */
+  userZoom(level: number, center?: LatLng): void;
+  /** 지도 상자 높이를 바꾼다. 카카오의 relayout처럼 왼쪽 위를 지키고 가운데가 옮겨진다 */
+  resizeHeight(height: number): void;
   fireContextMenu(latlng: LatLng): void;
   markers(): FakeMarker[];
   /** 그려 둔 선. 그린 순서다 */
   lines(): FakeLine[];
+  /** 그려 둔 원. 그린 순서다 */
+  circles(): FakeCircle[];
   draggable(): boolean;
   panTo: Mock<(latlng: LatLng) => void>;
-  fitBounds: Mock<(latlngs: readonly LatLng[], padding?: number) => void>;
+  setView: Mock<(center: LatLng, level: number) => void>;
+  fitBounds: Mock<MapView["fitBounds"]>;
   setDraggable: Mock<(enabled: boolean) => void>;
 }
 
@@ -61,7 +82,7 @@ export function createFakeMapView(
   } = {},
 ): FakeMapView {
   const width = options.width ?? 800;
-  const height = options.height ?? 600;
+  let height = options.height ?? 600;
   const container = options.container ?? document.createElement("div");
   Object.defineProperty(container, "clientWidth", {
     configurable: true,
@@ -76,9 +97,11 @@ export function createFakeMapView(
   let draggable = true;
   const viewListeners = new Set<() => void>();
   const idleListeners = new Set<() => void>();
+  const userListeners = new Set<(kind: UserMove) => void>();
   const menuListeners = new Set<(latlng: LatLng) => void>();
   const markers = new Set<FakeMarker>();
   const lines = new Set<FakeLine>();
+  const circles = new Set<FakeCircle>();
 
   const scale = () => BASE_DEGREES_PER_PX * 2 ** (view.level - 1);
   const toPoint = (latlng: LatLng): Point => ({
@@ -111,6 +134,12 @@ export function createFakeMapView(
     }
   };
 
+  const userMove = (kind: UserMove) => {
+    for (const listener of [...userListeners]) {
+      listener(kind);
+    }
+  };
+
   const subscribe =
     <T>(set: Set<T>) =>
     (listener: T) => {
@@ -123,7 +152,9 @@ export function createFakeMapView(
   return {
     container,
     width,
-    height,
+    get height() {
+      return height;
+    },
     toLatLng,
     toPoint,
     getView: () => ({ center: { ...view.center }, level: view.level }),
@@ -134,14 +165,15 @@ export function createFakeMapView(
       toLatLng({ x: 0, y: height }),
     ],
     panTo: vi.fn((latlng: LatLng) => moveTo(latlng)),
-    setView: (center, level) => moveTo(center, level),
-    fitBounds: vi.fn((latlngs: readonly LatLng[]) => {
+    setView: vi.fn((center: LatLng, level: number) => moveTo(center, level)),
+    fitBounds: vi.fn<MapView["fitBounds"]>((latlngs) => {
       const [first] = latlngs;
       if (first) {
         moveTo(first);
       }
     }),
     onViewChange: subscribe(viewListeners),
+    onUserMove: subscribe(userListeners),
     onIdle: subscribe(idleListeners),
     onContextMenu: subscribe(menuListeners),
     addMarker: (element, latlng) => {
@@ -181,15 +213,54 @@ export function createFakeMapView(
         },
       };
     },
+    addCircle: (center, radius, style) => {
+      const circle: FakeCircle = { center, radius, style: { ...style } };
+      circles.add(circle);
+      return {
+        setCenter: (next) => {
+          circle.center = next;
+        },
+        setRadius: (next) => {
+          circle.radius = next;
+        },
+        setStyle: (next) => {
+          circle.style = { ...next };
+        },
+        remove: () => {
+          circles.delete(circle);
+        },
+      };
+    },
     setDraggable: vi.fn((enabled: boolean) => {
       draggable = enabled;
     }),
     destroy: () => {
       viewListeners.clear();
       idleListeners.clear();
+      userListeners.clear();
       menuListeners.clear();
     },
     moveTo,
+    resizeHeight: (next) => {
+      const center = toLatLng({ x: width / 2, y: next / 2 });
+      height = next;
+      // 테스트가 크기를 덮어썼어도 바뀐 높이가 보이게 다시 박는다.
+      Object.defineProperty(container, "clientHeight", {
+        configurable: true,
+        get: () => height,
+      });
+      moveTo(center);
+    },
+    userDragStart: () => userMove("dragstart"),
+    userDrag: (...path) => {
+      userMove("dragstart");
+      path.forEach((center) => moveTo(center));
+      userMove("dragend");
+    },
+    userZoom: (level, center = view.center) => {
+      userMove("zoom");
+      moveTo(center, level);
+    },
     fireContextMenu: (latlng) => {
       for (const listener of [...menuListeners]) {
         listener(latlng);
@@ -197,6 +268,7 @@ export function createFakeMapView(
     },
     markers: () => [...markers],
     lines: () => [...lines],
+    circles: () => [...circles],
     draggable: () => draggable,
   };
 }

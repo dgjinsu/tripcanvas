@@ -9,19 +9,22 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
+import { ApiError } from "../api/client";
 import type { Participant, Place, Trip } from "../api/endpoints";
 import {
   createDroppedPin,
   createKakaoPin,
   deletePin,
   readPins,
+  setPinCategory,
   renamePin,
   setPinMemo,
 } from "../collab/pins";
-import { confirmPin } from "../collab/route";
+import { confirmPin, moveStop, setPinDay } from "../collab/route";
 import { tripMaps } from "../collab/tripDoc";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
@@ -32,6 +35,7 @@ import type {
 import { createAwarenessGroup, destroyAwareness } from "../test/awarenessPair";
 import { fakeMapLoader } from "../test/fakeMapView";
 import { fakeFetch, type FakeReply } from "../test/helpers";
+import type { TripFormValues } from "../trip/tripForm";
 import { TripMapScreen } from "./TripMapScreen";
 
 const trip: Trip = {
@@ -82,11 +86,13 @@ function setup({
   routes = {},
   doc = new Y.Doc(),
   onUnknownParticipant,
+  onSaveTrip,
 }: {
   role?: "EDIT" | "VIEW";
   routes?: Record<string, FakeReply>;
   doc?: Y.Doc;
   onUnknownParticipant?: () => Promise<void>;
+  onSaveTrip?: (values: TripFormValues) => Promise<void>;
 } = {}) {
   const api = fakeFetch({
     // 핀이 없으면 여행 지역으로 지도를 옮긴다.
@@ -106,30 +112,37 @@ function setup({
     awareness: mine,
     getState: () => synced,
     subscribe: () => () => undefined,
+    reconnect: () => undefined,
     destroy: () => undefined,
   };
   const loader = fakeMapLoader();
-  render(
-    <TripMapScreen
-      trip={trip}
-      participants={participants}
-      meId="p-minji"
-      token="token-a"
-      readOnly={role === "VIEW"}
-      connection={connection}
-      state={synced}
-      invites={null}
-      loadMap={loader}
-      {...(onUnknownParticipant ? { onUnknownParticipant } : {})}
-    />,
+  const screenFor = (shown: Trip) => (
+    <MemoryRouter>
+      <TripMapScreen
+        trip={shown}
+        participants={participants}
+        meId="p-minji"
+        token="token-a"
+        readOnly={role === "VIEW"}
+        connection={connection}
+        state={synced}
+        owner={null}
+        loadMap={loader}
+        {...(onUnknownParticipant ? { onUnknownParticipant } : {})}
+        {...(onSaveTrip ? { onSaveTrip } : {})}
+      />
+    </MemoryRouter>
   );
+  const { rerender } = render(screenFor(trip));
+  /** 여행 정보가 바뀐 것처럼 다시 그린다 */
+  const showTrip = (shown: Trip) => rerender(screenFor(shown));
   const map = async () => {
     await waitFor(() => expect(loader.created()).not.toBeNull());
     // 지도를 만든 뒤 화면이 우클릭·끌기 처리를 붙일 때까지 이펙트를 다 돌린다.
     await act(() => Promise.resolve());
     return loader.created()!;
   };
-  return { api, doc, mine, theirs, map };
+  return { api, doc, mine, theirs, map, showTrip };
 }
 
 function firePointer(target: EventTarget, type: string, x: number, y: number) {
@@ -236,6 +249,165 @@ describe("여행 지도 화면", () => {
     expect(within(card).getByText("051-000-0000")).toBeTruthy();
   });
 
+  it("보고 있는 Day에 바로 넣는다. 후보 탭에서는 후보로만 넣는다", async () => {
+    const { doc, map } = setup({
+      routes: {
+        [searchUrl("gukje")]: {
+          status: 200,
+          body: { places: [market], isEnd: true },
+        },
+      },
+    });
+    await map();
+    await userEvent.click(screen.getByRole("tab", { name: "Day 2" }));
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "장소 검색" }),
+      "gukje",
+    );
+    const name = "국제시장 Day 2에 바로 넣기";
+    await screen.findByRole("button", { name });
+    await userEvent.click(screen.getByRole("tab", { name: /^후보/ }));
+    expect(screen.queryByRole("button", { name })).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "Day 2" }));
+    await userEvent.click(screen.getByRole("button", { name }));
+    const [pin] = readPins(doc);
+    expect(pin!.confirmed).toMatchObject({ by: "p-minji" });
+    expect(
+      within(screen.getByRole("list", { name: "Day 2 동선" })).getByText(
+        "국제시장",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("여행 지역에서 가까운 순서로 찾고, 핀에는 지역을 붙인 검색어만 남긴다. 지역을 고치면 새 지역으로 찾는다", async () => {
+    const near = (query: string, lat: number, lng: number) =>
+      `${searchUrl(query)}&lat=${lat}&lng=${lng}`;
+    const found = { status: 200, body: { places: [market], isEnd: true } };
+    const { api, doc, map, showTrip } = setup({
+      routes: {
+        [searchUrl("busan")]: found,
+        [searchUrl("jeju")]: {
+          status: 200,
+          body: {
+            places: [{ ...market, placeId: "j", lat: 33.4, lng: 126.5 }],
+            isEnd: true,
+          },
+        },
+        [near("gukje", 35.1, 129.03)]: found,
+        [near("olle", 33.4, 126.5)]: found,
+      },
+    });
+    await map();
+    const box = screen.getByRole("searchbox", { name: "장소 검색" });
+    await userEvent.type(box, "gukje");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "국제시장 추가" }),
+    );
+    expect(readPins(doc)).toMatchObject([
+      { kakao: { placeId: "k-market", query: "busan gukje" } },
+    ]);
+    expect(JSON.stringify(readPins(doc))).not.toContain("129.03");
+
+    showTrip({ ...trip, region: "jeju" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "olle");
+    await waitFor(() =>
+      expect(api.calls.at(-1)?.url).toBe(
+        near("olle", 33.4, 126.5).replace("GET ", ""),
+      ),
+    );
+  });
+
+  describe("카카오 핀이 많은 여행을 열 때", () => {
+    /**
+     * 직접 핀 20개와 카카오 핀 20개. 카카오 검색은 release를 부를 때까지 답하지 않는다.
+     * 한 자리에 모인 후보는 묶이므로(결정 0074) Day 없이 확정해 핀마다 그린다.
+     */
+    function openBigTrip() {
+      const doc = new Y.Doc();
+      const by = { participantId: "p-owner", origin: "remote" };
+      for (let i = 0; i < 20; i += 1) {
+        const dropped = createDroppedPin(
+          doc,
+          { position: { lat: 35.2, lng: 129.1 } },
+          by,
+        );
+        const kakao = createKakaoPin(
+          doc,
+          { placeId: `k${i}`, query: `place${i}` },
+          by,
+        );
+        confirmPin(doc, dropped, null, by);
+        confirmPin(doc, kakao, null, by);
+      }
+      const screen = setup({ doc });
+      const release: (() => void)[] = [];
+      vi.stubGlobal("fetch", (url: string) => {
+        const query = new URL(url, "http://x").searchParams.get("query") ?? "";
+        const placeId = query.replace("place", "k");
+        return new Promise<Response>((resolve) =>
+          release.push(() =>
+            resolve(
+              Response.json({ places: [{ ...market, placeId }], isEnd: true }),
+            ),
+          ),
+        );
+      });
+      const answerAll = async () => {
+        await waitFor(() => {
+          release.splice(0).forEach((answer) => answer());
+          expect(
+            document.querySelectorAll('[aria-label="국제시장"][data-pin-id]'),
+          ).toHaveLength(20);
+        });
+      };
+      return { ...screen, answerAll };
+    }
+
+    it("아는 자리로 먼저 맞추고, 다 찾으면 모두 보이게 다시 맞춘다", async () => {
+      const { map, answerAll } = openBigTrip();
+      const view = await map();
+      expect(view.fitBounds).toHaveBeenCalledTimes(1);
+      expect(view.fitBounds.mock.lastCall?.[0]).toHaveLength(20);
+
+      await answerAll();
+      await waitFor(() => expect(view.fitBounds).toHaveBeenCalledTimes(2));
+      expect(view.fitBounds.mock.lastCall?.[0]).toHaveLength(40);
+    });
+
+    it("그사이 지도를 움직였으면 다시 맞추지 않는다", async () => {
+      const { map, answerAll } = openBigTrip();
+      const view = await map();
+      act(() => view.moveTo({ lat: 35.25, lng: 129.2 }));
+      await answerAll();
+      expect(view.fitBounds).toHaveBeenCalledTimes(1);
+    });
+
+    it("핀을 끄는 중에 다 찾아도 지도를 옮기지 않아 놓은 자리가 그대로 써진다", async () => {
+      const { map, doc, answerAll } = openBigTrip();
+      const view = await map();
+      const pin = readPins(doc).find((p) => p.kind === "dropped")!;
+      const from = view.toPoint({ lat: 35.2, lng: 129.1 });
+      const button = pinElement(pin.id)!;
+      act(() => {
+        firePointer(button, "pointerdown", from.x, from.y);
+        firePointer(button, "pointermove", from.x + 50, from.y);
+      });
+      const expected = view.toLatLng({ x: from.x + 60, y: from.y });
+
+      await answerAll();
+      expect(view.fitBounds).toHaveBeenCalledTimes(1);
+      act(() => {
+        firePointer(button, "pointermove", from.x + 60, from.y);
+        firePointer(button, "pointerup", from.x + 60, from.y);
+      });
+      const moved = readPins(doc).find((p) => p.id === pin.id);
+      expect(moved?.kind === "dropped" && moved.position?.lng).toBeCloseTo(
+        expected.lng,
+      );
+    });
+  });
+
   it("남이 넣은 카카오 핀은 이 화면이 검색어로 다시 찾고, 못 찾으면 목록에만 둔다", async () => {
     const doc = new Y.Doc();
     const { api, map } = setup({
@@ -246,6 +418,11 @@ describe("여행 지도 화면", () => {
           body: { places: [market], isEnd: true },
         },
         [searchUrl("closed shop")]: {
+          status: 200,
+          body: { places: [], isEnd: true },
+        },
+        // "closed"를 지역으로 보고도 찾아 본다(결정 0040).
+        [searchUrl("closed")]: {
           status: 200,
           body: { places: [], isEnd: true },
         },
@@ -324,6 +501,59 @@ describe("여행 지도 화면", () => {
     expect(theirs.getStates().get(mine.clientID)?.selection).toBeNull();
   });
 
+  it("빈 여행이면 시작 안내를 띄우고, 핀이 생기면 닫는다 (W11)", async () => {
+    const { doc, map } = setup();
+    const view = await map();
+    const guide = screen.getByRole("region", { name: "시작 안내" });
+    expect(within(guide).getByText("첫 장소를 넣어 볼까요?")).toBeTruthy();
+    // 초대 링크를 볼 수 없는 사람에게는 친구 초대를 두지 않는다.
+    expect(
+      within(guide).queryByRole("button", { name: "친구 초대하기" }),
+    ).toBeNull();
+
+    await userEvent.click(
+      within(guide).getByRole("button", { name: "검색하기" }),
+    );
+    expect(document.activeElement).toBe(
+      screen.getByRole("searchbox", { name: "장소 검색" }),
+    );
+
+    // 검색하는 동안에는 안내가 미리보기 핀을 덮지 않게 숨긴다. 글을 지우면 다시 나온다.
+    await userEvent.keyboard("gukje");
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull(),
+    );
+    await userEvent.clear(screen.getByRole("searchbox", { name: "장소 검색" }));
+    expect(screen.getByRole("region", { name: "시작 안내" })).toBeTruthy();
+
+    act(() => view.fireContextMenu({ lat: 35.2, lng: 129.1 }));
+    expect(readPins(doc)).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull();
+  });
+
+  it("시작 안내의 붙여넣기는 붙여넣기 패널을 열고, 닫으면 다시 띄우지 않는다", async () => {
+    const { map } = setup();
+    await map();
+    const guide = screen.getByRole("region", { name: "시작 안내" });
+    await userEvent.click(
+      within(guide).getByRole("button", { name: "붙여넣기" }),
+    );
+    const paste = screen.getByRole("region", { name: "후보 모으기" });
+    expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull();
+
+    await userEvent.click(within(paste).getByRole("button", { name: "닫기" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "시작 안내 닫기" }),
+    );
+    expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull();
+  });
+
+  it("보기 권한이면 빈 여행에도 시작 안내가 없다", async () => {
+    const { map } = setup({ role: "VIEW" });
+    await map();
+    expect(screen.queryByRole("region", { name: "시작 안내" })).toBeNull();
+  });
+
   it("보기 권한이면 검색, 우클릭 핀, 되돌리기가 없다", async () => {
     const { doc, map } = setup({ role: "VIEW" });
     const view = await map();
@@ -375,6 +605,24 @@ describe("여행 지도 화면", () => {
     expect(onUnknownParticipant).toHaveBeenCalledTimes(1);
   });
 
+  it("Day와 후보 탭은 화살표와 Home, End로 옮기고 Tab은 고른 탭에만 멈춘다", async () => {
+    setup();
+    const tab = (name: RegExp) => screen.getByRole("tab", { name });
+    await userEvent.click(tab(/^Day 1$/));
+    await userEvent.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(tab(/^Day 2$/));
+    expect(tab(/^Day 2$/).getAttribute("aria-selected")).toBe("true");
+    expect(tab(/^Day 2$/).tabIndex).toBe(0);
+    expect(tab(/^Day 1$/).tabIndex).toBe(-1);
+
+    await userEvent.keyboard("{End}");
+    expect(document.activeElement).toBe(tab(/^후보/));
+    await userEvent.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(tab(/^전체$/));
+    await userEvent.keyboard("{ArrowLeft}{Home}");
+    expect(tab(/^전체$/).getAttribute("aria-selected")).toBe("true");
+  });
+
   it("보기 권한이어도 Esc로 카드를 닫는다", async () => {
     const { doc, map } = setup({ role: "VIEW" });
     await map();
@@ -389,7 +637,7 @@ describe("여행 지도 화면", () => {
     await userEvent.click(
       within(screen.getByRole("list", { name: "후보 목록" })).getByRole(
         "button",
-        { name: /gukje/ },
+        { name: /^gukje(?!.*다시 찾기)/ },
       ),
     );
     expect(screen.getByRole("button", { name: "닫기" })).toBeTruthy();
@@ -539,7 +787,7 @@ describe("여행 지도 화면", () => {
     const [pin] = readPins(doc);
     const other = createTripUndo(doc);
     act(() => {
-      deletePin(doc, pin!.id, other.origin);
+      deletePin(doc, pin!.id, { participantId: "u1", origin: other.origin });
     });
     expect(screen.queryByLabelText("이름")).toBeNull();
     act(() => {
@@ -649,6 +897,163 @@ describe("투표와 확정 (F-12)", () => {
     ).toBeTruthy();
   });
 
+  it("핀 카드를 열면 카드가 초점을 받고, 닫으면 누른 줄로 돌아간다", async () => {
+    const { doc, map } = setup();
+    await map();
+    addPin(doc, "국제시장", 1);
+    await openFromCandidates(/국제시장/);
+    expect(document.activeElement).toBe(
+      screen.getByRole("group", { name: "핀 카드" }),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "닫기" }));
+    await act(() => Promise.resolve());
+    expect(document.activeElement).toBe(
+      within(screen.getByRole("list", { name: "후보 목록" })).getAllByRole(
+        "button",
+        { name: /국제시장/ },
+      )[0],
+    );
+  });
+
+  it("연 줄이 사라졌으면 닫을 때 여행 카드가 초점을 받는다", async () => {
+    const { doc, map } = setup();
+    await map();
+    addPin(doc, "국제시장", 1);
+    await openFromCandidates(/국제시장/);
+    await userEvent.click(screen.getByRole("button", { name: "장소 지우기" }));
+    await act(() => Promise.resolve());
+    expect(readPins(doc)).toHaveLength(0);
+    expect(document.activeElement).toBe(document.querySelector(".trip-card"));
+  });
+
+  it("다른 곳에 글을 쓰는 동안 남이 핀을 지워 카드가 닫혀도 초점을 뺏지 않는다", async () => {
+    const { doc, map } = setup();
+    await map();
+    const id = addPin(doc, "국제시장", 1);
+    await openFromCandidates(/국제시장/);
+    const search = screen.getByRole("searchbox", { name: "장소 검색" });
+    act(() => search.focus());
+    act(() => {
+      deletePin(doc, id, { participantId: "u1", origin: "remote" });
+    });
+    await act(() => Promise.resolve());
+    expect(screen.queryByRole("group", { name: "핀 카드" })).toBeNull();
+    expect(document.activeElement).toBe(search);
+  });
+
+  it("확정과 지우기 확인은 바뀐 칸으로 초점을 넘긴다", async () => {
+    const { doc, map } = setup();
+    await map();
+    const id = addPin(doc, "감천문화마을", 1);
+    act(() => {
+      vote(doc, id, "p-owner", "remote");
+    });
+    await openFromCandidates(/감천문화마을/);
+    const card = screen.getByRole("region", { name: "감천문화마을" });
+    const press = (name: string | RegExp) =>
+      userEvent.click(within(card).getByRole("button", { name }));
+
+    await press("장소 지우기");
+    expect(document.activeElement).toBe(
+      within(card).getByRole("alertdialog", { name: "장소 지우기" }),
+    );
+    await press("취소");
+    expect(document.activeElement).toBe(
+      within(card).getByRole("button", { name: "장소 지우기" }),
+    );
+
+    await press("확정");
+    expect(document.activeElement).toBe(
+      within(card).getByRole("group", { name: "확정할 Day" }),
+    );
+    await press("취소");
+    expect(document.activeElement).toBe(
+      within(card).getByRole("button", { name: "확정" }),
+    );
+    await press("확정");
+    await press(/^Day 2 · /);
+    expect(document.activeElement).toBe(
+      within(card).getByRole("group", { name: "일정" }),
+    );
+    await press(/^날짜/);
+    await press("확정 되돌리기");
+    expect(document.activeElement).toBe(
+      within(card).getByRole("button", { name: "확정" }),
+    );
+  });
+
+  it("핀 카드는 자주 하는 일을 위에, 장소 정보와 지우기를 아래에 둔다", async () => {
+    const { doc, map } = setup();
+    await map();
+    const id = addPin(doc, "감천문화마을", 1);
+    act(() => {
+      setPinCategory(doc, id, "sight", "remote");
+    });
+    await openFromCandidates(/감천문화마을/);
+
+    const card = screen.getByRole("region", { name: "감천문화마을" });
+    expect(within(card).getByText("관광 · 후보")).toBeTruthy();
+    // 이름과 카테고리는 누를 때만 고치는 칸이 나온다.
+    expect(within(card).queryByLabelText("이름")).toBeNull();
+    await userEvent.click(
+      within(card).getByRole("button", { name: "장소 정보 고치기" }),
+    );
+    const order = [
+      within(card).getByRole("button", { name: "투표" }),
+      within(card).getByRole("button", { name: "확정" }),
+      within(card).getByLabelText("한 줄 메모"),
+      within(card).getByLabelText("댓글 쓰기"),
+      within(card).getByLabelText("이름"),
+      within(card).getByRole("button", { name: "관광" }),
+      within(card).getByRole("button", { name: "장소 지우기" }),
+    ];
+    for (const [index, element] of order.slice(1).entries()) {
+      expect(
+        order[index]!.compareDocumentPosition(element) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("이름이 없는 핀은 이름과 카테고리 칸이 맨 위다. 적어도 카드가 열려 있는 동안 자리를 지킨다", async () => {
+    const { doc, map } = setup();
+    await map();
+    addPin(doc, "", 1);
+    await openFromCandidates(/이름 없는 장소/);
+
+    const panel = screen.getByRole("group", { name: "핀 카드" });
+    const name = within(panel).getByLabelText("이름");
+    const first = () =>
+      name.compareDocumentPosition(
+        within(panel).getByRole("button", { name: "투표" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(first()).toBeTruthy();
+    await userEvent.type(name, "골목 떡볶이{Enter}");
+    await userEvent.click(within(panel).getByRole("button", { name: "맛집" }));
+    expect(readPins(doc)[0]).toMatchObject({
+      name: "골목 떡볶이",
+      category: "food",
+    });
+    expect(first()).toBeTruthy();
+    expect(name.isConnected).toBe(true);
+  });
+
+  it("보기 권한의 핀 카드에는 꺼진 칸이 없다", async () => {
+    const { doc, map } = setup({ role: "VIEW" });
+    await map();
+    const id = addPin(doc, "감천문화마을", 1);
+    act(() => {
+      setPinMemo(doc, id, "아침 일찍 가기", "remote");
+    });
+    await openFromCandidates(/감천문화마을/);
+
+    const card = screen.getByRole("region", { name: "감천문화마을" });
+    expect(within(card).queryAllByRole("textbox")).toHaveLength(0);
+    expect(within(card).queryByRole("group", { name: "카테고리" })).toBeNull();
+    expect(within(card).getByText("아침 일찍 가기")).toBeTruthy();
+  });
+
   it("확정할 때 Day를 고르면 그 Day 탭에 나오고 후보에서 빠진다. 되돌리면 다시 후보다", async () => {
     const { doc, map } = setup();
     await map();
@@ -663,7 +1068,8 @@ describe("투표와 확정 (F-12)", () => {
 
     expect(readPins(doc)[0]?.confirmed?.by).toBe("p-minji");
     expect(tripMaps(doc).stops.get(id)).toMatchObject({ day: 2 });
-    expect(within(card).getByText("확정한 장소예요")).toBeTruthy();
+    const date = within(card).getByRole("button", { name: /^날짜\s*Day 2/ });
+    expect(within(card).queryByText(/확정했어요/)).toBeNull();
     expect(screen.getByRole("tab", { name: "후보 0" })).toBeTruthy();
 
     await userEvent.click(screen.getByRole("tab", { name: "Day 2" }));
@@ -673,6 +1079,8 @@ describe("투표와 확정 (F-12)", () => {
       ),
     ).toBeTruthy();
 
+    await userEvent.click(date);
+    expect(within(card).getByText(/확정했어요/)).toBeTruthy();
     await userEvent.click(
       within(card).getByRole("button", { name: "확정 되돌리기" }),
     );
@@ -755,6 +1163,9 @@ describe("투표와 확정 (F-12)", () => {
     ).toBeNull();
     expect(screen.queryByRole("button", { name: "확정" })).toBeNull();
     expect(
+      screen.getByText("보기 전용이라 투표와 확정은 할 수 없어요."),
+    ).toBeTruthy();
+    expect(
       screen.getAllByRole("img", { name: "투표한 사람: 진수" }),
     ).toHaveLength(2);
   });
@@ -800,7 +1211,10 @@ describe("붙여넣기로 후보 모으기(F-11)", () => {
   });
 
   async function openPaste() {
-    await userEvent.click(screen.getByRole("button", { name: "붙여넣기" }));
+    const toolbar = screen.getByRole("toolbar", { name: "편집" });
+    await userEvent.click(
+      within(toolbar).getByRole("button", { name: "붙여넣기" }),
+    );
     return screen.getByRole("region", { name: "후보 모으기" });
   }
 
@@ -929,10 +1343,8 @@ describe("붙여넣기로 후보 모으기(F-11)", () => {
     );
 
     expect(await within(panel).findByText("이미 있어요.")).toBeTruthy();
-    expect(within(panel).getByRole<HTMLInputElement>("checkbox").disabled).toBe(
-      true,
-    );
-    await userEvent.click(within(panel).getByRole("button", { name: "보기" }));
+    expect(within(panel).queryByRole("checkbox")).toBeNull();
+    await userEvent.click(within(panel).getByRole("button", { name: /보기$/ }));
     expect(screen.getByRole("region", { name: /국제시장/ })).toBeTruthy();
     expect(readPins(doc).map((p) => p.id)).toEqual([existing]);
   });
@@ -962,7 +1374,7 @@ describe("붙여넣기로 후보 모으기(F-11)", () => {
     await within(panel).findByText(/찾은 장소가 없어요/);
 
     await userEvent.click(
-      within(panel).getByRole("button", { name: "지도에서 직접 찍기" }),
+      within(panel).getByRole("button", { name: /지도에서 직접 찍기$/ }),
     );
     // 찍는 동안의 우클릭은 바로 핀을 만들지 않고 이 줄의 자리가 된다.
     act(() => view.fireContextMenu({ lat: 35.2, lng: 129.1 }));
@@ -981,6 +1393,62 @@ describe("붙여넣기로 후보 모으기(F-11)", () => {
         position: { lat: 35.2, lng: 129.1 },
       },
     ]);
+  });
+
+  it("다 넣은 결과는 다시 열면 입력칸부터, 남은 줄이 있으면 그 결과를 보여 준다", async () => {
+    const { map } = setup({
+      routes: {
+        [previewRoute]: {
+          status: 200,
+          body: { candidates: [blog, nameLine("jagalchi")] },
+        },
+        [searchUrl("gukje market")]: {
+          status: 200,
+          body: { places: [market], isEnd: true },
+        },
+        [searchUrl("jagalchi")]: {
+          status: 200,
+          body: { places: [], isEnd: true },
+        },
+      },
+    });
+    const view = await map();
+    const paste = async () => {
+      const panel = await openPaste();
+      await userEvent.type(
+        within(panel).getByLabelText(/한 줄에 하나씩/),
+        "jagalchi",
+      );
+      await userEvent.click(
+        within(panel).getByRole("button", { name: "확인하기" }),
+      );
+      return panel;
+    };
+    const close = (panel: HTMLElement) =>
+      userEvent.click(within(panel).getByRole("button", { name: "닫기" }));
+
+    let panel = await paste();
+    await within(panel).findByText(/찾은 장소가 없어요/);
+    await userEvent.click(
+      await within(panel).findByRole("button", { name: "1곳을 후보에 추가" }),
+    );
+    await close(panel);
+    panel = await openPaste();
+    expect(within(panel).getByText(/찾은 장소가 없어요/)).toBeTruthy();
+
+    await userEvent.click(
+      within(panel).getByRole("button", { name: /지도에서 직접 찍기$/ }),
+    );
+    act(() => view.fireContextMenu({ lat: 35.2, lng: 129.1 }));
+    await userEvent.click(
+      within(panel).getByRole("button", { name: "1곳을 후보에 추가" }),
+    );
+    // 넣은 직후에는 결과를 그대로 보여 준다.
+    expect(within(panel).getByText("1곳을 넣었어요.")).toBeTruthy();
+    await close(panel);
+    panel = await openPaste();
+    expect(within(panel).getByLabelText(/한 줄에 하나씩/)).toBeTruthy();
+    expect(within(panel).queryByText("1곳을 넣었어요.")).toBeNull();
   });
 
   it("20개나 10,000자를 넘으면 보내지 않는다", async () => {
@@ -1051,12 +1519,11 @@ describe("날짜별 동선 (F-07)", () => {
     addStop(doc, "범일", FAR_NORTH, 1, 3);
     addStop(doc, "해운대", NORTH, 2, 4);
 
+    await userEvent.click(screen.getByRole("tab", { name: "Day 1" }));
     const list = dayList(1);
     expect(within(list).getByText("직선 1.1km")).toBeTruthy();
     expect(within(list).getByText("직선 2.2km")).toBeTruthy();
-    expect(
-      screen.getByText("직선 거리 합 3.3km · 끌어서 순서를 바꿔요"),
-    ).toBeTruthy();
+    expect(screen.getByText("직선 거리 합 3.3km")).toBeTruthy();
 
     // Day 1을 고른 상태다. Day 1 선은 진하게, Day 2는 점이 하나라 긋지 않는다.
     expect(fake.lines()).toEqual([
@@ -1065,16 +1532,47 @@ describe("날짜별 동선 (F-07)", () => {
         style: { color: "#2563EB", width: 4, opacity: 1 },
       },
     ]);
-    // 다른 Day의 동선 핀은 흐리게 그린다.
+    // 다른 Day의 선과 핀은 그리지 않고, 고른 Day가 보이게 지도를 맞춘다(결정 0071).
+    expect(fake.fitBounds.mock.lastCall?.[0]).toHaveLength(3);
     await userEvent.click(screen.getByRole("tab", { name: "Day 2" }));
-    expect(fake.lines()[0]?.style).toEqual({
-      color: "#2563EB",
-      width: 3,
-      opacity: 0.3,
-    });
+    expect(fake.lines()).toEqual([]);
     const ids = readPins(doc).map((p) => p.id);
-    expect(pinElement(ids[0]!)?.className).toContain("map-pin--dimmed");
-    expect(pinElement(ids[3]!)?.className).not.toContain("map-pin--dimmed");
+    expect(ids.map((id) => pinElement(id) !== null)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+    expect(fake.fitBounds.mock.lastCall?.[0]).toEqual([NORTH]);
+
+    await userEvent.click(screen.getByRole("tab", { name: "전체" }));
+    expect(ids.every((id) => pinElement(id) !== null)).toBe(true);
+    expect(fake.fitBounds.mock.lastCall?.[0]).toHaveLength(4);
+  });
+
+  it("끄는 중에 남이 다른 Day로 옮겨도 핀이 남고 놓은 자리가 써진다", async () => {
+    const { doc, map } = setup();
+    const fake = await map();
+    const id = addStop(doc, "초량", NORTH, 1, 1);
+    addStop(doc, "부산역", BUSAN, 1, 2);
+    await userEvent.click(screen.getByRole("tab", { name: "Day 1" }));
+    const from = fake.toPoint(NORTH);
+    const button = pinElement(id)!;
+    pointer(button, "pointerdown", from.x, from.y);
+    pointer(button, "pointermove", from.x + 50, from.y);
+    act(() => {
+      setPinDay(doc, id, 2, "remote");
+    });
+    const expected = fake.toLatLng({ x: from.x + 60, y: from.y });
+    pointer(button, "pointermove", from.x + 60, from.y);
+    pointer(button, "pointerup", from.x + 60, from.y);
+    const moved = readPins(doc).find((p) => p.id === id);
+    expect(moved?.kind === "dropped" && moved.position?.lng).toBeCloseTo(
+      expected.lng,
+    );
+    expect(tripMaps(doc).stops.get(id)).toMatchObject({ day: 2 });
+    // 손을 떼면 Day 1의 지도에서 사라진다.
+    expect(pinElement(id)).toBeNull();
   });
 
   it("손잡이에서 화살표를 누르면 한 칸 옮기고, 포커스를 지키고, 되돌리기 한 번에 돌아간다", async () => {
@@ -1174,6 +1672,7 @@ describe("날짜별 동선 (F-07)", () => {
     await map();
     addStop(doc, "부산역", BUSAN, 1, 1);
     const moving = addStop(doc, "초량", NORTH, 1, 2);
+    await userEvent.click(screen.getByRole("tab", { name: "Day 1" }));
     const day2 = screen.getByRole("tab", { name: "Day 2" });
     document.elementFromPoint = vi.fn(() => day2);
     const grip = screen.getByRole("button", { name: "초량 순서 바꾸기" });
@@ -1209,10 +1708,361 @@ describe("날짜별 동선 (F-07)", () => {
     await map();
     addStop(doc, "부산역", BUSAN, 1, 1);
     addStop(doc, "초량", NORTH, 1, 2);
+    await userEvent.click(screen.getByRole("tab", { name: "Day 1" }));
 
     expect(
       within(dayList(1)).queryAllByRole("button", { name: /순서 바꾸기$/ }),
     ).toHaveLength(0);
     expect(screen.getByText("직선 거리 합 1.1km")).toBeTruthy();
+  });
+});
+
+describe("여행 설정의 기본 정보 고치기 (결정 0033, 0036)", () => {
+  it("편집 권한이면 설정에서 고치고, 줄이는 기간 밖의 장소를 알린다", async () => {
+    const user = userEvent.setup();
+    const doc = new Y.Doc();
+    const id = createDroppedPin(
+      doc,
+      { position: { lat: 35.2, lng: 129.1 }, name: "해운대" },
+      { participantId: "p-owner", origin: "remote" },
+    );
+    confirmPin(doc, id, 3, { participantId: "p-owner", origin: "remote" });
+    const onSaveTrip = vi.fn(() => Promise.resolve());
+    setup({ doc, onSaveTrip });
+
+    expect(
+      screen.getByRole("link", { name: "내 여행" }).getAttribute("href"),
+    ).toBe("/");
+    await user.click(screen.getByRole("button", { name: "설정" }));
+    const form = screen.getByRole("form", { name: "기본" });
+    expect(within(form).getByLabelText<HTMLInputElement>("제목").value).toBe(
+      "부산 2박 3일",
+    );
+
+    const end = within(form).getByLabelText("끝 날짜");
+    await user.clear(end);
+    await user.type(end, "2026-03-15");
+    expect(
+      within(form).getByText(
+        "Day 3의 장소 1곳이 기간 밖으로 나가요. 후보 탭의 'Day를 정하지 않은 확정 장소'에 보여요.",
+      ),
+    ).toBeTruthy();
+
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    expect(onSaveTrip).toHaveBeenCalledWith({
+      title: "부산 2박 3일",
+      startDate: "2026-03-14",
+      endDate: "2026-03-15",
+      region: "busan",
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("form", { name: "기본" })).toBeNull(),
+    );
+  });
+
+  it("설정을 연 뒤 남이 바꾼 칸은 되돌리지 않고 내가 고친 칸만 보낸다", async () => {
+    const user = userEvent.setup();
+    const onSaveTrip = vi.fn(() => Promise.resolve());
+    const { showTrip } = setup({ onSaveTrip });
+    await user.click(screen.getByRole("button", { name: "설정" }));
+    showTrip({ ...trip, title: "부산 여행" });
+    const form = screen.getByRole("form", { name: "기본" });
+    expect(
+      within(form).getByText(/설정을 연 뒤 다른 사람이 여행 정보를 바꿨어요/),
+    ).toBeTruthy();
+    const region = within(form).getByLabelText("지역");
+    await user.clear(region);
+    await user.type(region, "해운대");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    expect(onSaveTrip).toHaveBeenCalledWith({
+      title: "부산 여행",
+      startDate: "2026-03-14",
+      endDate: "2026-03-16",
+      region: "해운대",
+    });
+  });
+
+  it("기간을 줄이면 기간 밖 Day의 장소가 Day를 정하지 않은 확정 장소로 가고, 늘리면 돌아온다", async () => {
+    const user = userEvent.setup();
+    const doc = new Y.Doc();
+    const id = createDroppedPin(
+      doc,
+      { position: { lat: 35.2, lng: 129.1 }, name: "해운대" },
+      { participantId: "p-owner", origin: "remote" },
+    );
+    confirmPin(doc, id, 3, { participantId: "p-owner", origin: "remote" });
+    const { showTrip } = setup({ doc });
+    await user.click(screen.getByRole("tab", { name: "Day 3" }));
+    expect(
+      screen.getByRole("list", { name: "Day 3 동선" }).textContent,
+    ).toContain("해운대");
+
+    showTrip({ ...trip, endDate: "2026-03-15" });
+    // 고른 Day 3이 없어지면 마지막 Day를 보여 준다.
+    expect(
+      screen.getByRole("tab", { name: "Day 2" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    await user.click(screen.getByRole("tab", { name: /^후보/ }));
+    expect(
+      screen.getByRole("list", { name: "Day를 정하지 않은 확정 장소" })
+        .textContent,
+    ).toContain("해운대");
+
+    showTrip(trip);
+    await user.click(screen.getByRole("tab", { name: "Day 3" }));
+    expect(
+      screen.getByRole("list", { name: "Day 3 동선" }).textContent,
+    ).toContain("해운대");
+  });
+
+  it("저장이 실패하면 폼에 안내하고 닫지 않는다", async () => {
+    const user = userEvent.setup();
+    const onSaveTrip = vi.fn(() =>
+      Promise.reject(new ApiError(403, "FORBIDDEN", null)),
+    );
+    setup({ onSaveTrip });
+    await user.click(screen.getByRole("button", { name: "설정" }));
+    await user.click(screen.getByRole("button", { name: "저장" }));
+    expect(
+      await screen.findByText("보기 권한으로는 여행 정보를 고칠 수 없어요."),
+    ).toBeTruthy();
+    expect(screen.getByRole("form", { name: "기본" })).toBeTruthy();
+  });
+
+  it("보기 권한이면 설정 단추가 없다", () => {
+    setup({ role: "VIEW", onSaveTrip: () => Promise.resolve() });
+    expect(screen.queryByRole("button", { name: "설정" })).toBeNull();
+  });
+});
+
+describe("구간 이동 시간", () => {
+  // 위도 0.01도는 약 1.1km다. 두 자리 사이의 위도 차이로 시간을 정한다(0.01도마다 10분).
+  const at = (n: number) => ({ lat: 35 + n / 100, lng: 129 });
+  type Point = ReturnType<typeof at>;
+  const url = (mode: "walk" | "transit", from: Point, to: Point) =>
+    `GET /api/places/travel-time?${new URLSearchParams({
+      mode,
+      fromLat: String(from.lat),
+      fromLng: String(from.lng),
+      toLat: String(to.lat),
+      toLng: String(to.lng),
+    })}`;
+  const reply = (seconds: number | null) => ({
+    status: 200,
+    body: {
+      status: seconds === null ? "NO_ROUTE" : "OK",
+      seconds,
+      meters: seconds === null ? null : 100,
+      transfers: null,
+    },
+  });
+  const routesFor = (count: number) => {
+    const routes: Record<string, FakeReply> = {};
+    for (let from = 0; from < count; from++) {
+      for (let to = 0; to < count; to++) {
+        if (from !== to) {
+          const seconds = Math.abs(from - to) * 600;
+          routes[url("transit", at(from), at(to))] = reply(seconds);
+          routes[url("walk", at(from), at(to))] = reply(seconds * 2);
+        }
+      }
+    }
+    return routes;
+  };
+
+  function addStop(doc: Y.Doc, name: string, n: number, day = 1): string {
+    let id = "";
+    act(() => {
+      const ctx = { participantId: "p-owner", origin: "remote", now: () => n };
+      id = createDroppedPin(doc, { position: at(n), name }, ctx);
+      confirmPin(doc, id, day, ctx);
+    });
+    return id;
+  }
+
+  async function openTrip(
+    routes: Record<string, FakeReply> = routesFor(4),
+    role: "EDIT" | "VIEW" = "EDIT",
+  ) {
+    const { api, doc, map } = setup({ routes, role });
+    await map();
+    const ids = ["가", "나", "다", "라"].map((name, n) =>
+      addStop(doc, name, n),
+    );
+    await userEvent.click(screen.getByRole("tab", { name: "Day 1" }));
+    const asked = () =>
+      api.calls
+        .map((call) => `${call.method} ${call.url}`)
+        .filter((call) => call.includes("travel-time"));
+    const gaps = () =>
+      [...document.querySelectorAll(".trip-card .route-gap")].map(
+        (gap) => gap.textContent,
+      );
+    return { doc, ids, asked, gaps };
+  }
+  const showAll = () =>
+    screen.queryByRole("button", { name: "이동 시간 보기" });
+
+  it("누르기 전에는 부르지 않고 화면 글도 그대로다", async () => {
+    const { asked, gaps } = await openTrip();
+    expect(gaps()).toEqual(["직선 1.1km", "직선 1.1km", "직선 1.1km"]);
+    await userEvent.click(screen.getByRole("button", { name: "걷기" }));
+    await userEvent.click(screen.getByRole("button", { name: "대중교통" }));
+    expect(asked()).toEqual([]);
+    expect(screen.queryByText("이동 시간: 카카오맵")).toBeNull();
+  });
+
+  it("누르면 이 Day의 구간만 부르고, 구간 시간과 합, 출처를 적는다. 문서는 그대로다", async () => {
+    const { doc, asked, gaps } = await openTrip();
+    addStop(doc, "내일 1", 0, 2);
+    addStop(doc, "내일 2", 2, 2);
+    const updates = vi.fn();
+    doc.on("update", updates);
+
+    await userEvent.click(showAll()!);
+    await screen.findByText(/이동 약 30분/);
+    expect(gaps()).toEqual([
+      "직선 1.1km · 대중교통 10분",
+      "직선 1.1km · 대중교통 10분",
+      "직선 1.1km · 대중교통 10분",
+    ]);
+    expect(screen.getByText("직선 거리 합 3.3km · 이동 약 30분")).toBeTruthy();
+    expect(screen.getByText("이동 시간: 카카오맵")).toBeTruthy();
+    expect(showAll()).toBeNull();
+    expect(asked()).toEqual([
+      url("transit", at(0), at(1)),
+      url("transit", at(1), at(2)),
+      url("transit", at(2), at(3)),
+    ]);
+    expect(updates).not.toHaveBeenCalled();
+
+    // 걷기로 바꾸면 다시 눌러야 부른다.
+    await userEvent.click(screen.getByRole("button", { name: "걷기" }));
+    expect(gaps()[0]).toBe("직선 1.1km");
+    expect(asked()).toHaveLength(3);
+    await userEvent.click(showAll()!);
+    await screen.findByText(/이동 약 1시간/);
+    // 이미 본 종류로 돌아오면 부르지 않고 보여 준다.
+    await userEvent.click(screen.getByRole("button", { name: "대중교통" }));
+    expect(gaps()[0]).toBe("직선 1.1km · 대중교통 10분");
+    expect(asked()).toHaveLength(6);
+  });
+
+  it("남이 순서를 바꾸면 바뀐 구간만 단추로 돌아가고 저절로 부르지 않는다", async () => {
+    const { doc, ids, asked, gaps } = await openTrip();
+    await userEvent.click(showAll()!);
+    await screen.findByText(/이동 약 30분/);
+
+    // 가 나 다 라 → 가 나 라 다
+    act(() => {
+      moveStop(doc, ids[2]!, 1, ids[3]!, null, "remote");
+    });
+    expect(gaps()).toEqual([
+      "직선 1.1km · 대중교통 10분",
+      "직선 2.2km · 이동 시간 보기",
+      "직선 1.1km · 이동 시간 보기",
+    ]);
+    expect(screen.queryByText(/이동 약/)).toBeNull();
+    expect(asked()).toHaveLength(3);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "라까지 이동 시간 보기" }),
+    );
+    await screen.findByText("직선 2.2km · 대중교통 20분");
+    expect(asked().slice(3)).toEqual([url("transit", at(1), at(3))]);
+
+    // 원래대로 돌리면 이미 아는 값을 쓴다.
+    act(() => {
+      moveStop(doc, ids[2]!, 1, ids[1]!, ids[3]!, "remote");
+    });
+    expect(screen.getByText(/이동 약 30분/)).toBeTruthy();
+    expect(asked()).toHaveLength(4);
+  });
+
+  it("경로가 없는 구간은 그렇게 적고 하루 합을 적지 않는다", async () => {
+    const { gaps } = await openTrip({
+      ...routesFor(4),
+      [url("transit", at(1), at(2))]: reply(null),
+    });
+    await userEvent.click(showAll()!);
+    await waitFor(() =>
+      expect(gaps()).toEqual([
+        "직선 1.1km · 대중교통 10분",
+        "직선 1.1km · 대중교통 경로 없음",
+        "직선 1.1km · 대중교통 10분",
+      ]),
+    );
+    expect(screen.queryByText(/이동 약/)).toBeNull();
+    expect(showAll()).toBeNull();
+  });
+
+  it("실패한 구간만 다시 부른다", async () => {
+    let broken = true;
+    const { asked } = await openTrip({
+      ...routesFor(4),
+      [url("transit", at(1), at(2))]: () =>
+        broken
+          ? {
+              status: 502,
+              body: { status: 502, code: "KAKAO_UNAVAILABLE", title: "" },
+            }
+          : reply(600),
+    });
+    await userEvent.click(showAll()!);
+    const retry = await screen.findByRole("button", {
+      name: "다까지 이동 시간 다시 보기",
+    });
+    expect(asked()).toHaveLength(3);
+    broken = false;
+    await userEvent.click(retry);
+    expect(await screen.findByText(/이동 약 30분/)).toBeTruthy();
+    expect(asked()).toHaveLength(4);
+  });
+
+  it("하루 한도를 다 썼으면 알리고, 걷기는 따로 볼 수 있다", async () => {
+    const full = {
+      status: 429,
+      body: { status: 429, code: "ROUTE_QUOTA_EXCEEDED", title: "" },
+    };
+    const { gaps } = await openTrip({
+      ...routesFor(4),
+      [url("transit", at(0), at(1))]: full,
+      [url("transit", at(1), at(2))]: full,
+      [url("transit", at(2), at(3))]: full,
+    });
+    await userEvent.click(showAll()!);
+    expect(
+      await screen.findByText(
+        "오늘은 이동 시간을 더 볼 수 없어요. 내일 다시 볼 수 있어요.",
+      ),
+    ).toBeTruthy();
+    expect(gaps()).toEqual(["직선 1.1km", "직선 1.1km", "직선 1.1km"]);
+    await userEvent.click(screen.getByRole("button", { name: "걷기" }));
+    expect(screen.queryByText(/오늘은 이동 시간을/)).toBeNull();
+    await userEvent.click(showAll()!);
+    expect(await screen.findByText(/이동 약 1시간/)).toBeTruthy();
+  });
+
+  it("보기 권한도 볼 수 있다", async () => {
+    await openTrip(routesFor(4), "VIEW");
+    await userEvent.click(showAll()!);
+    expect(
+      await screen.findByText("직선 거리 합 3.3km · 이동 약 30분"),
+    ).toBeTruthy();
+  });
+
+  it("장소가 하나뿐인 Day에는 단추가 없고, 보드에는 직선 거리만 있다", async () => {
+    const { doc } = await openTrip();
+    addStop(doc, "혼자", 0, 2);
+    await userEvent.click(showAll()!);
+    await screen.findByText(/이동 약 30분/);
+    await userEvent.click(screen.getByRole("tab", { name: "Day 2" }));
+    expect(showAll()).toBeNull();
+    expect(screen.queryByRole("group", { name: "이동 방법" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: /보드 보기/ }));
+    const board = screen.getByRole("region", { name: "보드" });
+    expect(within(board).queryByText(/대중교통|이동/)).toBeNull();
+    expect(within(board).getAllByText(/직선/).length).toBeGreaterThan(0);
   });
 });

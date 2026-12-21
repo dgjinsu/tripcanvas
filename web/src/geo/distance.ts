@@ -1,4 +1,4 @@
-// 직선 거리. MVP는 이동 시간 없이 직선 거리만 보여 준다(docs/product.md의 범위).
+// 직선 거리. 이동 시간은 여기서 어림하지 않고 API 서버에 물어본다(trip/travelTime.ts).
 // React, 카카오, Yjs를 가져오지 않는다.
 import type { LatLng } from "./latLng";
 

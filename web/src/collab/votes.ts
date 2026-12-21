@@ -89,7 +89,7 @@ export function readPinVoters(doc: Y.Doc, pinId: string): Voter[] {
 }
 
 /**
- * 투표한다. 이미 투표했으면 아무것도 쓰지 않는다. 핀이 없으면 false다.
+ * 투표한다. 이미 투표했으면 아무것도 쓰지 않는다. 핀이 없거나 자리면 false다. 자리는 후보 장소에 투표한다.
  * 다시 누르면 취소하는 것은 화면이 정한다. 화면은 지금 표를 보고 vote나 unvote를 부른다.
  */
 export function vote(
@@ -100,7 +100,8 @@ export function vote(
   now: () => number = Date.now,
 ): boolean {
   checkIds(pinId, participantId);
-  if (readPin(doc, pinId) === null) {
+  const pin = readPin(doc, pinId);
+  if (pin === null || pin.slot) {
     return false;
   }
   const votes = tripMaps(doc).votes;

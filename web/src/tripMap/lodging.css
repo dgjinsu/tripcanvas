@@ -1,11 +1,12 @@
 /* 숙소 비교(F-13). 오른쪽 패널을 780 안팎으로 연다(design-rules.md의 '데스크톱 배치'). */
 
 .trip-panel.lodging-wide {
-  width: 780px;
-  /* 왼쪽 여행 카드(300)와 겹치지 않게 줄인다 */
-  max-width: calc(100% - 348px);
-  /* 아래 가운데 툴바를 가리지 않는다 */
-  max-height: calc(100% - 152px);
+  /* 반경 안 장소 수 칸(결정 0080)만큼 780에서 조금 넓힌다. 이름 칸은 그 전과 같은 너비다 */
+  width: 820px;
+  /* 왼쪽 일정 패널이나 카드와 겹치지 않게 줄인다 */
+  max-width: calc(100% - var(--card-edge) - 16px);
+  /* 표의 칸 너비와 카드 배치는 창이 아니라 패널 너비를 따른다 */
+  container: lodging / inline-size;
 }
 
 .lodging-panel {
@@ -18,6 +19,22 @@
   margin: 0;
   font-size: 15px;
   font-weight: 700;
+}
+
+/* 후보가 없을 때 무엇을 하면 되는지 */
+.lodging-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 16px;
+  border-radius: 10px;
+  background: var(--bg);
+  text-align: center;
+}
+
+.lodging-empty .btn {
+  margin: 4px 0;
 }
 
 .lodging-tools {
@@ -52,16 +69,25 @@
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
 }
 
-.lodging-tools .btn[aria-pressed="true"] {
+/* 숙소 반경 원(결정 0080). 켜기, 걸음, 그릴 숙소 */
+.lodging-radius {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lodging-tools .btn[aria-pressed="true"],
+.lodging-radius .btn[aria-pressed="true"] {
   border-color: #1a1d23;
   background: #1a1d23;
   color: #fff;
 }
 
 .lodging-nights {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -70,7 +96,9 @@
 
 .lodging-nights li {
   display: flex;
-  gap: 6px;
+  flex-direction: column;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .lodging-pick {
@@ -84,6 +112,8 @@
 }
 
 .lodging-pick > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -96,6 +126,8 @@
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
+  /* 초점이 옮겨 와 화면이 밀릴 때 위아래로 남기는 자리 */
+  scroll-margin: 16px;
 }
 
 .lodging-night-picks {
@@ -128,7 +160,11 @@
   font-size: 12px;
 }
 
-/* 비교표. 선은 칸에 한쪽만 그린다(design-rules.md의 '시안 파일 형식') */
+/*
+ * 비교표. 선은 칸에 한쪽만 그린다(design-rules.md의 '시안 파일 형식').
+ * 값의 길이가 정해진 칸은 px로 고정하고, 이름이 남는 너비를 쓴다.
+ * 가격 칸은 가장 긴 값("9,999만 9,999원")이 다 보이는 너비다. 줄이면 끝이 잘린다.
+ */
 .lodging-table {
   width: 100%;
   table-layout: fixed;
@@ -138,6 +174,36 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   font-size: 13px;
+  /* 낱말 가운데에서 줄을 바꾸지 않는다. 한 낱말이 칸보다 길 때만 자른다 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.lodging-table th:nth-child(2) {
+  width: 126px;
+}
+
+/* "직선 12.3km"가 한 줄에 드는 너비 */
+.lodging-table th:nth-child(3) {
+  width: 86px;
+}
+
+/* 숙소 반경 안 장소 수. "걸어서 15분 안"이 두 줄로 든다 */
+.lodging-table th:nth-child(4) {
+  width: 64px;
+}
+
+.lodging-table th:nth-child(5) {
+  width: 89px;
+}
+
+/* "확정 되돌리기"가 한 줄에 들어가는 너비 */
+.lodging-table th:nth-child(6) {
+  width: 108px;
+}
+
+.lodging-table th:nth-child(7) {
+  width: 110px;
 }
 
 .lodging-table th,
@@ -161,8 +227,20 @@
   border-bottom: 0;
 }
 
-/* 탈락한 숙소는 흐리게(표와 메모는 남는다) */
+/* 탈락한 숙소는 흐리게(표와 메모는 남는다). 글은 읽히게 가장 옅은 글자색까지만 흐린다. 버튼은 아직 누를 수 있다 */
 .lodging-rejected > * {
+  background: var(--bg);
+  color: var(--text-faint);
+}
+
+.lodging-rejected .sub,
+.lodging-rejected .lodging-label,
+.lodging-rejected .input {
+  color: var(--text-faint);
+}
+
+.lodging-rejected .lodging-photo,
+.lodging-rejected .voter-avatars {
   opacity: 0.55;
 }
 
@@ -214,11 +292,27 @@
 .lodging-label {
   color: var(--text);
   font-weight: 700;
-  overflow-wrap: anywhere;
 }
 
 .lodging-label:hover {
   color: var(--accent);
+}
+
+.lodging-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  max-width: 100%;
+}
+
+.lodging-source > * {
+  min-width: 0;
+}
+
+.lodging-source > a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lodging-chip {
@@ -227,7 +321,7 @@
 }
 
 .lodging-chip.out {
-  background: var(--field);
+  background: var(--line);
   color: var(--text-sub);
 }
 
@@ -242,11 +336,17 @@
   color: #fff;
 }
 
-.lodging-votes {
+.lodging-votes,
+.lodging-vote,
+.lodging-decide {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 6px 4px;
+}
+
+.lodging-votes .btn {
+  padding-inline: 6px;
 }
 
 .lodging-field {
@@ -257,19 +357,50 @@
 
 .input.lodging-input {
   height: 30px;
-  padding: 0 8px;
+  padding: 0 6px;
   font-size: 13px;
 }
 
-.input.lodging-input:not(:focus):not(:disabled) {
+.input.lodging-input:not(:focus, [aria-invalid="true"]) {
   border-color: transparent;
   background: var(--field);
 }
 
-.input.lodging-input:disabled {
-  border-color: transparent;
-  background: transparent;
-  color: var(--text);
+/* 메모 칸은 글 길이만큼 높아진다. 같은 글을 ::after로 뒤에 그리고 textarea가 그 자리를 덮는다 */
+.lodging-memo {
+  position: relative;
+}
+
+.lodging-memo > .input.lodging-input,
+.lodging-memo::after {
+  display: block;
+  box-sizing: border-box;
+  min-height: 30px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.lodging-memo > .input.lodging-input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  resize: none;
+  overflow: hidden;
+}
+
+.lodging-memo > .input.lodging-input:focus {
+  border-color: var(--line-input);
+}
+
+.lodging-memo::after {
+  content: attr(data-text) " ";
+  visibility: hidden;
 }
 
 .lodging-error {
@@ -282,4 +413,231 @@
   border-color: #fff;
   background: #1a1d23;
   color: #fff;
+}
+
+/* 패널이 820보다 좁으면(창 폭 1280쯤) 여백과 사진을 줄여 이름 자리를 남긴다 */
+@container lodging (max-width: 819px) {
+  .card.lodging-panel {
+    padding: 16px;
+  }
+
+  .lodging-table th,
+  .lodging-table td {
+    padding: 10px 6px;
+  }
+
+  .lodging-table th:nth-child(2) {
+    width: 122px;
+  }
+
+  .lodging-table th:nth-child(3) {
+    width: 62px;
+  }
+
+  .lodging-table th:nth-child(4) {
+    width: 60px;
+  }
+
+  .lodging-table th:nth-child(5) {
+    width: 80px;
+  }
+
+  .lodging-table th:nth-child(6) {
+    width: 104px;
+  }
+
+  .lodging-table th:nth-child(7) {
+    width: 104px;
+  }
+
+  .lodging-photo {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/*
+ * 표가 들어가지 않는 너비면 숙소마다 카드 한 장(화면 시안 M08-Lodging).
+ * 휴대폰과, 왼쪽 여행 카드를 빼고 남은 자리가 좁은 태블릿이 여기에 든다.
+ */
+@container lodging (max-width: 739px) {
+  .lodging-nights {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .lodging-nights li {
+    flex-flow: row wrap;
+    column-gap: 6px;
+  }
+
+  .lodging-table,
+  .lodging-table tbody,
+  .lodging-table tr,
+  .lodging-table th,
+  .lodging-table td {
+    display: block;
+    width: auto;
+  }
+
+  .lodging-table {
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .lodging-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .lodging-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .lodging-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+
+  .lodging-table tbody .lodging-rejected {
+    background: var(--bg);
+  }
+
+  .lodging-table th,
+  .lodging-table td,
+  .lodging-table tbody tr:last-child th,
+  .lodging-table tbody tr:last-child td {
+    padding: 0;
+    border: 0;
+  }
+
+  /* 1박 가격과 동선 중심까지는 두 칸에 나누고, 나머지는 줄을 가득 쓴다 */
+  .lodging-table th[scope="row"],
+  .lodging-table td:nth-child(4),
+  .lodging-table td:nth-child(5),
+  .lodging-table td:nth-child(6),
+  .lodging-table td:nth-child(7) {
+    grid-column: 1 / -1;
+  }
+
+  .lodging-table td:nth-child(2)::before,
+  .lodging-table td:nth-child(3)::before,
+  .lodging-table td:nth-child(4)::before,
+  .lodging-table td:nth-child(5)::before {
+    display: block;
+    flex: none;
+    color: var(--text-faint);
+    font-size: 12px;
+  }
+
+  .lodging-table td:nth-child(2)::before {
+    content: "1박 가격";
+  }
+
+  .lodging-table td:nth-child(3)::before {
+    content: "동선 중심까지";
+  }
+
+  /* 반경 안 장소 수와 가까운 역은 한 줄에 적는다 */
+  .lodging-table td:nth-child(4),
+  .lodging-table td:nth-child(5) {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  /* 고른 걸음에 따라 바뀌어서 칸의 data-label을 쓴다 */
+  .lodging-table td:nth-child(4)::before {
+    content: attr(data-label);
+  }
+
+  .lodging-table td:nth-child(5)::before {
+    content: "가까운 역";
+  }
+
+  .lodging-station {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+
+  .lodging-photo {
+    width: 64px;
+    height: 64px;
+  }
+
+  /* 표 수, 투표, 투표한 사람 뒤에 확정을 오른쪽으로 붙인다(M08) */
+  .lodging-votes {
+    gap: 8px;
+  }
+
+  .lodging-decide {
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  .lodging-votes .btn {
+    padding-inline: 12px;
+  }
+}
+
+/* 휴대폰(F-10). 767px은 MOBILE_QUERY와 같다. 누르는 영역은 44px, 입력 글자는 16px이다 */
+@media (max-width: 767px) {
+  /* 패널이 지도를 다 덮어 눌러도 바뀌는 것이 보이지 않는다 */
+  .btn.lodging-only,
+  .btn.lodging-radius-toggle,
+  .lodging-radius-show {
+    display: none;
+  }
+
+  .lodging-sort {
+    height: 44px;
+  }
+
+  .lodging-night-picks label {
+    min-height: 44px;
+  }
+
+  .link-button,
+  .lodging-source > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .link-button {
+    min-width: 44px;
+  }
+
+  /* 이름과 링크가 이미 44px이라 사이를 더 띄우지 않는다 */
+  .lodging-name-text {
+    gap: 0;
+  }
+
+  .lodging-source {
+    align-items: center;
+  }
+
+  .input.lodging-input {
+    height: 44px;
+    font-size: 16px;
+  }
+
+  .lodging-memo > .input.lodging-input,
+  .lodging-memo::after {
+    min-height: 44px;
+    padding-block: 9px;
+    font-size: 16px;
+    line-height: 24px;
+  }
 }

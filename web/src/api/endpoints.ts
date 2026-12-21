@@ -1,5 +1,5 @@
 import type { Role } from "../auth/participantToken";
-import { apiRequest, isApiError } from "./client";
+import { apiGetBlob, apiRequest, apiSendBytes, isApiError } from "./client";
 
 // M2·M3 API. 경로와 모양은 docs/architecture.md의 'API'를 따른다.
 
@@ -13,6 +13,8 @@ export interface Trip {
 
 export interface TripSummary extends Trip {
   pinCount: number;
+  /** 들어온 순서. 만든 사람이 맨 앞이다 */
+  participants: Participant[];
 }
 
 export interface Participant {
@@ -21,6 +23,11 @@ export interface Participant {
   color: string;
   /** 만든 사람만 true다. 만든 사람은 색이 아니라 이 값으로 알아본다. */
   owner: boolean;
+  /**
+   * 만든 사람이 내보낸 사람이면 true다(결정 0036). 여행의 참여자 목록에만 들어 있다.
+   * 표와 핀의 이름을 찾는 데만 쓰고, 참여자 목록과 아바타에서는 뺀다. 없으면 false로 본다.
+   */
+  removed?: boolean;
 }
 
 export interface Me {
@@ -39,9 +46,10 @@ export interface CreatedTrip {
   participantToken: string;
 }
 
+/** 권한마다 지금 열린 초대 코드. 닫은 링크는 null이다(결정 0036) */
 export interface InviteCodes {
-  edit: string;
-  view: string;
+  edit: string | null;
+  view: string | null;
 }
 
 export interface InviteInfo {
@@ -113,9 +121,65 @@ export function getInviteCodes(tripId: string): Promise<InviteCodes> {
   });
 }
 
+/** 그 권한의 초대 링크를 새로 만든다. 이전 링크는 막힌다(결정 0036) */
+export function renewInvite(tripId: string, role: Role): Promise<InviteCodes> {
+  return apiRequest<InviteCodes>("POST", path("trips", tripId, "invites"), {
+    auth: session,
+    body: { role },
+  });
+}
+
+/** 그 권한의 초대 링크를 닫는다. 새로 만들 때까지 아무도 그 링크로 들어오지 못한다 */
+export function closeInvite(tripId: string, role: Role): Promise<InviteCodes> {
+  return apiRequest<InviteCodes>(
+    "DELETE",
+    path("trips", tripId, "invites", role),
+    { auth: session },
+  );
+}
+
+/** 참여자를 내보낸다. 그 사람의 토큰과 실시간 연결이 끊긴다(결정 0036) */
+export function removeParticipant(
+  tripId: string,
+  participantId: string,
+): Promise<void> {
+  return apiRequest<void>(
+    "DELETE",
+    path("trips", tripId, "participants", participantId),
+    { auth: session },
+  );
+}
+
+/** 여행을 지운다. 참여자, 초대, 여행 문서가 함께 지워진다(결정 0036) */
+export function deleteTrip(tripId: string): Promise<void> {
+  return apiRequest<void>("DELETE", path("trips", tripId), { auth: session });
+}
+
+/**
+ * 참여자가 스스로 여행에서 나간다(결정 0085). 만든 사람이 내보낸 것과 같은 상태가 된다.
+ * 이미 나간 토큰으로 다시 불러도 같은 답이다. 만든 사람은 403이다
+ */
+export function leaveTrip(tripId: string, token: string): Promise<void> {
+  return apiRequest<void>("POST", path("trips", tripId, "leave"), {
+    auth: participant(token),
+  });
+}
+
 export function getTrip(tripId: string, token: string): Promise<Trip> {
   return apiRequest<Trip>("GET", path("trips", tripId), {
     auth: participant(token),
+  });
+}
+
+/** 제목, 기간, 지역을 고친다. 편집 권한 토큰이어야 한다(결정 0033) */
+export function updateTrip(
+  tripId: string,
+  token: string,
+  input: NewTrip,
+): Promise<Trip> {
+  return apiRequest<Trip>("PUT", path("trips", tripId), {
+    auth: participant(token),
+    body: input,
   });
 }
 
@@ -177,13 +241,21 @@ export interface Address {
   roadAddress: string | null;
 }
 
-/** 키워드로 장소를 찾는다. 한 쪽에 15개, page는 1~3이다. */
+/**
+ * 키워드로 장소를 찾는다. 한 쪽에 15개, page는 1~3이다.
+ * `center`가 있으면 그 자리에서 가까운 결과가 먼저 온다. 먼 장소도 빠지지 않는다(결정 0040).
+ */
 export function searchPlaces(
   token: string,
   query: string,
   page = 1,
+  center?: LatLng,
 ): Promise<PlaceSearchResult> {
   const params = new URLSearchParams({ query, page: String(page) });
+  if (center) {
+    params.set("lat", String(center.lat));
+    params.set("lng", String(center.lng));
+  }
   return apiRequest<PlaceSearchResult>("GET", `/api/places/search?${params}`, {
     auth: participant(token),
   });
@@ -269,4 +341,159 @@ export function nearestStation(
     `/api/places/nearest-station?${params}`,
     { auth: participant(token) },
   );
+}
+
+// --- 2단계: 구간 이동 시간(결정 0050) ---
+
+/** 이동 방법. 걷기나 대중교통이다 */
+export type TravelMode = "walk" | "transit";
+
+/** 두 자리 사이의 이동 시간. `status`가 `OK`가 아니면 나머지는 null이다 */
+export interface TravelTime {
+  status: "OK" | "NO_ROUTE" | "SAME_PLACE";
+  seconds: number | null;
+  meters: number | null;
+  /** 갈아타는 횟수. 걷기는 null이다 */
+  transfers: number | null;
+}
+
+/**
+ * 지금 출발하면 걸리는 시간. 하루에 부를 수 있는 횟수를 서비스 전체가 나눠 쓴다.
+ * 카카오 응답이라 화면도 저장하거나 캐시하지 않는다(결정 0007).
+ */
+export function travelTime(
+  token: string,
+  mode: TravelMode,
+  from: LatLng,
+  to: LatLng,
+): Promise<TravelTime> {
+  const params = new URLSearchParams({
+    mode,
+    fromLat: String(from.lat),
+    fromLng: String(from.lng),
+    toLat: String(to.lat),
+    toLng: String(to.lng),
+  });
+  return apiRequest<TravelTime>("GET", `/api/places/travel-time?${params}`, {
+    auth: participant(token),
+  });
+}
+
+// --- M5: 사진 올리기(#21, 결정 0034) ---
+// 사진은 API 서버를 거쳐 파일 저장소에 넣는다. 핀 페이지에는 돌려받은 `url`만 들어간다.
+
+/** 올린 사진. `url`은 `/api/trips/{여행 id}/photos/{사진 id}`이고, 볼 때도 참여자 토큰이 필요하다 */
+export interface UploadedPhoto {
+  id: string;
+  url: string;
+  /** 저장한 크기(바이트) */
+  size: number;
+  /** 이 사진을 넣은 뒤 여행에 올린 사진 크기의 합(바이트) */
+  tripUsage: number;
+  /** 여행의 사진 용량 상한(바이트) */
+  tripQuota: number;
+}
+
+/** 사진을 올린다. 편집 권한이어야 한다. 화면이 긴 변 2000px JPEG로 줄여 보낸다 */
+export function uploadPhoto(
+  token: string,
+  tripId: string,
+  photo: Blob,
+): Promise<UploadedPhoto> {
+  return apiSendBytes<UploadedPhoto>(
+    `/api/trips/${encodeURIComponent(tripId)}/photos`,
+    token,
+    photo,
+    photo.type || "image/jpeg",
+  );
+}
+
+/** 사진 파일을 받는다. 편집과 보기 권한 모두 된다. `url`은 uploadPhoto가 돌려준 주소다 */
+export function fetchPhoto(token: string, url: string): Promise<Blob> {
+  return apiGetBlob(url, token);
+}
+
+// --- 여행 기록(결정 0082) ---
+
+/** 기록의 한 곳. 사람이 쓴 이름과 찾은 말, 사람이 찍은 좌표, 카카오 장소 id만 든다(결정 0007) */
+export interface RecapPlace {
+  name: string;
+  kakaoPlaceId: string | null;
+  lat: number | null;
+  lng: number | null;
+}
+
+export interface RecapStop extends RecapPlace {
+  /** 사람이 적은 방문 시각. "08:30" */
+  visit: string | null;
+  memo: string | null;
+  /** 이 곳의 핀 페이지에서 고른 사진 */
+  photoIds: string[];
+}
+
+export interface RecapDay {
+  number: number;
+  stops: RecapStop[];
+  /** 그날 밤 묵은 곳 */
+  night: RecapPlace | null;
+}
+
+/** 브라우저가 여행 문서로 만들어 올리는 기록의 내용 */
+export interface RecapContent {
+  days: RecapDay[];
+  /** 만든 사람이 넣기로 했을 때만 있다 */
+  people: string[] | null;
+}
+
+/** 링크로 여는 기록. 제목과 기간은 지금의 여행 값이다 */
+export interface PublicRecap extends RecapContent {
+  title: string;
+  startDate: string;
+  endDate: string;
+  region: string;
+  updatedAt: string;
+}
+
+/** 만든 사람이 보는 기록의 상태. 꺼져 있으면 token이 null이다 */
+export interface RecapState {
+  token: string | null;
+  updatedAt: string | null;
+  photoIds: string[];
+}
+
+/** 내 여행의 기록 상태. 만든 사람의 세션으로 부른다 */
+export function getRecapState(tripId: string): Promise<RecapState> {
+  return apiRequest<RecapState>("GET", path("trips", tripId, "recap"), {
+    auth: session,
+  });
+}
+
+/** 기록을 올린다. 꺼져 있었으면 새 링크로 켠다. 켜져 있으면 링크는 그대로다 */
+export function publishRecap(
+  tripId: string,
+  content: RecapContent,
+): Promise<RecapState> {
+  return apiRequest<RecapState>("PUT", path("trips", tripId, "recap"), {
+    auth: session,
+    body: content,
+  });
+}
+
+/** 기록 링크를 끈다. 바로 막힌다. 다시 켜면 새 링크다 */
+export function closeRecap(tripId: string): Promise<void> {
+  return apiRequest<void>("DELETE", path("trips", tripId, "recap"), {
+    auth: session,
+  });
+}
+
+/** 링크로 기록을 연다. 로그인하지 않는다 */
+export function getPublicRecap(token: string): Promise<PublicRecap> {
+  return apiRequest<PublicRecap>("GET", path("recaps", token), {
+    auth: { type: "none" },
+  });
+}
+
+/** 링크로 여는 기록의 사진 주소. 기록에 고른 사진만 받을 수 있다 */
+export function recapPhotoUrl(token: string, photoId: string): string {
+  return path("recaps", token, "photos", photoId);
 }

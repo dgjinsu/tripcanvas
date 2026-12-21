@@ -1,0 +1,192 @@
+/* 공동 가계부(결정 0064). 휴대폰에서 화면 가득 여는 것은 tripMap.css의 .trip-panel.wide가 한다. */
+
+.ledger-panel {
+  gap: 12px;
+}
+
+.ledger-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+}
+
+.ledger-summary > div {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--field);
+}
+
+.ledger-summary dt {
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.ledger-summary dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ledger-removed {
+  justify-content: space-between;
+}
+
+.ledger-removed span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ledger-list,
+.ledger-settlement ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ledger-list > li {
+  border-bottom: 1px solid var(--line);
+}
+
+.ledger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+button.ledger-row {
+  cursor: pointer;
+}
+
+.ledger-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ledger-name {
+  font-size: 14px;
+}
+
+.ledger-note {
+  color: var(--text-faint);
+  font-size: 12px;
+  /* 이름이 낱말 가운데에서 끊기지 않게 한다 */
+  word-break: keep-all;
+}
+
+.ledger-amount {
+  flex: none;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.ledger-list .ledger-form {
+  margin: 8px 0;
+}
+
+.ledger-amount-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ledger-amount-line .input {
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ledger-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ledger-pair .field {
+  min-width: 0;
+}
+
+.ledger-form .input {
+  text-overflow: ellipsis;
+}
+
+.ledger-form .category-pick {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.ledger-form .faint {
+  font-weight: 400;
+}
+
+.ledger-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ledger-form-actions .danger {
+  margin-left: auto;
+}
+
+.ledger-settlement h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ledger-settlement li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 4px 0;
+  font-size: 14px;
+}
+
+.ledger-settlement li .ledger-amount {
+  font-weight: 500;
+}
+
+/* 내가 보내거나 받는 줄 */
+.ledger-settlement li.mine,
+.ledger-settlement li.mine .ledger-amount {
+  font-weight: 700;
+}
+
+.ledger-people {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .ledger-name {
+    font-size: 15px;
+  }
+}

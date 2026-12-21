@@ -1,0 +1,62 @@
+/* 다이얼로그. 가림막과 모양은 docs/mockups/design-rules.md를 따른다. */
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(16, 24, 40, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.dialog {
+  width: min(600px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  background: var(--card);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.dialog:focus {
+  outline: none;
+}
+
+.dialog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/* 닫기 단추의 여백만큼 당겨 X를 모서리에 맞춘다 */
+.dialog-head > .icon-button {
+  margin: -6px -8px 0 0;
+}
+
+.dialog-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.dialog-title {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.sub.small {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.dialog-title {
+  overflow-wrap: anywhere;
+}

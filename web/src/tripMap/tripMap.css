@@ -1,6 +1,13 @@
-/* 여행 지도 화면. 지도가 화면을 채우고 카드가 위에 뜬다(docs/mockups/design-rules.md의 '데스크톱 배치'). */
+/*
+ * 여행 지도 화면(docs/mockups/design-rules.md의 '데스크톱 배치').
+ * 넓으면(1100px 이상) 왼쪽에 일정 패널을 붙이고 지도는 그 오른쪽만 채운다(결정 0070). 좁으면 카드가 지도 위에 뜬다.
+ */
 
 .trip-screen {
+  /* 붙인 일정 패널의 너비. 떠 있으면 0이다 */
+  --dock: 0px;
+  /* 화면 왼쪽에서 일정 패널이나 카드를 피한 자리까지 */
+  --card-edge: 332px;
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -9,7 +16,7 @@
 
 .trip-map {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 var(--dock);
 }
 
 /* 남의 커서는 떠 있는 카드 위에 그린다. 화면 밖 커서의 가장자리 이름표가 카드에 가려지지 않는다.
@@ -32,14 +39,94 @@
   left: 16px;
   z-index: 40;
   width: 300px;
-  max-height: calc(100% - 32px);
+  /* 아래 가운데 툴바(높이 52, 아래 여백 24)에 끝이 가리지 않는다 */
+  max-height: calc(100% - 104px);
   overflow-y: auto;
+}
+
+@media (min-width: 1100px) {
+  .trip-screen {
+    --dock: 392px;
+    --card-edge: 408px;
+  }
+
+  /* 보드는 화면을 다 쓴다 */
+  .trip-screen[data-view="board"] {
+    --card-edge: 332px;
+  }
+
+  /* index.css의 .card보다 앞서게 .trip-screen 아래로 쓴다 */
+  .trip-screen .trip-card {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    box-sizing: border-box;
+    width: var(--dock);
+    max-height: none;
+    gap: 14px;
+    padding: 16px 20px 24px;
+    border-width: 0 1px 0 0;
+    border-radius: 0;
+    box-shadow: none;
+    scrollbar-width: thin;
+  }
+}
+
+/* 머리: 목록으로 가는 꺾쇠, 제목과 기간, 그림 단추 */
+.trip-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.trip-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 36px;
+  margin-left: -8px;
+  border-radius: 8px;
+  color: var(--text-sub);
+}
+
+.trip-back:hover {
+  background: var(--field);
+}
+
+.trip-head-text {
+  flex: 1;
+  min-width: 0;
+  padding-top: 5px;
+}
+
+.trip-head-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.trip-head-buttons {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.trip-head-buttons .btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
 }
 
 .trip-title {
   margin: 0;
-  font-size: 15px;
+  overflow-wrap: anywhere;
+  font-size: 18px;
   font-weight: 700;
+  line-height: 24px;
 }
 
 .connection {
@@ -60,15 +147,17 @@
 }
 
 .trip-panel {
+  --panel-top: calc(64px + var(--push-banner, 0px) + var(--push-bar, 0px));
   position: absolute;
-  top: 64px;
+  top: var(--panel-top);
   right: 16px;
   z-index: 40;
   display: flex;
   flex-direction: column;
   gap: 12px;
   width: 360px;
-  max-height: calc(100% - 80px);
+  /* 아래 가운데 툴바에 끝이 가리지 않는다 */
+  max-height: calc(100% - 88px - var(--panel-top));
   overflow-y: auto;
   border-radius: 14px;
 }
@@ -76,7 +165,7 @@
 .trip-toolbar {
   position: absolute;
   bottom: 24px;
-  left: 50%;
+  left: calc(50% + var(--dock) / 2);
   z-index: 40;
   display: flex;
   align-items: center;
@@ -86,6 +175,72 @@
   background: var(--card);
   transform: translateX(-50%);
   white-space: nowrap;
+}
+
+.trip-screen[data-view="board"] .trip-toolbar {
+  left: 50%;
+}
+
+/* 같이 쓰는 단추끼리 묶는다. 묶음 사이에 가는 선을 둔다 */
+.toolbar-group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: inherit;
+}
+
+.toolbar-group + .toolbar-group {
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+
+.trip-toolbar .toolbar-undo {
+  width: 36px;
+  padding: 0;
+}
+
+.toolbar-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-press);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.trip-toolbar > [role="status"]:empty {
+  display: none;
+}
+
+/* 일정 패널을 붙이면 지도가 좁다. 안내 글까지 한 줄에 서지 못하는 너비에서는 툴바 위에 띄운다 */
+@media (min-width: 1100px) and (max-width: 1440px) {
+  .trip-screen:not([data-view="board"]) .trip-toolbar > [role="status"] {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--card);
+    box-shadow: 0 2px 8px rgba(16, 24, 40, 0.16);
+    transform: translateX(-50%);
+  }
+}
+
+/* 좁은 데스크톱. 단추가 아홉 개라 좁혀야 안내 글이 두 줄을 넘지 않는다 */
+@media (min-width: 768px) and (max-width: 900px) {
+  .trip-toolbar {
+    gap: 5px;
+  }
+
+  .trip-toolbar .btn {
+    padding-right: 7px;
+    padding-left: 7px;
+  }
 }
 
 /* 장소 검색 */
@@ -147,6 +302,11 @@
   background: var(--field);
 }
 
+/* 지도에서 마우스를 올린 핀의 줄, 그리고 이 줄에 올리면 지도의 핀과 이어진다(결정 0073) */
+.pin-row[data-linked] .pin-row-main {
+  background: var(--accent-soft);
+}
+
 .result-main strong,
 .result-main span,
 .pin-row-text strong {
@@ -201,17 +361,54 @@
   gap: 10px;
 }
 
+/* 탭은 카드를 내려도 위에 남는다. 다른 Day로 끌어 놓는 자리이기도 하다 */
+.trip-card .tabs {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--field);
+  box-shadow:
+    0 -8px 0 var(--card),
+    0 6px 0 var(--card);
+}
+
+.trip-card .tab {
+  flex: 1 0 auto;
+  padding: 0 8px;
+  background: transparent;
+  font-size: 13px;
+}
+
+/* 떠 있는 좁은 카드에서도 탭 다섯 개가 한 줄에 선다 */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .trip-card .tab {
+    padding: 0 4px;
+    font-size: 12px;
+  }
+}
+
+.trip-card .tab-day {
+  color: color-mix(in srgb, var(--day-color) 85%, #000);
+}
+
+.trip-card .tab[aria-selected="true"] {
+  background: var(--card);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.16);
+}
+
+.trip-card .tab-day[aria-selected="true"] {
+  color: color-mix(in srgb, var(--day-color) 85%, #000);
+}
+
 .trip-tab-panel {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-
-/* 핀 카드 */
-.pin-card .field {
-  margin: 0;
-  padding: 0;
-  border: 0;
 }
 
 .field-label {
@@ -366,11 +563,179 @@
   font-size: 13px;
 }
 
+/* 핀 댓글(결정 0059) */
+.comments {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comment {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.comment > .av {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+
+.comment-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+}
+
+.comment-head strong,
+.comment-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.comment-delete {
+  margin-left: auto;
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.comments-more {
+  align-self: flex-start;
+}
+
+.comment-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  /* 쓰는 중에 따라갈 때 카드 끝에 붙지 않게 한다(PinComments) */
+  scroll-margin-block: 16px;
+}
+
+.comment-form .btn {
+  flex: none;
+}
+
+/* 뒤에 그린 같은 글이 입력칸의 높이를 정한다 */
+.comment-input {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.comment-input > .input,
+.comment-input::after {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--line-input);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-input > .input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  overflow: hidden;
+  resize: none;
+}
+
+.comment-input::after {
+  visibility: hidden;
+  content: attr(data-text) " ";
+}
+
+/* 부른 사람(결정 0075). 색은 그 사람 색을 글에 바로 넣는다 */
+.mention {
+  font-weight: 600;
+}
+
+.mention.gone {
+  color: var(--text-faint);
+}
+
+/* @를 치면 입력칸 위에 뜨는 참여자 목록 */
+.mention-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  max-width: 100%;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+  list-style: none;
+}
+
+.mention-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.mention-option > .av {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
+}
+
+.mention-option.active {
+  background: var(--accent-soft);
+}
+
+.comment-problem {
+  color: var(--danger-text);
+  font-size: 12px;
+}
+
+.comment-count {
+  white-space: nowrap;
+}
+
+.comment-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  vertical-align: 1px;
+}
+
 /* 붙여넣기로 후보 모으기(F-11). 오른쪽 패널을 후보 목록 너비(380)로 연다 */
 .trip-panel.wide {
   width: 380px;
-  /* 아래 가운데 툴바를 가리지 않는다 */
-  max-height: calc(100% - 152px);
 }
 
 .paste-panel {
@@ -383,6 +748,16 @@
   margin: 0;
   font-size: 15px;
   font-weight: 700;
+}
+
+/* 패널 머리. 닫기 단추의 여백만큼 당겨 X를 카드 모서리에서 같은 자리에 둔다 */
+.panel-head {
+  min-height: 36px;
+  margin: -6px -8px -4px 0;
+}
+
+.panel-head > :first-child {
+  padding-top: 6px;
 }
 
 .paste-form {
@@ -429,8 +804,12 @@
   gap: 10px;
 }
 
-.paste-row-head input[type="checkbox"] {
-  flex: 0 0 18px;
+.paste-check {
+  display: flex;
+  flex: none;
+}
+
+.paste-check input {
   width: 18px;
   height: 18px;
   margin: 2px 0 0;
@@ -472,6 +851,26 @@
   flex-direction: column;
   gap: 6px;
   margin: 0;
+}
+
+.paste-status.inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* 줄이 많아도 넣는 단추가 늘 보인다 */
+.paste-foot {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0;
+  margin-bottom: -10px;
+  background: var(--card);
+}
+
+/* 초점이 옮겨 간 칸이 그 단추에 가리지 않는다 */
+.trip-panel:has(.paste-foot) {
+  scroll-padding-bottom: 64px;
 }
 
 .paste-status.warn,
@@ -545,6 +944,43 @@
   font-size: 12px;
 }
 
+/* 사진으로 넣기(결정 0076). 글 붙여넣기 아래에 선을 긋고 둔다 */
+.photo-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.photo-pick p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.paste-unavailable p {
+  margin: 0 0 6px;
+}
+
+.photo-note {
+  display: block;
+}
+
+.photo-address {
+  font-size: 12px;
+}
+
+.photo-map {
+  flex: none;
+  margin-left: auto;
+}
+
+.input.photo-name {
+  flex: 1;
+  min-width: 0;
+}
+
 .pin-photo {
   width: 100%;
   max-height: 160px;
@@ -566,11 +1002,59 @@
   opacity: 0.4;
 }
 
+/* 번호와 번호를 잇는 가는 선. --route-axis는 번호 가운데까지의 거리다 */
+.route-list {
+  --route-axis: 19px;
+}
+
+.route-timed {
+  --route-axis: 67px;
+}
+
+.route-sortable {
+  --route-axis: 41px;
+}
+
+.route-timed.route-sortable {
+  --route-axis: 89px;
+}
+
+.route-lodging {
+  gap: 2px;
+}
+
+.route-sortable .route-lodging {
+  padding-left: 22px;
+}
+
 .route-gap {
-  padding: 0 0 0 40px;
+  position: relative;
+  padding: 2px 0 2px calc(var(--route-axis) + 21px);
   color: var(--text-faint);
   font-size: 11px;
   line-height: 14px;
+}
+
+.route-gap::before {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  left: calc(var(--route-axis) - 1px);
+  width: 2px;
+  background: var(--line);
+  content: "";
+}
+
+.route-list .pin-row-main {
+  padding: 5px 6px;
+}
+
+/* 이름은 두 줄까지 보여 준다. 좁은 칸에서 한 줄로 자르면 어느 곳인지 모른다 */
+.route-list .pin-row-text strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
 }
 
 .route-total {
@@ -650,4 +1134,500 @@
 /* 핀 페이지(F-06). 패널 너비는 design-rules.md의 460이다. */
 .trip-panel.pin-page-panel {
   width: 460px;
+  /* 왼쪽 일정 패널이나 카드와 겹치지 않게 줄인다 */
+  max-width: calc(100% - var(--card-edge) - 16px);
+}
+
+/*
+ * 휴대폰 배치(F-10, 결정 0035). 지도가 화면을 채우고 아래에서 시트가 올라온다(design-rules.md의 '휴대폰 배치').
+ * 767px은 mobileSheet.ts의 MOBILE_QUERY와 같다. 시트 높이는 --sheet-h다. 끄는 동안은 화면이 px로 넣는다.
+ * 무엇이 떠 있는지는 .trip-screen의 data-layer가 알린다(mobileSheet.ts의 mobileLayer).
+ */
+@media (max-width: 767px) {
+  .trip-screen {
+    --sheet-h: 212px;
+    --float-shadow: 0 2px 8px rgba(16, 24, 40, 0.18);
+  }
+
+  /* 낮은 화면에서는 시트 위의 툴바와 +가 머리줄과 상태 띠를 덮지 않을 만큼만 편다(mobileSheet.ts의 sheetHeights) */
+  .trip-screen:has(.trip-card[data-sheet="expanded"]) {
+    --sheet-h: min(
+      560px,
+      max(212px, 100dvh - max(72px, var(--status-bottom, 0px) + 8px) - 72px)
+    );
+  }
+
+  /* 빈 여행의 시작 안내는 화면 가운데를 넓게 쓴다. 화면 밖 커서의 이름표가 안내의 단추를 가로채지 않게 한다 */
+  .trip-screen:has(.start-guide) .remote-cursor--edge {
+    pointer-events: none;
+  }
+
+  /* 지도 위 머리줄: 뒤로 가기, 여행 제목, 접속 중인 사람 */
+  .trip-top-right {
+    display: none;
+  }
+
+  .mobile-topbar {
+    position: absolute;
+    top: calc(12px + env(safe-area-inset-top));
+    left: 12px;
+    right: 12px;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mobile-fab,
+  .mobile-title,
+  .mobile-people {
+    height: 44px;
+    background: var(--card);
+    box-shadow: var(--float-shadow);
+  }
+
+  .mobile-fab {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    border-radius: 50%;
+    color: var(--text);
+  }
+
+  .mobile-title {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    padding: 0 14px;
+    border-radius: 999px;
+  }
+
+  .mobile-title strong {
+    overflow: hidden;
+    font-size: 14px;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-title .faint {
+    line-height: 16px;
+  }
+
+  .mobile-people {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px 0 6px;
+    border: 0;
+    border-radius: 999px;
+    color: var(--text);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .mobile-people .av {
+    width: 32px;
+    height: 32px;
+  }
+
+  .mobile-people .av.more {
+    background: var(--text-sub);
+    font-size: 11px;
+  }
+
+  /* 아래 시트. index.css의 .card보다 앞서게 .trip-screen 아래로 쓴다 */
+  .trip-screen .trip-card {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    height: var(--sheet-h);
+    max-height: none;
+    gap: 12px;
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -4px 20px rgba(16, 24, 40, 0.12);
+    overscroll-behavior: contain;
+    transition: height 0.2s ease;
+  }
+
+  /* 끄는 동안은 손가락을 바로 따라간다 */
+  .trip-screen[style*="--sheet-h"] .trip-card,
+  .trip-screen[style*="--sheet-h"] .mobile-add,
+  .trip-screen[style*="--sheet-h"] .trip-toolbar {
+    transition: none;
+  }
+
+  .sheet-handle {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    height: 44px;
+    margin: 0 -16px -12px;
+    padding: 0;
+    border: 0;
+    background: var(--card);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .sheet-handle span {
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line-input);
+  }
+
+  .trip-card .trip-back {
+    display: none;
+  }
+
+  /* 여행 제목은 지도 위 머리줄에 이미 있다. 기간과 설정만 한 줄로 둔다 */
+  .trip-card .trip-head {
+    align-items: center;
+  }
+
+  .trip-card .trip-head-text {
+    padding: 0;
+  }
+
+  .trip-card .trip-head-buttons .btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .trip-card .trip-head .trip-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .route-timed {
+    --route-axis: 69px;
+  }
+
+  .toolbar-group + .toolbar-group {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  /* 접은 시트는 Day 탭과 그날 동선만 보인다. 여행 정보와 "연결됐어요"는 펼치면 보인다 */
+  .trip-card[data-sheet="collapsed"] > .sheet-handle + *,
+  .trip-card[data-sheet="collapsed"] .connection:has(.chip.ok) {
+    display: none;
+  }
+
+  /* Day 탭은 시트 위에 붙어 스크롤해도 남는다 */
+  .trip-card .tabs {
+    position: sticky;
+    top: 44px;
+    z-index: 1;
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    box-shadow: 0 -12px 0 var(--card);
+    scrollbar-width: none;
+  }
+
+  .trip-card .tab {
+    flex: 1 0 auto;
+    height: 44px;
+    padding: 0 12px;
+  }
+
+  /* 그날 요약에 Day와 날짜가 함께 있다. 넓은 화면의 제목은 숨긴다(M02-Map) */
+  .sheet-summary {
+    order: -2;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .trip-card .trip-tab-panel > strong {
+    display: none;
+  }
+
+  .trip-card .pin-row-main {
+    min-height: 48px;
+  }
+
+  /* 시트 위 오른쪽의 + (장소 검색) */
+  .mobile-add {
+    position: absolute;
+    right: 16px;
+    bottom: calc(var(--sheet-h) + 16px);
+    z-index: 41;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4);
+    cursor: pointer;
+    transition: bottom 0.2s ease;
+  }
+
+  /* 툴바는 시트 위 왼쪽에 알약 단추로 줄 세운다. 넘치면 옆으로 민다 */
+  .trip-toolbar {
+    right: 84px;
+    bottom: calc(var(--sheet-h) + 22px);
+    left: 12px;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+    scrollbar-width: none;
+    transition: bottom 0.2s ease;
+  }
+
+  .trip-toolbar .btn {
+    flex: none;
+    border: 0;
+    border-radius: 999px;
+    box-shadow: var(--float-shadow);
+  }
+
+  /* 핀 카드와 참여자는 아래에서 올라오는 카드다. 위쪽 지도는 보인다 */
+  .trip-panel {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 42;
+    width: auto;
+    max-width: none;
+    max-height: 60dvh;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -4px 20px rgba(16, 24, 40, 0.16);
+  }
+
+  .trip-screen .trip-panel > .card {
+    border: 0;
+    border-radius: 16px 16px 0 0;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  /* 검색, 붙여넣기, 숙소 비교, 핀 페이지는 화면 가득 연다 */
+  .trip-panel.screen,
+  .trip-panel.wide,
+  .trip-panel.lodging-wide,
+  .trip-panel.pin-page-panel {
+    top: 0;
+    z-index: 46;
+    width: auto;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    background: var(--card);
+  }
+
+  .trip-panel.wide > .card,
+  .trip-panel.lodging-wide > .card,
+  .trip-panel.pin-page-panel > .card {
+    flex: 1 0 auto;
+    border-radius: 0;
+    padding-top: calc(16px + env(safe-area-inset-top));
+  }
+
+  /* 상태 띠가 있으면 화면 위 여백은 띠가 맡는다. 띠는 위에 남고 내용만 밀린다 */
+  .trip-panel:is(.wide, .lodging-wide, .pin-page-panel) {
+    gap: 0;
+  }
+
+  .trip-panel:is(.wide, .lodging-wide, .pin-page-panel) > .panel-status {
+    padding-top: env(safe-area-inset-top);
+    background: var(--card);
+  }
+
+  .trip-panel > .panel-status + .card {
+    padding-top: 16px;
+  }
+
+  /* 검색은 머리줄이 먼저다 */
+  .trip-panel.screen > .panel-status {
+    top: calc(56px + env(safe-area-inset-top));
+    margin: -12px -16px 0;
+  }
+
+  .trip-panel.screen {
+    gap: 12px;
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .mobile-screen-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    height: calc(56px + env(safe-area-inset-top));
+    margin: 0 -16px;
+    padding: env(safe-area-inset-top) 8px 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--card);
+  }
+
+  .mobile-screen-head h2 {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .mobile-back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .category-pick,
+  .paste-category {
+    height: 44px;
+  }
+
+  .category-pick {
+    padding: 0 14px;
+  }
+
+  /* 입력 글자가 16px보다 작으면 iOS가 칸을 누를 때 화면을 키운다 */
+  .input.small,
+  .paste-category {
+    font-size: 16px;
+  }
+
+  /* 체크 칸은 그대로 두고 누르는 자리만 넓힌다 */
+  .paste-check {
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: -10px -13px -10px -13px;
+  }
+
+  .paste-check input {
+    margin: 0;
+  }
+
+  .paste-choice {
+    min-height: 44px;
+  }
+
+  .paste-choices .btn.link {
+    min-width: 44px;
+  }
+
+  .paste-row-text a,
+  .pin-facts a {
+    display: inline-block;
+    min-height: 44px;
+    line-height: 44px;
+  }
+
+  .pin-facts:has(a) {
+    align-items: center;
+  }
+
+  .comments-more {
+    height: 44px;
+  }
+
+  .comment-input > .input,
+  .comment-input::after {
+    min-height: 44px;
+    padding-block: 9px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .comment-delete {
+    justify-content: center;
+    margin-block: -8px;
+  }
+
+  .mobile-search .input {
+    height: 44px;
+    font-size: 16px;
+  }
+
+  .mobile-search .result-main {
+    min-height: 48px;
+  }
+
+  /* 떠 있는 것에 따라 숨긴다. 숨겨도 화면 상태는 남는다 */
+  .trip-screen[data-layer="card"] :is(.trip-card, .mobile-add, .trip-toolbar),
+  .trip-screen[data-layer="screen"]
+    :is(.trip-card, .mobile-add, .trip-toolbar, .mobile-topbar),
+  .trip-screen:is([data-layer="placing"], [data-layer="peek"])
+    :is(.trip-card, .mobile-add, .trip-panel) {
+    display: none;
+  }
+
+  /*
+   * 붙여 넣은 장소의 자리를 찍는 동안: 안내 띠와 취소만 보인다.
+   * 붙여넣기의 `지도`로 자리를 보는 동안: 붙여넣기로 돌아가기만 보인다
+   */
+  .trip-screen:is([data-layer="placing"], [data-layer="peek"]) .trip-toolbar {
+    right: 12px;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    justify-content: flex-end;
+  }
+
+  .trip-screen:is([data-layer="placing"], [data-layer="peek"])
+    .trip-toolbar
+    > :not(:last-child) {
+    display: none;
+  }
+}
+
+/* 여행 카드의 첫 줄. 왼쪽에 목록으로 돌아가기, 오른쪽에 연결 상태 */
+.trip-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+  margin-bottom: 6px;
+}
+
+.trip-head-top .back-link {
+  flex: none;
+}
+
+/* 검색 결과의 단추 둘. 후보로 넣기와 보고 있는 Day에 바로 넣기 */
+.result-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
 }

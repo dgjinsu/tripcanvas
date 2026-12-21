@@ -2,18 +2,26 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, useParams } from "react-router";
 import { errorMessage } from "../api/errorMessages";
 import { getMe, issueOwnerToken } from "../api/endpoints";
+import { accessProblem } from "../auth/linkProblem";
+import { decodeParticipantToken } from "../auth/participantToken";
 import { resolveTripAccess, type TripAccess } from "../auth/resolveTripAccess";
-import { KakaoLoginButton, Loading, Notice, TopBar } from "../components/ui";
+import { Loading, Notice, TopBar } from "../components/ui";
+import { LinkErrorPage } from "./LinkErrorPage";
+import { NotFoundPage } from "./NotFoundPage";
 import { TripView } from "./TripView";
 
 type AccessState =
   | { status: "loading" }
   | { status: "done"; access: TripAccess }
+  /** 새로 받은 토큰까지 서버가 거절했다. 되풀이하지 않고 안내한다. */
+  | { status: "rejected" }
   | { status: "error"; message: string };
 
 /** 함께 쓰는 상태를 router state로 넘긴다. 입장 화면이 안내 문구를 고른다. */
 export interface JoinRedirectState {
   reason: "expired";
+  /** 서버가 토큰을 거절했을 때 그 토큰의 참여자. 입장 화면이 내보낸 사람인지 본다 */
+  rejectedId: string | null;
 }
 
 /** `/trips/{id}`. 참여자 토큰을 찾은 뒤 여행 화면을 보여 준다. */
@@ -24,7 +32,11 @@ export function TripPage() {
 
 function TripAccessGate({ tripId }: { tripId: string }) {
   const [state, setState] = useState<AccessState>({ status: "loading" });
-  const [request, setRequest] = useState({ attempt: 0, discardStored: false });
+  const [request, setRequest] = useState<{
+    attempt: number;
+    discardStored: boolean;
+    rejectedId: string | null;
+  }>({ attempt: 0, discardStored: false, rejectedId: null });
   // 서버가 거절한 토큰. API와 실시간 서버가 같은 토큰을 둘 다 거절해도 한 번으로 센다.
   // 새로 받은 토큰까지 거절하면 되풀이하지 않고 안내한다.
   const rejectedTokens = useRef(new Set<string>());
@@ -58,14 +70,15 @@ function TripAccessGate({ tripId }: { tripId: string }) {
     }
     rejected.add(token);
     if (rejected.size > 1) {
-      setState({
-        status: "error",
-        message: "이 기기의 입장 정보가 맞지 않아요. 다시 들어와 주세요.",
-      });
+      setState({ status: "rejected" });
       return;
     }
     setState({ status: "loading" });
-    setRequest((r) => ({ attempt: r.attempt + 1, discardStored: true }));
+    setRequest((r) => ({
+      attempt: r.attempt + 1,
+      discardStored: true,
+      rejectedId: decodeParticipantToken(token)?.participantId ?? null,
+    }));
   }, []);
 
   if (state.status === "done" && state.access.kind === "token") {
@@ -81,8 +94,31 @@ function TripAccessGate({ tripId }: { tripId: string }) {
     );
   }
 
+  // 직접 다시 시도하면 거절 횟수를 처음부터 센다.
+  const retry = () => {
+    rejectedTokens.current.clear();
+    setState({ status: "loading" });
+    setRequest((r) => ({ ...r, attempt: r.attempt + 1 }));
+  };
+
+  if (state.status === "rejected") {
+    return <LinkErrorPage problem="tokenRejected" onRetry={retry} />;
+  }
+  if (state.status === "done") {
+    if (state.access.kind === "notFound") {
+      return <NotFoundPage />;
+    }
+    const problem = accessProblem(state.access);
+    if (problem !== null) {
+      return <LinkErrorPage problem={problem} />;
+    }
+  }
+
   if (state.status === "done" && state.access.kind === "join") {
-    const redirect: JoinRedirectState = { reason: "expired" };
+    const redirect: JoinRedirectState = {
+      reason: "expired",
+      rejectedId: request.rejectedId,
+    };
     return (
       <Navigate
         to={`/join/${encodeURIComponent(state.access.inviteCode)}`}
@@ -102,45 +138,10 @@ function TripAccessGate({ tripId }: { tripId: string }) {
         {state.status === "error" && (
           <Notice tone="warn">
             <span>{state.message}</span>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                // 직접 다시 시도하면 거절 횟수를 처음부터 센다.
-                rejectedTokens.current.clear();
-                setState({ status: "loading" });
-                setRequest((r) => ({ ...r, attempt: r.attempt + 1 }));
-              }}
-            >
+            <button type="button" className="btn" onClick={retry}>
               다시 시도
             </button>
           </Notice>
-        )}
-        {state.status === "done" && state.access.kind === "login" && (
-          <section className="card">
-            <h1 className="section-title">
-              이 여행에 들어가려면 확인이 필요해요
-            </h1>
-            <p className="sub">여행을 만든 사람이라면 로그인해 주세요.</p>
-            <p className="sub">
-              초대받았다면 받은 초대 링크로 다시 들어와 주세요.
-            </p>
-            <div>
-              <KakaoLoginButton />
-            </div>
-          </section>
-        )}
-        {state.status === "done" && state.access.kind === "forbidden" && (
-          <section className="card">
-            <h1 className="section-title">내가 만든 여행이 아니에요</h1>
-            <p className="sub">초대받았다면 받은 초대 링크로 들어와 주세요.</p>
-          </section>
-        )}
-        {state.status === "done" && state.access.kind === "notFound" && (
-          <section className="card">
-            <h1 className="section-title">없는 여행이에요</h1>
-            <p className="sub">주소를 다시 확인해 주세요.</p>
-          </section>
         )}
       </main>
     </div>

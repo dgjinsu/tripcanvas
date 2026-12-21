@@ -44,6 +44,22 @@ export function readUsableToken(
   return { token, claims };
 }
 
+/**
+ * 이 여행의 토큰을 만료와 상관없이 꺼낸다. 다른 여행의 토큰이거나 읽지 못하면 null이다.
+ * 인터넷이 없어 새 토큰을 받지 못할 때 저장본을 열려고 쓴다(결정 0077).
+ */
+export function readStoredToken(
+  storage: KeyValueStorage,
+  tripId: string,
+): StoredToken | null {
+  const token = storage.getItem(tokenKey(tripId));
+  const claims = token === null ? null : decodeParticipantToken(token);
+  if (token === null || claims === null || claims.tripId !== tripId) {
+    return null;
+  }
+  return { token, claims };
+}
+
 export function saveToken(
   storage: KeyValueStorage,
   tripId: string,
@@ -72,6 +88,24 @@ export function readInviteCode(
   tripId: string,
 ): string | null {
   return storage.getItem(inviteKey(tripId));
+}
+
+/** 이 기기에 쓸 수 있는 토큰이 있는 여행들. 내 여행 목록의 "초대받은 여행"에 쓴다. */
+export function listUsableTokens(
+  storage: KeyValueStorage,
+  nowMs: number,
+): { tripId: string; stored: StoredToken }[] {
+  const ids: string[] = [];
+  for (let i = 0; i < storage.length; i += 1) {
+    const key = storage.key(i);
+    if (key !== null && key.startsWith(TOKEN_PREFIX)) {
+      ids.push(key.slice(TOKEN_PREFIX.length));
+    }
+  }
+  return ids.flatMap((tripId) => {
+    const stored = readUsableToken(storage, tripId, nowMs);
+    return stored === null ? [] : [{ tripId, stored }];
+  });
 }
 
 /** 이 초대 코드로 들어온 적 있는 여행 id를 찾는다. */

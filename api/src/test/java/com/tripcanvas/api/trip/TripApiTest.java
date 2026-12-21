@@ -13,6 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.tripcanvas.api.ApiIntegrationTest;
+import com.tripcanvas.api.auth.ParticipantTokens;
+import com.tripcanvas.api.invite.InviteRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -51,6 +53,9 @@ class TripApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ParticipantTokens tokens;
 
     // --- 만들기 ---
 
@@ -186,6 +191,20 @@ class TripApiTest {
                 .containsEntry("region", "강릉")
                 .containsEntry("pinCount", 0);
         assertThat(trips.get(1)).containsEntry("pinCount", 15);
+        // 참여자는 들어온 순서대로, 만든 사람에게 owner가 붙는다.
+        assertThat(JsonPath.<List<Map<String, Object>>>read(body(result), "$[1].participants"))
+                .singleElement()
+                .satisfies(owner -> assertThat(owner).containsEntry("nickname", "진수")
+                        .containsEntry("color", "#2563EB").containsEntry("owner", true));
+        // 나중에 들어온 사람의 id(UUID v7)가 더 크다. 그 순서를 흉내 낸다.
+        UUID later = UUID.fromString("ffffffff-ffff-7fff-8fff-%012x".formatted(System.nanoTime() & 0xffffffffffffL));
+        jdbc.update("insert into participant (id, trip_id, nickname, color) values (?, ?, '민지', '#DB2777')",
+                later, first);
+        MvcTestResult again = mvc.get().uri("/api/trips").with(kakaoLogin(me, "진수")).exchange();
+        assertThat(JsonPath.<List<String>>read(body(again), "$[1].participants[*].nickname"))
+                .containsExactly("진수", "민지");
+        assertThat(JsonPath.<List<String>>read(body(again), "$[0].participants[*].nickname"))
+                .containsExactly("진수");
     }
 
     @Test
@@ -282,7 +301,7 @@ class TripApiTest {
                     .exchange();
 
             assertThat(result).hasStatusOk().bodyJson().isStrictlyEqualTo("""
-                    [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true}]
+                    [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true, "removed": false}]
                     """.formatted(verifiedClaims(token).getSubject()));
         }
 
@@ -329,15 +348,80 @@ class TripApiTest {
         }
 
         @Test
-        @DisplayName("토큰은 맞지만 여행이 없으면 404")
-        void missingTrip() {
+        @DisplayName("서명은 맞지만 DB에 없는 참여자나 여행이면 401(결정 0036)")
+        void unknownParticipant() {
+            MvcTestResult created = createTrip(newKakaoId(), "있는 여행", "2027-05-01", "2027-05-03", "제주");
+            UUID tripId = readUuid(created, "$.trip.id");
+            String ownerId = verifiedClaims(read(created, "$.participantToken")).getSubject();
             UUID missing = UUID.randomUUID();
             Instant now = Instant.now();
-            String token = sign(ApiIntegrationTest.JWT_SECRET, "tripcanvas", UUID.randomUUID().toString(), missing,
-                    now, now.plus(Duration.ofDays(30)));
 
-            assertThat(get(missing, token)).hasStatus(HttpStatus.NOT_FOUND)
-                    .bodyJson().extractingPath("$.code").isEqualTo("NOT_FOUND");
+            assertUnauthorized(get(missing, sign(ApiIntegrationTest.JWT_SECRET, "tripcanvas",
+                    UUID.randomUUID().toString(), missing, now, now.plus(Duration.ofDays(30)))));
+            assertUnauthorized(get(tripId, sign(ApiIntegrationTest.JWT_SECRET, "tripcanvas",
+                    UUID.randomUUID().toString(), tripId, now, now.plus(Duration.ofDays(30)))));
+            // 참여자는 있지만 토큰의 여행이 그 사람의 여행이 아니다.
+            UUID otherTrip = readUuid(createTrip(newKakaoId(), "다른 여행", "2027-05-01", "2027-05-03", "제주"),
+                    "$.trip.id");
+            assertUnauthorized(get(otherTrip, sign(ApiIntegrationTest.JWT_SECRET, "tripcanvas", ownerId, otherTrip,
+                    now, now.plus(Duration.ofDays(30)))));
+        }
+
+        @Test
+        @DisplayName("PUT /api/trips/{id}: 편집 권한이면 제목, 기간, 지역을 바꾸고 바뀐 여행을 준다")
+        void update() {
+            MvcTestResult created = createTrip(newKakaoId(), "부산 여행", "2027-05-01", "2027-05-03", "부산");
+            UUID tripId = readUuid(created, "$.trip.id");
+            String token = read(created, "$.participantToken");
+
+            MvcTestResult result = put(tripId, token, """
+                    {"title": "  부산·경주 여행 ", "startDate": "2027-05-02", "endDate": "2027-05-05", "region": "부산"}
+                    """);
+
+            assertThat(result).hasStatusOk().bodyJson().isStrictlyEqualTo("""
+                    {"id": "%s", "title": "부산·경주 여행", "startDate": "2027-05-02", "endDate": "2027-05-05", "region": "부산"}
+                    """.formatted(tripId));
+            assertThat(get(tripId, token)).bodyJson().extractingPath("$.endDate").isEqualTo("2027-05-05");
+        }
+
+        @Test
+        @DisplayName("PUT /api/trips/{id}: 만들 때와 같은 입력 규칙이다(끝 >= 시작, 30일까지)")
+        void updateValidation() {
+            MvcTestResult created = createTrip(newKakaoId(), "규칙", "2027-05-01", "2027-05-03", "부산");
+            UUID tripId = readUuid(created, "$.trip.id");
+            String token = read(created, "$.participantToken");
+
+            assertValidationError(put(tripId, token, tripJson("규칙", "2027-05-03", "2027-05-01")));
+            assertValidationError(put(tripId, token, tripJson("규칙", "2027-05-01", "2027-05-31")));
+            assertValidationError(put(tripId, token, tripJson(" ", "2027-05-01", "2027-05-02")));
+            assertThat(put(tripId, token, tripJson("규칙", "2027-05-01", "2027-05-30"))).hasStatusOk();
+        }
+
+        @Test
+        @DisplayName("PUT /api/trips/{id}: 보기 권한이나 다른 여행의 토큰이면 403, 세션만 있으면 401")
+        void updateForbidden() {
+            long me = newKakaoId();
+            MvcTestResult created = createTrip(me, "권한", "2027-05-01", "2027-05-03", "부산");
+            UUID tripId = readUuid(created, "$.trip.id");
+            UUID ownerId = UUID.fromString(verifiedClaims(read(created, "$.participantToken")).getSubject());
+            String viewToken = tokens.issue(ownerId, tripId, InviteRole.VIEW);
+            String otherToken = read(createTrip(newKakaoId(), "남", "2027-05-01", "2027-05-03", "제주"),
+                    "$.participantToken");
+            String body = tripJson("바꿈", "2027-05-01", "2027-05-02");
+
+            assertThat(put(tripId, viewToken, body)).hasStatus(HttpStatus.FORBIDDEN)
+                    .bodyJson().extractingPath("$.code").isEqualTo("FORBIDDEN");
+            assertThat(put(tripId, otherToken, body)).hasStatus(HttpStatus.FORBIDDEN);
+            assertUnauthorized(mvc.put().uri("/api/trips/{id}", tripId)
+                    .session(loggedInSession(kakaoUser(me, "진수")))
+                    .contentType(MediaType.APPLICATION_JSON).content(body).exchange());
+            assertThat(jdbc.queryForObject("select title from trip where id = ?", String.class, tripId))
+                    .isEqualTo("권한");
+        }
+
+        private MvcTestResult put(UUID tripId, String token, String json) {
+            return mvc.put().uri("/api/trips/{id}", tripId).header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON).content(json).exchange();
         }
 
         private MvcTestResult get(UUID tripId, String token) {

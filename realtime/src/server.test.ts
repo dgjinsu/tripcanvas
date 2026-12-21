@@ -8,6 +8,7 @@ import {
   type StartedPostgreSqlContainer,
 } from "@testcontainers/postgresql";
 import { SignJWT } from "jose";
+import * as encoding from "lib0/encoding";
 import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { connect as connectTcp } from "node:net";
@@ -23,13 +24,27 @@ import {
   onTestFinished,
   vi,
 } from "vitest";
+import { Awareness, encodeAwarenessUpdate } from "y-protocols/awareness";
 import * as Y from "yjs";
+import {
+  ACCESS_CHANNEL,
+  AccessWatcher,
+  type ParticipantAccess,
+  PostgresAccess,
+} from "./access.js";
 import type { PostgresConfig } from "./config.js";
+import {
+  DEFAULT_LIMITS,
+  LIMIT_CLOSE_CODE,
+  MAX_ADDRESS_BYTES,
+  type RealtimeLimits,
+} from "./limits.js";
 import {
   createRealtimeServer,
   DEFAULT_TIMING,
   REALTIME_PATH,
   type RealtimeContext,
+  recheckConnections,
   REJECT_REASON,
   type StoreTiming,
 } from "./server.js";
@@ -77,14 +92,6 @@ async function migrate(db: Pool): Promise<void> {
   for (const file of files) {
     await db.query(await readFile(new URL(file, MIGRATIONS), "utf8"));
   }
-  // TODO(api V2): api의 V2 마이그레이션이 main에 들어오면 아래를 지운다.
-  // V2가 없을 때만 결정 0014 'DB' 절의 trip_summary를 직접 만든다.
-  await db.query(`
-    create table if not exists trip_summary (
-      trip_id    uuid        primary key references trip (id) on delete cascade,
-      pin_count  integer     not null check (pin_count >= 0),
-      updated_at timestamptz not null
-    )`);
 }
 
 let container: StartedPostgreSqlContainer;
@@ -187,18 +194,38 @@ class MemoryStorage implements DocumentStorage {
   }
 }
 
+/** 누구든 여행에 있다고 답하는 가짜. 참여자 확인과 관계없는 테스트가 쓴다. */
+const ALLOW_ALL: ParticipantAccess = {
+  isActive: () => Promise.resolve(true),
+};
+
 interface StartOptions {
   /** 주지 않으면 테스트 컨테이너의 PostgreSQL에 쓴다. */
   storage?: DocumentStorage;
+  /** 주지 않으면 모두 들인다. */
+  access?: ParticipantAccess;
   timing?: Partial<StoreTiming>;
+  /** 주지 않은 상한은 운영과 같은 기본값이다. */
+  limits?: Partial<RealtimeLimits>;
+  beforeClose?: () => Promise<void>;
+  /** false면 로그를 남긴다. 로그를 보는 테스트가 쓴다. */
+  quiet?: boolean;
 }
 
 /** 서버를 빈 포트에 띄운다. 끝낼 때 storage도 닫힌다. */
-async function startServer({ storage, timing }: StartOptions = {}) {
+async function startServer({
+  storage,
+  access = ALLOW_ALL,
+  timing,
+  limits,
+  beforeClose,
+  quiet = true,
+}: StartOptions = {}) {
   const server = createRealtimeServer(
     { port: 0, jwtSecret: SECRET },
-    storage ?? new PostgresStorage(createPool(postgres)),
-    { quiet: true, stopOnSignals: false, timing },
+    storage ?? new PostgresStorage(createPool(postgres), () => undefined),
+    access,
+    { quiet, stopOnSignals: false, timing, limits, beforeClose },
   );
   servers.push(server);
   await server.listen();
@@ -265,9 +292,22 @@ function connect(
       resolve(reason);
     });
   });
+  /** 서버가 이 문서 연결을 닫았을 때 받은 이유 */
+  const closed = new Promise<string>((resolve) => {
+    provider.on("close", ({ event }: { event: { reason: string } }) => {
+      resolve(event.reason);
+    });
+  });
   // 나눠 쓰는 소켓에는 직접 붙인다. 리스너를 단 뒤에 붙여야 인증 결과를 놓치지 않는다.
   if (socket !== undefined) provider.attach();
-  return { document, provider, synced, authenticated, authenticationFailed };
+  return {
+    document,
+    provider,
+    synced,
+    authenticated,
+    authenticationFailed,
+    closed,
+  };
 }
 
 /** 느린 CI에서도 기다릴 수 있게 제한을 넉넉히 둔 vi.waitFor. */
@@ -586,6 +626,7 @@ describe("보기 권한", () => {
     const { url } = await startServer();
     const tripId = randomUUID();
     const name = tripDocumentName(tripId);
+    await insertTrip(tripId);
     const editor = connect(url, name, await token({ tripId, role: "EDIT" }));
     const viewer = connect(url, name, await token({ tripId, role: "VIEW" }));
     await Promise.all([editor.synced, viewer.synced]);
@@ -684,6 +725,7 @@ describe("저장", () => {
     const { url } = await startServer();
     const tripId = randomUUID();
     const name = tripDocumentName(tripId);
+    await insertTrip(tripId);
     const client = connect(url, name, await token({ tripId }));
     await client.synced;
 
@@ -701,6 +743,7 @@ describe("저장", () => {
   it("저장한 뒤 서버를 다시 띄워도 문서가 돌아온다", async () => {
     const tripId = randomUUID();
     const name = tripDocumentName(tripId);
+    await insertTrip(tripId);
     const first = await startServer();
     const writer = connect(first.url, name, await token({ tripId }));
     await writer.synced;
@@ -744,10 +787,17 @@ describe("저장", () => {
     });
     const firstSavedAt = (await tripSummary(tripId))?.updated_at;
 
-    // 다시 들어와 하나를 지우면 2로 덮어쓴다.
+    // 다시 들어와 하나를 지우면 2로 덮어쓴다. 화면처럼 지운 장소 기록(결정 0078)도 같은 트랜잭션에서 남긴다.
+    // 기록은 세지 않는다.
     const second = connect(url, name, await token({ tripId }));
     await second.synced;
-    second.document.getMap("pins").delete(pinIds[0] ?? "");
+    const gone = pinIds[0] ?? "";
+    second.document.transact(() => {
+      second.document.getMap("pins").delete(gone);
+      second.document
+        .getMap("deletedPins")
+        .set(gone, { by: "u1", at: 1, pin: { name: "해운대" } });
+    });
     await untilServerApplied(second.provider);
     second.provider.destroy();
     await eventually(async () => {
@@ -759,22 +809,35 @@ describe("저장", () => {
     );
     const stored = await storedDocument(name);
     expect(stored?.getMap("pins").size).toBe(2);
+    expect(stored?.getMap("deletedPins").toJSON()).toEqual({
+      [gone]: { by: "u1", at: 1, pin: { name: "해운대" } },
+    });
   });
 
-  it("여행 행이 없으면 요약 없이 저장본만 쓴다", async () => {
-    const { url } = await startServer();
+  it("여행 행이 없으면(지운 여행) 저장하지 않고 다시 하지도 않는다", async () => {
+    const { server, url } = await startServer({ timing: FAST });
     const tripId = randomUUID();
-    const name = tripDocumentName(tripId);
+    const tripName = tripDocumentName(tripId);
+    const pageName = pageDocumentName(tripId, randomUUID());
 
-    const client = connect(url, name, await token({ tripId }));
-    await client.synced;
-    addPin(client.document, "서면");
-    await untilServerApplied(client.provider);
-    client.provider.destroy();
+    const trip = connect(url, tripName, await token({ tripId }));
+    const page = connect(url, pageName, await token({ tripId }));
+    await Promise.all([trip.synced, page.synced]);
+    addPin(trip.document, "서면");
+    writePageText(page.document, "지운 여행의 페이지");
+    await Promise.all([
+      untilServerApplied(trip.provider),
+      untilServerApplied(page.provider),
+    ]);
+    trip.provider.destroy();
+    page.provider.destroy();
 
-    await eventually(async () => {
-      expect((await storedDocument(name))?.getMap("pins").size).toBe(1);
+    // 저장이 끝없이 다시 하면 문서가 메모리에서 내려가지 않는다.
+    await eventually(() => {
+      expect(server.hocuspocus.getDocumentsCount()).toBe(0);
     });
+    expect(await storedDocument(tripName)).toBeNull();
+    expect(await storedDocument(pageName)).toBeNull();
     expect(await tripSummary(tripId)).toBeNull();
   });
 });
@@ -1021,4 +1084,945 @@ describe("토큰과 관계없는 실패의 거절 이유", () => {
       expect(await outcome(client)).toBe(REJECT_REASON.documentUnavailable);
     },
   );
+});
+
+async function insertParticipant(
+  tripId: string,
+  { color, removed = false }: { color: string; removed?: boolean },
+): Promise<string> {
+  const participantId = randomUUID();
+  await db.query(
+    `insert into participant (id, trip_id, nickname, color, removed_at)
+     values ($1, $2, '참여자', $3, case when $4::boolean then now() end)`,
+    [participantId, tripId, color, removed],
+  );
+  return participantId;
+}
+
+async function removeParticipant(participantId: string): Promise<void> {
+  await db.query("update participant set removed_at = now() where id = $1", [
+    participantId,
+  ]);
+}
+
+async function notifyAccess(payload: string): Promise<void> {
+  await db.query("select pg_notify($1, $2)", [ACCESS_CHANNEL, payload]);
+}
+
+/** 실제 participant 행으로 확인하고, 접근 알림을 듣는 서버. index.ts와 같게 잇는다. */
+async function startWatchedServer(
+  watcherOptions: ConstructorParameters<typeof AccessWatcher>[2] = {},
+) {
+  const access = new PostgresAccess(db);
+  let recheck: (tripId: string | null) => void = () => undefined;
+  const watcher = new AccessWatcher(
+    postgres,
+    (tripId) => {
+      recheck(tripId);
+    },
+    { quiet: true, ...watcherOptions },
+  );
+  const started = await startServer({
+    access,
+    timing: FAST,
+    beforeClose: () => watcher.close(),
+  });
+  recheck = (tripId) => {
+    void recheckConnections(
+      started.server.hocuspocus,
+      access,
+      tripId,
+      () => undefined,
+    );
+  };
+  await watcher.start();
+  return { ...started, access, watcher };
+}
+
+describe("내보내기와 여행 지우기 (결정 0036)", () => {
+  it("내보낸 참여자와 행이 없는 참여자는 서명이 맞아도 거절한다", async () => {
+    const { server, url } = await startServer({
+      access: new PostgresAccess(db),
+    });
+    const tripId = randomUUID();
+    await insertTrip(tripId);
+    const removed = await insertParticipant(tripId, {
+      color: "#DB2777",
+      removed: true,
+    });
+    const active = await insertParticipant(tripId, { color: "#047857" });
+    const otherTrip = randomUUID();
+    await insertTrip(otherTrip);
+
+    for (const participantId of [removed, randomUUID()]) {
+      const client = connect(
+        url,
+        tripDocumentName(tripId),
+        await token({ tripId, participantId }),
+      );
+      expect(await client.authenticationFailed).toBe(
+        REJECT_REASON.permissionDenied,
+      );
+    }
+    // 다른 여행의 참여자 행으로 이 여행 토큰을 만들어도 들이지 않는다.
+    const wrongTrip = connect(
+      url,
+      tripDocumentName(otherTrip),
+      await token({ tripId: otherTrip, participantId: active }),
+    );
+    expect(await wrongTrip.authenticationFailed).toBe(
+      REJECT_REASON.permissionDenied,
+    );
+    expect(server.hocuspocus.getDocumentsCount()).toBe(0);
+
+    const ok = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId, participantId: active }),
+    );
+    expect(await ok.authenticated).toBe("read-write");
+    await ok.synced;
+  });
+
+  it("참여자를 확인하다 DB가 실패하면 document-unavailable로 거절한다", async () => {
+    const { server, url } = await startServer({
+      storage: new MemoryStorage(),
+      access: { isActive: () => Promise.reject(new Error("DB 끊김 흉내")) },
+    });
+    const tripId = randomUUID();
+
+    const client = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId }),
+    );
+
+    expect(await client.authenticationFailed).toBe(
+      REJECT_REASON.documentUnavailable,
+    );
+    expect(server.hocuspocus.getDocumentsCount()).toBe(0);
+  });
+
+  it("붙은 뒤 다시 볼 때 빠졌으면 permission-denied, 확인하지 못하면 document-unavailable로 닫는다", async () => {
+    for (const [second, reason] of [
+      [() => Promise.resolve(false), REJECT_REASON.permissionDenied],
+      [
+        () => Promise.reject(new Error("DB 끊김 흉내")),
+        REJECT_REASON.documentUnavailable,
+      ],
+    ] as const) {
+      let calls = 0;
+      const { url } = await startServer({
+        storage: new MemoryStorage(),
+        access: {
+          isActive: () => {
+            calls += 1;
+            return calls === 1 ? Promise.resolve(true) : second();
+          },
+        },
+      });
+      const tripId = randomUUID();
+      const client = connect(
+        url,
+        tripDocumentName(tripId),
+        await token({ tripId }),
+      );
+      expect(await client.closed).toBe(reason);
+    }
+  });
+
+  it("여행을 지우는 중에 저장하면 trip 잠금을 기다렸다가 저장하지 않는다", async () => {
+    const storage = new PostgresStorage(createPool(postgres), () => undefined);
+    const tripId = randomUUID();
+    await insertTrip(tripId);
+    const name = tripDocumentName(tripId);
+    const summary = { tripId, pinCount: 1 };
+    await storage.store(name, Y.encodeStateAsUpdate(new Y.Doc()), summary);
+
+    // 지우기가 trip을 잠근 채 커밋하지 않은 사이에 저장한다.
+    const deleting = await db.connect();
+    try {
+      await deleting.query("begin");
+      await deleting.query("delete from trip where id = $1::uuid", [tripId]);
+      const doc = new Y.Doc();
+      doc.getMap("pins").set("p", 1);
+      const storing = storage.store(name, Y.encodeStateAsUpdate(doc), summary);
+      await sleep(200);
+      await deleting.query("commit");
+      await storing;
+    } finally {
+      deleting.release();
+      await storage.close();
+    }
+    const left = await db.query(
+      "select count(*)::int as n from yjs_document where name = $1",
+      [name],
+    );
+    expect(left.rows[0]).toEqual({ n: 0 });
+  });
+
+  it("내보내고 알리면 그 사람의 여행·핀 페이지 연결만 닫고, 다시 들어오면 거절한다", async () => {
+    const { server, url } = await startWatchedServer();
+    const tripId = randomUUID();
+    await insertTrip(tripId);
+    const kicked = await insertParticipant(tripId, { color: "#DB2777" });
+    const staying = await insertParticipant(tripId, { color: "#047857" });
+    const tripName = tripDocumentName(tripId);
+    const pageName = pageDocumentName(tripId, randomUUID());
+    const kickedToken = await token({ tripId, participantId: kicked });
+
+    const kickedTrip = connect(url, tripName, kickedToken);
+    const kickedPage = connect(url, pageName, kickedToken);
+    const stayingTrip = connect(
+      url,
+      tripName,
+      await token({ tripId, participantId: staying }),
+    );
+    await Promise.all([
+      kickedTrip.synced,
+      kickedPage.synced,
+      stayingTrip.synced,
+    ]);
+
+    await removeParticipant(kicked);
+    await notifyAccess(`${tripId}:${kicked}`);
+
+    expect(await kickedTrip.closed).toBe(REJECT_REASON.permissionDenied);
+    expect(await kickedPage.closed).toBe(REJECT_REASON.permissionDenied);
+    await eventually(() => {
+      expect(
+        server.hocuspocus.documents.get(tripName)?.getConnectionsCount(),
+      ).toBe(1);
+    });
+    // 남은 사람은 계속 고친다.
+    const pinId = addPin(stayingTrip.document, "광안리");
+    await untilServerApplied(stayingTrip.provider);
+    expect(
+      server.hocuspocus.documents.get(tripName)?.getMap("pins").has(pinId),
+    ).toBe(true);
+
+    // 화면은 닫히면 다시 인증한다. 그때 거절된다.
+    const again = connect(url, tripName, kickedToken);
+    expect(await again.authenticationFailed).toBe(
+      REJECT_REASON.permissionDenied,
+    );
+  });
+
+  it("여행을 지우고 알리면 모든 연결을 닫고 저장본을 남기지 않는다", async () => {
+    const { server, url } = await startWatchedServer();
+    const tripId = randomUUID();
+    await insertTrip(tripId);
+    const a = await insertParticipant(tripId, { color: "#DB2777" });
+    const b = await insertParticipant(tripId, { color: "#047857" });
+    const tripName = tripDocumentName(tripId);
+    const pageName = pageDocumentName(tripId, randomUUID());
+    const first = connect(
+      url,
+      tripName,
+      await token({ tripId, participantId: a }),
+    );
+    const second = connect(
+      url,
+      pageName,
+      await token({ tripId, participantId: b }),
+    );
+    await Promise.all([first.synced, second.synced]);
+    addPin(first.document, "해운대");
+    writePageText(second.document, "지울 여행");
+    await Promise.all([
+      untilServerApplied(first.provider),
+      untilServerApplied(second.provider),
+    ]);
+    await eventually(async () => {
+      expect(await storedDocument(tripName)).not.toBeNull();
+    });
+
+    await db.query("delete from trip where id = $1", [tripId]);
+    await notifyAccess(tripId);
+
+    expect(await first.closed).toBe(REJECT_REASON.permissionDenied);
+    expect(await second.closed).toBe(REJECT_REASON.permissionDenied);
+    // 늦은 저장이 외래 키에 막혀도 다시 하지 않고 문서를 내린다.
+    await eventually(() => {
+      expect(server.hocuspocus.getDocumentsCount()).toBe(0);
+    });
+    expect(await storedDocument(tripName)).toBeNull();
+    expect(await storedDocument(pageName)).toBeNull();
+  });
+
+  it("알림 연결이 끊겼다 다시 붙으면 놓친 내보내기를 찾아 닫는다", async () => {
+    const { url, watcher } = await startWatchedServer({
+      retryInitialMs: 50,
+      retryMaxMs: 100,
+    });
+    const tripId = randomUUID();
+    await insertTrip(tripId);
+    const kicked = await insertParticipant(tripId, { color: "#DB2777" });
+    const client = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId, participantId: kicked }),
+    );
+    await client.synced;
+
+    // 알림 없이 내보내고(끊긴 사이 놓친 알림) LISTEN 연결을 끊는다.
+    await removeParticipant(kicked);
+    const pid = watcher.backendPid;
+    expect(pid).not.toBeNull();
+    await db.query("select pg_terminate_backend($1)", [pid]);
+
+    expect(await client.closed).toBe(REJECT_REASON.permissionDenied);
+    await eventually(() => {
+      expect(watcher.backendPid).not.toBeNull();
+      expect(watcher.backendPid).not.toBe(pid);
+    });
+  });
+});
+
+/** WebSocket 업그레이드를 요청하고 응답의 상태 코드를 받는다. 받아들여진 소켓도 바로 끊는다. */
+function upgradeStatus(
+  port: number,
+  headers: Record<string, string> = {},
+): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const socket = connectTcp(port, "127.0.0.1", () => {
+      const lines = Object.entries({
+        Host: "trip.example.com",
+        Connection: "Upgrade",
+        Upgrade: "websocket",
+        "Sec-WebSocket-Version": "13",
+        "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+        ...headers,
+      }).map(([name, value]) => `${name}: ${value}`);
+      socket.write(["GET /realtime HTTP/1.1", ...lines, "", ""].join("\r\n"));
+    });
+    socket.on("error", reject);
+    socket.once("data", (data) => {
+      resolve(Number(data.toString("latin1").split(" ")[1]));
+      socket.destroy();
+    });
+  });
+}
+
+/** 공급자를 거치지 않고 바이트를 그대로 보내는 소켓. 일부러 망가뜨린 화면을 흉내 낸다. */
+async function rawSocket(url: string) {
+  const socket = new WebSocket(url);
+  const closed = new Promise<{ code: number; reason: string }>((resolve) => {
+    socket.addEventListener("close", ({ code, reason }) => {
+      resolve({ code, reason });
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => {
+      resolve();
+    });
+    socket.addEventListener("error", () => {
+      reject(new Error("소켓을 열지 못했다"));
+    });
+  });
+  onTestFinished(() => {
+    socket.close();
+  });
+  return { socket, closed };
+}
+
+/** 보내기만 하고 서버의 답을 읽지 않는 소켓. WebSocket은 늘 읽어서 TCP로 흉내 낸다. */
+async function silentSocket(port: number) {
+  const socket = connectTcp(port, "127.0.0.1");
+  socket.on("error", () => undefined);
+  onTestFinished(() => {
+    socket.destroy();
+  });
+  socket.write(
+    [
+      "GET /realtime HTTP/1.1",
+      "Host: localhost",
+      "Connection: Upgrade",
+      "Upgrade: websocket",
+      "Sec-WebSocket-Version: 13",
+      "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+      "",
+      "",
+    ].join("\r\n"),
+  );
+  await new Promise<void>((resolve) => {
+    socket.once("data", () => {
+      socket.pause();
+      resolve();
+    });
+  });
+  return {
+    /** 마지막 조각인 이진 프레임 하나. 가림 값은 0이라 내용이 그대로 간다. */
+    send(data: Uint8Array) {
+      const header = Buffer.from([0x82, 0xfe, 0, 0, 0, 0, 0, 0]);
+      header.writeUInt16BE(data.byteLength, 2);
+      socket.write(Buffer.concat([header, data]));
+    },
+    /** `size`바이트라고 알리고 `sent`바이트만 보낸다. */
+    sendUnfinished(size: number, sent: number) {
+      const header = Buffer.alloc(14);
+      header.writeUInt16BE(0x82ff, 0);
+      header.writeBigUInt64BE(BigInt(size), 2);
+      socket.write(Buffer.concat([header, Buffer.alloc(sent)]));
+    },
+    /** 이제부터 읽는다. `bytes`만큼 받으면 true, 그 전에 끊기면 false다. */
+    readAtLeast(bytes: number) {
+      return new Promise<boolean>((resolve) => {
+        let received = 0;
+        socket.on("data", (chunk) => {
+          received += chunk.byteLength;
+          if (received >= bytes) resolve(true);
+        });
+        socket.on("close", () => {
+          resolve(false);
+        });
+        socket.resume();
+      });
+    },
+  };
+}
+
+/** 글자 `bytes`개가 든 문서의 저장본 */
+function bigDocument(bytes: number): Uint8Array {
+  const document = new Y.Doc();
+  document.getText("t").insert(0, "x".repeat(bytes));
+  return Y.encodeStateAsUpdate(document);
+}
+
+/** 문서를 통째로 달라는 메시지(동기화 1단계) */
+function readAllMessage(name: string) {
+  return message(name, SYNC, (encoder) => {
+    encoding.writeVarUint(encoder, 0);
+    encoding.writeVarUint8Array(encoder, Y.encodeStateVector(new Y.Doc()));
+  });
+}
+
+/** Hocuspocus 메시지. 주소, 종류, 내용 순서다. */
+function message(
+  address: string,
+  type: number,
+  write: (encoder: encoding.Encoder) => void = () => undefined,
+): Uint8Array<ArrayBuffer> {
+  const encoder = encoding.createEncoder();
+  encoding.writeVarString(encoder, address);
+  encoding.writeVarUint(encoder, type);
+  write(encoder);
+  return new Uint8Array(encoding.toUint8Array(encoder));
+}
+
+const SYNC = 0;
+const AWARENESS = 1;
+const AUTH = 2;
+const QUERY_AWARENESS = 3;
+const PING = 9;
+
+function authMessage(name: string, token: string) {
+  return message(name, AUTH, (encoder) => {
+    encoding.writeVarUint(encoder, 0);
+    encoding.writeVarString(encoder, token);
+  });
+}
+
+describe("Origin (결정 0051)", () => {
+  it.each([
+    { case: "같은 주소의 화면은 받는다", origin: "https://trip.example.com" },
+    { case: "브라우저가 아니면(Origin 없음) 받는다", origin: undefined },
+  ])("$case", async ({ origin }) => {
+    const { server } = await startServer({ storage: new MemoryStorage() });
+
+    expect(
+      await upgradeStatus(
+        server.address.port,
+        origin === undefined ? {} : { Origin: origin },
+      ),
+    ).toBe(101);
+  });
+
+  it.each([
+    "https://evil.example",
+    "https://trip.example.com.evil.example",
+    "https://trip.example.com:8443",
+    "null",
+    "trip.example.com",
+  ])("다른 곳의 화면(%s)은 403으로 거절한다", async (origin) => {
+    const { server } = await startServer({ storage: new MemoryStorage() });
+
+    expect(await upgradeStatus(server.address.port, { Origin: origin })).toBe(
+      403,
+    );
+  });
+});
+
+describe("상한 (결정 0051)", () => {
+  it("소켓 수를 넘으면 503으로 거절하고, 하나가 닫히면 다시 받는다", async () => {
+    const { server, url } = await startServer({
+      storage: new MemoryStorage(),
+      limits: { maxSockets: 2 },
+    });
+    const first = await rawSocket(url);
+    await rawSocket(url);
+
+    expect(await upgradeStatus(server.address.port)).toBe(503);
+
+    first.socket.close();
+    await first.closed;
+    await eventually(async () => {
+      expect(await upgradeStatus(server.address.port)).toBe(101);
+    });
+  });
+
+  it("로그인 전에 많이 보내면 메시지가 다 오기 전에 끊는다", async () => {
+    const { url } = await startServer({ storage: new MemoryStorage() });
+    const { socket, closed } = await rawSocket(url);
+
+    socket.send(new Uint8Array(DEFAULT_LIMITS.maxBytesBeforeLogin * 4));
+
+    // 닫기 인사 없이 끊는다.
+    expect((await closed).code).toBe(1006);
+  });
+
+  it("로그인한 뒤에도 메시지 하나가 상한을 넘으면 소켓을 닫는다", async () => {
+    const { url } = await startServer({
+      storage: new MemoryStorage(),
+      limits: { maxMessageBytes: 1024 * 1024 },
+    });
+    const { socket, closed } = await rawSocket(url);
+    const tripId = randomUUID();
+    const authenticated = new Promise<void>((resolve) => {
+      socket.addEventListener("message", () => {
+        resolve();
+      });
+    });
+    socket.send(authMessage(tripDocumentName(tripId), await token({ tripId })));
+    await authenticated;
+
+    socket.send(new Uint8Array(1024 * 1024 + 1));
+
+    expect((await closed).code).toBe(1009);
+  });
+
+  it("큰 사진을 글에 붙여 넣은 것 같은 6MiB 변경도 끊기지 않고 퍼진다", async () => {
+    const { url } = await startServer({ storage: new MemoryStorage() });
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+    const writer = connect(url, name, await token({ tripId }));
+    const reader = connect(url, name, await token({ tripId }));
+    await Promise.all([writer.synced, reader.synced]);
+    const disconnected = vi.fn();
+    writer.provider.on("disconnect", disconnected);
+
+    writer.document.getText("t").insert(0, "x".repeat(6 * 1024 * 1024));
+    writer.document.getText("t").insert(0, "뒤에 쓴 글");
+
+    await eventually(() => {
+      expect(reader.document.getText("t").toJSON()).toMatch(/^뒤에 쓴 글x/);
+    });
+    expect(disconnected).not.toHaveBeenCalled();
+  });
+
+  it("끊긴 동안 6MiB를 고쳐도 다시 연결하면 맞춘다", async () => {
+    const { url } = await startServer({ storage: new MemoryStorage() });
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+    const socket = new HocuspocusProviderWebsocket({ url });
+    sockets.push(socket);
+    const writer = connect(url, name, await token({ tripId }), socket);
+    const reader = connect(url, name, await token({ tripId }));
+    await Promise.all([writer.synced, reader.synced]);
+
+    const disconnected = new Promise<void>((resolve) => {
+      socket.on("disconnect", () => {
+        resolve();
+      });
+    });
+    socket.disconnect();
+    await disconnected;
+    writer.document.getText("t").insert(0, "x".repeat(6 * 1024 * 1024));
+    writer.document.getText("t").insert(0, "끊긴 동안 쓴 글");
+    void socket.connect();
+
+    await eventually(() => {
+      expect(reader.document.getText("t").toJSON()).toMatch(
+        /^끊긴 동안 쓴 글x/,
+      );
+      expect(writer.provider.hasUnsyncedChanges).toBe(false);
+    });
+  });
+
+  it("문서 전체를 거듭 달라고 하면서 받지 않으면 답을 쌓지 않고 끊는다", async () => {
+    const storage = new MemoryStorage();
+    const { server } = await startServer({
+      storage,
+      limits: { maxBufferedBytes: 8 * 1024 * 1024 },
+    });
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+    storage.saved.set(name, bigDocument(4 * 1024 * 1024));
+    const silent = await silentSocket(server.address.port);
+    silent.send(authMessage(name, await token({ tripId })));
+    await eventually(() => {
+      expect(server.hocuspocus.getConnectionsCount()).toBe(1);
+    });
+
+    // 세는 상한보다 적게 보낸다.
+    for (let i = 0; i < 40; i += 1) {
+      silent.send(readAllMessage(name));
+    }
+
+    await eventually(() => {
+      expect(server.hocuspocus.getConnectionsCount()).toBe(0);
+    });
+  });
+
+  it("큰 문서를 느리게 받는 화면은 끊지 않는다", async () => {
+    const storage = new MemoryStorage();
+    const { server } = await startServer({
+      storage,
+      limits: { maxBufferedBytes: 1024 * 1024 },
+    });
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+    const bytes = 24 * 1024 * 1024;
+    storage.saved.set(name, bigDocument(bytes));
+    const slow = await silentSocket(server.address.port);
+    slow.send(authMessage(name, await token({ tripId })));
+    await eventually(() => {
+      expect(server.hocuspocus.getConnectionsCount()).toBe(1);
+    });
+
+    slow.send(readAllMessage(name));
+    // 쌓인 것을 보는 간격(1초)이 여러 번 지난다.
+    await sleep(3_500);
+
+    expect(server.hocuspocus.getConnectionsCount()).toBe(1);
+    expect(await slow.readAtLeast(bytes)).toBe(true);
+  });
+
+  it("소켓마다는 상한 아래여도 쌓인 답의 합이 크면 끊는다", async () => {
+    const storage = new MemoryStorage();
+    const { server } = await startServer({
+      storage,
+      limits: {
+        maxBufferedBytes: 64 * 1024 * 1024,
+        maxTotalBufferedBytes: 24 * 1024 * 1024,
+      },
+    });
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+    storage.saved.set(name, bigDocument(4 * 1024 * 1024));
+    const signed = await token({ tripId });
+
+    for (let i = 0; i < 6; i += 1) {
+      const silent = await silentSocket(server.address.port);
+      silent.send(authMessage(name, signed));
+      // 운영체제가 대신 들고 있는 양이 달라서 여러 번 달라고 한다.
+      for (let n = 0; n < 5; n += 1) {
+        silent.send(readAllMessage(name));
+      }
+    }
+
+    await eventually(() => {
+      expect(server.hocuspocus.getConnectionsCount()).toBeGreaterThan(0);
+      expect(server.hocuspocus.getConnectionsCount()).toBeLessThanOrEqual(3);
+    });
+  });
+
+  it("다 보내지 않은 큰 메시지의 합이 크면 끊는다", async () => {
+    const { server } = await startServer({
+      storage: new MemoryStorage(),
+      limits: { maxTotalIncomingBytes: 7 * 1024 * 1024 },
+    });
+    const tripId = randomUUID();
+    const name = pageDocumentName(tripId, randomUUID());
+    const signed = await token({ tripId });
+
+    const clients: Awaited<ReturnType<typeof silentSocket>>[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      const client = await silentSocket(server.address.port);
+      client.send(authMessage(name, signed));
+      clients.push(client);
+    }
+    await eventually(() => {
+      expect(server.hocuspocus.getConnectionsCount()).toBe(4);
+    });
+    for (const client of clients) {
+      client.sendUnfinished(4 * 1024 * 1024, 3 * 1024 * 1024);
+    }
+
+    await eventually(() => {
+      expect(server.hocuspocus.getConnectionsCount()).toBe(2);
+    });
+  });
+
+  it("문서 전체나 접속 상태 전체를 너무 자주 달라고 하면 소켓을 닫는다", async () => {
+    const { url } = await startServer({ storage: new MemoryStorage() });
+    const { socket, closed } = await rawSocket(url);
+
+    for (let i = 0; i < DEFAULT_LIMITS.reads.burst + 1; i += 1) {
+      socket.send(message(tripDocumentName(randomUUID()), QUERY_AWARENESS));
+    }
+
+    expect((await closed).reason).toBe("too-many-reads");
+  });
+
+  it("메시지를 쏟아 내면 소켓을 닫는다", async () => {
+    // 기본값(1,000개)은 Hocuspocus가 로그인 전에 쌓아 두는 수와 같다. 받는 동안 몫이 다시 차면 그쪽이 먼저 닫는다.
+    // 우리 상한만 보도록 낮춘다.
+    const messages = { burst: 100, perSecond: 1 };
+    const { url } = await startServer({
+      storage: new MemoryStorage(),
+      limits: { messages },
+    });
+    const { socket, closed } = await rawSocket(url);
+
+    for (let i = 0; i < messages.burst * 3; i += 1) {
+      socket.send(message("x", PING));
+    }
+
+    expect(await closed).toEqual({
+      code: LIMIT_CLOSE_CODE,
+      reason: "too-many-messages",
+    });
+  });
+
+  it("토큰을 거듭 보내면 소켓을 닫고, 그 뒤로는 DB에 묻지 않는다", async () => {
+    const isActive = vi.fn(() => Promise.resolve(false));
+    const { url } = await startServer({
+      storage: new MemoryStorage(),
+      access: { isActive },
+    });
+    const { socket, closed } = await rawSocket(url);
+    const tripId = randomUUID();
+    const signed = await token({ tripId });
+
+    for (let i = 0; i < DEFAULT_LIMITS.tokens.burst * 3; i += 1) {
+      socket.send(
+        authMessage(`${tripDocumentName(tripId)}\0${String(i)}`, signed),
+      );
+    }
+
+    expect((await closed).reason).toBe("too-many-tokens");
+    expect(isActive.mock.calls.length).toBeLessThanOrEqual(
+      DEFAULT_LIMITS.tokens.burst + 1,
+    );
+  });
+
+  it("긴 문서 이름과 읽을 수 없는 메시지를 보내면 소켓을 닫는다", async () => {
+    const { url } = await startServer({ storage: new MemoryStorage() });
+
+    const long = await rawSocket(url);
+    long.socket.send(authMessage("x".repeat(MAX_ADDRESS_BYTES + 1), "t"));
+    expect((await long.closed).reason).toBe("address-too-long");
+
+    const broken = await rawSocket(url);
+    broken.socket.send(new Uint8Array([200]));
+    expect((await broken.closed).reason).toBe("malformed-message");
+  });
+
+  it("소켓 하나로 문서를 너무 많이 열면 소켓을 닫는다", async () => {
+    const { server, url } = await startServer({
+      storage: new MemoryStorage(),
+      limits: { maxDocumentsPerSocket: 3 },
+    });
+    const { socket, closed } = await rawSocket(url);
+    const tripId = randomUUID();
+    const signed = await token({ tripId });
+
+    for (let i = 0; i < 4; i += 1) {
+      socket.send(authMessage(pageDocumentName(tripId, randomUUID()), signed));
+    }
+
+    expect((await closed).reason).toBe("too-many-documents");
+    await eventually(() => {
+      expect(server.hocuspocus.getDocumentsCount()).toBe(0);
+    });
+  });
+
+  it("문서를 닫았다 여는 것은 열린 문서로 세지 않는다", async () => {
+    const { url } = await startServer({
+      storage: new MemoryStorage(),
+      limits: { maxDocumentsPerSocket: 1 },
+    });
+    const tripId = randomUUID();
+    const signed = await token({ tripId });
+    const socket = new HocuspocusProviderWebsocket({ url });
+    sockets.push(socket);
+
+    for (let i = 0; i < 3; i += 1) {
+      const page = connect(
+        url,
+        pageDocumentName(tripId, randomUUID()),
+        signed,
+        socket,
+      );
+      await page.synced;
+      page.provider.destroy();
+    }
+  });
+
+  it("너무 큰 접속 상태는 퍼뜨리지 않고 소켓을 닫는다", async () => {
+    const { url } = await startServer({ storage: new MemoryStorage() });
+    const tripId = randomUUID();
+    const name = tripDocumentName(tripId);
+    const signed = await token({ tripId, role: "VIEW" });
+    const watcher = connect(url, name, signed);
+    await watcher.synced;
+    const { socket, closed } = await rawSocket(url);
+    socket.send(authMessage(name, signed));
+
+    const awareness = new Awareness(new Y.Doc());
+    onTestFinished(() => {
+      awareness.destroy();
+    });
+    awareness.setLocalState({
+      marker: "x".repeat(DEFAULT_LIMITS.maxAwarenessBytes),
+    });
+    socket.send(
+      message(name, AWARENESS, (encoder) => {
+        encoding.writeVarUint8Array(
+          encoder,
+          encodeAwarenessUpdate(awareness, [awareness.clientID]),
+        );
+      }),
+    );
+
+    expect((await closed).reason).toBe("awareness-too-large");
+    expect(
+      watcher.provider.awareness?.getStates().has(awareness.clientID),
+    ).toBe(false);
+  });
+
+  it("연결 하나가 접속 상태를 여럿 꾸며도 정한 수까지만 퍼진다", async () => {
+    const { url } = await startServer({ storage: new MemoryStorage() });
+    const tripId = randomUUID();
+    const name = tripDocumentName(tripId);
+    const signed = await token({ tripId });
+    const watcher = connect(url, name, signed);
+    await watcher.synced;
+    const { socket } = await rawSocket(url);
+    socket.send(authMessage(name, signed));
+
+    // 메시지를 나눠 보내도 앞서 띄운 것까지 센다.
+    const own: number[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      const awareness = new Awareness(new Y.Doc());
+      onTestFinished(() => {
+        awareness.destroy();
+      });
+      const ids = Array.from({ length: 8 }, (_, n) => 1_000 + i * 8 + n);
+      for (const id of ids) {
+        awareness.states.set(id, { fake: true });
+        awareness.meta.set(id, { clock: 1, lastUpdated: 0 });
+      }
+      own.push(...ids);
+      socket.send(
+        message(name, AWARENESS, (encoder) => {
+          encoding.writeVarUint8Array(
+            encoder,
+            encodeAwarenessUpdate(awareness, ids),
+          );
+        }),
+      );
+    }
+    // 이미 띄운 상태를 바꾸는 것은 막지 않는다. 앞의 메시지를 다 처리했다는 표시로도 쓴다.
+    const last = new Awareness(new Y.Doc());
+    onTestFinished(() => {
+      last.destroy();
+    });
+    last.states.set(1_000, { marker: "끝" });
+    last.meta.set(1_000, { clock: 2, lastUpdated: 0 });
+    const arrived = awarenessMarker(watcher.provider, "끝");
+    socket.send(
+      message(name, AWARENESS, (encoder) => {
+        encoding.writeVarUint8Array(
+          encoder,
+          encodeAwarenessUpdate(last, [1_000]),
+        );
+      }),
+    );
+    await arrived;
+
+    const seen = watcher.provider.awareness?.getStates();
+    expect(own.filter((id) => seen?.has(id))).toHaveLength(
+      DEFAULT_LIMITS.maxAwarenessStates,
+    );
+  });
+
+  it("핀 300개를 하나씩 만들고 10명이 커서를 초당 20번 움직여도 막히지 않는다", async () => {
+    const { url } = await startServer({ storage: new MemoryStorage() });
+    const tripId = randomUUID();
+    const name = tripDocumentName(tripId);
+    const people = await Promise.all(
+      Array.from({ length: 10 }, async () =>
+        connect(url, name, await token({ tripId })),
+      ),
+    );
+    await Promise.all(people.map((person) => person.synced));
+    let closedCount = 0;
+    for (const { provider } of people) {
+      provider.on("disconnect", () => {
+        closedCount += 1;
+      });
+    }
+
+    const [first] = people;
+    if (first === undefined) throw new Error("사람이 없다");
+    for (let i = 0; i < 300; i += 1) {
+      addPin(first.document, `장소 ${String(i)}`);
+    }
+    for (let tick = 0; tick < 60; tick += 1) {
+      for (const [i, { provider }] of people.entries()) {
+        provider.setAwarenessField("cursor", { lat: 35 + tick, lng: 129 + i });
+      }
+      await sleep(50);
+    }
+
+    await eventually(() => {
+      for (const { document, provider } of people) {
+        expect(document.getMap("pins").size).toBe(300);
+        const cursors = [...(provider.awareness?.getStates().values() ?? [])];
+        expect(cursors).toHaveLength(10);
+        for (const state of cursors) {
+          expect((state.cursor as { lat: number }).lat).toBe(35 + 59);
+        }
+      }
+    });
+    expect(closedCount).toBe(0);
+  });
+});
+
+describe("로그 (결정 0051)", () => {
+  it("문서 이름에 줄바꿈을 넣어도 로그 줄을 꾸미지 못하고, 토큰은 남지 않는다", async () => {
+    const lines: string[] = [];
+    for (const method of ["log", "warn", "error"] as const) {
+      const spy = vi
+        .spyOn(console, method)
+        .mockImplementation((...parts: unknown[]) => {
+          lines.push(parts.map(String).join(" "));
+        });
+      onTestFinished(() => {
+        spy.mockRestore();
+      });
+    }
+    const { url } = await startServer({
+      storage: new MemoryStorage(),
+      quiet: false,
+    });
+    lines.length = 0;
+
+    const tripId = randomUUID();
+    const bad = connect(url, "trip:1\n가짜 로그 줄", "비밀-토큰-값");
+    expect(await bad.authenticationFailed).toBe("permission-denied");
+    const signed = await token({ tripId });
+    const other = connect(url, "trip:2\r\n가짜 로그 줄", signed);
+    expect(await other.authenticationFailed).toBe("permission-denied");
+
+    const ours = lines.filter((line) => line.includes("trip:"));
+    expect(ours.length).toBeGreaterThanOrEqual(2);
+    for (const line of ours) {
+      expect(line).not.toMatch(/[\r\n]/);
+    }
+    expect(lines.join("\n")).not.toContain("비밀-토큰-값");
+    expect(lines.join("\n")).not.toContain(signed);
+  });
 });

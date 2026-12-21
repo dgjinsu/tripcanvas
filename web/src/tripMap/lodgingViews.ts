@@ -5,6 +5,9 @@ import type { Pin } from "../collab/pins";
 import type { Voter } from "../collab/votes";
 import { distanceMeters } from "../geo/distance";
 import type { LatLng } from "../geo/latLng";
+import type { CircleView } from "../map/mapCircles";
+import type { CircleStyle } from "../map/mapView";
+import { NO_COMMENTS, type CommentCount } from "./commentsSeen";
 import {
   pinLabel,
   pinLocated,
@@ -29,9 +32,13 @@ export interface LodgingRow {
   createdBy: string | null;
   /** 투표한 참여자 id. 먼저 투표한 사람부터 */
   voters: string[];
+  /** 댓글 수와 안 읽음(결정 0059) */
+  comments: CommentCount;
   state: LodgingState;
   /** 동선 중심까지 직선 거리(m). 중심이나 위치를 모르면 null이다 */
   centerDistance: number | null;
+  /** 반경 안(직선 거리)에 드는 확정 장소 수. 숙소 위치를 모르거나 확정한 장소가 없으면 null이다 */
+  nearbyCount: number | null;
 }
 
 export type LodgingSort = "votes" | "price" | "distance";
@@ -43,28 +50,130 @@ export const LODGING_SORTS: readonly { key: LodgingSort; label: string }[] = [
 ];
 
 /**
- * 동선 중심. 확정한 장소(숙소 빼고)들의 위도와 경도를 각각 평균한다. 위치를 모르는 장소는 뺀다.
- * Day가 없는 확정 장소도 넣는다. 확정한 장소가 없으면 null이다(결정 0027).
+ * 확정한 장소(숙소 빼고)의 위치. 위치를 모르는 장소는 뺀다. Day가 없는 확정 장소도 넣는다.
+ * 동선 중심과 숙소 반경 안의 장소 수가 같이 쓴다.
+ */
+export function confirmedPlacePositions(
+  pins: readonly Pin[],
+  places: ReadonlyMap<string, PlaceLookup>,
+): LatLng[] {
+  return pins.flatMap((pin) => {
+    if (pin.category === "lodging" || pin.confirmed === undefined) {
+      return [];
+    }
+    const position = pinPosition(pin, places);
+    return position ? [position] : [];
+  });
+}
+
+/**
+ * 동선 중심. 확정한 장소(숙소 빼고)들의 위도와 경도를 각각 평균한다.
+ * 확정한 장소가 없으면 null이다(결정 0027).
  */
 export function routeCenter(
   pins: readonly Pin[],
   places: ReadonlyMap<string, PlaceLookup>,
 ): LatLng | null {
+  const positions = confirmedPlacePositions(pins, places);
+  if (positions.length === 0) {
+    return null;
+  }
   let lat = 0;
   let lng = 0;
-  let count = 0;
-  for (const pin of pins) {
-    if (pin.category === "lodging" || pin.confirmed === undefined) {
-      continue;
-    }
-    const position = pinPosition(pin, places);
-    if (position) {
-      lat += position.lat;
-      lng += position.lng;
-      count += 1;
-    }
+  for (const position of positions) {
+    lat += position.lat;
+    lng += position.lng;
   }
-  return count === 0 ? null : { lat: lat / count, lng: lng / count };
+  return { lat: lat / positions.length, lng: lng / positions.length };
+}
+
+/** 숙소 반경으로 고를 수 있는 걸음. 걷는 속도는 분에 80m로 어림한다(결정 0080) */
+export const LODGING_RADII = [
+  { minutes: 10, meters: 800 },
+  { minutes: 15, meters: 1200 },
+  { minutes: 20, meters: 1600 },
+] as const;
+
+export type RadiusMinutes = (typeof LODGING_RADII)[number]["minutes"];
+
+/** 원을 모든 숙소에 옅게 그리나, 마우스를 올리거나 고른 숙소 하나에만 그리나 */
+export type RadiusShow = "all" | "one";
+
+export const RADIUS_SHOWS: readonly { key: RadiusShow; label: string }[] = [
+  { key: "all", label: "모두" },
+  { key: "one", label: "고른 숙소만" },
+];
+
+/** 숙소 반경 원. 화면 상태다. 문서와 접속 상태에 쓰지 않는다(결정 0080) */
+export interface LodgingRadius {
+  on: boolean;
+  minutes: RadiusMinutes;
+  show: RadiusShow;
+}
+
+export const DEFAULT_LODGING_RADIUS: LodgingRadius = {
+  on: true,
+  minutes: 15,
+  show: "all",
+};
+
+/** 걸음(분)을 직선 반지름(m)으로 바꾼다 */
+export function radiusMeters(minutes: RadiusMinutes): number {
+  return LODGING_RADII.find((r) => r.minutes === minutes)?.meters ?? 1200;
+}
+
+/** 숙소 색(design-rules.md) */
+const LODGING_INK = "#1A1D23";
+
+/** 모두에 그릴 때의 옅은 원 */
+export const FAINT_RADIUS_STYLE: CircleStyle = {
+  strokeColor: LODGING_INK,
+  strokeWidth: 1,
+  strokeOpacity: 0.45,
+  fillColor: LODGING_INK,
+  fillOpacity: 0.05,
+};
+
+/** 마우스를 올리거나 고른 숙소의 원 */
+export const FOCUS_RADIUS_STYLE: CircleStyle = {
+  strokeColor: LODGING_INK,
+  strokeWidth: 2,
+  strokeOpacity: 0.85,
+  fillColor: LODGING_INK,
+  fillOpacity: 0.1,
+};
+
+/**
+ * 지도에 그릴 숙소 반경 원. 위치를 모르는 숙소는 그리지 않는다.
+ * `all`이면 탈락한 숙소를 빼고 모두 옅게, 고른 숙소는 진하게 그린다. `one`이면 고른 숙소 하나만 그린다.
+ */
+export function lodgingCircles(
+  rows: readonly LodgingRow[],
+  radius: LodgingRadius,
+  focusId: string | null,
+): CircleView[] {
+  if (!radius.on) {
+    return [];
+  }
+  const meters = radiusMeters(radius.minutes);
+  return rows.flatMap((row) => {
+    const focused = row.id === focusId;
+    if (
+      row.position === null ||
+      (radius.show === "one" && !focused) ||
+      (radius.show === "all" && !focused && row.state.status === "rejected")
+    ) {
+      return [];
+    }
+    return [
+      {
+        id: row.id,
+        center: row.position,
+        radius: meters,
+        style: focused ? FOCUS_RADIUS_STYLE : FAINT_RADIUS_STYLE,
+      },
+    ];
+  });
 }
 
 /** 숙소 핀의 줄. 문서 순서(만든 시각 순)다 */
@@ -74,13 +183,19 @@ export function buildLodgingRows({
   votes,
   states,
   center,
+  comments,
+  radius = radiusMeters(DEFAULT_LODGING_RADIUS.minutes),
 }: {
   pins: readonly Pin[];
   places: ReadonlyMap<string, PlaceLookup>;
   votes: ReadonlyMap<string, readonly Voter[]>;
   states: ReadonlyMap<string, LodgingState>;
   center: LatLng | null;
+  comments?: ReadonlyMap<string, CommentCount>;
+  /** 반경 안 장소 수를 셀 반지름(m) */
+  radius?: number;
 }): LodgingRow[] {
+  const confirmed = confirmedPlacePositions(pins, places);
   return pins.flatMap((pin) => {
     if (pin.category !== "lodging") {
       return [];
@@ -99,9 +214,15 @@ export function buildLodgingRows({
         memo: pin.memo ?? "",
         createdBy: pin.createdBy,
         voters: (votes.get(pin.id) ?? []).map((v) => v.participantId),
+        comments: comments?.get(pin.id) ?? NO_COMMENTS,
         state: states.get(pin.id) ?? { status: "candidate" },
         centerDistance:
           center && position ? distanceMeters(center, position) : null,
+        nearbyCount:
+          position && confirmed.length > 0
+            ? confirmed.filter((p) => distanceMeters(position, p) <= radius)
+                .length
+            : null,
       },
     ];
   });

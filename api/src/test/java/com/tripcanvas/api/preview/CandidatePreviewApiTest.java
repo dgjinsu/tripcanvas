@@ -9,7 +9,8 @@ import com.tripcanvas.api.FakeSitesConfiguration.FakeDns;
 import com.tripcanvas.api.FakeSitesConfiguration.InternalSite;
 import com.tripcanvas.api.FakeSitesConfiguration.PublicSite;
 import com.tripcanvas.api.TestSupport;
-import com.tripcanvas.api.auth.ParticipantTokens;
+import com.tripcanvas.api.TestTrips;
+import com.tripcanvas.api.TestTrips.Member;
 import com.tripcanvas.api.invite.InviteRole;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +25,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -52,7 +55,7 @@ class CandidatePreviewApiTest {
     MockMvcTester mvc;
 
     @Autowired
-    ParticipantTokens tokens;
+    TestTrips trips;
 
     @Autowired
     PublicSite publicSite;
@@ -83,8 +86,9 @@ class CandidatePreviewApiTest {
         dns.put("internal.site.test", "127.0.0.1");
         dns.put("mixed.site.test", "127.0.0.2", "10.0.0.1");
         dns.put("metadata.site.test", "169.254.169.254");
-        tripId = UUID.randomUUID();
-        token = tokens.issue(UUID.randomUUID(), tripId, InviteRole.EDIT);
+        Member member = trips.newMember(InviteRole.EDIT);
+        tripId = member.tripId();
+        token = member.token();
         prefix = "/" + UUID.randomUUID();
     }
 
@@ -141,9 +145,8 @@ class CandidatePreviewApiTest {
         String sameLink = "HTTP://HOTEL.SITE.TEST:" + site.port() + prefix + "/cached#again";
         assertThat(title(preview(token, sameLink))).isEqualTo("캐시할 페이지");
         // 다른 여행의 사람이 붙여 넣어도 같은 캐시를 쓴다.
-        UUID otherTrip = UUID.randomUUID();
-        String otherToken = tokens.issue(UUID.randomUUID(), otherTrip, InviteRole.EDIT);
-        assertThat(title(post(otherToken, otherTrip).content(json(siteUrl("/cached"))).exchange()))
+        Member other = trips.newMember(InviteRole.EDIT);
+        assertThat(title(post(other.token(), other.tripId()).content(json(siteUrl("/cached"))).exchange()))
                 .isEqualTo("캐시할 페이지");
         assertThat(site.requests()).hasSize(1);
 
@@ -328,6 +331,66 @@ class CandidatePreviewApiTest {
                 .allMatch(path -> path.startsWith(prefix + "/go") || path.startsWith(prefix + "/hop"));
     }
 
+    @ParameterizedTest
+    @DisplayName("IPv4를 다르게 적은 주소로도 내부망에 닿지 않는다. 바로 가든 리다이렉트로 가든 같다")
+    @ValueSource(strings = {
+            "2130706433",           // 127.0.0.1을 숫자 하나로
+            "127.1",                // 줄여 쓴 127.0.0.1
+            "127.0.1",
+            "0x7f000001",           // 16진수
+            "0x7f.0.0.1",
+            "010.0.0.1",            // 8진수로 읽으면 8.0.0.1, 10진수로 읽으면 10.0.0.1
+            "167772161",            // 10.0.0.1
+            "2852039166",           // 169.254.169.254
+            "127.0.0.1.",           // 끝의 점
+            "%31%32%37.0.0.1",      // 퍼센트 인코딩
+            "①②⑦.0.0.1",          // 정규화하면 숫자가 되는 글자
+            "[::127.0.0.1]",
+            "[::ffff:7f00:1]",
+            "[64:ff9b::7f00:1]",    // NAT64
+            "[2002:7f00:1::]",      // 6to4
+            "[fe80::1]",
+            "[fd00::1]",
+            "[::]"})
+    void blocksOddAddresses(String host) {
+        String target = "http://" + host + ":" + internal.port() + "/secret";
+        internal.html("/secret", "<title>비밀</title>");
+        site.reply(prefix + "/to-odd", 302, Map.of("Location", target), new byte[0]);
+
+        MvcTestResult result = preview(token, target + "\n" + siteUrl("/to-odd"));
+
+        assertThat(result).hasStatusOk();
+        // 주소로 읽지 못하면 FAILED, 내부망으로 읽으면 BLOCKED다. 어느 쪽이든 읽은 것이 없어야 한다.
+        assertThat(statuses(result)).isNotEmpty().allMatch(status -> !"OK".equals(status));
+        assertThat(internal.requests()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("DNS 답이 확인한 뒤 내부망으로 바뀌어도 내부망에 닿지 않는다. 연결마다 한 번만 묻고 그 답으로 연결한다")
+    void dnsRebinding() {
+        String host = "rebind-" + UUID.randomUUID() + ".site.test";
+        // 첫 물음에는 공용 주소, 그다음부터는 내부 주소로 답한다.
+        dns.answerOnce(host, "127.0.0.2");
+        dns.put(host, "127.0.0.1");
+        site.html(prefix + "/rebind", "<title>공용 페이지</title>");
+        internal.html(prefix + "/rebind", "<title>비밀</title>");
+        String url = "http://" + host + ":" + site.port() + prefix + "/rebind";
+
+        assertThat(title(preview(token, url))).isEqualTo("공용 페이지");
+        assertThat(dns.lookups()).containsExactly(host);
+
+        // 리다이렉트로 포트만 바꾸면 새로 연결한다. 이번 답은 내부망이라 막는다.
+        String hopHost = "hop-" + host;
+        dns.answerOnce(hopHost, "127.0.0.2");
+        dns.put(hopHost, "127.0.0.1");
+        site.redirect(prefix + "/rebind-hop", 302,
+                "http://" + hopHost + ":" + internal.port() + prefix + "/rebind");
+        MvcTestResult hop = preview(token,
+                "http://" + hopHost + ":" + site.port() + prefix + "/rebind-hop");
+        assertThat(statuses(hop)).containsExactly("BLOCKED");
+        assertThat(internal.requests()).isEmpty();
+    }
+
     @Test
     @DisplayName("http·https가 아닌 곳으로 리다이렉트하거나 이상한 링크는 FAILED이고 연결하지 않는다")
     void rejectsOtherSchemes() {
@@ -429,9 +492,9 @@ class CandidatePreviewApiTest {
                 .with(TestSupport.xsrf()).contentType(MediaType.APPLICATION_JSON).content(json(text)).exchange())
                 .hasStatus(HttpStatus.UNAUTHORIZED);
 
-        String otherTrip = tokens.issue(UUID.randomUUID(), UUID.randomUUID(), InviteRole.EDIT);
+        String otherTrip = trips.token(InviteRole.EDIT);
         assertForbidden(preview(otherTrip, text));
-        String viewer = tokens.issue(UUID.randomUUID(), tripId, InviteRole.VIEW);
+        String viewer = trips.join(tripId, InviteRole.VIEW).token();
         assertForbidden(preview(viewer, text));
 
         assertThat(mvc.post().uri("/api/trips/not-a-uuid/candidates/preview")

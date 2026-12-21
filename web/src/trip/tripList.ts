@@ -1,0 +1,120 @@
+import { dayCount, formatDateRange, parseDate } from "./days";
+
+// 내 여행 목록의 계산. 다가오는 여행과 지난 여행을 나누고, 카드에 쓸 글을 만든다.
+
+const DAY_MS = 86_400_000;
+
+/** 오늘 날짜를 `2027-01-10` 꼴로. 이 기기의 시간대로 센다 */
+export function todayDate(now: Date = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export type TripTiming =
+  | { kind: "upcoming"; daysLeft: number }
+  | { kind: "ongoing"; dayNumber: number }
+  | { kind: "past" };
+
+/** 오늘을 기준으로 여행이 다가오는지, 하는 중인지, 지났는지 */
+export function tripTiming(
+  startDate: string,
+  endDate: string,
+  today: string,
+): TripTiming {
+  const start = parseDate(startDate);
+  const end = parseDate(endDate);
+  const now = parseDate(today);
+  if (start === null || end === null || now === null) {
+    return { kind: "past" };
+  }
+  if (now < start) {
+    return { kind: "upcoming", daysLeft: Math.round((start - now) / DAY_MS) };
+  }
+  if (now <= end) {
+    return {
+      kind: "ongoing",
+      dayNumber: Math.round((now - start) / DAY_MS) + 1,
+    };
+  }
+  return { kind: "past" };
+}
+
+/** 이보다 멀면 날 수로 세지 않는다 */
+const FAR_DAYS = 100;
+
+/** 먼 날은 어림해 쓴다. `약 4개월 뒤`, `약 3년 뒤` */
+function farText(days: number): string {
+  const months = Math.round(days / 30.44);
+  return months < 12
+    ? `약 ${months}개월 뒤`
+    : `약 ${Math.round(days / 365.25)}년 뒤`;
+}
+
+/** `D-12`, `약 3년 뒤`, `내일 출발`, `여행 중 · Day 2`, `지난 여행` */
+export function formatTiming(timing: TripTiming): string {
+  switch (timing.kind) {
+    case "upcoming":
+      return timing.daysLeft === 1
+        ? "내일 출발"
+        : timing.daysLeft > FAR_DAYS
+          ? farText(timing.daysLeft)
+          : `D-${timing.daysLeft}`;
+    case "ongoing":
+      return `여행 중 · Day ${timing.dayNumber}`;
+    case "past":
+      return "지난 여행";
+  }
+}
+
+/** 카드의 기간. 올해가 아니면 앞에 해를 쓴다(`2030년 5월 3일(금) – 5일(일)`) */
+export function formatTripDates(
+  startDate: string,
+  endDate: string,
+  today: string,
+): string {
+  const range = formatDateRange(startDate, endDate);
+  const year = startDate.slice(0, 4);
+  // 해를 넘기는 기간에는 이미 해가 있다.
+  return year === today.slice(0, 4) || year !== endDate.slice(0, 4)
+    ? range
+    : `${year}년 ${range}`;
+}
+
+/** `2박 3일`, 하루면 `당일치기` */
+export function formatNightsDays(startDate: string, endDate: string): string {
+  const days = dayCount(startDate, endDate);
+  if (days <= 1) {
+    return "당일치기";
+  }
+  return `${days - 1}박 ${days}일`;
+}
+
+interface Dated {
+  startDate: string;
+  endDate: string;
+}
+
+/**
+ * 다가오는 여행(하는 중 포함)은 출발이 가까운 순서, 지난 여행은 최근에 다녀온 순서다.
+ * 날짜가 같으면 받은 순서를 지킨다.
+ */
+export function splitTrips<T extends Dated>(
+  trips: readonly T[],
+  today: string,
+): { upcoming: T[]; past: T[] } {
+  const upcoming: T[] = [];
+  const past: T[] = [];
+  for (const trip of trips) {
+    const timing = tripTiming(trip.startDate, trip.endDate, today);
+    (timing.kind === "past" ? past : upcoming).push(trip);
+  }
+  upcoming.sort((a, b) => cmp(a.startDate, b.startDate));
+  past.sort((a, b) => cmp(b.endDate, a.endDate));
+  return { upcoming, past };
+}
+
+function cmp(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}

@@ -80,3 +80,37 @@ export function pageHasContent(doc: Y.Doc): boolean {
   }
   return false;
 }
+
+/** 빈 페이지에도 있을 수 있는 노드. 이것만 있고 글자가 없으면 빈 페이지다 */
+const BLANK_NODES: ReadonlySet<string> = new Set([
+  "blockGroup",
+  "blockContainer",
+  "paragraph",
+]);
+
+function isBlankNode(node: unknown): boolean {
+  if (node instanceof Y.XmlText) {
+    return node.length === 0;
+  }
+  return (
+    node instanceof Y.XmlElement &&
+    BLANK_NODES.has(node.nodeName) &&
+    node.toArray().every(isBlankNode)
+  );
+}
+
+/**
+ * 페이지에 글도, 글이 아닌 블록도 없다. 빈 줄은 여럿이어도 빈 페이지다.
+ * 제목이나 체크 칸은 비어 있어도 누가 쓰기 시작한 것으로 본다.
+ * 편집기가 아니라 문서를 본다. 편집기는 붙인 다음 차례에 처음 그려서, 그 전에는 글이 있는 페이지도 비어 보인다.
+ */
+export function pageIsBlank(doc: Y.Doc): boolean {
+  return pageFragment(doc).toArray().every(isBlankNode);
+}
+
+/** 페이지 내용이 바뀔 때마다 부른다. 돌려준 함수를 부르면 멈춘다 */
+export function observePage(doc: Y.Doc, listener: () => void): () => void {
+  const fragment = pageFragment(doc);
+  fragment.observeDeep(listener);
+  return () => fragment.unobserveDeep(listener);
+}

@@ -1,6 +1,8 @@
 // 접속 상태(awareness)에 싣는 값의 모양과 읽기. 이름과 모양은 결정 0016의 '접속 상태'를 따른다.
 // 문서에는 아무것도 쓰지 않는다. 받은 값은 다른 기기가 보낸 것이라 모양을 믿지 않고 하나씩 확인한다.
-import { isLatLng, type Corners, type LatLng } from "../map/mapView";
+import { isLatLng, type LatLng } from "../map/mapView";
+import { NICKNAME_MAX } from "../trip/tripForm";
+import { parseChat } from "./chatText";
 
 export interface PresenceParticipant {
   id: string;
@@ -15,8 +17,17 @@ export interface PresenceCursor {
   t: number;
 }
 
-/** 보는 영역의 네 꼭짓점. 왼쪽 위부터 시계 방향이다 */
-export type PresenceViewport = Corners;
+/**
+ * 내가 보는 지도(결정 0048). 누가 나를 따라올 때만 보낸다.
+ * 카카오에서 받은 좌표를 담지 않는다. 핀으로 옮긴 지도는 좌표 대신 핀 id를 보내고, 받는 쪽이 자기가 찾은 위치로 옮긴다.
+ */
+export type PresenceView =
+  /** 사람이 지도를 끌어 가운데를 정했다 */
+  | { kind: "free"; lat: number; lng: number; level: number }
+  /** 핀으로 옮겼다 */
+  | { kind: "pin"; pinId: string; level: number }
+  /** 핀이 모두 보이게 맞췄다 */
+  | { kind: "fit" };
 
 export interface PresenceDrag {
   pinId: string;
@@ -28,9 +39,13 @@ export interface PresenceDrag {
 export interface PresenceFields {
   participant: PresenceParticipant;
   cursor: PresenceCursor | null;
-  viewport: PresenceViewport;
+  view: PresenceView | null;
+  /** 따라가는 기기의 clientId(결정 0048) */
+  following: number | null;
   selection: string | null;
   drag: PresenceDrag | null;
+  /** 커서 옆에 치는 글(결정 0056). 자리는 cursor가 정한다 */
+  chat: string | null;
 }
 
 /** 받은 값. 없거나 모양이 틀린 필드는 null이다 */
@@ -114,7 +129,9 @@ export function parseParticipant(value: unknown): PresenceParticipant | null {
   ) {
     return null;
   }
-  return { id, nickname, color };
+  // API 서버가 막는 길이지만 접속 상태는 누구나 꾸밀 수 있다. 긴 이름이 커서 옆의 글처럼 지도를 덮지 않게 한다.
+  const name = [...nickname].slice(0, NICKNAME_MAX).join("");
+  return { id, nickname: name, color };
 }
 
 export function parseCursor(value: unknown): PresenceCursor | null {
@@ -128,18 +145,42 @@ export function parseCursor(value: unknown): PresenceCursor | null {
   return { lat: value.lat, lng: value.lng, t };
 }
 
-export function parseViewport(value: unknown): PresenceViewport | null {
-  if (!Array.isArray(value) || value.length !== 4) {
+/** 카카오 지도의 확대 단계 */
+const MIN_LEVEL = 1;
+const MAX_LEVEL = 14;
+
+function isLevel(value: unknown): value is number {
+  return (
+    Number.isInteger(value) &&
+    (value as number) >= MIN_LEVEL &&
+    (value as number) <= MAX_LEVEL
+  );
+}
+
+export function parseView(value: unknown): PresenceView | null {
+  if (!isRecord(value)) {
     return null;
   }
-  const corners: LatLng[] = [];
-  for (const corner of value as unknown[]) {
-    if (!isLatLng(corner)) {
-      return null;
-    }
-    corners.push({ lat: corner.lat, lng: corner.lng });
+  const { kind, pinId, level } = value;
+  if (kind === "fit") {
+    return { kind };
   }
-  return corners as PresenceViewport;
+  if (!isLevel(level)) {
+    return null;
+  }
+  if (kind === "pin" && isNonEmptyString(pinId)) {
+    return { kind, pinId, level };
+  }
+  if (kind === "free" && isLatLng(value)) {
+    return { kind, lat: value.lat, lng: value.lng, level };
+  }
+  return null;
+}
+
+export function parseFollowing(value: unknown): number | null {
+  return Number.isSafeInteger(value) && (value as number) >= 0
+    ? (value as number)
+    : null;
 }
 
 export function parseSelection(value: unknown): string | null {
@@ -158,9 +199,11 @@ export function parsePresence(state: unknown): Presence {
   return {
     participant: parseParticipant(record.participant),
     cursor: parseCursor(record.cursor),
-    viewport: parseViewport(record.viewport),
+    view: parseView(record.view),
+    following: parseFollowing(record.following),
     selection: parseSelection(record.selection),
     drag: parseDrag(record.drag),
+    chat: parseChat(record.chat),
   };
 }
 
@@ -240,6 +283,8 @@ export interface RemoteCursor {
   color: string;
   position: LatLng;
   t: number;
+  /** 커서 옆에 치는 글. 없으면 null */
+  chat: string | null;
 }
 
 /** 그릴 커서. 참여자를 모르는 기기는 이름표를 달 수 없어 뺀다 */
@@ -248,7 +293,7 @@ export function remoteCursors(
 ): RemoteCursor[] {
   const cursors: RemoteCursor[] = [];
   for (const { clientId, presence } of devices) {
-    const { participant, cursor } = presence;
+    const { participant, cursor, chat } = presence;
     if (participant && cursor) {
       cursors.push({
         clientId,
@@ -256,6 +301,7 @@ export function remoteCursors(
         color: participant.color,
         position: { lat: cursor.lat, lng: cursor.lng },
         t: cursor.t,
+        chat,
       });
     }
   }
@@ -309,4 +355,59 @@ export function remoteSelections(
     }
   }
   return selections;
+}
+
+/* ---------- 여행 정보 고침 알림 ---------- */
+
+/**
+ * 여행 정보(제목, 기간, 지역)를 고친 기기가 보내는 필드 이름(결정 0033).
+ * 여행 정보는 문서가 아니라 API 서버에 있다. 다른 기기는 이 값이 바뀌는 것을 보고 여행을 다시 받는다.
+ * 값은 고친 시각(밀리초)이다. 기기마다 시계가 다르니 크기를 비교하지 않고 바뀌었는지만 본다.
+ */
+export const TRIP_REVISION_FIELD = "tripRevision";
+
+/** 여행 정보를 고쳤다고 알린다 */
+export function announceTripRevision(
+  awareness: Pick<AwarenessLike, "setLocalStateField">,
+  revision: number,
+): void {
+  awareness.setLocalStateField(TRIP_REVISION_FIELD, revision);
+}
+
+export function parseTripRevision(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** 내 기기를 뺀 기기들이 알린 값. clientId → 값 */
+export function remoteTripRevisions(
+  states: ReadonlyMap<number, unknown>,
+  myClientId: number,
+): Map<number, number> {
+  const revisions = new Map<number, number>();
+  for (const [clientId, state] of states) {
+    if (clientId === myClientId || !isRecord(state)) {
+      continue;
+    }
+    const revision = parseTripRevision(state[TRIP_REVISION_FIELD]);
+    if (revision !== null) {
+      revisions.set(clientId, revision);
+    }
+  }
+  return revisions;
+}
+
+/**
+ * 전에 본 값과 비교해 새로 고친 기기가 있는가. 처음 보는 기기의 값도 새것으로 본다.
+ * 내가 들어오기 전에 고쳤을 수도 있지만, 여행을 한 번 더 받을 뿐이다.
+ */
+export function hasNewTripRevision(
+  seen: ReadonlyMap<number, number>,
+  current: ReadonlyMap<number, number>,
+): boolean {
+  for (const [clientId, revision] of current) {
+    if (seen.get(clientId) !== revision) {
+      return true;
+    }
+  }
+  return false;
 }

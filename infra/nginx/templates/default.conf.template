@@ -1,12 +1,61 @@
 # 운영 Nginx 설정. 화면 이미지(web/Dockerfile)의 기본 설정을 덮어쓴다.
 # ${...}는 컨테이너가 뜰 때 환경 변수로 바뀐다(nginx 이미지의 envsubst).
-# 바뀌는 값: DOMAIN, PUBLIC_ORIGIN, HSTS_VALUE, NGINX_LOCAL_RESOLVERS. 앞의 둘은 .env, 뒤의 둘은 nginx-start.sh가 정한다.
+# 바뀌는 값: DOMAIN, PUBLIC_ORIGIN은 .env가, HSTS_VALUE, CSP_ENFORCE, CSP_REPORT, NGINX_LOCAL_RESOLVERS는 nginx-start.sh가 정한다.
 # 루트가 아닌 사용자로 돌아서 8080(HTTP)·8443(HTTPS)을 받는다. 서버의 80·443을 Compose가 여기로 잇는다.
 
 map $http_upgrade $connection_upgrade {
     default upgrade;
     ''      close;
 }
+
+# 공유받기 주소(/share?text=...)에는 사람이 공유한 글이 들어 있다(결정 0039).
+# 그 화면에서 나가는 요청의 Referer에 주소를 싣지 않아 접근 로그에 남지 않게 한다.
+# 출처는 보낸다. 카카오 지도 SDK가 Referer로 등록한 도메인인지 확인한다.
+# 여행 기록(/recap/{토큰}, 결정 0082)의 주소도 토큰이 곧 열쇠라 같다.
+map $request_uri $referrer_policy {
+    default        "strict-origin-when-cross-origin";
+    ~^/share(\?|$) "strict-origin";
+    ~^/+recap/     "strict-origin";
+}
+
+# 여행 기록 페이지는 검색 엔진에 올리지 않는다(결정 0082). 값이 비면 머리글을 보내지 않는다.
+# 기록 API(/api/recaps/)는 API 서버가 같은 머리글을 붙인다.
+map $request_uri $robots_tag {
+    default    "";
+    ~^/+recap/ "noindex, nofollow, noarchive";
+}
+
+# 접근 로그에 남길 주소(결정 0051). 로그는 Loki에 14일 남는다.
+# 초대 코드와 여행 기록 토큰(결정 0082)은 그것만으로 여는 열쇠라 가린다. API 주소의 ? 뒤에는 검색어, 좌표, 카카오 로그인 코드가 있어 가린다.
+map $request_uri $logged_uri {
+    default                                                  $request_uri;
+    ~*^/+share([/?].*)?$                                     "/share";
+    ~*^(?<invite_path>/+(?:api/+invites|join)/+)[^/?]+(?<invite_action>/join)?
+                                                             "$invite_path***$invite_action";
+    ~*^(?<recap_path>/+(?:api/+recaps|recap)/+)[^/?]+(?<recap_rest>/photos/[^?]*)?
+                                                             "$recap_path***$recap_rest";
+    ~*^(?<api_path>/+(?:api|oauth2|login)(?:/[^?]*)?)\?      "$api_path?***";
+}
+
+# 초대 화면(/join/{코드})과 기록 화면(/recap/{토큰})에서 나간 요청의 Referer에도 열쇠가 있다.
+map $http_referer $logged_referer {
+    default                                                  $http_referer;
+    ""                                                       "-";
+    ~*^(?<invite_page>https?://[^/]+/+join/+)[^/?]+          "$invite_page***";
+    ~*^(?<shared_page>https?://[^/]+/+share)[/?]             "$shared_page";
+    ~*^(?<recap_page>https?://[^/]+/+recap/+)[^/?]+          "$recap_page***";
+}
+
+# nginx의 combined와 같은 모양이다. 주소와 Referer만 가린 값으로 쓴다.
+log_format masked '$remote_addr - $remote_user [$time_local] '
+                  '"$request_method $logged_uri $server_protocol" $status $body_bytes_sent '
+                  '"$logged_referer" "$http_user_agent"';
+
+# 한 주소에서 여는 실시간 연결 수(결정 0051). 문서마다 하나씩 열고, 한 공유기 뒤에 여러 명이 있을 수 있어 넉넉히 둔다.
+limit_conn_zone $binary_remote_addr zone=realtime:1m;
+
+# 버전을 응답에 적지 않는다.
+server_tokens off;
 
 # 상태 확인. 컨테이너 안에서만 받는다(Compose healthcheck).
 server {
@@ -29,6 +78,7 @@ server {
 server {
     listen 8080;
     server_name ${DOMAIN};
+    access_log /var/log/nginx/access.log masked;
 
     location /.well-known/acme-challenge/ {
         root /var/www/certbot;
@@ -37,13 +87,19 @@ server {
     location / {
         return 301 ${PUBLIC_ORIGIN}$request_uri;
     }
+
+    # 공유받은 글을 접근 로그에 남기지 않는다.
+    location = /share {
+        access_log off;
+        return 301 ${PUBLIC_ORIGIN}$request_uri;
+    }
 }
 
 server {
     listen 8443 ssl;
     http2 on;
     server_name ${DOMAIN};
-    server_tokens off;
+    access_log /var/log/nginx/access.log masked;
 
     # certbot 컨테이너가 이 두 파일을 넣고 바꾼다. 바뀌면 nginx-start.sh가 설정을 다시 읽는다.
     ssl_certificate /certs/fullchain.pem;
@@ -58,7 +114,14 @@ server {
     add_header Strict-Transport-Security "${HSTS_VALUE}" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    # 다른 사이트가 이 화면을 틀 안에 넣지 못하게 한다. 이것은 늘 막는다.
+    add_header Content-Security-Policy "frame-ancestors 'none'" always;
+    # 화면이 불러올 수 있는 주소(결정 0054). CSP_MODE가 enforce면 위가, 아니면 아래가 나간다.
+    # 아래는 막지 않고 브라우저 콘솔에만 적는다. CSP 머리글이 둘이면 브라우저가 둘 다 지킨다.
+    add_header Content-Security-Policy "${CSP_ENFORCE}" always;
+    add_header Content-Security-Policy-Report-Only "${CSP_REPORT}" always;
+    add_header Referrer-Policy $referrer_policy always;
+    add_header X-Robots-Tag $robots_tag always;
 
     # 업스트림 이름을 요청 때마다 Docker DNS로 푼다. API가 다시 뜨는 중이어도 Nginx는 뜬다.
     resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
@@ -83,8 +146,44 @@ server {
         try_files $uri /index.html;
     }
 
+    # 서비스 워커(결정 0077). 브라우저가 새 버전을 바로 알아채게 캐시하지 않는다.
+    # 파일 이름이 늘 같아서 /assets/처럼 오래 두면 새 화면을 배포해도 옛 껍데기를 계속 준다.
+    location = /sw.js {
+        expires -1;
+        try_files $uri =404;
+    }
+
+    # 홈 화면 설치와 공유받기에 쓰는 매니페스트(결정 0039). nginx의 mime.types에 이 확장자가 없다.
+    location = /manifest.webmanifest {
+        default_type application/manifest+json;
+        expires -1;
+        try_files $uri =404;
+    }
+
+    # 공유받기 화면. 주소에 공유한 글이 있어 접근 로그에 남기지 않는다.
+    # 다른 location으로 넘기지 않고 여기서 index.html을 준다. 넘기면 그쪽 설정으로 로그가 남는다.
+    # 공유는 POST로 온다(결정 0083). 서비스 워커가 받아 화면으로 돌리므로 여기까지 오지 않는다.
+    # 앱을 설치하고 한 번도 열지 않았거나 서비스 워커가 옛 버전이면 여기로 온다. 몸은 읽고 버리고 안내 화면으로 보낸다.
+    # 사진이 여러 장이라 위의 1MB에 걸리면 413이 먼저 나가서 크기를 보지 않는다.
+    location = /share {
+        access_log off;
+        client_max_body_size 0;
+        if ($request_method = POST) {
+            return 303 ${PUBLIC_ORIGIN}/share?failed=1;
+        }
+        expires -1;
+        try_files /index.html =404;
+    }
+
     # 화면, API, 실시간 서버를 한 주소 아래 둔다(결정 0014). 경로를 바꾸지 않고 넘긴다.
     location /api/ {
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_pass $api;
+    }
+
+    # 사진 올리기(결정 0034). 화면이 긴 변 2000px로 줄여 보내고 API 서버가 한 장 5MB까지 받는다.
+    location ~ ^/api/trips/[^/]+/photos$ {
+        client_max_body_size 6m;
         include /etc/nginx/snippets/proxy.conf;
         proxy_pass $api;
     }
@@ -101,6 +200,8 @@ server {
 
     location = /realtime {
         include /etc/nginx/snippets/proxy.conf;
+        limit_conn realtime 200;
+        limit_conn_status 429;
         # WebSocket은 오래 열려 있다. Hocuspocus가 주고받는 ping보다 넉넉히 둔다.
         proxy_read_timeout 1h;
         proxy_send_timeout 1h;

@@ -15,8 +15,8 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | 지표 | `curl localhost:8080/actuator/prometheus` |
 | 이미지 빌드 | 저장소 루트에서 `docker build -t tripcanvas-api api` |
 
-- 테스트는 Testcontainers로 PostgreSQL 컨테이너를 띄운다. Docker가 켜져 있어야 한다.
-- `bootRun` 전에 DB를 띄운다. 방법은 `infra/README.md`에 있다.
+- 테스트는 Testcontainers로 PostgreSQL과 사진 저장소(RustFS) 컨테이너를 띄운다. Docker가 켜져 있어야 한다.
+- `bootRun` 전에 DB와 사진 저장소를 띄운다. 방법은 `infra/README.md`에 있다.
 - 카카오 로그인은 화면(http://localhost:5173)을 거쳐 확인한다. API 서버 주소로 직접 열면 카카오가 돌려보내는 주소가 맞지 않는다.
 
 ## 환경 변수
@@ -33,6 +33,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | `KAKAO_CLIENT_SECRET` | 카카오 로그인의 client secret. `client_secret_post`로 보낸다 |
 | `JWT_SECRET` | 참여자 토큰(HS256) 서명 키. 문자열의 UTF-8 바이트를 그대로 쓰고 32바이트 이상이다. 실시간 서버와 같은 값이다 |
 
+- 사진 저장소 변수(`S3_*`)는 비어 있어도 서버가 뜬다. 그때 사진 API만 502 `STORAGE_UNAVAILABLE`이다.
 - 카카오 개발자 콘솔의 Redirect URI에 `http://localhost:5173/login/oauth2/code/kakao`를 넣는다. 운영 주소 `https://{도메인}/login/oauth2/code/kakao`도 함께 넣는다.
 
 ## 운영 (Docker)
@@ -64,22 +65,39 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 여행과 만든 사람은 서로를 가리킨다. 여행을 저장하고, 참여자를 저장한 뒤, `trip.setCreatedBy(...)`로 채운다.
 - 같은 여행에서 참여자 색은 겹치지 않는다(`participant (trip_id, color)` 유니크 인덱스). 색이 6개라 참여자는 6명까지다.
 - 다른 기기로 다시 들어오면 새 행을 만들지 않고 고른 참여자의 토큰을 준다([결정 0009](../docs/decisions/0009-guest-rejoin-by-picking-name.md)).
+- 참여자를 내보내면 행을 지우지 않고 `participant.removed_at`을 채운다([결정 0036](../docs/decisions/0036-invite-settings-remove-and-delete.md)). 색은 그대로 차지한다.
+  - 참여자가 스스로 나가도(`TripService.leave`) 같다. 만든 사람은 나가지 못한다(403)([결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md)).
+  - 내 여행 목록과 초대 화면의 참여자에서는 뺀다. 여행 화면의 참여자 목록에는 `removed: true`로 남긴다.
+  - 내보낸 참여자는 이름을 골라 다시 들어오지 못한다(404).
+- 여행을 지우면 `trip` 행 하나만 지운다. 참여자, 초대, 여행 요약, Yjs 저장본은 DB의 `on delete cascade`가 지운다.
+  - 사진 파일은 DB 밖에 있다. 아래 '지운 여행의 사진 정리'가 나중에 지운다.
+  - `yjs_document.trip_id`는 문서 이름에서 꺼낸 생성 열이다(V4). API 서버는 이 열도 읽거나 쓰지 않는다.
+- 한 사람이 가진 여행은 50개까지다(`tripcanvas.trips.max-per-owner`, [결정 0053](../docs/decisions/0053-photo-streaming-and-total-limits.md)). 넘으면 409 `TRIP_LIMIT_EXCEEDED`다. `TripService.create`가 카카오 회원번호로 advisory lock을 잡고 센다.
+- advisory lock의 키는 `hashtextextended('이름', 0)`으로 만든다. 지금 쓰는 이름은 `photo-total`과 `trip-owner:{카카오 회원번호}`다.
 - `trip_summary`는 실시간 서버가 쓴다. API 서버의 `TripSummary`는 읽기 전용(`@Immutable`)이고 저장 메서드를 두지 않는다.
 
 ## 로그인과 권한
 
-[결정 0014](../docs/decisions/0014-session-cookie-and-participant-jwt.md)를 `auth/SecurityConfig`가 옮긴다. 필터 체인이 둘이고, 요청 경로로 고른다.
+[결정 0014](../docs/decisions/0014-session-cookie-and-participant-jwt.md)를 `auth/SecurityConfig`가 옮긴다. 필터 체인이 셋이고, 요청 경로로 고른다.
 
 | 체인 | 경로 | 인증 | CSRF |
 | --- | --- | --- | --- |
-| 참여자 토큰 | `GET /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `POST /api/trips/{id}/candidates/preview` | `Authorization: Bearer` JWT. 세션을 보지 않는다 | 없음 |
+| 나가기 | `POST /api/trips/{id}/leave` | 참여자 토큰. 마지막 DB 확인만 다르다. 나간 사람의 행도 받는다 | 없음 |
+| 참여자 토큰 | `GET /api/trips/{id}`, `PUT /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `GET /api/places/travel-time`, `POST /api/trips/{id}/candidates/preview`, `POST /api/trips/{id}/photos`, `GET /api/trips/{id}/photos/{photoId}` | `Authorization: Bearer` JWT. 세션을 보지 않는다. 서명을 확인한 뒤 DB에서 그 참여자가 여행에 있는지 본다 | 없음 |
 | 세션 | 나머지 모두 | 카카오 로그인 세션(`JSESSIONID`) | `XSRF-TOKEN` 쿠키 + `X-XSRF-TOKEN` 헤더. `/api/invites/**`는 뺀다 |
 
 - 참여자 토큰으로 부르는 API를 더하면 `SecurityConfig.PARTICIPANT_REQUESTS`에도 더한다. 빠뜨리면 세션 체인으로 가서 401이 난다.
+- 여행에서 나가기(`SecurityConfig.LEAVE_REQUEST`, [결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md))는 체인이 따로다. 확인기(`ParticipantTokenConfig.leaveTokenDecoder`)가 나간 사람의 행도 받아서, 이미 나간 토큰으로 다시 불러도 204다. 이 확인기는 빈으로 두지 않는다. `JwtDecoder`를 타입으로 받는 곳이 있다.
+- 참여자 토큰은 서명, `iss`, `exp`, 모양이 맞으면 마지막으로 DB를 본다(`ParticipantTokenConfig`, 결정 0036). `sub`와 `trip`이 맞고 내보내지 않은 참여자 행이 없으면 401이다. 내보낸 사람과 지운 여행의 토큰이 여기서 막힌다.
+- 초대 링크 새로 만들기·닫기, 참여자 내보내기, 여행 지우기는 만든 사람의 세션으로만 부른다. `DELETE`도 CSRF 헤더가 있어야 한다.
+- 내보내기, 나가기, 여행 지우기는 같은 트랜잭션에서 `RealtimeAccessNotifier`로 PostgreSQL `NOTIFY tripcanvas_access`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기, 나가기)나 `{여행 id}`(지우기)다. 이미 나간 사람이 다시 부르면 보내지 않는다. 실시간 서버가 이것을 받아 그 연결을 닫는다. 채널과 payload를 바꾸면 `realtime/`도 같이 고친다.
 - 참여자 토큰 체인은 세션을 건드리지 않는다. 브라우저는 토큰 요청에도 세션 쿠키를 싣는다. 그래서 이 체인의 세션 고정 보호(`sessionFixation().none()`)를 끈 채로 둔다. 켜면 토큰 요청마다 세션 ID가 바뀌어 만든 사람의 로그인이 풀린다.
 - 컨트롤러는 세션이면 `@AuthenticationPrincipal OAuth2User`를 `KakaoAccount.from(...)`으로, 토큰이면 `@AuthenticationPrincipal Jwt`를 `ParticipantToken.from(...)`으로 읽는다.
 - 장소 API는 편집과 보기 권한 모두 부른다. 토큰의 여행은 보지 않는다(결정 0016).
-- 후보 미리보기는 토큰의 여행이 경로의 여행과 같고 편집 권한이어야 한다. 아니면 403이다.
+- 후보 미리보기, 여행 고치기, 사진 올리기는 토큰의 여행이 경로의 여행과 같고 편집 권한이어야 한다. 아니면 403이다.
+- 사진 보기는 토큰의 여행이 경로의 여행과 같으면 보기 권한도 된다.
+- 여행 기록의 공개 요청(`GET /api/recaps/**`)은 세션 체인에서 `permitAll`이다. 세션을 만들지 않는다. 기록 링크 켜고 끄기(`/api/trips/{id}/recap`)는 만든 사람의 세션이다.
+- 카카오 로그인 주소가 카카오가 아니면 서버가 뜨지 않는다(`KakaoLoginAddressCheck`, [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)). `server.address`가 loopback일 때만 같은 컴퓨터의 가짜 카카오를 받아 준다. 브라우저 E2E가 쓴다.
 - "내 여행"은 `trip.created_by` 참여자의 `kakao_account_id`가 내 카카오 회원번호인 여행이다.
 - 모든 요청이 `XSRF-TOKEN` 쿠키를 심는다(`CsrfCookieFilter`). 로그인하지 않은 `GET /api/me`의 401에도 실린다.
 
@@ -89,18 +107,33 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 - **카카오 응답을 캐시하거나 저장하지 않는다.** 요청마다 카카오를 부른다. 서버에 잠깐 들고 있는 것도 약관 위반이다.
 - **카카오 응답 본문과 REST 키를 로그와 오류 메시지에 담지 않는다.** `RestClientResponseException`의 메시지에는 응답 본문이 들어 있다. 로그에는 상태 코드나 예외 종류만 남긴다.
-- 검색은 `GET /v2/local/search/keyword.json`을 `size=15`, `sort=accuracy`로 부른다. 주소 찾기는 `GET /v2/local/geo/coord2address.json?x={경도}&y={위도}`다.
+- 검색은 `GET /v2/local/search/keyword.json`을 `size=15`, `sort=accuracy`로 부른다. 중심 좌표를 받으면 `x`, `y`를 더 보낸다. `radius`는 보내지 않는다. 반경 밖의 장소가 빠진다([결정 0040](../docs/decisions/0040-nearby-search-region-in-pin-query.md)). 주소 찾기는 `GET /v2/local/geo/coord2address.json?x={경도}&y={위도}`다.
 - 가까운 역은 `GET /v2/local/search/category.json`을 `category_group_code=SW8`, `radius=5000`, `sort=distance`, `size=1`로 부른다. 걷는 시간은 `WalkingTime`의 식이다([결정 0023](../docs/decisions/0023-nearest-station-radius-and-walk-time.md)).
 - 검색어는 URI 변수로 넘겨 값을 모두 인코딩한다. 검색어의 `&`, `+`, `=`가 다른 파라미터로 새지 않는다. 좌표는 지수 표기 없이 보낸다.
 - 빈 문자열은 `null`로 바꾼다. 좌표가 숫자가 아니거나 장소 id가 없으면 약속과 다른 응답으로 보고 502다.
 
-설정은 `application.yml`의 `tripcanvas.kakao.local`이다.
+설정은 `application.yml`의 `tripcanvas.kakao.local`이다. 이동 시간도 이 값을 쓴다.
 
 | 설정 | 기본값 | 뜻 |
 | --- | --- | --- |
 | `base-url` | `https://dapi.kakao.com` | 카카오 로컬 API 주소. 테스트는 가짜 서버로 바꾼다 |
 | `timeout` | `3s` | 연결과 응답을 기다리는 시간. 넘으면 502 `KAKAO_UNAVAILABLE`이다 |
 | `rest-api-key` | `${KAKAO_REST_API_KEY}` | `Authorization: KakaoAK {키}`. 카카오 로그인의 client id와 같은 키다 |
+
+## 이동 시간 (`place`)
+
+[결정 0050](../docs/decisions/0050-travel-time-kakao-route-daily-cap.md)을 옮긴다. `TravelTimeController`가 `GET /api/places/travel-time`을 받는다.
+
+- 걷기는 `GET /v2/routing/walk`, 대중교통은 `GET /v2/routing/publictraffic`을 `start_x`, `start_y`, `end_x`, `end_y`로 부른다. x가 경도다.
+- **길찾기를 부르기 전에 꼭 `RouteCallLimit.spend(종류)`를 부른다.** 무료가 종류마다 하루 1,000건이고, 넘으면 돈이 들 수 있다. 새 종류를 더해도 같다.
+- 횟수는 `route_call_count` 테이블에 SQL 한 문장으로 센다. 읽고 나서 더하는 두 문장으로 나누지 않는다. 동시에 부르면 상한을 넘는다.
+- 이 테이블에 좌표, 걸리는 시간, 부른 사람을 넣지 않는다(결정 0007).
+- 카카오는 길이 없어도 200이다. 본문의 `status`를 본다. 모르는 값은 502다.
+- 부른 횟수는 지표 `tripcanvas_kakao_route_calls_total{mode}`다. `mode`는 `walk`나 `transit`이다.
+
+| 설정 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `tripcanvas.routes.daily-limit` | `900` | 종류마다 하루에 카카오를 부르는 횟수. 넘으면 429 `ROUTE_QUOTA_EXCEEDED`다. 한국 시각 자정에 바뀐다 |
 
 ## 링크 미리보기 (`preview`)
 
@@ -122,17 +155,88 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | `timeout` | `3s` | 요청을 받은 때부터 링크를 읽는 전체 시간. 넘으면 그 링크는 `FAILED`다 |
 | `cache-ttl` | `1d` | 읽은 미리보기를 다시 쓰는 기간 |
 
+## 사진 (`photo`)
+
+[결정 0034](../docs/decisions/0034-photo-upload-through-api-rustfs.md)와 `docs/architecture.md`의 '사진'을 옮긴다.
+
+- **저장소는 `PhotoStorage`로만 다룬다.** S3 SDK의 모양은 `S3PhotoStorage` 밖으로 내보내지 않는다. 저장소 응답 본문과 키를 로그와 오류에 담지 않는다.
+- **형식은 `PhotoType.detect`가 파일 앞 바이트로 정한다.** 요청의 `Content-Type`을 믿지 않는다. 사진은 같은 출처에서 나가므로 HTML을 사진으로 받으면 안 된다.
+- 본문은 바이트 그대로 받는다. `Content-Length`가 상한을 넘으면 읽지 않고 413이고, 없어도 상한을 넘는 순간 그만 읽는다.
+- **사진을 바이트 배열로 들고 있지 않는다**([결정 0053](../docs/decisions/0053-photo-streaming-and-total-limits.md)). 올릴 때는 임시 파일(`java.io.tmpdir`의 `tripcanvas-photo-*`)로 받아 그 파일을 저장소로 보내고, 끝나면 지운다. 볼 때는 `PhotoStorage.open`이 준 흐름을 응답으로 옮긴다.
+  - `StoredFile`은 저장소 연결을 물고 있다. 꼭 닫는다.
+  - 보기는 응답에 직접 쓴다. 보내기 전에 실패하면 머리글을 지우고 502이고, 보내는 중이면 `IOException`으로 연결을 끊는다. 오류 본문을 덧붙이면 깨진 사진이 1년 캐시에 남는다.
+- 용량은 `PhotoService`가 파일을 넣은 뒤 한 트랜잭션에서 여행 행을 잠그고(`for update`) 합을 다시 세어 지킨다. 행을 넣지 못하면 넣은 파일을 지운다.
+- 저장소 전체 상한은 이어서 advisory lock(`photo-total`)을 잡고 `photo`와 `trip_photo_cleanup`의 크기를 더해 지킨다. 잠그는 순서는 여행 행, 전체 순이다. 전체를 잠근 채 저장소를 부르지 않는다.
+- 사진 받기 응답에는 `Cache-Control: private, immutable`과 `Content-Security-Policy: sandbox`를 붙인다.
+- 버킷이 없으면 처음 올릴 때 만든다. 저장소가 늦게 떠도 서버는 뜬다.
+
+설정은 `application.yml`의 `tripcanvas.photos`다.
+
+| 설정 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `endpoint` | `${S3_ENDPOINT}` | S3 호환 저장소 주소. 비어 있으면 사진 API가 502다 |
+| `region` | `${S3_REGION:us-east-1}` | 서명 지역. RustFS는 아무 값이나 받는다 |
+| `bucket` | `${S3_BUCKET:tripcanvas-photos}` | 버킷 |
+| `access-key-id`, `secret-access-key` | `${S3_ACCESS_KEY_ID}`, `${S3_SECRET_ACCESS_KEY}` | 접근 키 |
+| `max-size` | `5MB` | 사진 한 장의 상한. 넘으면 413 `PHOTO_TOO_LARGE`다 |
+| `trip-quota` | `500MB` | 여행 하나의 사진 크기 합. 넘으면 409 `PHOTO_QUOTA_EXCEEDED`다 |
+| `total-quota` | `${PHOTO_TOTAL_QUOTA:10GB}` | 모든 여행의 사진 크기 합. 지운 여행의 남은 파일도 센다. 넘으면 409 `PHOTO_STORAGE_FULL`이다. 비면 서버가 뜨지 않는다 |
+| `timeout` | `10s` | 저장소 연결과 응답 시간. 넘으면 502 `STORAGE_UNAVAILABLE`이다 |
+| `cleanup-delay` | `1h` | 여행을 지운 뒤 사진 파일을 지우기까지 기다리는 시간. `timeout`의 두 배보다 훨씬 길게 둔다 |
+| `cleanup-interval` | `10m` | 지운 여행의 파일을 정리하는 주기. 실패하면 이만큼 뒤에 다시 한다 |
+
+### 지운 여행의 사진 정리
+
+[결정 0042](../docs/decisions/0042-trip-photo-cleanup-and-backup.md)를 `PhotoCleanup`이 옮긴다.
+
+- **여행을 지우는 코드는 같은 트랜잭션에서 `PhotoCleanup.schedule(여행 id)`를 부른다.** 거기서 저장소를 부르지 않는다. 여행 행을 지우기 전에 불러야 사진 크기의 합이 적힌다.
+- 저장소의 파일은 `PhotoStorage.deleteTrip(여행 id)`로만 한꺼번에 지운다. 접두사를 문자열로 받는 메서드를 만들지 않는다.
+- 저장소 안의 이름은 `PhotoStorage.tripPrefix(...)`로 시작한다. 다른 곳에 두면 정리에서 빠진다.
+- 할 일 테이블(`trip_photo_cleanup`)은 엔티티 없이 SQL로 다룬다.
+
+## 여행 기록 (`recap`)
+
+[결정 0082](../docs/decisions/0082-trip-recap-saved-summary-link.md)를 옮긴다.
+
+- 기록은 화면이 만든 요약을 `trip_recap.summary`(jsonb)에 그대로 둔다. 서버는 Yjs 문서를 읽지 않는다.
+- `RecapService.check`가 Day 번호, 위치, 곳 수, 사진을 본다. 사진은 `photo` 테이블에서 이 여행의 것인지 확인한다. 모양 검사는 `RecapDtos`의 Bean Validation이다.
+- 요약 JSON은 `RecapDtos.RecapContent`를 다시 쓴 것이다. 모르는 필드는 버려진다.
+- 토큰은 `InviteCodes.generate()`로 만든다. 꼴이 틀리면 DB를 보지 않고 404다.
+- 공개 사진은 `trip_recap_photo`에 있는 것만 `PhotoService.send`로 보낸다. `no-store`다.
+- 공개 요청은 `RECAP`, `RECAP_PHOTO` 묶음으로 주소마다 센다.
+
+## 호출 제한 (`limit`)
+
+[결정 0045](../docs/decisions/0045-api-rate-limit-in-memory.md)와 `docs/architecture.md`의 '호출 제한'을 옮긴다.
+
+- **카카오나 바깥 페이지를 부르는 API, 로그인 없이 부르는 API를 더하면 `@RateLimited(묶음)`을 붙인다.** 빠뜨리면 세지 않는다.
+- `RateLimitInterceptor`가 인증 뒤, 본문을 읽기 전에 센다. 경로가 아니라 부를 메서드의 애너테이션을 본다.
+- `RateLimiter`는 키마다 시각 하나만 메모리에 둔다. 다 채워진 기록은 1분마다 지운다.
+- 주소는 `request.getRemoteAddr()`로만 읽는다. **`X-Forwarded-For`, `X-Real-IP`를 직접 읽지 않는다.** 개발 서버에서는 누구나 꾸밀 수 있다.
+- `server.request.header.forwarded.naming`은 `x-forwarded` 그대로 둔다. Nginx가 `Forwarded` 머리글은 지우지 않는다.
+- 막은 횟수는 지표 `tripcanvas_rate_limit_rejected_total{limit, scope}`다. `limit`은 묶음, `scope`는 `person`이나 `address`다. 주소와 참여자 id는 지표와 로그에 남기지 않는다.
+
+설정은 `application.yml`의 `tripcanvas.rate-limit.{묶음}.{person|address}`다. 기본값은 `docs/architecture.md`의 표와 같다. `person`이나 `address`를 빼면 그쪽은 세지 않는다.
+
+| 설정 | 뜻 |
+| --- | --- |
+| `capacity` | 쉬었다가 한꺼번에 부를 수 있는 횟수 |
+| `refill-per-minute` | 1분마다 다시 채워지는 횟수. 하루에 많아야 `capacity + refill-per-minute × 1440`번이다 |
+
+- 환경 변수로도 바꾼다. 예: `TRIPCANVAS_RATELIMIT_PLACES_PERSON_CAPACITY=100000`.
+- 기본값을 바꾸면 결정 0045의 계산과 `docs/architecture.md`의 표를 함께 본다.
+
 ## 오류
 
 - 오류는 `ApiException(ErrorCode, 설명)`으로 던진다. `error/ApiExceptionHandler`가 ProblemDetail(`application/problem+json`)에 `code`를 붙여 돌려준다.
 - 보안 필터의 401·403도 `auth/ProblemSupport`가 같은 처리기로 넘긴다.
-- `code`는 `docs/architecture.md` 'API'의 M2 ~ M4 오류 표에 있는 것만 쓴다. 새 코드가 필요하면 문서부터 고친다.
-- `KAKAO_UNAVAILABLE`(502)은 카카오 로컬 API가 실패했을 때다. 카카오의 4xx·5xx, 3초 시간 초과, 연결 실패, 한도 초과, 약속과 다른 응답을 모두 이것으로 바꾼다. 우리 입력 오류는 카카오를 부르기 전에 400 `VALIDATION`으로 막는다.
+- `code`는 `docs/architecture.md` 'API'의 오류 표에 있는 것만 쓴다. 새 코드가 필요하면 문서부터 고친다.
+- `KAKAO_UNAVAILABLE`(502)은 카카오 로컬 API나 길찾기가 실패했을 때다. 카카오의 4xx·5xx, 3초 시간 초과, 연결 실패, 한도 초과, 약속과 다른 응답을 모두 이것으로 바꾼다. 우리 입력 오류는 카카오를 부르기 전에 400 `VALIDATION`으로 막는다.
 
 ## 코드 구조
 
-- 기능별 패키지로 나눈다: `auth`, `error`, `trip`, `participant`, `invite`, `place`, `preview`.
-- `place`는 카카오 로컬 API를 대신 부른다. `PlaceController`가 입력을 확인하고, `KakaoLocalClient`가 카카오를 불러 응답 모양(`PlaceDtos`)으로 옮긴다. 카카오 응답의 모양은 `KakaoLocalClient` 밖으로 내보내지 않는다.
+- 기능별 패키지로 나눈다: `auth`, `error`, `limit`, `trip`, `participant`, `invite`, `place`, `preview`, `photo`, `recap`.
+- `place`는 카카오 로컬 API와 길찾기를 대신 부른다. `PlaceController`와 `TravelTimeController`가 입력을 확인하고, `KakaoLocalClient`가 카카오를 불러 응답 모양(`PlaceDtos`)으로 옮긴다. 카카오 응답의 모양은 `KakaoLocalClient` 밖으로 내보내지 않는다.
 - 요청·응답 모양은 패키지마다 `…Dtos`의 record로 둔다. 이름과 모양은 `docs/architecture.md`의 'API'를 그대로 따른다.
 - 엔티티는 기본 생성자를 `protected`로 두고, 바꿀 수 있는 필드에만 setter를 둔다.
 
@@ -145,7 +249,15 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - CSRF는 `TestSupport.xsrf()`로 붙인다. spring-security-test의 `csrf()`는 쓰지 않는다. 공유 컨텍스트의 CSRF 저장소를 바꿔 놓아서 뒤 테스트가 실제 쿠키를 받지 못한다.
 - 토큰 내용은 `TestSupport.verifiedClaims(...)`로 서버와 따로 서명을 확인하고 읽는다.
 - 카카오 로컬 API는 `FakeKakaoLocalServer`(JDK HTTP 서버)가 흉내 낸다. `FakeKakaoConfiguration`이 띄우고 `tripcanvas.kakao.local.base-url`을 그 주소로 바꾼다. 경로마다 `reply(...)`로 응답을 정하고, `requests()`로 받은 요청(헤더, 디코딩한 파라미터)을 본다. 모든 클래스가 나눠 쓰므로 쓰는 테스트는 앞뒤로 `reset()`을 부른다.
-- 참여자 토큰이 필요하지만 여행은 상관없는 테스트는 `ParticipantTokens.issue(...)`로 바로 만든다.
+- 참여자 토큰은 DB에 그 참여자가 있어야 받는다. 여행 내용과 상관없는 테스트는 `TestTrips`로 여행과 참여자 행을 넣고 토큰을 받는다(`token(권한)`, `newMember(권한)`, `join(여행 id, 권한)`).
+- 사진 저장소는 `TestcontainersConfiguration`의 RustFS 컨테이너(`rustfs/rustfs:1.0.7`)다. 테스트는 사진 한 장 64KB, 여행 하나 150KB로 상한을 줄인다(`ApiIntegrationTest`). 서버는 앞 바이트만 보므로 앞머리만 맞춘 작은 파일로 시험한다.
+- 저장소 전체 상한은 모든 테스트가 DB를 나눠 쓰므로 HTTP로 시험하지 않는다. `PhotoTotalQuotaTest`가 "지금 쓰는 양 + 여유"를 상한으로 한 `PhotoService`를 따로 만든다.
+- 여행 수 상한은 테스트에서 5개다. 한 사람으로 여행을 5개 넘게 만들지 않는다.
+- 사진 정리의 주기 작업은 테스트에서 돌지 않는다(`cleanup-interval=1d`). `PhotoCleanupTest`가 `run()`을 직접 부르고, `run_after`를 앞당겨 기다리는 시간을 건너뛴다.
+- 길찾기의 하루 상한은 모든 테스트가 오늘 날짜의 행을 나눠 쓴다. 진짜로 부르는 테스트는 앞뒤로 횟수를 0으로 돌린다(`place/TravelTimeApiTest`). 날짜가 바뀌는 것은 `RouteCallLimitTest`가 시계를 2031년에 세워 본다.
+- 호출 제한은 테스트에서 장소 API를 사람마다 60번, 초대 API를 주소마다 500번으로 바꾼다(`ApiIntegrationTest`). 한 토큰으로 장소 API를 60번 넘게 부르는 테스트를 쓰지 않는다.
+  - 주소로 막히는 것은 MockMvc의 `setRemoteAddr`로 다른 주소를 써서 시험한다. 다른 테스트가 쓰는 127.0.0.1을 다 쓰지 않는다.
+  - Nginx 뒤의 주소는 `limit/ForwardedAddressTest`가 본다. 운영 설정이 달라 DB 없이 작은 컨텍스트를 따로 띄운다.
 - 링크 미리보기가 읽는 사이트는 `FakeSitesConfiguration`이 흉내 낸다. 실제 DNS와 인터넷을 쓰지 않는다.
   - 공용 사이트는 127.0.0.2의 `FakeSiteServer`이고 `*.site.test` 이름으로 부른다. 테스트의 `AddressGuard`는 운영 규칙에서 이 주소 하나만 통과시킨다.
   - 내부망 서버는 127.0.0.1의 `FakeSiteServer`다. 차단 테스트는 여기에 요청이 하나도 오지 않았는지 본다.

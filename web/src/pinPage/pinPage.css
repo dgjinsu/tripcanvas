@@ -15,6 +15,7 @@
 .pin-page-people {
   display: flex;
   flex: 1;
+  min-width: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px 10px;
@@ -25,12 +26,15 @@
 }
 
 .pin-page-people li {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
 .pin-page-people i {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -38,6 +42,7 @@
 
 .pin-page-title {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 22px;
   font-weight: 700;
 }
@@ -56,4 +61,26 @@
 /* 본문 글꼴만 화면과 맞춘다. 블록 모양은 BlockNote 기본 그대로 둔다. */
 .pin-page-editor .bn-editor {
   font-family: inherit;
+}
+
+/* 빈 페이지의 틀 고르기. 글이 생기면 사라진다. 누르는 영역은 데스크톱과 휴대폰 모두 44px이다. */
+.page-templates {
+  margin: 4px 16px 0;
+}
+
+/* BlockNote 본문의 왼쪽 여백과 맞춘다. */
+.page-templates p {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+.page-template-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.page-template-list .btn {
+  height: auto;
+  min-height: 44px;
 }

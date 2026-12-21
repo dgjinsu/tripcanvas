@@ -14,13 +14,21 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string | null;
   readonly detail: string | null;
+  /** 몇 초 뒤에 다시 부를 수 있는지(`Retry-After`). 서버가 알려 주지 않았으면 null이다 */
+  readonly retryAfter: number | null;
 
-  constructor(status: number, code: string | null, detail: string | null) {
+  constructor(
+    status: number,
+    code: string | null,
+    detail: string | null,
+    retryAfter: number | null = null,
+  ) {
     super(`API ${status} ${code ?? ""}`.trim());
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.detail = detail;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -72,6 +80,20 @@ export function buildHeaders(
   return headers;
 }
 
+/** `Retry-After`를 초로 읽는다. 초와 날짜를 모두 쓸 수 있는 머리글이다. 읽을 수 없으면 null이다. */
+export function readRetryAfter(
+  value: string | null,
+  now = Date.now(),
+): number | null {
+  if (value === null || value.trim() === "") {
+    return null;
+  }
+  const seconds = /^\s*\d+\s*$/.test(value)
+    ? Number(value)
+    : Math.ceil((Date.parse(value) - now) / 1000);
+  return Number.isFinite(seconds) ? Math.max(0, seconds) : null;
+}
+
 /** 실패 응답에서 ProblemDetail의 `code`와 `detail`을 읽는다. 본문이 JSON이 아니면 둘 다 null이다. */
 export async function toApiError(response: Response): Promise<ApiError> {
   let code: string | null = null;
@@ -86,7 +108,12 @@ export async function toApiError(response: Response): Promise<ApiError> {
   } catch {
     // 프록시가 돌려준 HTML이나 빈 본문이다.
   }
-  return new ApiError(response.status, code, detail);
+  return new ApiError(
+    response.status,
+    code,
+    detail,
+    readRetryAfter(response.headers.get("Retry-After")),
+  );
 }
 
 function currentCookies(): string {
@@ -112,7 +139,7 @@ export interface RequestOptions {
 
 /** API를 부르고 JSON을 돌려준다. 204면 undefined다. 실패하면 ApiError를 던진다. */
 export async function apiRequest<T>(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   { auth = { type: "none" }, body }: RequestOptions = {},
 ): Promise<T> {
@@ -138,6 +165,53 @@ export async function apiRequest<T>(
     return undefined as T;
   }
   return (await response.json()) as T;
+}
+
+/**
+ * 바이트를 그대로 보내고 JSON을 받는다. 사진 올리기(결정 0034)에 쓴다. 참여자 토큰 요청이라 CSRF가 없다.
+ * 실패하면 ApiError를 던진다.
+ */
+export async function apiSendBytes<T>(
+  path: string,
+  token: string,
+  body: Blob,
+  contentType: string,
+): Promise<T> {
+  const response = await send(path, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+      "Content-Type": contentType,
+    },
+    body,
+  });
+  return (await response.json()) as T;
+}
+
+/** 파일을 받는다. `<img>`는 토큰을 싣지 못해서 사진은 이것으로 받아 blob 주소로 그린다(결정 0034). */
+export async function apiGetBlob(path: string, token: string): Promise<Blob> {
+  const response = await send(path, {
+    method: "GET",
+    headers: {
+      Accept: "image/*, application/problem+json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  return response.blob();
+}
+
+async function send(path: string, init: RequestInit): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(path, { credentials: "same-origin", ...init });
+  } catch {
+    throw new ApiError(NETWORK_ERROR_STATUS, null, null);
+  }
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return response;
 }
 
 export function isApiError(error: unknown, status?: number): error is ApiError {

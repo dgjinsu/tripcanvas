@@ -1,0 +1,153 @@
+/* 일정 내보내기(결정 0065). 다이얼로그와 인쇄 모양 */
+
+.export-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.export-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.export-head .btn {
+  flex: none;
+  min-width: 96px;
+}
+
+.export-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.input.export-preview {
+  height: 280px;
+  padding: 10px 12px;
+  background: var(--field);
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.export-notes {
+  gap: 4px;
+}
+
+.trip-head-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+@media (max-width: 767px) {
+  .export-head .btn {
+    height: 44px;
+  }
+
+  .input.export-preview {
+    height: 240px;
+    font-size: 16px;
+  }
+}
+
+.print-sheet {
+  display: none;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 16mm 15mm;
+}
+
+@media print {
+  /* 다이얼로그를 열지 않고 인쇄하면 전처럼 화면이 나온다 */
+  body:has(> .print-sheet) > :not(.print-sheet) {
+    display: none;
+  }
+
+  :root:has(.print-sheet) {
+    background: none;
+  }
+
+  .print-sheet {
+    display: block;
+    color: #000;
+    font-size: 10.5pt;
+    line-height: 1.5;
+  }
+
+  .print-sheet h1 {
+    font-size: 18pt;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .print-summary {
+    margin: 2pt 0 4pt;
+    color: #3b424d;
+  }
+
+  .print-day {
+    padding-top: 12pt;
+  }
+
+  .print-day.keep,
+  .print-stop {
+    break-inside: avoid;
+  }
+
+  .print-day h2 {
+    margin-bottom: 4pt;
+    padding-bottom: 3pt;
+    border-bottom: 1pt solid #000;
+    font-size: 12pt;
+    break-after: avoid;
+  }
+
+  .print-stop {
+    display: grid;
+    grid-template-columns: 52pt 16pt 1fr;
+    gap: 0 6pt;
+    padding: 4pt 0;
+    border-bottom: 0.5pt solid #d5dae0;
+    overflow-wrap: anywhere;
+  }
+
+  .print-stop > div {
+    min-width: 0;
+  }
+
+  /* 제목 바로 뒤의 장소와 마지막 장소 뒤의 숙소가 혼자 다음 쪽으로 가지 않는다 */
+  .print-night {
+    break-before: avoid;
+  }
+
+  .print-time {
+    font-weight: 700;
+  }
+
+  .print-number,
+  .print-detail,
+  .print-link {
+    color: #3b424d;
+  }
+
+  .print-link {
+    font-size: 8.5pt;
+  }
+
+  .print-link a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .print-note {
+    margin-top: 10pt;
+    color: #3b424d;
+    font-size: 9pt;
+  }
+}

@@ -7,16 +7,25 @@ import {
   type Pin,
 } from "../collab/pins";
 import type { LatLng } from "../geo/latLng";
+import { CloseButton } from "../components/ui";
+import { useFocusHandoff } from "../components/useFocusHandoff";
 import { CategoryIcon } from "../map/CategoryIcon";
 import { CATEGORY_LABELS } from "../map/pinIcons";
 import { withSubject } from "../text/korean";
-import { formatDate, formatMoment, type TripDay } from "../trip/days";
-import type { PinLocated } from "./pinViews";
+import { formatMoment, type TripDay } from "../trip/days";
+import { DayPicks } from "./DayPicks";
+import { isOpenSlot, type PinLocated } from "./pinViews";
+import { LockIcon } from "./StateIcons";
+import { PlanSection } from "./PlanSection";
+import { VoteButton } from "./VoteButton";
 import { VoterAvatars } from "./VoterAvatars";
 import { urlHost } from "./pasteReview";
+import "./pinCard.css";
 
 /**
  * 핀 카드(F-05, F-12). 이름, 카테고리, 메모를 고치고, 투표하고, 확정하고, 핀을 지운다.
+ * 자주 하는 일을 위에 둔다. 머리 → 투표와 확정, 확정했으면 일정 세 칸(자리면 그 아래 후보) → 메모 → 댓글 → 장소 정보 → 지우기 차례다.
+ * 지금 값만 보여 주고, 고르는 단추는 누를 때 연다(결정 0072).
  * 카카오 핀의 주소·전화는 화면이 다시 찾은 값이고, 직접 핀의 주소는 좌표로 찾은 값이다. 둘 다 저장하지 않는다(결정 0007).
  */
 export function PinCard({
@@ -35,13 +44,20 @@ export function PinCard({
   onMemo,
   onCategory,
   onVote,
+  voteHint,
   onConfirm,
   onSetDay,
   onUnconfirm,
+  onStay,
+  onArriveAt,
+  focusTime,
   onDelete,
   onClose,
   lodging,
   onOpenPage,
+  commentCount,
+  comments,
+  slotSection,
 }: {
   pin: Pin;
   /** 지도와 목록에 보이는 이름 */
@@ -63,62 +79,83 @@ export function PinCard({
   onMemo: (memo: string) => void;
   onCategory: (category: Category) => void;
   onVote: (on: boolean) => void;
+  /** 투표 단추에 붙일 단축키 툴팁 */
+  voteHint?: string | undefined;
   /** day가 null이면 나중에 정하기다 */
   onConfirm: (day: number | null) => void;
   onSetDay: (day: number | null) => void;
   onUnconfirm: () => void;
+  /** 머무는 시간(분). null이면 지운다 */
+  onStay: (minutes: number | null) => void;
+  /** 방문 시각(자정부터 센 분). null이면 지운다 */
+  onArriveAt: (at: number | null) => void;
+  /** 방문 시각 칸에 초점을 줄 때마다 다른 수. 없으면 주지 않는다 */
+  focusTime?: number | undefined;
   onDelete: () => void;
   onClose: () => void;
   /** 숙소 핀일 때 확정 자리에 둘 내용(F-13). 숙소 확정은 숙소 비교에서 한다 */
   lodging?: ReactNode;
   /** 핀 페이지를 연다(F-06). 페이지를 열 수 없는 핀이면 주지 않는다 */
   onOpenPage?: () => void;
+  /** 이 핀의 댓글 수. 지우기 전에 묻는다(결정 0059) */
+  commentCount: number;
+  /** 댓글 칸 */
+  comments: ReactNode;
+  /** 자리면 후보 칸, 장소면 어느 자리의 후보인지 고르는 칸(결정 0062) */
+  slotSection?: ReactNode;
 }) {
   const id = useId();
   const creator = participants.find((p) => p.id === pin.createdBy);
   const position = pin.kind === "dropped" ? pin.position : null;
   const [askDelete, setAskDelete] = useState(false);
-  // 묻는 동안 남이 표를 모두 취소하거나 확정하면 묻지 않은 상태로 돌아간다. 묻는 조건은 렌더할 때마다 다시 본다.
-  const needsAsk = voters.length > 0 && pin.confirmed === undefined;
+  // 이름, 카테고리처럼 자주 고치지 않는 칸은 눌러야 열린다.
+  const [editing, setEditing] = useState(false);
+  const [deleteBox, handoffDelete] = useFocusHandoff<HTMLDivElement>();
+  // 표가 있는 후보와 댓글이 있는 핀은 한 번 더 묻는다.
+  // 묻는 동안 남이 표와 댓글을 모두 지우거나 확정하면 묻지 않은 상태로 돌아간다. 조건은 렌더할 때마다 다시 본다.
+  const needsAsk =
+    (voters.length > 0 && pin.confirmed === undefined) || commentCount > 0;
+  const openSlot = isOpenSlot(pin);
+  // 묻지 않은 상태로 돌려놓는다. 두면 남이 다시 투표하거나 댓글을 쓸 때 누르지 않은 확인 칸이 뜬다.
+  if (askDelete && !needsAsk) {
+    setAskDelete(false);
+  }
   const voterNames = voters.map(
     (voterId) =>
       participants.find((p) => p.id === voterId)?.nickname ?? "알 수 없는 사람",
   );
 
-  return (
-    <section className="card pin-card" aria-labelledby={`${id}-title`}>
-      <div className="row spread">
-        <h2 id={`${id}-title`} className="section-title">
-          {label}
-        </h2>
-        <button type="button" className="btn small" onClick={onClose}>
-          닫기
-        </button>
-      </div>
-
-      {onOpenPage && (
-        <button type="button" className="btn primary" onClick={onOpenPage}>
-          페이지 열기
-        </button>
-      )}
-
-      <TextField
-        key={`name:${pin.id}`}
-        label="이름"
-        value={pin.name ?? ""}
-        placeholder={
-          pin.kind === "kakao"
+  // 새로 찍어 이름이 없거나 카테고리를 고르지 않은 핀은 그 칸부터 보여 준다.
+  // 카드를 여는 때 한 번만 정한다. 적자마자 칸이 아래로 내려가면 초점을 잃는다.
+  const [nameFirst] = useState(
+    () => canEdit && !pin.slot && pin.kind === "dropped" && !pin.name,
+  );
+  const [categoryFirst] = useState(
+    () => canEdit && !pin.slot && pin.category === "other",
+  );
+  // 보기만 하는 사람에게는 꺼진 칸을 두지 않는다. 이름과 카테고리는 머리에 있다.
+  const nameField = canEdit && (
+    <TextField
+      key={`name:${pin.id}`}
+      label={pin.slot ? "자리 이름" : "이름"}
+      value={(pin.slot ? pin.slot.title : pin.name) ?? ""}
+      placeholder={
+        pin.slot
+          ? "예: 점심 밥집"
+          : pin.kind === "kakao"
             ? (place?.name ?? pin.kakao.query)
             : "이름을 적어 주세요"
-        }
-        disabled={!canEdit}
-        onCommit={onRename}
-      />
-
-      <fieldset className="field" disabled={!canEdit}>
-        <legend className="field-label">카테고리</legend>
-        <div className="category-picks">
-          {CATEGORIES.map((category) => (
+      }
+      onCommit={onRename}
+    />
+  );
+  // 정한 자리의 카테고리는 그 장소의 것이다. 숙소는 밤마다 정하므로 자리로 둘 수 없다
+  const categoryField = canEdit && (!pin.slot || openSlot) && (
+    <fieldset className="field">
+      <legend className="field-label">카테고리</legend>
+      <div className="category-picks">
+        {CATEGORIES.filter((c) => !pin.slot || c !== "lodging").map(
+          (category) => (
             <button
               key={category}
               type="button"
@@ -129,115 +166,280 @@ export function PinCard({
               <CategoryIcon category={category} />
               {CATEGORY_LABELS[category]}
             </button>
-          ))}
+          ),
+        )}
+      </div>
+    </fieldset>
+  );
+
+  // 날짜, 방문 시각, 머무는 시간. 확정한 장소와 자리에만 있다.
+  const plan = (children?: ReactNode) => (
+    <PlanSection
+      day={day}
+      days={days}
+      arriveAt={pin.arriveAt ?? null}
+      stay={pin.stayMinutes ?? null}
+      canEdit={canEdit}
+      focusTime={focusTime}
+      onSetDay={onSetDay}
+      onArriveAt={onArriveAt}
+      onStay={onStay}
+    >
+      {children}
+    </PlanSection>
+  );
+  // 이미 확정한 장소를 다른 자리의 후보로 넣는 일은 드물다. 고치는 자리에 함께 둔다.
+  const slotLast =
+    pin.confirmed !== undefined && !pin.slot && pin.takenBy === undefined;
+  const moreFields = [
+    !nameFirst && nameField,
+    !categoryFirst && categoryField,
+    slotLast && slotSection,
+  ].filter(Boolean);
+
+  return (
+    <section className="card pin-card" aria-labelledby={`${id}-title`}>
+      <div className="pin-card-head">
+        <div className="pin-card-titles">
+          <h2 id={`${id}-title`} className="section-title">
+            {label}
+          </h2>
+          <span className="faint">{headText(pin, day)}</span>
         </div>
-      </fieldset>
-
-      <TextField
-        key={`memo:${pin.id}`}
-        label="한 줄 메모"
-        value={pin.memo ?? ""}
-        placeholder="예: 저녁 7시 전에 가기"
-        disabled={!canEdit}
-        onCommit={onMemo}
-      />
-
-      {pin.imageUrl && (
-        <img
-          className="pin-photo"
-          src={pin.imageUrl}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-        />
-      )}
-
-      <dl className="pin-facts">
-        {pin.kind === "kakao" ? (
-          <KakaoFacts
-            placeId={pin.kakao.placeId}
-            place={place}
-            located={located}
-          />
-        ) : (
-          <DroppedFacts position={position} findAddress={findAddress} />
-        )}
-        {pin.sourceUrl && (
-          <>
-            <dt>원본 링크</dt>
-            <dd>
-              <a href={pin.sourceUrl} target="_blank" rel="noreferrer noopener">
-                {urlHost(pin.sourceUrl) ?? "링크 열기"}
-              </a>
-            </dd>
-          </>
-        )}
-        {creator && (
-          <>
-            <dt>넣은 사람</dt>
-            <dd>{creator.nickname}</dd>
-          </>
-        )}
-      </dl>
-
-      <VoteSection
-        pin={pin}
-        voters={voters}
-        participants={participants}
-        meId={meId}
-        canEdit={canEdit}
-        onVote={onVote}
-      />
-
-      {pin.category === "lodging" && lodging}
-      {pin.category !== "lodging" && (
-        <ConfirmSection
-          pin={pin}
-          day={day}
-          days={days}
-          participants={participants}
-          canEdit={canEdit}
-          onConfirm={onConfirm}
-          onSetDay={onSetDay}
-          onUnconfirm={onUnconfirm}
-        />
-      )}
-
-      {canEdit && pin.kind === "dropped" && position && (
-        <p className="faint">핀을 끌어서 옮길 수 있어요.</p>
-      )}
-      {canEdit &&
-        (askDelete && needsAsk ? (
-          <div className="ask-box" role="alertdialog" aria-label="장소 지우기">
-            <strong>
-              {withSubject(voterNames.join(", "))} 투표한 장소예요.
-            </strong>
-            <span>지우면 표도 함께 지워져요. 그래도 지울까요?</span>
-            <div className="row">
-              <button type="button" className="btn danger" onClick={onDelete}>
-                지우기
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => setAskDelete(false)}
-              >
-                취소
-              </button>
-            </div>
-          </div>
-        ) : (
+        {onOpenPage && (
           <button
             type="button"
-            className="btn danger"
-            onClick={() => (needsAsk ? setAskDelete(true) : onDelete())}
+            className="btn small pin-card-page"
+            onClick={onOpenPage}
           >
-            장소 지우기
+            페이지 열기
           </button>
-        ))}
+        )}
+        <CloseButton onClick={onClose} />
+      </div>
+
+      {nameFirst && nameField}
+      {categoryFirst && categoryField}
+
+      {pin.slot ? (
+        <>
+          <div className="pin-section" role="group" aria-label="일정">
+            {plan()}
+          </div>
+          {slotSection}
+        </>
+      ) : (
+        <>
+          <VoteSection
+            pin={pin}
+            voters={voters}
+            participants={participants}
+            meId={meId}
+            canEdit={canEdit}
+            onVote={onVote}
+            hint={voteHint}
+          />
+          {pin.category === "lodging"
+            ? lodging
+            : !isTaken(pin) && (
+                <ConfirmSection
+                  pin={pin}
+                  days={days}
+                  participants={participants}
+                  canEdit={canEdit}
+                  plan={plan}
+                  onConfirm={onConfirm}
+                  onUnconfirm={onUnconfirm}
+                />
+              )}
+          {!slotLast && slotSection}
+        </>
+      )}
+      {!canEdit && pin.confirmed === undefined && !isTaken(pin) && (
+        <p className="view-only-note">
+          <LockIcon />
+          보기 전용이라 투표와 확정은 할 수 없어요.
+        </p>
+      )}
+
+      {canEdit ? (
+        <TextField
+          key={`memo:${pin.id}`}
+          label="한 줄 메모"
+          value={pin.memo ?? ""}
+          placeholder="예: 저녁 7시 전에 가기"
+          onCommit={onMemo}
+        />
+      ) : (
+        pin.memo && (
+          <div className="pin-section">
+            <span className="field-label">한 줄 메모</span>
+            <span>{pin.memo}</span>
+          </div>
+        )
+      )}
+
+      {comments}
+
+      <div
+        className="pin-section pin-card-info"
+        role="group"
+        aria-labelledby={`${id}-info`}
+      >
+        <div className="row spread">
+          <h3 id={`${id}-info`} className="field-label">
+            {pin.slot ? "자리 정보" : "장소 정보"}
+          </h3>
+          {moreFields.length > 0 && (
+            <button
+              type="button"
+              className="pin-card-edit"
+              aria-label={pin.slot ? "자리 정보 고치기" : "장소 정보 고치기"}
+              aria-expanded={editing}
+              onClick={() => setEditing(!editing)}
+            >
+              {editing ? "접기" : "고치기"}
+            </button>
+          )}
+        </div>
+        {editing && moreFields.length > 0 && (
+          <div className="plan-edit">
+            {!nameFirst && nameField}
+            {!categoryFirst && categoryField}
+            {slotLast && slotSection}
+          </div>
+        )}
+        {pin.imageUrl && (
+          <img
+            className="pin-photo"
+            src={pin.imageUrl}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+          />
+        )}
+        <dl className="pin-facts">
+          {openSlot ? null : pin.kind === "kakao" ? (
+            <KakaoFacts
+              placeId={pin.kakao.placeId}
+              place={place}
+              located={located}
+            />
+          ) : (
+            <DroppedFacts position={position} findAddress={findAddress} />
+          )}
+          {pin.sourceUrl && (
+            <>
+              <dt>원본 링크</dt>
+              <dd>
+                <a
+                  href={pin.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  {urlHost(pin.sourceUrl) ?? "링크 열기"}
+                </a>
+              </dd>
+            </>
+          )}
+          {creator && (
+            <>
+              <dt>넣은 사람</dt>
+              <dd>{creator.nickname}</dd>
+            </>
+          )}
+        </dl>
+        {canEdit &&
+          pin.kind === "dropped" &&
+          !pin.slot &&
+          !isTaken(pin) &&
+          position && <p className="faint">핀을 끌어서 옮길 수 있어요.</p>}
+      </div>
+
+      {canEdit && (
+        <div ref={deleteBox} className="contents">
+          {askDelete ? (
+            <div
+              className="ask-box"
+              role="alertdialog"
+              aria-label={pin.slot ? "자리 지우기" : "장소 지우기"}
+              tabIndex={-1}
+              data-focus-next
+            >
+              <strong>
+                {voters.length > 0 &&
+                  `${withSubject(voterNames.join(", "))} 투표한 장소예요.`}
+                {voters.length > 0 && commentCount > 0 && " "}
+                {commentCount > 0 && `댓글이 ${commentCount}개 있어요.`}
+              </strong>
+              <span>
+                지우면{" "}
+                {voters.length === 0
+                  ? "댓글도"
+                  : commentCount === 0
+                    ? "표도"
+                    : "표와 댓글도"}{" "}
+                함께 지워져요. 그래도 지울까요?
+              </span>
+              <div className="row">
+                <button type="button" className="btn danger" onClick={onDelete}>
+                  지우기
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    handoffDelete();
+                    setAskDelete(false);
+                  }}
+                >
+                  취소
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="pin-card-delete"
+              data-focus-next
+              onClick={() => {
+                if (needsAsk) {
+                  handoffDelete();
+                  setAskDelete(true);
+                } else {
+                  onDelete();
+                }
+              }}
+            >
+              {pin.slot ? "자리 지우기" : "장소 지우기"}
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }
+
+/** 제목 아래 한 줄. "맛집 · Day 1", "카페 · 후보", "투표로 정할 자리 · Day 1" */
+function headText(pin: Pin, day: number | null): string {
+  const state =
+    day !== null
+      ? `Day ${day}`
+      : pin.confirmed !== undefined
+        ? "Day를 정하지 않았어요"
+        : isTaken(pin)
+          ? "자리에 정한 장소"
+          : "후보";
+  // 숙소는 밤마다 정한다. 정했는지는 아래 칸이 말한다.
+  return [
+    isOpenSlot(pin) ? "투표로 정할 자리" : CATEGORY_LABELS[pin.category],
+    ...(pin.category === "lodging" ? [] : [state]),
+  ].join(" · ");
+}
+
+/** 자리에 정한 장소인지. 따로 확정하기도 한 장소는 확정 장소로 다룬다(결정 0062) */
+const isTaken = (pin: Pin) =>
+  pin.takenBy !== undefined && pin.confirmed === undefined;
 
 /** 투표(시안 W14-PinCard). 한 사람이 한 표이고 다시 누르면 취소한다 */
 function VoteSection({
@@ -247,6 +449,7 @@ function VoteSection({
   meId,
   canEdit,
   onVote,
+  hint,
 }: {
   pin: Pin;
   voters: readonly string[];
@@ -254,7 +457,12 @@ function VoteSection({
   meId: string;
   canEdit: boolean;
   onVote: (on: boolean) => void;
+  hint: string | undefined;
 }) {
+  // 확정한 뒤에는 투표하지 않는다. 남은 표가 있을 때만 보여 준다.
+  if (pin.confirmed !== undefined && voters.length === 0) {
+    return null;
+  }
   const voted = voters.includes(meId);
   const names = voters
     .map(
@@ -264,91 +472,95 @@ function VoteSection({
     )
     .join(", ");
   return (
-    <div className="pin-section">
+    <div className="pin-section pin-card-vote">
       <div className="row spread">
-        <span className="field-label">투표 {voters.length}표</span>
-        {canEdit && pin.confirmed === undefined && (
-          <button
-            type="button"
-            className={voted ? "btn small vote voted" : "btn small vote"}
-            aria-pressed={voted}
-            onClick={() => onVote(!voted)}
-          >
-            {voted ? "투표함" : "투표"}
-          </button>
+        <div className="row pin-card-voters">
+          <span className="field-label">투표 {voters.length}표</span>
+          <VoterAvatars ids={voters} participants={participants} max={6} />
+          {names && <span className="faint">{names}</span>}
+        </div>
+        {canEdit && pin.confirmed === undefined && !isTaken(pin) && (
+          <VoteButton voted={voted} hint={hint} onVote={onVote} />
         )}
       </div>
-      {voters.length > 0 ? (
-        <div className="row">
-          <VoterAvatars ids={voters} participants={participants} max={6} />
-          <span className="faint">{names}</span>
-        </div>
-      ) : (
-        <span className="faint">아직 아무도 투표하지 않았어요.</span>
-      )}
     </div>
   );
 }
 
 /**
  * 확정(시안 W23-Confirm). 확정할 때 Day를 고르고, `나중에 정하기`면 Day가 없는 확정이 된다(결정 0021).
- * 확정한 사람과 시각을 보여 주고 되돌릴 수 있다. 숙소 핀에는 두지 않는다.
+ * 확정하면 일정 세 칸이 된다. 확정한 사람과 되돌리기는 날짜를 고치는 자리에 있다. 숙소 핀에는 두지 않는다.
  */
 function ConfirmSection({
   pin,
-  day,
   days,
   participants,
   canEdit,
+  plan,
   onConfirm,
-  onSetDay,
   onUnconfirm,
 }: {
   pin: Pin;
-  day: number | null;
   days: readonly TripDay[];
   participants: readonly Participant[];
   canEdit: boolean;
+  /** 일정 세 칸. 날짜를 고치는 자리에 둘 것을 받는다 */
+  plan: (children: ReactNode) => ReactNode;
   onConfirm: (day: number | null) => void;
-  onSetDay: (day: number | null) => void;
   onUnconfirm: () => void;
 }) {
   const [picking, setPicking] = useState(false);
+  const [box, handoff] = useFocusHandoff<HTMLDivElement>();
   const confirmed = pin.confirmed;
 
   if (!confirmed) {
     if (!canEdit) {
       return null;
     }
-    if (!picking) {
-      return (
-        <button
-          type="button"
-          className="btn primary"
-          onClick={() => setPicking(true)}
-        >
-          확정
-        </button>
-      );
-    }
     return (
-      <div className="pin-section" role="group" aria-label="확정할 Day">
-        <span className="field-label">어느 Day에 갈까요?</span>
-        <DayPicks
-          days={days}
-          current={undefined}
-          onPick={(picked) => {
-            setPicking(false);
-            onConfirm(picked);
-          }}
-        />
-        <button
-          type="button"
-          className="btn small"
-          onClick={() => setPicking(false)}
-        >
-          취소
-        </button>
+      <div ref={box} className="contents">
+        {picking ? (
+          <div
+            className="pin-section"
+            role="group"
+            aria-label="확정할 Day"
+            tabIndex={-1}
+            data-focus-next
+          >
+            <span className="field-label">어느 Day에 갈까요?</span>
+            <DayPicks
+              days={days}
+              current={undefined}
+              onPick={(picked) => {
+                handoff();
+                setPicking(false);
+                onConfirm(picked);
+              }}
+            />
+            <button
+              type="button"
+              className="btn small pin-card-cancel"
+              onClick={() => {
+                handoff();
+                setPicking(false);
+              }}
+            >
+              취소
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="btn primary"
+            data-focus-next
+            onClick={() => {
+              handoff();
+              setPicking(true);
+            }}
+          >
+            확정
+          </button>
+        )}
       </div>
     );
   }
@@ -356,60 +568,36 @@ function ConfirmSection({
   const by = participants.find((p) => p.id === confirmed.by);
   const who = by ? withSubject(by.nickname) : "누군가";
   return (
-    <div className="pin-section confirmed-box">
-      <strong>확정한 장소예요</strong>
-      <span className="faint">
-        {confirmed.at !== null
-          ? `${who} ${formatMoment(confirmed.at)}에 확정했어요.`
-          : `${who} 확정했어요.`}
-      </span>
-      {canEdit ? (
-        <div role="group" aria-label="Day">
-          <DayPicks days={days} current={day} onPick={onSetDay} />
-        </div>
-      ) : (
-        <span>{day === null ? "Day를 정하지 않았어요." : `Day ${day}`}</span>
-      )}
-      {canEdit && (
-        <button type="button" className="btn small" onClick={onUnconfirm}>
-          확정 되돌리기
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** Day 고르기. current가 undefined면 아무것도 누르지 않은 상태다. null은 나중에 정하기다 */
-function DayPicks({
-  days,
-  current,
-  onPick,
-}: {
-  days: readonly TripDay[];
-  current: number | null | undefined;
-  onPick: (day: number | null) => void;
-}) {
-  return (
-    <div className="category-picks">
-      {days.map((d) => (
-        <button
-          key={d.number}
-          type="button"
-          className="category-pick"
-          aria-pressed={current === d.number}
-          onClick={() => onPick(d.number)}
-        >
-          Day {d.number} · {formatDate(d.date)}
-        </button>
-      ))}
-      <button
-        type="button"
-        className="category-pick"
-        aria-pressed={current === null}
-        onClick={() => onPick(null)}
+    <div ref={box} className="contents">
+      <div
+        className="pin-section"
+        role="group"
+        aria-label="일정"
+        tabIndex={-1}
+        data-focus-next
       >
-        나중에 정하기
-      </button>
+        {plan(
+          <div className="plan-confirmed">
+            <span className="faint">
+              {confirmed.at !== null
+                ? `${who} ${formatMoment(confirmed.at)}에 확정했어요.`
+                : `${who} 확정했어요.`}
+            </span>
+            {canEdit && (
+              <button
+                type="button"
+                className="pin-card-undo"
+                onClick={() => {
+                  handoff();
+                  onUnconfirm();
+                }}
+              >
+                확정 되돌리기
+              </button>
+            )}
+          </div>,
+        )}
+      </div>
     </div>
   );
 }
@@ -423,13 +611,11 @@ function TextField({
   label,
   value,
   placeholder,
-  disabled,
   onCommit,
 }: {
   label: string;
   value: string;
   placeholder: string;
-  disabled: boolean;
   onCommit: (value: string) => void;
 }) {
   const id = useId();
@@ -452,7 +638,6 @@ function TextField({
         value={draft ?? value}
         placeholder={placeholder}
         maxLength={PIN_TEXT_MAX}
-        disabled={disabled}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {

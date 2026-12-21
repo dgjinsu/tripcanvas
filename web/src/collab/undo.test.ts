@@ -26,13 +26,12 @@ function sync(a: Y.Doc, b: Y.Doc): void {
 }
 
 function snapshot(doc: Y.Doc) {
-  const { pins, stops, votes, lodging } = tripMaps(doc);
-  return {
-    pins: pins.toJSON(),
-    stops: stops.toJSON(),
-    votes: votes.toJSON(),
-    lodging: lodging.toJSON(),
-  };
+  return Object.fromEntries(
+    Object.entries({ ...tripMaps(doc) }).map(([name, map]) => [
+      name,
+      map.toJSON(),
+    ]),
+  );
 }
 
 const undos: TripUndo[] = [];
@@ -213,7 +212,7 @@ describe("되돌리기", () => {
     sync(a.doc, b.doc);
     const before = snapshot(a.doc);
 
-    deletePin(a.doc, "p1", a.undo.origin);
+    deletePin(a.doc, "p1", { participantId: "u1", origin: a.undo.origin });
     expect(readPin(a.doc, "p1")).toBeNull();
     expect(tripMaps(a.doc).votes.size).toBe(0);
 
@@ -232,7 +231,7 @@ describe("되돌리기", () => {
 
   it("되돌린 지우기를 다시 하면 또 지운다", () => {
     const { a } = pinFromOther();
-    deletePin(a.doc, "p1", a.undo.origin);
+    deletePin(a.doc, "p1", { participantId: "u1", origin: a.undo.origin });
     a.undo.undo();
     expect(a.undo.redo()).toBe(true);
     expect(readPin(a.doc, "p1")).toBeNull();
@@ -340,11 +339,10 @@ describe("되돌리기", () => {
   });
 
   describe("알려진 한계 (Yjs 되돌리기의 동작)", () => {
-    it("지우는 동안 남이 옮긴 직접 핀은 지우기를 되돌리면 위치 없이 돌아온다. 목록에 나오고 지울 수 있다", () => {
-      // Yjs는 그 키에 남이 나중에 쓴 값이 있으면 옛 값을 되살리지 않는다.
-      // 남의 값은 지워진 핀 안에 들어가 함께 지워졌으므로, 위치가 아예 없는 핀이 돌아온다(결정 0017).
+    it("지우는 동안 남이 옮긴 직접 핀은 지우기를 되돌리면 옮기기 전 자리로 돌아온다", () => {
+      // 남의 값은 지워진 핀 안에 들어가 함께 지워졌다. 그 값은 되살리지 못한다(결정 0069).
       const { a, b } = pinFromOther();
-      deletePin(a.doc, "p1", a.undo.origin);
+      deletePin(a.doc, "p1", { participantId: "u1", origin: a.undo.origin });
       movePin(b.doc, "p1", JEJU, b.undo.origin);
       sync(a.doc, b.doc);
 
@@ -353,7 +351,7 @@ describe("되돌리기", () => {
         {
           id: "p1",
           kind: "dropped",
-          position: null,
+          position: SEOUL,
           name: "처음",
           category: "other",
           createdBy: "u2",
@@ -363,18 +361,22 @@ describe("되돌리기", () => {
       sync(a.doc, b.doc);
       expect(snapshot(a.doc)).toEqual(snapshot(b.doc));
 
-      expect(deletePin(b.doc, "p1", b.undo.origin)).toBe(true);
+      expect(
+        deletePin(b.doc, "p1", { participantId: "u1", origin: b.undo.origin }),
+      ).toBe(true);
       sync(a.doc, b.doc);
       expect(readPins(a.doc)).toEqual([]);
       expect(snapshot(a.doc)).toEqual(snapshot(b.doc));
     });
 
-    it("위치 없이 돌아온 핀에 다른 기기가 위치를 주고, 그 기기가 되돌리면 다시 위치가 없다", () => {
+    it("위치 없는 핀에 위치를 주고 되돌리면 다시 위치가 없다", () => {
       const { a, b } = pinFromOther();
-      deletePin(a.doc, "p1", a.undo.origin);
-      movePin(b.doc, "p1", JEJU, b.undo.origin);
-      sync(a.doc, b.doc);
-      a.undo.undo();
+      // 예전 문서에는 위치가 빈 핀이 남아 있을 수 있다.
+      a.doc.transact(
+        () =>
+          (tripMaps(a.doc).pins.get("p1") as Y.Map<unknown>).delete("position"),
+        REMOTE,
+      );
       sync(a.doc, b.doc);
       expect(readPin(b.doc, "p1")).toMatchObject({ position: null });
 
@@ -388,16 +390,17 @@ describe("되돌리기", () => {
       expect(snapshot(a.doc)).toEqual(snapshot(b.doc));
     });
 
-    it("지우는 동안 남이 고친 이름은 지우기를 되돌리면 옛 이름도 새 이름도 없다", () => {
+    it("지우는 동안 남이 고친 이름은 지우기를 되돌리면 옛 이름으로 돌아온다", () => {
       const { a, b } = pinFromOther();
-      deletePin(a.doc, "p1", a.undo.origin);
+      deletePin(a.doc, "p1", { participantId: "u1", origin: a.undo.origin });
       renamePin(b.doc, "p1", "b가 고침", b.undo.origin);
       sync(a.doc, b.doc);
 
       a.undo.undo();
-      const pin = readPin(a.doc, "p1");
-      expect(pin).toMatchObject({ position: SEOUL });
-      expect(pin).not.toHaveProperty("name");
+      expect(readPin(a.doc, "p1")).toMatchObject({
+        position: SEOUL,
+        name: "처음",
+      });
     });
 
     it("지우는 동안 남이 취소한 표는 지우기를 되돌리면 다시 생긴다", () => {
@@ -408,7 +411,7 @@ describe("되돌리기", () => {
         b.undo.origin,
       );
       sync(a.doc, b.doc);
-      deletePin(a.doc, "p1", a.undo.origin);
+      deletePin(a.doc, "p1", { participantId: "u1", origin: a.undo.origin });
       b.doc.transact(
         () => tripMaps(b.doc).votes.delete("p1:u2"),
         b.undo.origin,

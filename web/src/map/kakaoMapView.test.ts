@@ -149,6 +149,43 @@ class FakePolyline {
   }
 }
 
+class FakeCircle {
+  static all: FakeCircle[] = [];
+  map: FakeMap | null;
+  center: FakeLatLng;
+  radius: number;
+  constructor(
+    public options: {
+      map: FakeMap;
+      center: FakeLatLng;
+      radius: number;
+      strokeWeight: number;
+      strokeColor: string;
+      strokeOpacity: number;
+      fillColor: string;
+      fillOpacity: number;
+      zIndex: number;
+    },
+  ) {
+    this.map = options.map;
+    this.center = options.center;
+    this.radius = options.radius;
+    FakeCircle.all.push(this);
+  }
+  setPosition(center: FakeLatLng) {
+    this.center = center;
+  }
+  setRadius(radius: number) {
+    this.radius = radius;
+  }
+  setOptions(options: Partial<FakeCircle["options"]>) {
+    this.options = { ...this.options, ...options };
+  }
+  setMap(map: FakeMap | null) {
+    this.map = map;
+  }
+}
+
 let listeners: { target: unknown; type: string; handler: Handler }[];
 
 function emit(type: string, ...args: unknown[]) {
@@ -161,6 +198,7 @@ beforeEach(() => {
   listeners = [];
   FakeOverlay.all = [];
   FakePolyline.all = [];
+  FakeCircle.all = [];
   (globalThis as { kakao?: unknown }).kakao = {
     maps: {
       LatLng: FakeLatLng,
@@ -169,6 +207,7 @@ beforeEach(() => {
       Map: FakeMap,
       CustomOverlay: FakeOverlay,
       Polyline: FakePolyline,
+      Circle: FakeCircle,
       event: {
         addListener: (target: unknown, type: string, handler: Handler) =>
           listeners.push({ target, type, handler }),
@@ -254,6 +293,25 @@ describe("카카오 지도 어댑터", () => {
     expect(padding).toEqual([32, 32, 32, 32]);
   });
 
+  it("fitBounds: 아래를 더 비우면 남은 자리에 맞춘다", () => {
+    const container = document.createElement("div");
+    Object.defineProperty(container, "clientWidth", { value: 800 });
+    Object.defineProperty(container, "clientHeight", { value: 600 });
+    const view = createKakaoMapView(container);
+    const padding = { top: 100, right: 40, bottom: 300, left: 40 };
+    const spot = { lat: 35, lng: 129 };
+    view.fitBounds([spot], padding);
+    // 위 100과 아래 300을 뺀 자리의 가운데는 200이다.
+    const point = view.toPoint(spot);
+    expect(point.x).toBeCloseTo(400);
+    expect(point.y).toBeCloseTo(200);
+
+    view.fitBounds([spot, { lat: 35.2, lng: 129.2 }], padding);
+    expect(FakeMap.last.setBounds.mock.calls[0]?.slice(1)).toEqual([
+      100, 40, 300, 40,
+    ]);
+  });
+
   it("onViewChange, onIdle은 끄는 함수를 돌려주고 destroy가 남은 것을 모두 뗀다", () => {
     const view = createKakaoMapView(document.createElement("div"));
     const onChange = vi.fn();
@@ -275,6 +333,52 @@ describe("카카오 지도 어댑터", () => {
     emit("idle");
     expect(onIdle).toHaveBeenCalledOnce();
     expect(listeners).toHaveLength(0);
+  });
+
+  it("onUserMove는 끌기와 사람의 확대만 알린다. 앱이 옮기면 부르지 않는다", () => {
+    const container = document.createElement("div");
+    const view = createKakaoMapView(container);
+    const onUserMove = vi.fn();
+    const off = view.onUserMove(onUserMove);
+
+    view.setView({ lat: 35.1, lng: 129.04 }, 5);
+    emit("zoom_changed");
+    emit("center_changed");
+    expect(onUserMove).not.toHaveBeenCalled();
+
+    emit("dragstart");
+    expect(onUserMove).toHaveBeenLastCalledWith("dragstart");
+    emit("dragend");
+    expect(onUserMove).toHaveBeenLastCalledWith("dragend");
+    onUserMove.mockClear();
+    container.dispatchEvent(new WheelEvent("wheel"));
+    expect(onUserMove).toHaveBeenLastCalledWith("zoom");
+    container.dispatchEvent(new MouseEvent("dblclick"));
+    expect(onUserMove).toHaveBeenCalledTimes(2);
+
+    // 한 손가락은 끌기다. 두 손가락부터 확대로 본다.
+    const touch = (count: number) => {
+      const event = new Event("touchstart");
+      Object.defineProperty(event, "touches", { value: { length: count } });
+      container.dispatchEvent(event);
+    };
+    touch(1);
+    expect(onUserMove).toHaveBeenCalledTimes(2);
+    touch(2);
+    expect(onUserMove).toHaveBeenCalledTimes(3);
+
+    // 핀을 두 번 누르는 것은 지도 확대가 아니다.
+    const pin = document.createElement("button");
+    pin.setAttribute(MARKER_ATTRIBUTE, "");
+    container.append(pin);
+    pin.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(onUserMove).toHaveBeenCalledTimes(3);
+
+    off();
+    container.dispatchEvent(new WheelEvent("wheel"));
+    emit("dragstart");
+    emit("dragend");
+    expect(onUserMove).toHaveBeenCalledTimes(3);
   });
 
   it("우클릭은 카카오 rightclick으로, 길게 누르기는 포인터로 받고, 브라우저 메뉴는 막는다", () => {
@@ -373,6 +477,54 @@ describe("카카오 지도 어댑터", () => {
     });
     line.remove();
     expect(polyline?.map).toBeNull();
+  });
+
+  it("addCircle은 선 아래에 원을 그리고 가운데, 반지름, 모양 바꾸기와 내리기를 돌려준다", () => {
+    const view = createKakaoMapView(document.createElement("div"));
+    const style = {
+      strokeColor: "#1A1D23",
+      strokeWidth: 1,
+      strokeOpacity: 0.4,
+      fillColor: "#1A1D23",
+      fillOpacity: 0.05,
+    };
+    const handle = view.addCircle(seoul, 1200, style);
+    const [circle] = FakeCircle.all;
+    expect(circle?.map).toBe(FakeMap.last);
+    expect([circle?.center.lat, circle?.center.lng]).toEqual([
+      seoul.lat,
+      seoul.lng,
+    ]);
+    expect(circle?.radius).toBe(1200);
+    expect(circle?.options).toMatchObject({
+      strokeColor: "#1A1D23",
+      strokeWeight: 1,
+      strokeOpacity: 0.4,
+      fillColor: "#1A1D23",
+      fillOpacity: 0.05,
+    });
+    view.addLine([seoul, { lat: 35, lng: 129 }], {
+      color: "#2563EB",
+      width: 4,
+      opacity: 1,
+    });
+    expect(circle?.options.zIndex).toBeLessThan(
+      FakePolyline.all[0]?.options.zIndex ?? 0,
+    );
+    // 원에는 이벤트를 달지 않는다. 원 안의 우클릭도 지도가 받는다.
+    expect(listeners.some((l) => l.target === circle)).toBe(false);
+
+    handle.setCenter({ lat: 35, lng: 129 });
+    expect([circle?.center.lat, circle?.center.lng]).toEqual([35, 129]);
+    handle.setRadius(800);
+    expect(circle?.radius).toBe(800);
+    handle.setStyle({ ...style, strokeWidth: 2, fillOpacity: 0.1 });
+    expect(circle?.options).toMatchObject({
+      strokeWeight: 2,
+      fillOpacity: 0.1,
+    });
+    handle.remove();
+    expect(circle?.map).toBeNull();
   });
 
   it("setDraggable은 지도 끌기를 켜고 끈다", () => {

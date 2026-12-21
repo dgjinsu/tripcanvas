@@ -1,7 +1,10 @@
 // 되돌리기 단축키(결정 0016). 입력칸에 글을 쓰는 중에는 입력칸의 되돌리기를 쓴다.
+import { keyChar } from "./keyChar";
 
 export interface KeyLike {
   key: string;
+  /** 자판의 자리. 한글을 켜 두어 `key`가 영문자가 아닐 때 본다 */
+  code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;
@@ -11,14 +14,14 @@ export interface KeyLike {
 
 export type UndoAction = "undo" | "redo";
 
-/** 글을 쓰는 칸이다. 이 안의 단축키는 칸이 먼저 쓴다 */
+/** 글을 쓰는 칸이다. 이 안의 단축키는 칸이 먼저 쓴다. 체크 칸은 글을 쓰지 않는다 */
 export function isTextTarget(target: EventTarget | null): boolean {
   if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) {
     return false;
   }
   return (
     target.isContentEditable ||
-    target.tagName === "INPUT" ||
+    (target instanceof HTMLInputElement && target.type !== "checkbox") ||
     target.tagName === "TEXTAREA" ||
     target.tagName === "SELECT"
   );
@@ -35,7 +38,7 @@ export function undoKeyAction(event: KeyLike): UndoAction | null {
   if (isTextTarget(event.target)) {
     return null;
   }
-  const key = event.key.toLowerCase();
+  const key = keyChar(event);
   if (key === "z") {
     return event.shiftKey ? "redo" : "undo";
   }

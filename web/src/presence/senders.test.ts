@@ -8,7 +8,6 @@ import { setPresenceFields } from "./awareness";
 import {
   pinDragHandlers,
   startLocalPointer,
-  startViewportSender,
   type DragPresence,
   type LocalPointer,
   type PointerFields,
@@ -251,6 +250,88 @@ describe("내 포인터 보내기", () => {
   });
 });
 
+describe("커서 옆의 글 보내기(결정 0056)", () => {
+  let map: FakeMapView;
+  let sent: PointerFields[];
+  let pointer: LocalPointer;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    map = createFakeMapView({ width: 800, height: 600 });
+    sent = [];
+    pointer = startLocalPointer({ map, send: (fields) => sent.push(fields) });
+  });
+
+  afterEach(() => {
+    pointer.stop();
+    setVisibility("visible");
+    vi.useRealTimers();
+  });
+
+  it("커서와 같은 제한기로 보낸다. 합쳐 초당 20번을 넘지 않고 마지막 글은 꼭 보낸다", () => {
+    for (let i = 0; i < 100; i += 1) {
+      move(map, i, i);
+      pointer.say(`글 ${i}`);
+      vi.advanceTimersByTime(10);
+    }
+    vi.runAllTimers();
+    expect(sent.length).toBeLessThanOrEqual(21);
+    expect(sent.at(-1)).toMatchObject({ chat: "글 99" });
+  });
+
+  it("바뀌지 않은 글은 커서와 함께 다시 담지 않는다", () => {
+    pointer.say("안녕");
+    vi.runAllTimers();
+    pointer.say("안녕");
+    vi.runAllTimers();
+    move(map, 10, 10);
+    vi.runAllTimers();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).not.toHaveProperty("chat");
+  });
+
+  it("커서를 쉬는 동안 글을 보내도 커서는 나가지 않는다(결정 0048)", () => {
+    move(map, 100, 100);
+    vi.runAllTimers();
+    pointer.rest();
+    map.moveTo({ lat: 35.1, lng: 129.04 }, 3);
+    vi.runAllTimers();
+    sent.length = 0;
+    pointer.say("여기 어때?");
+    vi.runAllTimers();
+    expect(sent).toEqual([{ chat: "여기 어때?" }]);
+    // 화면은 입력칸을 포인터 옆에 둘 수 있다.
+    expect(pointer.at()).toEqual({ x: 100, y: 100 });
+  });
+
+  it("포인터가 지도를 떠나면 자리가 없고, 글은 남는다", () => {
+    expect(pointer.at()).toBeNull();
+    move(map, 100, 100);
+    pointer.say("안녕");
+    leaveMap(map);
+    vi.runAllTimers();
+    expect(pointer.at()).toBeNull();
+    expect(sent.at(-1)).toEqual({ cursor: null, chat: "안녕" });
+  });
+
+  it("탭이 가려지거나 끄면 타이머를 기다리지 않고 글을 지운다", () => {
+    move(map, 100, 100);
+    pointer.say("안녕");
+    vi.runAllTimers();
+    setVisibility("hidden");
+    expect(sent.at(-1)).toEqual({ cursor: null, chat: null });
+
+    setVisibility("visible");
+    pointer.say("또 안녕");
+    vi.runAllTimers();
+    pointer.stop();
+    expect(sent.at(-1)).toEqual({ chat: null });
+    pointer.say("끈 뒤");
+    vi.runAllTimers();
+    expect(sent.at(-1)).toEqual({ chat: null });
+  });
+});
+
 describe("기기 한 대가 보내는 횟수", () => {
   let group: Awareness[] = [];
 
@@ -283,29 +364,6 @@ describe("기기 한 대가 보내는 횟수", () => {
     expect(updates.mock.calls.length).toBeLessThanOrEqual(22);
     expect(other.getStates().get(mine.clientID)?.drag).toBeNull();
     pointer.stop();
-  });
-});
-
-describe("보는 영역 보내기", () => {
-  it("시작할 때와 지도가 멈출 때 네 꼭짓점을 보낸다. 움직이는 중에는 보내지 않는다", () => {
-    const map = createFakeMapView({ width: 800, height: 600 });
-    const send = vi.fn();
-    const stop = startViewportSender({ map, send });
-    expect(send).toHaveBeenLastCalledWith(map.getCorners());
-    const [topLeft, topRight, bottomRight, bottomLeft] = map.getCorners();
-    expect(topLeft.lat).toBeGreaterThan(bottomLeft.lat);
-    expect(topRight.lng).toBeGreaterThan(topLeft.lng);
-    expect(bottomRight).toEqual({ lat: bottomLeft.lat, lng: topRight.lng });
-
-    map.moveTo({ lat: 35, lng: 129 }, 7, false);
-    expect(send).toHaveBeenCalledTimes(1);
-    map.moveTo({ lat: 35, lng: 129 }, 7, true);
-    expect(send).toHaveBeenCalledTimes(2);
-    expect(send).toHaveBeenLastCalledWith(map.getCorners());
-
-    stop();
-    map.moveTo({ lat: 36, lng: 128 });
-    expect(send).toHaveBeenCalledTimes(2);
   });
 });
 

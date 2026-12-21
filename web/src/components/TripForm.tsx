@@ -1,0 +1,192 @@
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import { errorMessage, type ErrorContext } from "../api/errorMessages";
+import { Notice } from "./ui";
+import { dayCount, formatDateRange } from "../trip/days";
+import {
+  followStart,
+  MAX_DAYS,
+  REGION_MAX,
+  TITLE_MAX,
+  validateTripForm,
+  type TripFormErrors,
+  type TripFormValues,
+} from "../trip/tripForm";
+
+/**
+ * 여행의 제목, 시작·끝 날짜, 지역을 받는 폼. 여행 만들기(F-01)와 고치기(결정 0033)가 같이 쓴다.
+ * `submit`이 던지면 `errorContext`로 안내 문구를 만들어 폼에 보여 준다.
+ */
+export function TripForm({
+  heading,
+  initial,
+  submitLabel,
+  sendingLabel,
+  errorContext,
+  canCancel,
+  onCancel,
+  submit,
+  note,
+  daysText = (days) => `Day ${days}개가 만들어져요.`,
+  className = "card",
+  autoFocus = false,
+}: {
+  heading: string;
+  initial: TripFormValues;
+  submitLabel: string;
+  sendingLabel: string;
+  errorContext: ErrorContext;
+  canCancel: boolean;
+  onCancel: () => void;
+  /** 끝나면 폼을 닫는 것은 부르는 쪽이 한다 */
+  submit: (values: TripFormValues) => Promise<void>;
+  /** 기간 아래에 붙이는 안내. 지금 입력값을 받는다 */
+  note?: (values: TripFormValues) => ReactNode;
+  /** 기간 뒤에 붙는 말. 처음 만들 때의 말이 기본이다 */
+  daysText?: (days: number) => string;
+  className?: string;
+  /** 열리면 첫 칸에 초점을 둔다 */
+  autoFocus?: boolean;
+}) {
+  const id = useId();
+  const [values, setValues] = useState(initial);
+  /** 끝 날짜를 사람이 골랐는지. 고르기 전에는 시작 날짜를 따라간다 */
+  const endChosen = useRef(initial.endDate !== "");
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (autoFocus) {
+      form.current?.querySelector("input")?.focus();
+    }
+  }, [autoFocus]);
+  const [submitted, setSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const result = validateTripForm(values);
+  // 처음 보낼 때까지는 오류를 숨긴다. 한 번 보낸 뒤로는 고칠 때마다 다시 본다.
+  const errors: TripFormErrors = submitted && !result.ok ? result.errors : {};
+  const days = dayCount(values.startDate, values.endDate);
+
+  const set = (name: keyof TripFormValues) => (value: string) => {
+    if (name === "endDate") {
+      endChosen.current = value !== "";
+    }
+    const chosen = endChosen.current;
+    setValues((v) =>
+      name === "startDate"
+        ? followStart(v, value, chosen)
+        : { ...v, [name]: value },
+    );
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSubmitted(true);
+    setServerError(null);
+    if (!result.ok) {
+      // 고칠 첫 칸으로 간다. 화면에 놓인 순서로 찾는다.
+      const { errors: found } = result;
+      [...event.currentTarget.querySelectorAll("input")]
+        .find((input) => input.name in found)
+        ?.focus();
+      return;
+    }
+    setSending(true);
+    try {
+      await submit(result.value);
+    } catch (error) {
+      setServerError(errorMessage(error, errorContext));
+    }
+    setSending(false);
+  };
+
+  const field = (
+    name: keyof TripFormValues,
+    label: string,
+    input: {
+      type?: string;
+      maxLength?: number;
+      placeholder?: string;
+      min?: string;
+    },
+  ) => {
+    const error = errors[name];
+    const inputId = `${id}-${name}`;
+    const errorId = `${inputId}-error`;
+    return (
+      <div className="field">
+        <label htmlFor={inputId}>{label}</label>
+        <input
+          id={inputId}
+          className="input"
+          name={name}
+          type={input.type ?? "text"}
+          value={values[name]}
+          maxLength={input.maxLength}
+          placeholder={input.placeholder}
+          min={input.min}
+          aria-invalid={error !== undefined}
+          aria-describedby={error !== undefined ? errorId : undefined}
+          onChange={(e) => set(name)(e.target.value)}
+        />
+        {error !== undefined && (
+          <span id={errorId} className="field-error">
+            {error}
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <form
+      ref={form}
+      className={className}
+      aria-labelledby={`${id}-heading`}
+      noValidate
+      onSubmit={(e) => void handleSubmit(e)}
+    >
+      <h2 id={`${id}-heading`} className="section-title">
+        {heading}
+      </h2>
+      {field("title", "제목", {
+        maxLength: TITLE_MAX,
+        placeholder: "예: 부산 2박 3일",
+      })}
+      <div className="field-row">
+        {field("startDate", "시작 날짜", { type: "date" })}
+        {field("endDate", "끝 날짜", {
+          type: "date",
+          min: values.startDate || undefined,
+        })}
+      </div>
+      {field("region", "지역", {
+        maxLength: REGION_MAX,
+        placeholder: "예: 부산",
+      })}
+      <p className="faint" aria-live="polite">
+        {days > 0 && days <= MAX_DAYS
+          ? `${formatDateRange(values.startDate, values.endDate)} · ${daysText(days)}`
+          : `기간은 ${MAX_DAYS}일까지 정할 수 있어요.`}
+      </p>
+      {note?.(values)}
+      {serverError !== null && <Notice tone="danger">{serverError}</Notice>}
+      <div className="row">
+        <button type="submit" className="btn primary" disabled={sending}>
+          {sending ? sendingLabel : submitLabel}
+        </button>
+        {canCancel && (
+          <button type="button" className="btn" onClick={onCancel}>
+            닫기
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}

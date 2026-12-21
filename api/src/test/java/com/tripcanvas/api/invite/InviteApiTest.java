@@ -74,7 +74,8 @@ class InviteApiTest {
                   "trip": {"id": "%s", "title": "부산 2박 3일", "startDate": "2027-03-14", "endDate": "2027-03-16",
                            "region": "부산"},
                   "role": "VIEW",
-                  "participants": [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true}],
+                  "participants": [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true,
+                                    "removed": false}],
                   "pinCount": 15
                 }
                 """.formatted(tripId, ownerId));
@@ -89,8 +90,8 @@ class InviteApiTest {
         UUID minji = readUuid(joined, "$.participantId");
 
         String expected = """
-                [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true},
-                 {"id": "%s", "nickname": "민지", "color": "#DB2777", "owner": false}]
+                [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true, "removed": false},
+                 {"id": "%s", "nickname": "민지", "color": "#DB2777", "owner": false, "removed": false}]
                 """.formatted(ownerId, minji);
         assertThat(mvc.get().uri("/api/invites/{code}", viewCode))
                 .hasStatusOk().bodyJson().extractingPath("$.participants").isEqualTo(JsonPath.parse(expected).json());

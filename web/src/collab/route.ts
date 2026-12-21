@@ -1,6 +1,13 @@
 import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 import type * as Y from "yjs";
-import { pinMapOf, readPin, readPins, type Pin } from "./pins";
+import {
+  createKakaoPin,
+  pinMapOf,
+  readPin,
+  readPins,
+  type Pin,
+  type PinWriteContext,
+} from "./pins";
 import { tripMaps, type WriteOrigin } from "./tripDoc";
 
 // 확정과 동선 항목은 결정 0021을 따른다.
@@ -28,7 +35,7 @@ export interface Route {
 }
 
 /** 순서 키로 쓸 수 있는 문자열인지. fractional-indexing이 받는 모양이어야 그 뒤에 새 키를 지을 수 있다 */
-function isOrderKey(value: unknown): value is string {
+export function isOrderKey(value: unknown): value is string {
   if (typeof value !== "string" || value === "") {
     return false;
   }
@@ -53,7 +60,7 @@ function readStopValue(value: unknown): StopValue | null {
 }
 
 /** 코드 단위로 비교한다. 순서 키는 localeCompare로 비교하면 안 된다 */
-function compareText(a: string, b: string): number {
+export function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
@@ -159,7 +166,7 @@ export interface ConfirmContext {
 /**
  * 후보를 확정한다. `day`가 null이면 `나중에 정하기`다. 한 트랜잭션에서 확정과 동선 항목을 쓴다.
  * 이미 확정한 핀이면 확정한 사람과 시각을 새로 쓰고 Day를 맞춘다.
- * 핀이 없거나 숙소 핀이면 false고 아무것도 쓰지 않는다. 숙소 핀은 `lodging`으로 확정한다.
+ * 핀이 없거나 숙소 핀이나 자리면 false고 아무것도 쓰지 않는다. 숙소 핀은 `lodging`으로 확정하고, 자리는 늘 확정이다.
  */
 export function confirmPin(
   doc: Y.Doc,
@@ -173,7 +180,7 @@ export function confirmPin(
   }
   const pin = readPin(doc, pinId);
   const map = pinMapOf(doc, pinId);
-  if (pin === null || map === null || pin.category === "lodging") {
+  if (pin === null || map === null || pin.category === "lodging" || pin.slot) {
     return false;
   }
   const at = ctx.now ? ctx.now() : Date.now();
@@ -184,6 +191,24 @@ export function confirmPin(
     placeStop(doc, pinId, day, wasCandidate);
   }, ctx.origin);
   return true;
+}
+
+/**
+ * 검색한 장소를 `day`의 맨 뒤에 바로 넣는다. 핀 만들기와 확정을 한 트랜잭션에서 써서 되돌리기 한 번에 사라진다.
+ * 남과 동시에 넣어도 핀 id가 달라 섞이지 않는다. 새 핀 id를 돌려준다.
+ */
+export function addPlaceToDay(
+  doc: Y.Doc,
+  place: { placeId: string; query: string },
+  day: number,
+  ctx: PinWriteContext,
+): string {
+  checkDay(day);
+  return doc.transact(() => {
+    const id = createKakaoPin(doc, place, ctx);
+    confirmPin(doc, id, day, ctx);
+    return id;
+  }, ctx.origin);
 }
 
 /**
@@ -211,7 +236,7 @@ export function setPinDay(
 }
 
 /** 한 Day에서 동선에 나오는 항목. 순서 키, 핀 id 순서다. `skip`은 빼고 센다 */
-function visibleStops(
+export function visibleStops(
   doc: Y.Doc,
   day: number,
   skip: string,
@@ -317,8 +342,37 @@ export function moveStop(
 }
 
 /**
+ * 핀을 `day`의 `before`와 `after` 사이에 놓는다(보드 보기, 결정 0038). 후보면 확정까지 한 트랜잭션에서 쓴다.
+ * 이미 확정한 핀이면 자리만 옮기고 확정한 사람과 시각은 그대로 둔다. 끄는 사이 남이 확정했을 때도 같다.
+ * 이웃을 고르는 규칙은 moveStop과 같다. 핀이 없거나 숙소 핀이면 false고 아무것도 쓰지 않는다.
+ */
+export function placePin(
+  doc: Y.Doc,
+  pinId: string,
+  day: number,
+  before: string | null,
+  after: string | null,
+  ctx: ConfirmContext,
+): boolean {
+  checkDay(day);
+  const pin = readPin(doc, pinId);
+  if (pin === null || pin.category === "lodging") {
+    return false;
+  }
+  if (pin.confirmed !== undefined) {
+    return moveStop(doc, pinId, day, before, after, ctx.origin);
+  }
+  // 안쪽 트랜잭션은 바깥 것에 합쳐진다. 되돌리기 한 번에 후보로 돌아간다.
+  doc.transact(() => {
+    confirmPin(doc, pinId, day, ctx);
+    moveStop(doc, pinId, day, before, after, ctx.origin);
+  }, ctx.origin);
+  return true;
+}
+
+/**
  * 확정을 되돌려 후보로 만든다. 한 트랜잭션에서 확정과 동선 항목을 지운다.
- * 핀이 없으면 false다. 확정이 아니어도 남은 동선 항목이 있으면 지운다.
+ * 핀이 없거나 자리면 false다. 확정이 아니어도 남은 동선 항목이 있으면 지운다.
  */
 export function unconfirmPin(
   doc: Y.Doc,
@@ -326,7 +380,7 @@ export function unconfirmPin(
   origin: WriteOrigin,
 ): boolean {
   const map = pinMapOf(doc, pinId);
-  if (map === null) {
+  if (map === null || readPin(doc, pinId)?.slot) {
     return false;
   }
   const { stops } = tripMaps(doc);

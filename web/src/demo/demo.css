@@ -1,0 +1,70 @@
+/* 견본 여행(결정 0068). 띠가 위를 차지하고 여행 화면은 남은 자리를 채운다. 띠가 지도 위의 것을 덮지 않는다. */
+
+.demo-page {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.demo-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.demo-bar p {
+  margin: 0;
+}
+
+.demo-bar .btn {
+  flex: none;
+}
+
+.demo-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.demo-stage > .trip-screen {
+  position: absolute;
+}
+
+/* 서버에 잇지 않는다. "실시간으로 연결됐어요"를 보이지 않는다 */
+.demo-stage .connection {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .demo-bar {
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    padding-top: calc(6px + env(safe-area-inset-top));
+  }
+
+  .demo-bar p {
+    font-size: 12px;
+    line-height: 17px;
+    word-break: keep-all;
+  }
+
+  .demo-bar p > * {
+    display: block;
+  }
+
+  /* 펼친 시트는 tripMap.css와 같은 식이다. 띠만큼 낮아진 화면 높이로 센다 */
+  .demo-stage > .trip-screen:has(.trip-card[data-sheet="expanded"]) {
+    --sheet-h: min(
+      560px,
+      max(212px, 100% - max(72px, var(--status-bottom, 0px) + 8px) - 72px)
+    );
+  }
+}

@@ -25,6 +25,37 @@ if [ "${CERT_MODE:-letsencrypt}" = "letsencrypt" ]; then
 else
   export HSTS_VALUE=""
 fi
+
+# 화면이 불러올 수 있는 주소(CSP, 결정 0054). 새 바깥 주소를 부르는 기능을 만들면 여기에 더한다.
+# 주소에 https를 적지 않는다. 화면이 https면 https만, 개발 주소(http)면 둘 다 된다.
+csp="default-src 'self'"
+# 카카오 지도 SDK. dapi가 첫 스크립트를, t1이 나머지를 준다.
+# SDK는 뜰 때 옛 IE인지 보려고 eval을 한 번 부른다. 막혀도 지도는 뜨므로 'unsafe-eval'을 넣지 않는다.
+# 그래서 report일 때는 지도를 열 때마다 콘솔에 eval 위반이 하나 남는다.
+csp="$csp; script-src 'self' dapi.kakao.com t1.kakaocdn.net"
+# 카카오 지도와 편집기(BlockNote)가 style 속성과 <style>을 만들어 넣어서 'unsafe-inline'이 있어야 한다.
+csp="$csp; style-src 'self' 'unsafe-inline' fonts.googleapis.com"
+csp="$csp; font-src 'self' data: fonts.gstatic.com"
+# 붙여넣은 링크의 대표 사진은 어느 사이트에서든 온다. blob은 올린 사진, data는 아이콘이다.
+csp="$csp; img-src * data: blob:"
+# 실시간 연결. 옛 Safari는 'self'에 wss를 넣어 주지 않아 따로 적는다.
+# 글꼴 주소는 서비스 워커가 글꼴을 받아 둘 때 fetch로 부른다(결정 0077). 서비스 워커의 요청은 connect-src를 따른다.
+csp="$csp; connect-src 'self' wss://${PUBLIC_ORIGIN#https://} fonts.googleapis.com fonts.gstatic.com"
+# 서비스 워커는 우리 주소의 /sw.js 하나다(결정 0077).
+csp="$csp; worker-src 'self'"
+csp="$csp; object-src 'none'; base-uri 'none'; form-action 'self'"
+
+# 값이 빈 머리글은 Nginx가 보내지 않는다. 그래서 둘 중 하나만 나간다.
+export CSP_ENFORCE="" CSP_REPORT=""
+case "${CSP_MODE:-report}" in
+  enforce) CSP_ENFORCE=$csp ;;
+  report) CSP_REPORT=$csp ;;
+  *)
+    echo "[nginx] CSP_MODE는 report나 enforce다. 지금 값 '$CSP_MODE'를 report로 본다." >&2
+    CSP_REPORT=$csp
+    ;;
+esac
+
 # 15-local-resolvers.envsh가 /etc/resolv.conf의 Docker DNS를 NGINX_LOCAL_RESOLVERS로 내보낸다.
 export NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 

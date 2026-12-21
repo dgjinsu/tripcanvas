@@ -2,7 +2,7 @@
 
 여럿이 한 지도에 동시에 들어와 장소를 모으고, 투표로 정하고, 날짜별 동선까지 같이 짜는 여행 계획 웹 서비스.
 
-> 지금은 뼈대 단계다. 세 서버가 뜨지만 기능은 아직 없다.
+> MVP(F-01 ~ F-13)와 2단계의 따라가기, 오늘 모드, 구간 이동 시간까지 만들었다. 기능 목록은 [docs/product.md](docs/product.md)에 있다.
 
 ## 무엇이 다른가
 
@@ -10,6 +10,8 @@
 - **가입 없이 들어온다.** 초대 링크와 닉네임만 있으면 투표까지 한다.
 - **피그마처럼 같이 짠다.** 누가 어디를 보는지, 무엇을 추가하는지 지도 위에서 실시간으로 보인다.
 - **국내 장소 검색이 정확하다.** 카카오 장소 검색을 쓴다.
+
+첫 화면의 `견본 여행 둘러보기`(`/demo`)를 누르면 로그인 없이 만져 볼 수 있다.
 
 ## 기술 구성
 
@@ -28,7 +30,7 @@
 web/        화면 (React)
 api/        API 서버 (Spring Boot)
 realtime/   실시간 서버 (Hocuspocus)
-infra/      Docker Compose. 지금은 로컬 PostgreSQL만 띄운다
+infra/      Docker Compose, Nginx, 모니터링, 백업, 배포
 docs/       설계 문서, 결정 기록, 화면 시안 규칙
 ```
 
@@ -46,13 +48,17 @@ docs/       설계 문서, 결정 기록, 화면 시안 규칙
 
 Node 24와 npm, JDK 21, Docker가 필요하다. 명령은 저장소 루트에서 시작한다.
 
-1. `.env.example`을 `.env`로 복사하고 `POSTGRES_PASSWORD`를 채운다. 값은 아무거나 된다.
+1. `.env.example`을 `.env`로 복사하고 아래 값을 채운다. 하나라도 비어 있으면 서버가 뜨지 않거나 지도가 나오지 않는다. 자세한 것은 파일의 주석에 있다.
+   - `POSTGRES_PASSWORD`: 아무 값이나 된다.
+   - `JWT_SECRET`: 32바이트 이상의 아무 값이다.
+   - `VITE_KAKAO_JS_KEY`, `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`: 카카오 개발자 콘솔에서 받는다.
+   - `S3_*`: 예시 값을 그대로 둔다. 비우면 사진 올리기만 되지 않는다.
 
    ```bash
    cp .env.example .env
    ```
 
-2. PostgreSQL을 띄운다.
+2. PostgreSQL과 사진 저장소를 띄운다.
 
    ```bash
    docker compose --env-file .env -f infra/docker-compose.yml up -d

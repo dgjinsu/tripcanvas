@@ -13,8 +13,10 @@ import {
   drawablePositions,
   findTie,
   pinLabel,
+  canFitEarly,
   placesSettled,
   previewPinId,
+  watchedPins,
   type PlaceLookup,
 } from "./pinViews";
 
@@ -180,6 +182,30 @@ describe("후보 목록과 처음 지도 맞추기", () => {
     expect(placesSettled(pins, done)).toBe(true);
     expect(drawablePositions(pins, done)).toEqual([{ lat: 35, lng: 129 }]);
   });
+
+  it("찾을 카카오 핀이 많고 절반 넘게 자리를 알면 다 찾기 전에 먼저 맞춘다", () => {
+    const kakao = Array.from({ length: 60 }, (_, i) =>
+      kakaoPin(`k${i}`, `${i}`),
+    );
+    const found = (count: number) =>
+      new Map<string, PlaceLookup>(
+        kakao
+          .slice(0, count)
+          .map((_, i) => [`${i}`, { status: "found", place: place(`${i}`) }]),
+      );
+    expect(canFitEarly(kakao, found(29))).toBe(false);
+    expect(canFitEarly(kakao, found(30))).toBe(true);
+    // 20개보다 적게 남으면 금방 끝나니 기다린다. 작은 여행은 지도가 한 번만 움직인다.
+    expect(canFitEarly(kakao, found(41))).toBe(false);
+    expect(canFitEarly(kakao.slice(0, 19), new Map())).toBe(false);
+
+    const dropped = Array.from({ length: 20 }, (_, i) =>
+      droppedPin(`d${i}`, { lat: 35, lng: 129 }),
+    );
+    expect(canFitEarly([...dropped, ...kakao.slice(0, 20)], new Map())).toBe(
+      true,
+    );
+  });
 });
 
 const SEOUL = { lat: 37.5, lng: 127 };
@@ -260,23 +286,146 @@ describe("투표와 확정", () => {
     expect(byId.get("e")?.dayColor).toBeUndefined();
   });
 
-  it("Day를 고르면 다른 Day의 동선 핀만 흐리게 그린다", () => {
-    const input = {
-      pins,
-      places: new Map(),
-      ...noRemote,
-      previews: [],
-      canEdit: false,
-      votes,
-      route,
-    };
-    const dimmedOf = (focusDay: number | null) =>
-      buildPinViews({ ...input, focusDay })
-        .filter((v) => v.dimmed)
+  describe("Day를 고르면(결정 0071)", () => {
+    const shown = (
+      focusDay: number | null,
+      extra: Partial<Parameters<typeof buildPinViews>[0]> = {},
+    ) =>
+      buildPinViews({
+        pins,
+        places: new Map(),
+        ...noRemote,
+        previews: [],
+        canEdit: false,
+        votes,
+        route,
+        focusDay,
+        ...extra,
+      }).map((v) => v.id);
+
+    it("그 Day의 장소만 그린다", () => {
+      expect(shown(null)).toEqual(["a", "b", "c", "d", "e"]);
+      expect(shown(2)).toEqual(["d"]);
+    });
+
+    it("그 Day가 비었으면 어느 Day에도 들지 않은 핀을 그린다", () => {
+      expect(shown(1)).toEqual(["a", "b", "c", "e"]);
+    });
+
+    it("아직 정하지 않은 자리만 있는 Day도 빈 Day로 본다", () => {
+      const slot: DroppedPin = {
+        ...droppedPin("s", null),
+        confirmed,
+        slot: { title: "점심", picks: ["a"], choice: null },
+      };
+      const withSlot: Route = {
+        days: new Map([
+          [1, ["s"]],
+          [2, ["d"]],
+        ]),
+        unscheduled: ["e"],
+        dayOf: new Map([
+          ["s", 1],
+          ["d", 2],
+        ]),
+      };
+      expect(shown(1, { pins: [...pins, slot], route: withSlot })).toEqual([
+        "a",
+        "b",
+        "c",
+        "e",
+      ]);
+    });
+
+    it("위치를 찾지 못한 장소만 있는 Day도 빈 Day로 본다. 찾는 중이면 기다린다", () => {
+      const lost: KakaoPin = {
+        ...kakaoPin("k", "place-k"),
+        confirmed,
+      };
+      const withLost = {
+        pins: [...pins, lost],
+        route: {
+          ...route,
+          days: new Map([...route.days, [1, ["k"]]]),
+          dayOf: new Map([...route.dayOf, ["k", 1]]),
+        },
+      };
+      const placesOf = (status: "missing" | "loading") =>
+        new Map([["place-k", { status }]]);
+      expect(shown(1, { ...withLost, places: placesOf("missing") })).toEqual([
+        "a",
+        "b",
+        "c",
+        "e",
+      ]);
+      expect(shown(1, { ...withLost, places: placesOf("loading") })).toEqual(
+        [],
+      );
+    });
+
+    it("지금 보고 있는 핀은 남기고, 연 카드의 핀에 이름표를 보인다", () => {
+      expect(shown(2, { keep: new Set(["b"]) })).toEqual(["b", "d"]);
+      const open = buildPinViews({
+        pins,
+        places: new Map(),
+        ...noRemote,
+        previews: [],
+        canEdit: false,
+        openId: "b",
+      }).filter((v) => v.open);
+      expect(open.map((v) => v.id)).toEqual(["b"]);
+    });
+
+    it("보고 있는 핀은 연 카드, 펼친 자리의 후보, 숙소 비교의 숙소, 따라가는 사람이 연 핀이다", () => {
+      const slot: DroppedPin = {
+        ...droppedPin("s", null),
+        slot: { title: "점심", picks: ["a", "c"], choice: null },
+      };
+      const hotel: DroppedPin = {
+        ...droppedPin("h", SEOUL),
+        category: "lodging",
+      };
+      const base = {
+        pins: [...pins, slot, hotel],
+        openId: null,
+        dragId: null,
+        slotId: null,
+        lodging: false,
+        leaderPins: [],
+      };
+      expect([...watchedPins(base)]).toEqual([]);
+      expect([...watchedPins({ ...base, openId: "b" })]).toEqual(["b"]);
+      expect([...watchedPins({ ...base, slotId: "s" })]).toEqual(["a", "c"]);
+      expect([...watchedPins({ ...base, lodging: true })]).toEqual(["h"]);
+      expect([...watchedPins({ ...base, dragId: "c" })]).toEqual(["c"]);
+      expect([...watchedPins({ ...base, leaderPins: ["d"] })]).toEqual(["d"]);
+    });
+  });
+
+  it("전체와 후보 탭에서는 후보만 묶어도 된다고 적는다. 보고 있는 핀, 연 카드, 남이 끄는 핀은 빼고, Day를 고르면 묶지 않는다(결정 0074)", () => {
+    const clusterable = (
+      extra: Partial<Parameters<typeof buildPinViews>[0]> = {},
+    ) =>
+      buildPinViews({
+        pins,
+        places: new Map(),
+        ...noRemote,
+        previews: [place("k-new", "새 장소")],
+        canEdit: true,
+        votes,
+        route,
+        ...extra,
+      })
+        .filter((v) => v.clusterable)
         .map((v) => v.id);
-    expect(dimmedOf(null)).toEqual([]);
-    expect(dimmedOf(2)).toEqual([]);
-    expect(dimmedOf(1)).toEqual(["d"]);
+    expect(clusterable()).toEqual(["a", "b", "c"]);
+    expect(clusterable({ keep: new Set(["a"]), openId: "b" })).toEqual(["c"]);
+    expect(
+      clusterable({
+        drags: new Map([["c", { clientId: 7, position: SEOUL, color: null }]]),
+      }),
+    ).toEqual(["a", "b"]);
+    expect(clusterable({ focusDay: 1 })).toEqual([]);
   });
 
   it("buildPinRows는 표와 상태를 함께 담는다", () => {
@@ -335,31 +484,46 @@ describe("숙소 핀(F-13)", () => {
       lodging,
       lodgingStates: states,
       ...input,
-    }).map((v) => [
-      v.id,
-      v.kind,
-      v.label,
-      v.rejected ?? false,
-      v.dimmed ?? false,
-    ]);
+    }).map((v) => [v.id, v.kind, v.label, v.rejected ?? false]);
 
-  it("확정은 검은 알약, 탈락은 줄 그은 흰 알약, 후보 이름표에는 가격과 표를 붙인다", () => {
+  it("확정과 탈락과 후보를 나누고, 후보 이름표에는 가격과 표를 붙인다", () => {
     expect(looks()).toEqual([
-      ["h1", "stay", "h1", false, false],
-      ["h2", "stay", "h2", false, false],
-      ["h3", "lodging", "h3 · 9만 원", true, false],
-      ["h4", "lodging", "h4 · 14만 원 · 1표", false, false],
-      ["d1", "candidate", "자갈치시장", false, false],
+      ["h1", "stay", "h1", false],
+      ["h2", "stay", "h2", false],
+      ["h3", "lodging", "h3 · 9만 원", true],
+      ["h4", "lodging", "h4 · 14만 원 · 1표", false],
+      ["d1", "candidate", "자갈치시장", false],
     ]);
   });
 
-  it("고른 Day의 시작이나 끝이 아닌 확정 숙소는 흐리게 그린다", () => {
-    const day1 = looks({ focusDay: 1 });
-    expect(day1[0]).toEqual(["h1", "stay", "h1", false, false]);
-    expect(day1[1]).toEqual(["h2", "stay", "h2", false, true]);
-    const day2 = looks({ focusDay: 2 });
-    expect(day2[0]?.[4]).toBe(false);
-    expect(day2[1]?.[4]).toBe(false);
+  it("숙소 후보와 탈락은 묶어도 되고, 정한 숙소는 묶지 않는다(결정 0074)", () => {
+    const views = buildPinViews({
+      pins,
+      places: new Map(),
+      ...noRemote,
+      previews: [],
+      canEdit: true,
+      lodging,
+      lodgingStates: states,
+    });
+    expect(views.filter((v) => v.clusterable).map((v) => v.id)).toEqual([
+      "h3",
+      "h4",
+      "d1",
+    ]);
+  });
+
+  it("고른 Day의 시작과 끝 숙소만 그린다. 숙소만 보기면 Day와 상관없이 모두 그린다", () => {
+    const ids = (input: Parameters<typeof looks>[0]) =>
+      looks(input).map(([id]) => id);
+    expect(ids({ focusDay: 1 })).toEqual(["h1"]);
+    expect(ids({ focusDay: 2 })).toEqual(["h1", "h2"]);
+    expect(ids({ focusDay: 1, onlyLodging: true })).toEqual([
+      "h1",
+      "h2",
+      "h3",
+      "h4",
+    ]);
   });
 
   it("숙소만 보기면 숙소 핀만 그리고, 동선 중심은 누를 수 없는 점으로 더한다", () => {

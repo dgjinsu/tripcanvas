@@ -89,6 +89,15 @@ describe("입장 화면", () => {
     ).toBeTruthy();
   });
 
+  it("마우스를 쓰는 기기에서는 이름 칸에 바로 초점을 둔다", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(pointer: fine)",
+    }));
+    setup({ "GET /api/invites/code-a": invite() });
+    const name = await screen.findByLabelText("지도에 보일 이름");
+    await vi.waitFor(() => expect(document.activeElement).toBe(name));
+  });
+
   it("보기용 링크면 보기 전용으로 들어간다고 알린다", async () => {
     setup({ "GET /api/invites/code-a": invite({ role: "VIEW" }) });
     expect(
@@ -135,6 +144,22 @@ describe("입장 화면", () => {
       await screen.findByRole("button", { name: "편집자로 입장하기" }),
     );
     expect(screen.getByText("이름을 넣어 주세요.")).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "지도에 보일 이름" }),
+    );
+    expect(api.calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("전에 들어왔는데 이름을 고르지 않았으면 첫 이름으로 초점을 옮긴다", async () => {
+    const api = setup({ "GET /api/invites/code-a": invite() });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "전에 들어왔어요" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "편집자로 입장하기" }),
+    );
+    expect(screen.getByText("이름을 하나 골라 주세요.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getAllByRole("radio")[0]);
     expect(api.calls.some((c) => c.method === "POST")).toBe(false);
   });
 
@@ -208,22 +233,29 @@ describe("입장 화면", () => {
     );
   });
 
-  it("없는 링크와 만료된 링크를 안내한다", async () => {
+  it("없는 링크와 만료된 링크를 안내한다 (W52)", async () => {
     setup({ "GET /api/invites/code-a": problem(404, "NOT_FOUND") });
     expect(
-      await screen.findByText("없는 초대 링크예요. 링크를 다시 확인해 주세요."),
+      await screen.findByRole("heading", {
+        name: "이 초대 링크로는 들어갈 수 없어요",
+      }),
     ).toBeTruthy();
+    expect(screen.getByText("주소 일부가 빠졌을 수 있어요")).toBeTruthy();
+    expect(screen.queryByText("링크가 만료되었어요")).toBeNull();
+    expect(screen.getByText("초대한 사람에게 새 링크 받기")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "처음 화면으로" }).getAttribute("href"),
+    ).toBe("/");
+    // 다시 시도해도 같은 링크라 다시 시도 버튼을 두지 않는다.
+    expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
     cleanup();
 
     setup(
       { "GET /api/invites/code-b": problem(410, "INVITE_EXPIRED") },
       "/join/code-b",
     );
-    expect(
-      await screen.findByText(
-        "만료된 초대 링크예요. 만든 사람에게 새 링크를 받아 주세요.",
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText("링크가 만료되었어요")).toBeTruthy();
+    expect(screen.queryByText("주소 일부가 빠졌을 수 있어요")).toBeNull();
   });
 
   it("고른 색을 방금 다른 사람이 쓰면 안내하고 색을 다시 받는다", async () => {
@@ -268,6 +300,42 @@ describe("입장 화면", () => {
     expect(
       api.calls.filter((c) => c.url === "/api/invites/code-a"),
     ).toHaveLength(2);
+  });
+
+  it("거절된 색은 참여자 목록에 주인이 없어도 다시 고르지 않는다", async () => {
+    // 초록은 내보낸 사람의 색이다. 다시 받은 참여자 목록에도 나오지 않는다(결정 0036).
+    const api = setup({
+      "GET /api/invites/code-a": invite({ participants: [owner, minji] }),
+      "POST /api/invites/code-a/join": problem(409, "COLOR_TAKEN"),
+    });
+    await userEvent.type(
+      await screen.findByLabelText("지도에 보일 이름"),
+      "준호",
+    );
+    const enter = screen.getByRole("button", { name: "편집자로 입장하기" });
+    await userEvent.click(enter);
+
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole("radio", { name: "초록, 이미 쓰는 색" }),
+      ).toHaveProperty("disabled", true),
+    );
+    expect(screen.getByRole("radio", { name: "주황" })).toHaveProperty(
+      "checked",
+      true,
+    );
+
+    await userEvent.click(enter);
+    await vi.waitFor(() =>
+      expect(
+        api.calls
+          .filter((c) => c.url === "/api/invites/code-a/join")
+          .map((c) => c.body),
+      ).toEqual([
+        { nickname: "준호", color: "#047857" },
+        { nickname: "준호", color: "#B45309" },
+      ]),
+    );
   });
 
   it("색이 모두 찼다는 응답이면 이름 고르기로 바꾼다", async () => {

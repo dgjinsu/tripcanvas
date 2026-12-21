@@ -1,0 +1,197 @@
+/* 새 소식(결정 0067). 휴대폰에서 화면 가득 여는 것은 tripMap.css의 .trip-panel.wide가 한다. */
+
+.trip-top-right .news-bell {
+  position: relative;
+  flex: none;
+  width: 36px;
+  padding: 0;
+}
+
+/* 새 소식의 수. 안 읽은 댓글의 점과 같은 파랑이다 */
+.news-count {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 2px solid var(--card);
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.news-panel {
+  gap: 12px;
+}
+
+.news-part,
+.news-day {
+  display: flex;
+  flex-direction: column;
+}
+
+.news-part {
+  gap: 8px;
+}
+
+.news-part h3 {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.news-part.fresh h3 {
+  color: var(--accent-press);
+}
+
+.news-part h4 {
+  margin: 0 0 4px;
+  color: var(--text-faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.news-part ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.news-part.fresh .news-day > ul {
+  gap: 4px;
+}
+
+/* 줄의 글이 제목과 나란하도록 바탕이 있는 만큼 밖으로 넓힌다 */
+.news-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: calc(100% + 16px);
+  min-height: 44px;
+  margin: 0 -8px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.news-row:hover {
+  background: var(--field);
+}
+
+.news-part.fresh .news-row {
+  background: var(--accent-soft);
+}
+
+.news-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  align-self: center;
+}
+
+.news-text {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.news-text .faint {
+  white-space: nowrap;
+}
+
+.news-detail {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-sub);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.news-chevron {
+  flex: none;
+  align-self: center;
+  color: var(--text-faint);
+}
+
+.news-row[aria-expanded="true"] .news-chevron {
+  transform: rotate(180deg);
+}
+
+.news-part .news-targets {
+  padding: 2px 0 6px 40px;
+}
+
+.news-targets button {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.news-targets button:hover {
+  background: var(--field);
+  color: var(--accent-press);
+}
+
+@media (max-width: 767px) {
+  .mobile-topbar .news-bell {
+    position: relative;
+    padding: 0;
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .mobile-topbar .news-count {
+    top: -2px;
+    right: -2px;
+  }
+
+  /* 아바타가 둘 이상이면 무엇을 여는 단추인지 안다. 종이 들어갈 자리를 여행 제목에서 빼앗지 않게 글을 숨긴다 */
+  .mobile-people:has(.av + .av) .mobile-people-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .mobile-people:has(.av + .av) {
+    padding-right: 6px;
+  }
+
+  .news-targets button {
+    min-height: 44px;
+  }
+
+  .news-text {
+    font-size: 14px;
+  }
+}

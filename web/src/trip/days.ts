@@ -31,6 +31,14 @@ export function parseDate(date: string): number | null {
   return ms;
 }
 
+/** `days`일 뒤의 날짜. 날짜가 아니면 그대로 돌려준다 */
+export function addDays(date: string, days: number): string {
+  const ms = parseDate(date);
+  return ms === null
+    ? date
+    : new Date(ms + days * DAY_MS).toISOString().slice(0, 10);
+}
+
 /** 시작일과 끝일을 모두 넣어 센 날 수. 날짜가 틀리거나 끝이 앞이면 0이다. */
 export function dayCount(startDate: string, endDate: string): number {
   const start = parseDate(startDate);
@@ -111,4 +119,29 @@ export function formatMoment(ms: number): string {
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
   const minute = String(d.getMinutes()).padStart(2, "0");
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${half} ${h12}:${minute}`;
+}
+
+/** N박째 밤의 날짜 글. N박째는 Day N의 밤이다 */
+export function nightText(days: readonly TripDay[], night: number): string {
+  const day = days.find((d) => d.number === night);
+  return day ? `${night}박째 · ${formatDate(day.date)} 밤` : `${night}박째`;
+}
+
+/**
+ * 휴대폰 머리줄의 짧은 기간 `3/14 – 3/16`. 하루짜리는 `3/14`다.
+ * 해가 바뀌면 둘 다 해를 앞에 쓴다(`2026/12/31 – 2027/1/2`).
+ */
+export function formatShortRange(startDate: string, endDate: string): string {
+  const s = parts(startDate);
+  const e = parts(endDate);
+  if (s === null || e === null) {
+    return `${startDate} – ${endDate}`;
+  }
+  const short = (p: DateParts, withYear: boolean) =>
+    `${withYear ? `${p.year}/` : ""}${p.month}/${p.day}`;
+  if (startDate === endDate) {
+    return short(s, false);
+  }
+  const withYear = s.year !== e.year;
+  return `${short(s, withYear)} – ${short(e, withYear)}`;
 }

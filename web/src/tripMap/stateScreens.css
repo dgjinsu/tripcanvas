@@ -1,0 +1,340 @@
+/* 여행 지도 화면의 상태 표시: 연결 끊김(W50), 보기 전용(W51), 빈 여행(W11) */
+
+.trip-status {
+  position: absolute;
+  top: 16px;
+  left: calc(50% + var(--dock) / 2);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(520px, calc(100% - 32px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.trip-screen[data-view="board"] .trip-status {
+  left: 50%;
+}
+
+/*
+ * 띠가 오른쪽 패널의 제목을 덮지 않게 그동안 패널을 내린다(.trip-panel의 --panel-top).
+ * 띠는 지도 가운데에 떠 있고, 왼쪽 카드나 오른쪽 위 단추와 부딪히는 너비에서는 둘을 피해 둔다.
+ */
+@media (min-width: 768px) {
+  .trip-screen:has(.offline-banner) {
+    --push-banner: 32px;
+  }
+
+  .trip-screen:has(.trip-status > * + *) {
+    --push-bar: 48px;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1480px) {
+  .trip-screen:not([data-view="board"]) .trip-status {
+    top: 64px;
+    left: var(--card-edge);
+    width: min(520px, calc(100% - var(--card-edge) - 16px));
+    transform: none;
+  }
+
+  .trip-screen:not([data-view="board"]):has(.offline-banner) {
+    --push-banner: 96px;
+  }
+
+  .trip-screen:not([data-view="board"]):has(
+      .trip-status > :not(.offline-banner)
+    ) {
+    --push-bar: 48px;
+  }
+
+  .trip-screen:not([data-view="board"]):has(
+      .trip-status > :not(.offline-banner) + *
+    ) {
+    --push-bar: 96px;
+  }
+}
+
+/* 휴대폰은 머리줄 아래에 둔다. 머리줄의 단추(여행 목록, 참여자)를 가리지 않는다. */
+@media (max-width: 767px) {
+  .trip-status {
+    top: calc(68px + env(safe-area-inset-top));
+    width: calc(100% - 24px);
+  }
+}
+
+.trip-status > * {
+  pointer-events: auto;
+}
+
+.offline-banner {
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 16px;
+  border: 1px solid #f5c9a8;
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.12);
+}
+
+.offline-banner.danger {
+  border-color: var(--danger-text);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.offline-banner > svg {
+  flex: 0 0 auto;
+}
+
+.offline-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.offline-text strong {
+  font-size: 13px;
+}
+
+.offline-text span {
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.spin {
+  animation: trip-spin 1s linear infinite;
+}
+
+@keyframes trip-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+.view-only-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16);
+  white-space: nowrap;
+}
+
+.view-only-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.view-only-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--field);
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.view-only-note svg {
+  flex: 0 0 auto;
+}
+
+.start-guide {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + var(--dock) / 2);
+  z-index: 35;
+  box-sizing: border-box;
+  width: min(520px, calc(100% - 32px));
+  padding: 24px;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16);
+}
+
+.start-guide-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.start-guide-head > .icon-button {
+  margin: -6px -8px 0 0;
+}
+
+.start-guide-title {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.start-guide-title strong {
+  font-size: 18px;
+}
+
+.start-ways {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.start-ways li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.way-icon {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.way-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.way-text strong {
+  font-size: 14px;
+}
+
+.start-guide-invite {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.start-guide-invite .sub {
+  flex: 1;
+}
+
+/* 가운데에 두면 떠 있는 카드(너비 300)에 가리는 너비에서는 카드 오른쪽에 둔다. */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .start-guide {
+    left: var(--card-edge);
+    width: min(520px, calc(100% - var(--card-edge) - 16px));
+    transform: translateY(-50%);
+  }
+}
+
+/* 휴대폰에서 화면 가득 연 패널 맨 위의 상태 띠. 패널을 내려도 남는다. */
+.panel-status {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  flex: none;
+}
+
+.panel-status .offline-banner {
+  padding: 8px 12px 8px 16px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.panel-view-only {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--field);
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* 패널 안에서 알리는 동안 지도 위 띠는 숨긴다. 두 곳에서 알리지 않는다. */
+.trip-screen:has(.panel-status) .trip-status {
+  display: none;
+}
+
+/* 휴대폰의 툴바 안내. 넓은 화면은 툴바 안에 적는다. */
+.map-hint {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 2px 8px rgba(16, 24, 40, 0.18);
+  color: var(--text-sub);
+}
+
+.map-hint:empty {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .view-only-bar {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 10px;
+    padding: 6px 12px;
+  }
+
+  /* 시트와 그 위의 툴바 사이에 둔다. 낮은 화면이면 안에서 밀어 본다. */
+  .start-guide {
+    top: auto;
+    bottom: calc(var(--sheet-h) + 78px);
+    left: 12px;
+    gap: 12px;
+    width: calc(100% - 24px);
+    max-height: calc(100dvh - var(--sheet-h) - 158px);
+    overflow-y: auto;
+    padding: 16px;
+    transform: none;
+  }
+
+  .start-ways li {
+    padding: 10px 12px;
+  }
+
+  /* 시트를 펼치면 둘 자리가 없다. 접으면 다시 보인다. */
+  .trip-card[data-sheet="expanded"] ~ .start-guide {
+    display: none;
+  }
+}

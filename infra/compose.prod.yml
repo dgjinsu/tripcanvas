@@ -1,4 +1,4 @@
-# 운영 Compose. 서버 한 대에 화면(Nginx), API 서버, 실시간 서버, PostgreSQL, 백업, 모니터링을 함께 올린다.
+# 운영 Compose. 서버 한 대에 화면(Nginx), API 서버, 실시간 서버, PostgreSQL, 사진 저장소, 백업, 모니터링을 함께 올린다.
 # 서버에서는 이 폴더(infra/)를 통째로 받은 자리에서 deploy.sh가 돌린다. 값은 옆의 .env에서 읽는다.
 # 로컬에서 돌려 보는 방법은 infra/README.md의 '운영 구성을 로컬에서 돌려 보기'에 있다.
 #
@@ -24,6 +24,8 @@ services:
       DOMAIN: ${DOMAIN:?.env에 DOMAIN을 넣는다}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?.env에 PUBLIC_ORIGIN을 넣는다}
       CERT_MODE: ${CERT_MODE:-letsencrypt}
+      # 스크립트 CSP. report는 브라우저 콘솔에 적기만 하고 enforce는 막는다(결정 0054).
+      CSP_MODE: ${CSP_MODE:-report}
     ports:
       - "${HTTP_PORT:-80}:8080"
       - "${HTTPS_PORT:-443}:8443"
@@ -35,7 +37,7 @@ services:
       - acme-webroot:/var/www/certbot:ro
     depends_on:
       - certbot
-    networks: [edge]
+    networks: [edge, probe]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
       interval: 10s
@@ -78,6 +80,13 @@ services:
       KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:?.env에 KAKAO_REST_API_KEY를 넣는다}
       KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
       JWT_SECRET: ${JWT_SECRET:?.env에 JWT_SECRET을 넣는다}
+      # 사진 저장소(결정 0034). 주소는 Compose가 정한다. 키는 rustfs와 같은 값이다.
+      S3_ENDPOINT: http://rustfs:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-tripcanvas-photos}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?.env에 S3_ACCESS_KEY_ID를 넣는다}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?.env에 S3_SECRET_ACCESS_KEY를 넣는다}
+      PHOTO_TOTAL_QUOTA: ${PHOTO_TOTAL_QUOTA:-10GB}
       # Nginx 뒤에서 https와 브라우저가 연 주소를 알아본다. 카카오 로그인 리다이렉트 주소가 이 값으로 만들어진다.
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
@@ -87,7 +96,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    networks: [edge, db, monitoring]
+      rustfs:
+        condition: service_healthy
+    networks: [edge, db, storage, monitoring]
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8081/actuator/health | grep -q UP"]
       interval: 10s
@@ -114,7 +125,7 @@ services:
       # 테이블은 API 서버의 Flyway가 만든다. 실시간 서버는 테이블이 없으면 뜨지 않는다.
       api:
         condition: service_healthy
-    networks: [edge, db]
+    networks: [edge, db, probe]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:1234/"]
       interval: 10s
@@ -149,7 +160,30 @@ services:
     mem_limit: 512m
     restart: unless-stopped
 
-  # 매일 BACKUP_TIME에 pg_dump를 뜨고 BACKUP_KEEP_DAYS일 둔다(backup/backup.sh).
+  # 사진 저장소(S3 호환, 결정 0034). API 서버와 사진 백업만 붙는다. 바깥과 브라우저는 닿지 않는다.
+  # 파일은 rustfs-data 볼륨에 있다. 매일 백업은 photo-backup이 받는다.
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY}
+      RUSTFS_CONSOLE_ENABLE: "false"
+      TZ: ${TZ:-Asia/Seoul}
+    volumes:
+      - rustfs-data:/data
+    networks: [storage]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+    labels: *collect-logs
+    logging: *logging
+    mem_limit: 384m
+    restart: unless-stopped
+
+  # 매일 BACKUP_TIME에 pg_dump를 뜨고 BACKUP_KEEP_DAYS일 둔다(backup/backup.sh). 덤프의 사진 목록도 적는다.
   backup:
     image: postgres:18-alpine
     entrypoint: ["/bin/sh", "/opt/tripcanvas/backup.sh"]
@@ -173,7 +207,76 @@ services:
     mem_limit: 256m
     restart: unless-stopped
 
+  # backup이 덤프를 뜨고 적은 목록대로 사진을 받는다(backup/photos.sh, 결정 0042).
+  # DB에는 닿지 않고 덤프도 보지 못한다. 저장소와 backups/photos/만 본다.
+  photo-backup:
+    image: rclone/rclone:1.76.1
+    entrypoint: ["/bin/sh", "/opt/tripcanvas/photos.sh"]
+    environment:
+      # 설정 파일을 쓰지 않는다. 아래 값이 rclone의 'storage' 저장소가 된다.
+      RCLONE_CONFIG: ""
+      RCLONE_CONFIG_STORAGE_TYPE: s3
+      RCLONE_CONFIG_STORAGE_PROVIDER: Other
+      RCLONE_CONFIG_STORAGE_ENDPOINT: http://rustfs:9000
+      RCLONE_CONFIG_STORAGE_REGION: ${S3_REGION:-us-east-1}
+      RCLONE_CONFIG_STORAGE_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      RCLONE_CONFIG_STORAGE_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_BUCKET: ${S3_BUCKET:-tripcanvas-photos}
+      TZ: ${TZ:-Asia/Seoul}
+    # backup 컨테이너의 postgres 사용자와 같은 번호다. backup이 폴더 주인을 이 번호로 바꿔 둔다.
+    user: "70:70"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./backup/photos.sh:/opt/tripcanvas/photos.sh:ro
+      - ${BACKUP_DIR:-./backups}/photos:/backups/photos
+    depends_on:
+      backup:
+        condition: service_started
+      rustfs:
+        condition: service_healthy
+    networks: [storage]
+    labels: *collect-logs
+    logging: *logging
+    mem_limit: 128m
+    restart: unless-stopped
+
+  # 앱이 정상이면 1분마다 바깥 감시 서비스에 알린다(heartbeat/heartbeat.sh, 결정 0054).
+  # 서버가 통째로 멈추면 Grafana도 멈춘다. 그때는 이 알림이 끊긴 것을 보고 감시 서비스가 알린다.
+  heartbeat:
+    image: curlimages/curl:8.24.0
+    entrypoint: ["/bin/sh", "/opt/tripcanvas/heartbeat.sh"]
+    # sh가 1번 프로세스면 멈추라는 신호를 듣지 않아 10초를 기다린다.
+    init: true
+    environment:
+      # 비면 알리지 않는다.
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
+      CERT_MODE: ${CERT_MODE:-letsencrypt}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./heartbeat/heartbeat.sh:/opt/tripcanvas/heartbeat.sh:ro
+    depends_on:
+      - nginx
+      - realtime
+    networks: [edge]
+    labels:
+      <<: *collect-logs
+      tripcanvas.config: ${HEARTBEAT_CONFIG:-}
+    logging: *logging
+    mem_limit: 32m
+    restart: unless-stopped
+
   # --- 모니터링: 모두 내부망에만 있다. Grafana만 서버 안(127.0.0.1)에 연다. ---
+  # 라벨 tripcanvas.config는 설정 파일의 해시다. deploy.sh가 넣는다.
+  # Compose는 파일 내용이 바뀐 것을 모르지만, 라벨이 바뀌면 그 컨테이너만 새로 만든다(결정 0054).
 
   prometheus:
     image: prom/prometheus:v3.17.0
@@ -181,10 +284,14 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=15d
+      # Alloy가 잰 디스크와 두드려 본 결과를 받는다. 내부망(monitoring)에서만 닿는다.
+      - --web.enable-remote-write-receiver
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     networks: [monitoring]
+    labels:
+      tripcanvas.config: ${PROMETHEUS_CONFIG:-}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
       interval: 10s
@@ -215,6 +322,8 @@ services:
       - ./loki/loki.yml:/etc/loki/loki.yml:ro
       - loki-data:/loki
     networks: [monitoring]
+    labels:
+      tripcanvas.config: ${LOKI_CONFIG:-}
     logging: *logging
     mem_limit: 512m
     restart: unless-stopped
@@ -225,6 +334,9 @@ services:
       - run
       - --storage.path=/var/lib/alloy/data
       - /etc/alloy/config.alloy
+    environment:
+      # Nginx를 두드릴 때 쓰는 이름. Nginx는 모르는 이름이면 끊는다.
+      DOMAIN: ${DOMAIN}
     volumes:
       - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
       # 컨테이너 로그를 읽으려고 Docker에 붙는다. 읽기만 한다.
@@ -232,7 +344,9 @@ services:
       - alloy-data:/var/lib/alloy/data
     depends_on:
       - loki
-    networks: [monitoring]
+    networks: [monitoring, probe]
+    labels:
+      tripcanvas.config: ${ALLOY_CONFIG:-}
     logging: *logging
     mem_limit: 256m
     restart: unless-stopped
@@ -249,6 +363,11 @@ services:
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/tripcanvas.json
+      # 경보를 보낼 Discord 웹훅 주소(결정 0044). 비면 경보가 화면에만 뜬다.
+      # Grafana는 빈 주소로 뜨지 않아서 쓰이지 않는 주소를 대신 넣는다.
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-http://127.0.0.1/webhook-not-set}
+      # Discord로 보낼 경보 이름(정규식). 웹훅 주소가 있으면 모두이고, 없으면 아무것도 고르지 않는다.
+      ALERT_WEBHOOK_MATCH: ${ALERT_WEBHOOK_URL:+.+}
     ports:
       # 서버 안에서만 붙는다. 내 PC에서는 ssh -L 3000:127.0.0.1:3000으로 본다.
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
@@ -260,6 +379,8 @@ services:
       - prometheus
       - loki
     networks: [monitoring, grafana]
+    labels:
+      tripcanvas.config: ${GRAFANA_CONFIG:-}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
       interval: 10s
@@ -267,7 +388,7 @@ services:
       retries: 3
       start_period: 30s
     logging: *logging
-    mem_limit: 256m
+    mem_limit: 384m
     restart: unless-stopped
 
 networks:
@@ -276,14 +397,21 @@ networks:
   # DB에 붙는 컨테이너만 둔다. 바깥으로 나가지 못한다.
   db:
     internal: true
+  # 사진 저장소. API 서버, 사진 백업, rustfs만 있다. 바깥으로 나가지 못한다.
+  storage:
+    internal: true
   # 지표와 로그. 바깥으로 나가지 못한다.
   monitoring:
+    internal: true
+  # Alloy가 Nginx와 실시간 서버를 두드린다. 둘이 Prometheus·Loki에는 닿지 않게 따로 둔다. 바깥으로 나가지 못한다.
+  probe:
     internal: true
   # Grafana의 127.0.0.1 포트를 열려고만 둔다. 내부망(internal)에는 포트를 열 수 없다.
   grafana: {}
 
 volumes:
   postgres-data:
+  rustfs-data:
   letsencrypt:
   certs:
   acme-webroot:

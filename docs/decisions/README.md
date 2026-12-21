@@ -36,6 +36,59 @@
 | [0030](0030-monitoring-inside-server-only.md) | 모니터링은 같은 서버의 Prometheus·Loki·Grafana로 하고, 바깥에 열지 않는다 | 2026-12-15 |
 | [0031](0031-nginx-certbot-ghcr-ssh-deploy.md) | 화면 이미지의 Nginx가 맨 앞에 서고, 인증서는 certbot webroot로, 배포는 GHCR과 SSH로 한다 | 2026-12-15 |
 | [0032](0032-daily-pg-dump-on-server.md) | PostgreSQL은 매일 한 번 pg_dump로 떠서 서버에 14일 둔다 | 2026-12-15 |
+| [0033](0033-trip-period-edit-keeps-day-numbers.md) | 여행 기간은 편집 권한이면 고치고, Day 번호는 그대로 둔다 | 2026-12-15 |
+| [0034](0034-photo-upload-through-api-rustfs.md) | 사진은 API 서버를 거쳐 S3 호환 저장소(RustFS)에 올리고, 토큰으로 받아 본다 | 2026-12-15 |
+| [0035](0035-mobile-sheet-layout-and-view-only-route.md) | 휴대폰은 768px 미만에서 아래 시트로 바꾸고, 동선은 보기만 한다 | 2026-12-15 |
+| [0036](0036-invite-settings-remove-and-delete.md) | 초대 링크는 새로 만들고 닫을 수 있고, 내보낸 참여자와 지운 여행은 두 서버가 DB로 막는다 | 2026-12-15 |
+| [0037](0037-state-screens-reconnect-and-link-errors.md) | 상태 화면은 연결 끊김을 지도 위 띠로 알리고, 링크 문제를 다섯 가지로 나눈다 | 2026-12-15 |
+| [0038](0038-board-view-drop-meaning.md) | 보드 보기는 지도를 덮는 화면이고, 후보 칸에 놓으면 Day만 뺀다 | 2026-12-16 |
+| [0039](0039-web-share-target-without-service-worker.md) | 공유받기는 서비스 워커 없이 GET share_target으로 받고, 서버가 받은 뒤에만 넣었다고 알린다 | 2026-12-16 |
+| [0040](0040-nearby-search-region-in-pin-query.md) | 장소 검색은 여행 지역에서 가까운 결과를 먼저 받고, 핀의 검색어에 지역을 붙여 남긴다 | 2026-12-16 |
+| [0041](0041-lodging-e2e-real-servers-fake-outside.md) | 숙소 고르기 E2E는 진짜 서버를 모두 띄우고 바깥 서비스만 가짜로 바꾼다 | 2026-12-16 |
+| [0042](0042-trip-photo-cleanup-and-backup.md) | 지운 여행의 사진은 할 일을 적어 두고 한 시간 뒤에 지우고, 사진 백업은 덤프의 목록대로 새 파일만 받는다 | 2026-12-16 |
+| [0043](0043-readable-backups-and-whole-schema-restore.md) | 백업 폴더는 배포 사용자의 그룹이 읽게 하고, 되살릴 때는 스키마를 통째로 비운다 | 2026-12-16 |
+| [0044](0044-grafana-alerts-to-discord-webhook.md) | 경보는 Grafana가 파일로 둔 규칙 여덟 개로 보고, Discord 웹훅 하나로 알린다 | 2026-12-16 |
+| [0045](0045-api-rate-limit-in-memory.md) | API 호출은 사람과 주소마다 메모리에 세고, 넘으면 429를 준다 | 2026-12-16 |
+| [0046](0046-fit-known-pins-first-when-many-places.md) | 찾을 장소가 많은 여행은 아는 핀부터 보여 주고, 다 찾으면 지도를 다시 맞춘다 | 2026-12-16 |
+| [0048](0048-follow-sends-why-map-moved.md) | 따라가기는 지도 영역이 아니라 지도가 움직인 이유를 보낸다 | 2026-12-16 |
+| [0049](0049-today-mode-on-this-device.md) | 오늘 모드는 휴대폰 시트에 두고, 다녀온 표시는 이 기기에만 적는다 | 2026-12-16 |
+| [0050](0050-travel-time-kakao-route-daily-cap.md) | 이동 시간은 카카오 길찾기로 구하고, 종류마다 하루 900번까지만 DB에 세어 부른다 | 2026-12-16 |
+| [0051](0051-realtime-limits-origin-and-log-masking.md) | 실시간 서버에 상한을 두고 Origin을 확인하고, 로그에서 초대 코드를 가린다 | 2026-12-16 |
+| [0052](0052-owner-e2e-fake-kakao-login.md) | 만든 사람의 여행 관리도 E2E로 보고, 로그인은 가짜 카카오 서버로 지난다 | 2026-12-17 |
+| [0053](0053-photo-streaming-and-total-limits.md) | 사진은 임시 파일로 흘려 보내고, 저장소 전체와 한 사람의 여행 수에 상한을 둔다 | 2026-12-17 |
+| [0054](0054-csp-config-redeploy-and-heartbeat.md) | 스크립트 CSP는 먼저 적기만 하고, 설정이 바뀐 모니터링만 새로 만들고, 바깥 감시에 살아 있다고 알린다 | 2026-12-17 |
+| [0055](0055-page-template-inserted-above-blank-line.md) | 페이지 틀은 빈 페이지의 빈 줄 위에 끼워 넣고, 되돌려도 남이 쓴 블록은 남긴다 | 2026-12-17 |
+| [0056](0056-cursor-chat-awareness-only.md) | 커서 채팅은 접속 상태로만 보내고, 커서의 마지막 자리에 붙인다 | 2026-12-17 |
+| [0057](0057-single-key-shortcuts.md) | 데스크톱 단축키는 한 글자 키로 두고, 기기마다 끌 수 있게 한다 | 2026-12-17 |
+| [0058](0058-day-schedule-stay-on-pin-and-day-starts.md) | 머무는 시간은 핀에, 시작 시각은 `dayStarts`에 쓰고, 모르는 시간은 빼고 "빨라도"로 적는다 | 2026-12-17 |
+| [0059](0059-pin-comments-flat-keys-no-edit.md) | 핀 댓글은 댓글마다 한 키로 쓰고 고치기를 두지 않는다. 읽은 표시는 이 기기에만 둔다 | 2026-12-17 |
+| [0060](0060-packing-list-three-flat-maps.md) | 준비물 목록은 여행 문서의 맵 세 개에 나눠 쓰고, "각자"와 맡은 사람은 한 키에 둔다 | 2026-12-17 |
+| [0061](0061-visit-time-on-pin-resets-clock.md) | 방문 시각은 핀의 `arriveAt`에 쓰고, 거기서부터 시각을 다시 센다 | 2026-12-17 |
+| [0062](0062-vote-slot-is-a-pin-with-choice.md) | 투표로 정할 자리는 핀의 한 종류이고, 정한 장소는 자리의 `choice`에 쓴다 | 2026-12-17 |
+| [0063](0063-time-first-day-route.md) | 동선은 시각을 이름보다 먼저 보여 주고, 장소를 Day에 바로 넣을 수 있다 | 2026-12-17 |
+| [0064](0064-shared-ledger-explicit-sharers.md) | 공동 가계부는 칸마다 맵을 두고, 나눌 사람은 "모두"가 아니라 적을 때의 사람으로 쓴다 | 2026-12-17 |
+| [0065](0065-export-in-browser-without-kakao-values.md) | 일정 내보내기는 브라우저에서 만들고, 카카오에서 받은 값 대신 사람이 적은 이름과 찾은 말을 쓴다 | 2026-12-17 |
+| [0066](0066-route-tidy-suggestion.md) | 동선 정리는 직선 거리로 제안만 하고, 본 뒤로 달라진 동선은 덮지 않는다 | 2026-12-17 |
+| [0067](0067-trip-news-computed-seen-keys.md) | 새 소식은 문서에 쓰지 않고 계산한다. 본 것은 시각이 아니라 소식마다 이 기기에 적는다 | 2026-12-17 |
+| [0068](0068-demo-trip-in-browser-memory.md) | 견본 여행은 브라우저 메모리에만 열고, 서버가 하는 일은 한 묶음으로 바꿔 끼운다 | 2026-12-17 |
+| [0069](0069-undo-never-blanks-concurrent-values.md) | 동시에 고친 값을 되돌리면 빈칸이 아니라 앞의 값으로 간다 | 2026-12-17 |
+| [0070](0070-whole-trip-in-docked-panel.md) | 데스크톱 왼쪽은 전체 일정을 이어 보여 주는 붙박이 패널이다 | 2026-12-17 |
+| [0071](0071-map-shows-only-picked-day.md) | 지도에 이름을 늘 적지 않고, 고른 Day만 그린다 | 2026-12-17 |
+| [0072](0072-pin-card-shows-values-first.md) | 핀 카드는 지금 값을 먼저 보여 주고, 고르는 단추는 누를 때 연다 | 2026-12-17 |
+| [0073](0073-list-row-links-map-pin.md) | 목록 줄과 지도 핀을 마우스와 누르기로 잇는다 | 2026-12-18 |
+| [0074](0074-cluster-overlapping-candidates.md) | `전체`와 `후보`에서 겹치는 후보 핀을 숫자 하나로 묶는다 | 2026-12-18 |
+| [0075](0075-comment-mentions-inside-text.md) | 댓글에서 부른 사람은 글 안에 참여자 id로 담고, 이름은 그릴 때 찾는다 | 2026-12-18 |
+| [0076](0076-photo-location-candidates-in-browser.md) | 사진 위치로 후보 넣기는 브라우저에서 EXIF만 읽고, 사진은 어디에도 보내지 않는다 | 2026-12-18 |
+| [0077](0077-offline-view-service-worker-and-saved-trip.md) | 오프라인 보기는 직접 쓴 서비스 워커로 앱 껍데기만 받아 두고, 여행 정보는 열 때마다 이 기기에 둔다 | 2026-12-18 |
+| [0078](0078-deleted-pins-record-and-restore.md) | 지운 핀은 `deletedPins`에 한 값으로 남기고, 누구든 같은 핀 id로 되살린다 | 2026-12-18 |
+| [0079](0079-trip-copy-in-browser-one-update.md) | 여행 복사는 브라우저가 복사본을 한 번 지어 두고, 새 여행 문서를 열 때 그 바이트를 넣는다 | 2026-12-18 |
+| [0080](0080-lodging-walk-radius-circles.md) | 숙소 비교를 연 동안 숙소 둘레에 "걸어서 15분" 직선 반경 원을 그린다 | 2026-12-18 |
+| [0081](0081-ai-place-extract-names-only.md) | 대화·블로그 글에서 AI로 장소 이름만 뽑고, 글에 있는 말만 받는다 (철회. 기능을 뺐다) | 2026-12-18 |
+| [0082](0082-trip-recap-saved-summary-link.md) | 여행 기록은 브라우저가 만든 요약을 API에 올리고, 링크는 그 요약만 내준다 | 2026-12-18 |
+| [0083](0083-share-photos-post-share-target.md) | 공유받은 사진은 POST share_target으로 서비스 워커가 받고, 위치를 읽는 조각만 잠깐 두었다가 화면이 꺼내 지운다 | 2026-12-21 |
+| [0084](0084-heic-location-follow-boxes.md) | HEIC 사진의 위치는 상자를 따라가 메타 상자와 Exif 자리만 읽는다 | 2026-12-21 |
+| [0085](0085-leave-trip-same-as-remove.md) | 참여자가 스스로 여행에서 나가면 내보낸 것과 같은 상태가 된다 | 2026-12-21 |
+| [0086](0086-mobile-paste-map-peek.md) | 휴대폰에서 붙여넣기의 `지도`는 패널을 숨기고 그 자리를 보여 주며, 돌아가면 같은 줄이 보인다 | 2026-12-21 |
 
 ## 쓰는 방법
 

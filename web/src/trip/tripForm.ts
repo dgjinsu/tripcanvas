@@ -1,4 +1,4 @@
-import { dayCount, parseDate } from "./days";
+import { addDays, dayCount, parseDate } from "./days";
 
 // 입력 규칙은 docs/architecture.md의 'API'와 같다. 서버도 같은 규칙으로 다시 본다.
 
@@ -64,6 +64,32 @@ export function validateTripForm(values: TripFormValues): TripFormResult {
   };
 }
 
+/**
+ * 시작 날짜를 고르면 끝 날짜가 따라온다. 사람이 끝 날짜를 고르기 전에는 다음 날로 둔다.
+ * 고른 뒤에는 끝이 시작보다 앞설 때만 같은 날 수만큼 뒤로 옮긴다.
+ */
+export function followStart(
+  values: TripFormValues,
+  startDate: string,
+  endChosen: boolean,
+): TripFormValues {
+  const next = { ...values, startDate };
+  if (parseDate(startDate) === null) {
+    return next;
+  }
+  if (!endChosen) {
+    return { ...next, endDate: addDays(startDate, 1) };
+  }
+  if (dayCount(startDate, values.endDate) > 0) {
+    return next;
+  }
+  const days = dayCount(values.startDate, values.endDate);
+  // 날짜를 치는 동안에는 해가 0203 같은 중간 값이라 기간이 터무니없다. 그때는 끝 날짜를 건드리지 않는다.
+  return days > 0 && days <= MAX_DAYS
+    ? { ...next, endDate: addDays(startDate, days - 1) }
+    : next;
+}
+
 /** 닉네임 규칙에 맞으면 null, 어긋나면 안내 문구다. */
 export function nicknameError(nickname: string): string | null {
   const trimmed = nickname.trim();
@@ -74,4 +100,35 @@ export function nicknameError(nickname: string): string | null {
     return `이름은 ${NICKNAME_MAX}자까지 쓸 수 있어요.`;
   }
   return null;
+}
+
+/**
+ * 고치기 폼을 연 뒤 남이 여행을 고쳤을 때 보낼 값(결정 0033).
+ * 내가 바꾼 칸만 내 값을 쓰고, 나머지는 지금 값을 쓴다. 남이 바꾼 칸을 연 때의 값으로 되돌리지 않는다.
+ * 기간은 시작·끝을 한 묶음으로 본다. 섞으면 아무도 고르지 않은 기간이 된다.
+ */
+export function mergeTripEdit(
+  opened: TripFormValues,
+  edited: TripFormValues,
+  current: TripFormValues,
+): TripFormValues {
+  const periodEdited =
+    edited.startDate !== opened.startDate || edited.endDate !== opened.endDate;
+  return {
+    title: edited.title !== opened.title.trim() ? edited.title : current.title,
+    region:
+      edited.region !== opened.region.trim() ? edited.region : current.region,
+    startDate: periodEdited ? edited.startDate : current.startDate,
+    endDate: periodEdited ? edited.endDate : current.endDate,
+  };
+}
+
+/** 두 값이 같은 여행 정보인가 */
+export function sameTripValues(a: TripFormValues, b: TripFormValues): boolean {
+  return (
+    a.title === b.title &&
+    a.region === b.region &&
+    a.startDate === b.startDate &&
+    a.endDate === b.endDate
+  );
 }

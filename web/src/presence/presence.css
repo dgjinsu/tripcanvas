@@ -1,4 +1,4 @@
-/* 남의 커서와 접속 중 아바타. 모양은 docs/mockups/W10-Map.dc.html의 .cur, .tag를 따른다. */
+/* 남의 커서와 접속 중 아바타. 모양은 화면 시안 W10-Map의 .cur, .tag를 따른다(docs/mockups/README.md). */
 
 /* 지도 상자 위에 같은 크기로 겹친 층. 지도 조작을 막지 않는다. */
 .cursor-layer {
@@ -96,4 +96,115 @@
 
 .presence-avatars li + li {
   margin-left: -6px;
+}
+
+/* 남의 아바타를 누르면 그 사람의 지도를 따라간다 */
+.presence-follow {
+  display: flex;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.presence-follow:hover,
+.presence-follow:focus-visible,
+.presence-follow[aria-pressed="true"] {
+  position: relative;
+  outline: 2px solid var(--accent, #2563eb);
+  outline-offset: 1px;
+}
+
+/* 커서 채팅(결정 0056). 남의 글은 이름표 안, 이름 아래에 둔다. */
+.remote-cursor--chat .remote-cursor-tag {
+  width: max-content;
+  max-width: 240px;
+}
+
+.remote-cursor--chat:not(.remote-cursor--edge) .remote-cursor-tag {
+  position: absolute;
+  top: 0;
+  left: 18px;
+  padding: 5px 10px 6px;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 화면 끝에서는 커서의 반대쪽에 둔다(chatPlace.ts). */
+.remote-cursor--chat.remote-cursor--left:not(.remote-cursor--edge)
+  .remote-cursor-tag {
+  right: 100%;
+  left: auto;
+}
+
+.remote-cursor--chat.remote-cursor--up:not(.remote-cursor--edge)
+  .remote-cursor-tag {
+  top: auto;
+  bottom: 100%;
+  margin-top: 0;
+}
+
+.remote-cursor-chat {
+  display: block;
+  unicode-bidi: isolate;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* 화면 밖 커서는 이름 뒤에 한 줄로 붙인다. 긴 글은 줄인다. */
+.remote-cursor--edge .remote-cursor-chat {
+  display: inline;
+  margin-left: 6px;
+}
+
+/* 내 입력칸. 커서를 따라다니므로 마우스를 받지 않는다. 떠 있는 카드와 남의 커서 위에 그린다. */
+.cursor-chat-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 46;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cursor-chat {
+  --side-x: 18px;
+  --side-y: 16px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: 240px;
+}
+
+.cursor-chat--left {
+  --side-x: -100%;
+}
+
+.cursor-chat--up {
+  --side-y: -100%;
+}
+
+.cursor-chat-box {
+  display: block;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 10px;
+  border: 2px solid var(--cursor-color);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  transform: translate(var(--side-x), var(--side-y));
+}
+
+/* 초점은 늘 이 칸에 있다. 테두리가 참여자 색이라 따로 두르지 않는다. */
+input.cursor-chat-box {
+  width: 240px;
+  outline: none;
 }

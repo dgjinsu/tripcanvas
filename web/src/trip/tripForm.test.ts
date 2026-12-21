@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { nicknameError, validateTripForm } from "./tripForm";
+import {
+  mergeTripEdit,
+  nicknameError,
+  sameTripValues,
+  validateTripForm,
+  followStart,
+} from "./tripForm";
 
 const good = {
   title: "부산 2박 3일",
@@ -86,5 +92,68 @@ describe("nicknameError", () => {
     expect(nicknameError("가".repeat(31))).toBe(
       "이름은 30자까지 쓸 수 있어요.",
     );
+  });
+});
+
+describe("mergeTripEdit", () => {
+  const opened = {
+    title: "부산 2박 3일",
+    startDate: "2027-03-14",
+    endDate: "2027-03-16",
+    region: "부산",
+  };
+
+  it("남이 바꾼 칸은 지금 값을, 내가 바꾼 칸은 내 값을 쓴다", () => {
+    const current = { ...opened, title: "부산 여행" };
+    const edited = { ...opened, endDate: "2027-03-17" };
+    expect(mergeTripEdit(opened, edited, current)).toEqual({
+      ...opened,
+      title: "부산 여행",
+      endDate: "2027-03-17",
+    });
+  });
+
+  it("기간은 시작과 끝을 한 묶음으로 본다", () => {
+    const current = {
+      ...opened,
+      startDate: "2027-03-10",
+      endDate: "2027-03-12",
+    };
+    const edited = { ...opened, endDate: "2027-03-15" };
+    expect(mergeTripEdit(opened, edited, current)).toMatchObject({
+      startDate: "2027-03-14",
+      endDate: "2027-03-15",
+    });
+    expect(
+      mergeTripEdit(opened, { ...opened, title: "새 제목" }, current),
+    ).toMatchObject({ title: "새 제목", startDate: "2027-03-10" });
+  });
+
+  it("같은 값인지 본다", () => {
+    expect(sameTripValues(opened, { ...opened })).toBe(true);
+    expect(sameTripValues(opened, { ...opened, region: "해운대" })).toBe(false);
+  });
+});
+
+describe("시작 날짜를 따라가는 끝 날짜", () => {
+  const values = { title: "", region: "", startDate: "", endDate: "" };
+
+  it("끝 날짜를 고르기 전에는 다음 날이다", () => {
+    const first = followStart(values, "2027-02-28", false);
+    expect(first.endDate).toBe("2027-03-01");
+    expect(followStart(first, "2027-02-10", false).endDate).toBe("2027-02-11");
+  });
+
+  it("고른 뒤에는 끝이 앞설 때만 날 수를 지켜 옮긴다", () => {
+    const trip = { ...values, startDate: "2027-03-14", endDate: "2027-03-16" };
+    expect(followStart(trip, "2027-03-13", true).endDate).toBe("2027-03-16");
+    expect(followStart(trip, "2027-04-01", true).endDate).toBe("2027-04-03");
+  });
+
+  it("치는 중이거나 지운 날짜에는 끝 날짜를 건드리지 않는다", () => {
+    const trip = { ...values, startDate: "2027-03-14", endDate: "2027-03-16" };
+    expect(followStart(trip, "", true).endDate).toBe("2027-03-16");
+    const typing = followStart(trip, "0203-04-01", true);
+    expect(followStart(typing, "2030-04-01", true).endDate).toBe("2027-03-16");
   });
 });

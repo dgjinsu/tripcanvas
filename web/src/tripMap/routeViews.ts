@@ -9,12 +9,12 @@ import type { LineStyle } from "../map/mapView";
 import type { LineView } from "../map/mapLines";
 import type { RemoteDrag } from "../presence/awareness";
 import { dayColor } from "../trip/dayColors";
+import type { TravelLeg } from "../trip/travelTime";
 import { pinPosition, type PlaceLookup } from "./pinViews";
 
-/** 고른 Day의 선. 다른 Day는 흐리게 그린다(design-rules.md의 '핀') */
+/** 고른 Day의 선. 다른 Day의 선은 그리지 않는다(design-rules.md의 '핀') */
 const FOCUSED: Omit<LineStyle, "color"> = { width: 4, opacity: 1 };
-const FADED: Omit<LineStyle, "color"> = { width: 3, opacity: 0.3 };
-/** Day를 고르지 않았을 때(후보 탭) */
+/** Day를 고르지 않았을 때(전체와 후보 탭) */
 const PLAIN: Omit<LineStyle, "color"> = { width: 3, opacity: 0.8 };
 
 /** 연결선과 거리에 쓰는 위치. 남이 끄는 직접 핀은 핀처럼 끄는 위치를 쓴다 */
@@ -54,7 +54,7 @@ export function dayPlan(
 }
 
 /** 끝 숙소를 선과 거리에 넣는지. 시작과 같은 숙소이고 사이에 장소가 없으면 같은 자리라 넣지 않는다 */
-function endCounts(plan: DayPlan): boolean {
+export function endCounts(plan: DayPlan): boolean {
   return (
     plan.end !== null && !(plan.stops.length === 0 && plan.end === plan.start)
   );
@@ -82,7 +82,7 @@ function plannedDays(route: Route, lodging: Lodging | null): number[] {
 /**
  * Day마다 순서대로 핀을 잇는 선. 위치를 모르는 핀은 건너뛰고 앞뒤를 잇는다.
  * 숙소가 정해진 밤이면 그 숙소에서 시작하고 그 숙소에서 끝난다.
- * `focusDay`가 있으면 그 Day는 진하게, 다른 Day는 흐리게 그린다.
+ * `focusDay`가 있으면 그 Day의 선만 진하게 그린다(결정 0071).
  */
 export function buildRouteLines({
   route,
@@ -101,6 +101,9 @@ export function buildRouteLines({
 }): LineView[] {
   const lines: LineView[] = [];
   for (const day of plannedDays(route, lodging)) {
+    if (focusDay !== null && focusDay !== day) {
+      continue;
+    }
     const ids = planSequence(dayPlan(route, lodging, day));
     const path = positionsOf(ids, pins, places, drags).filter(
       (p): p is LatLng => p !== null,
@@ -108,18 +111,31 @@ export function buildRouteLines({
     if (path.length < 2) {
       continue;
     }
-    const look = focusDay === null ? PLAIN : focusDay === day ? FOCUSED : FADED;
     lines.push({
       id: `day-${day}`,
       path,
-      style: { color: dayColor(day), ...look },
+      style: {
+        color: dayColor(day),
+        ...(focusDay === null ? PLAIN : FOCUSED),
+      },
     });
   }
-  // 고른 Day의 선을 맨 나중에 그려 위에 오게 한다.
-  return lines.sort(
-    (a, b) =>
-      Number(a.id === `day-${focusDay}`) - Number(b.id === `day-${focusDay}`),
-  );
+  return lines;
+}
+
+/** 그 Day의 장소와 시작·끝 숙소의 자리. 지도를 그 Day에 맞출 때 쓴다. 위치를 모르는 핀은 뺀다 */
+export function dayPositions(
+  route: Route,
+  lodging: Lodging | null,
+  day: number,
+  pins: readonly Pin[],
+  places: ReadonlyMap<string, PlaceLookup>,
+): LatLng[] {
+  return positionsOf(
+    planSequence(dayPlan(route, lodging, day)),
+    pins,
+    places,
+  ).filter((p): p is LatLng => p !== null);
 }
 
 /** 한 Day의 구간 거리와 합. 줄 순서는 `ids`를 따른다 */
@@ -141,6 +157,11 @@ export interface PlanLegs {
   total: number;
 }
 
+/** 하루 직선 거리의 합. 아는 구간이 하나도 없으면 null이다 */
+export function knownMeters({ legs, end, total }: PlanLegs): number | null {
+  return end !== null || legs.some((leg) => leg !== null) ? total : null;
+}
+
 /** 시작 숙소, 장소들, 끝 숙소를 잇는 구간 거리. 위치를 모르는 핀은 건너뛰고 앞뒤를 잇는다 */
 export function planLegs(
   plan: DayPlan,
@@ -154,5 +175,37 @@ export function planLegs(
     legs: legs.slice(offset, offset + plan.stops.length),
     end: endCounts(plan) ? (legs[legs.length - 1] ?? null) : null,
     total,
+  };
+}
+
+/** 이동 시간을 물어볼 한 Day의 구간. 자리는 `PlanLegs`와 같다 */
+export interface PlanSegments {
+  /** 장소마다 앞(시작 숙소나 앞 장소)에서 오는 구간 */
+  legs: (TravelLeg | null)[];
+  /** 마지막 장소에서 끝 숙소까지 */
+  end: TravelLeg | null;
+  /** 시작부터 끝까지 빠진 구간이 없는지. 빠진 구간이 있으면 하루 합을 적지 않는다 */
+  complete: boolean;
+}
+
+/**
+ * 바로 이웃한 두 자리를 모두 알 때만 구간이 있다. `planLegs`처럼 모르는 핀을 건너뛰어 잇지 않는다.
+ * 실제로 가는 길이 아닌 시간을 보여 주지 않고, 하루 한도도 쓰지 않는다.
+ */
+export function planSegments(
+  plan: DayPlan,
+  pins: readonly Pin[],
+  places: ReadonlyMap<string, PlaceLookup>,
+): PlanSegments {
+  const positions = positionsOf(planSequence(plan), pins, places);
+  const segments = positions.map((to, index): TravelLeg | null => {
+    const from = positions[index - 1];
+    return from && to ? { from, to } : null;
+  });
+  const offset = plan.start !== null ? 1 : 0;
+  return {
+    legs: segments.slice(offset, offset + plan.stops.length),
+    end: endCounts(plan) ? (segments[segments.length - 1] ?? null) : null,
+    complete: positions.length > 1 && !positions.includes(null),
   };
 }

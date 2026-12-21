@@ -37,13 +37,13 @@ public class InviteService {
         this.tokens = tokens;
     }
 
-    /** 초대 화면 정보: 여행, 이 링크의 권한, 참여자, 장소 수. */
+    /** 초대 화면 정보: 여행, 이 링크의 권한, 참여자, 장소 수. 내보낸 사람은 목록에서 뺀다(결정 0036). */
     @Transactional(readOnly = true)
     public InviteResponse view(String code) {
         Invite invite = openInvite(code);
         Trip trip = invite.getTrip();
-        List<ParticipantResponse> members =
-                ParticipantResponse.listOf(participants.findByTrip_IdOrderByIdAsc(trip.getId()), trip.getCreatedBy());
+        List<ParticipantResponse> members = ParticipantResponse.listOf(
+                participants.findByTrip_IdAndRemovedAtIsNullOrderByIdAsc(trip.getId()), trip.getCreatedBy());
         return new InviteResponse(TripResponse.of(trip), invite.getRole(), members, summaries.pinCount(trip.getId()));
     }
 
@@ -66,7 +66,9 @@ public class InviteService {
         if (request.nickname() != null || request.color() != null) {
             throw validation("다시 들어올 때는 participantId만 보낸다.");
         }
-        Participant participant = participants.findByIdAndTrip_Id(request.participantId(), trip.getId())
+        // 내보낸 참여자는 고를 수 없다(결정 0036). 링크가 있으면 새 참여자로는 들어온다.
+        Participant participant = participants.findByIdAndTrip_IdAndRemovedAtIsNull(request.participantId(),
+                        trip.getId())
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "이 여행의 참여자가 아니다."));
         Participant owner = trip.getCreatedBy();
         if (owner != null && owner.getId().equals(participant.getId())) {
@@ -80,8 +82,13 @@ public class InviteService {
         if (nickname.isEmpty() || nickname.length() > NICKNAME_MAX) {
             throw validation("nickname: 1~30자로 쓴다.");
         }
+        // PostgreSQL의 text는 U+0000을 담지 못한다. 그대로 두면 저장 오류가 "이미 쓰는 색"으로 나간다.
+        if (nickname.indexOf('\0') >= 0) {
+            throw validation("nickname: 쓸 수 없는 글자가 있다.");
+        }
         String color = ParticipantColor.normalize(request.color())
                 .orElseThrow(() -> validation("color: 참여자 색 6개 중 하나다."));
+        // 내보낸 사람도 색을 차지하므로 함께 센다.
         if (participants.countByTrip_Id(trip.getId()) >= ParticipantColor.ALL.size()) {
             throw noColorLeft();
         }

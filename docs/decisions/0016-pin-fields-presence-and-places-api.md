@@ -1,6 +1,6 @@
 # 0016. 핀 필드와 접속 상태 모양을 정하고, 장소 검색은 참여자 토큰으로 부른다
 
-- 상태: 결정. 일부가 [0017](0017-read-every-pin-map-and-undo-one-step.md), [0018](0018-presence-pointer-fields-sent-together.md), [0019](0019-viewport-not-sent-until-follow.md), [0020](0020-same-kakao-place-tries-every-query.md), [0021](0021-confirm-picks-day-stops-keyed-by-pin.md), [0024](0024-paste-candidates-query-links-and-duplicates.md)로 바뀜
+- 상태: 결정. 일부가 [0017](0017-read-every-pin-map-and-undo-one-step.md), [0018](0018-presence-pointer-fields-sent-together.md), [0019](0019-viewport-not-sent-until-follow.md), [0020](0020-same-kakao-place-tries-every-query.md), [0021](0021-confirm-picks-day-stops-keyed-by-pin.md), [0024](0024-paste-candidates-query-links-and-duplicates.md), [0033](0033-trip-period-edit-keeps-day-numbers.md), [0040](0040-nearby-search-region-in-pin-query.md), [0048](0048-follow-sends-why-map-moved.md)로 바뀜
 - 날짜: 2026-12-14
 
 ## 배경
@@ -71,6 +71,7 @@ M3에서 장소 검색 API, 핀 데이터, 지도와 커서를 따로 만든다.
 | `viewport` | `[LatLng, LatLng, LatLng, LatLng]` | 지도가 멈출 때. 왼쪽 위부터 시계 방향이다 |
 | `selection` | 핀 id 또는 `null` | 핀을 고르거나 놓을 때 |
 | `drag` | `{ pinId: string, lat: number, lng: number }` 또는 `null` | 직접 핀을 끄는 동안. 초당 최대 20번. 손을 떼면 `null` |
+| `tripRevision` | `number`(밀리초) | 여행 제목, 기간, 지역을 고쳐 저장한 뒤 한 번([결정 0033](0033-trip-period-edit-keeps-day-numbers.md)) |
 
 - `LatLng`은 `{ lat: number, lng: number }`다.
 - `t`는 보낸 시각(밀리초)이다.
@@ -108,7 +109,7 @@ M3에서 장소 검색 API, 핀 데이터, 지도와 커서를 따로 만든다.
 - 검색은 검색어로만 한다. 지도 위치로 좁히지 않는다. 다시 찾을 때 같은 조건으로 찾아야 해서다.
 - 입력하는 대로 찾되, 입력이 멈추고 300ms 뒤에 부른다.
 - 찾은 장소는 화면 메모리의 `Map`에 장소 id로 둔다. 같은 검색어는 한 화면에서 한 번만 부른다. 화면을 닫으면 버린다.
-- 다시 찾기는 동시에 4개까지만 부른다.
+- 다시 찾기는 동시에 4개까지만 부른다. 지금은 6개다([결정 0046](0046-fit-known-pins-first-when-many-places.md)).
 - 검색 결과 목록 아래에 "장소 검색: 카카오맵 오픈 API"를 적는다.
 
 ### 장소 API

@@ -30,7 +30,14 @@ dependencies {
     // 링크 미리보기(F-11). 연결할 주소를 직접 확인하려고 DNS 해석기를 바꿔 끼운다.
     implementation("org.apache.httpcomponents.client5:httpclient5")
     // 링크 미리보기(F-11). 받은 HTML에서 Open Graph를 읽는다.
-    implementation("org.jsoup:jsoup:1.21.2")
+    implementation("org.jsoup:jsoup:1.23.2")
+    // 사진 올리기(#21). S3 호환 저장소(개발·운영은 RustFS)에 사진을 넣고 꺼낸다(결정 0034).
+    implementation(platform("software.amazon.awssdk:bom:2.61.0"))
+    implementation("software.amazon.awssdk:s3") {
+        // 동기 클라이언트만 쓴다. 비동기용 Netty는 뺀다.
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+    }
+    implementation("software.amazon.awssdk:apache-client")
     runtimeOnly("org.postgresql:postgresql")
     // 운영 모니터링(결정 0030). Prometheus가 /actuator/prometheus에서 지표를 긁어 간다.
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
@@ -43,6 +50,8 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
+    // 실시간 서버로 가는 알림(LISTEN/NOTIFY)을 테스트에서 받는다(결정 0036).
+    testImplementation("org.postgresql:postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

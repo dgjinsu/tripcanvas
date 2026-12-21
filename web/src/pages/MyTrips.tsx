@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { errorMessage } from "../api/errorMessages";
 import {
   listMyTrips,
@@ -9,8 +9,12 @@ import {
 } from "../api/endpoints";
 import { removeToken, saveToken } from "../auth/tokenStorage";
 import { Loading, Notice, TopBar } from "../components/ui";
-import { formatDateRange } from "../trip/days";
+import { forgetTripOnDevice } from "../offline/forgetTrip";
+import { ListCopyDialog } from "../tripCopy/ListCopyDialog";
+import { splitTrips, todayDate } from "../trip/tripList";
+import { JoinedTrips } from "./JoinedTrips";
 import { NewTripForm } from "./NewTripForm";
+import { TripSections } from "./TripCard";
 
 type TripsState =
   | { status: "loading" }
@@ -31,6 +35,7 @@ export function MyTrips({
   const [formOpen, setFormOpen] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [copying, setCopying] = useState<TripSummary | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -55,13 +60,22 @@ export function MyTrips({
       return;
     }
     // 같은 기기를 다른 사람이 써도 내 여행에 들어가지 못하게 만든 사람의 토큰을 지운다.
+    // 끊겼을 때 보려고 둔 여행 정보와 문서 저장본도 지운다(결정 0077).
     if (trips.status === "ok") {
       for (const trip of trips.trips) {
         removeToken(localStorage, trip.id);
+        void forgetTripOnDevice(trip.id);
       }
     }
     onLoggedOut();
   };
+
+  const today = todayDate();
+  const mine = useMemo(
+    () =>
+      new Set(trips.status === "ok" ? trips.trips.map((trip) => trip.id) : []),
+    [trips],
+  );
 
   const showForm =
     formOpen || (trips.status === "ok" && trips.trips.length === 0);
@@ -98,8 +112,15 @@ export function MyTrips({
           )}
         </div>
 
+        {trips.status === "ok" && trips.trips.length === 0 && (
+          <p className="sub">
+            아직 만든 여행이 없어요. 첫 여행을 만들어 보세요.
+          </p>
+        )}
+
         {showForm && (
           <NewTripForm
+            autoFocus={formOpen}
             canCancel={trips.status === "ok" && trips.trips.length > 0}
             onCancel={() => setFormOpen(false)}
             onCreated={(created) => {
@@ -129,28 +150,36 @@ export function MyTrips({
             </button>
           </Notice>
         )}
-        {trips.status === "ok" && trips.trips.length === 0 && (
-          <p className="sub">
-            아직 만든 여행이 없어요. 첫 여행을 만들어 보세요.
-          </p>
-        )}
         {trips.status === "ok" && trips.trips.length > 0 && (
-          <ul className="trip-list" aria-label="내가 만든 여행">
-            {trips.trips.map((trip) => (
-              <li key={trip.id}>
-                <Link className="trip-item" to={`/trips/${trip.id}`}>
-                  <strong>{trip.title}</strong>
-                  <span className="row sub">
-                    <span>{formatDateRange(trip.startDate, trip.endDate)}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{trip.region}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>장소 {trip.pinCount}곳</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <TripSections
+            trips={splitTrips(trips.trips, today)}
+            today={today}
+            label="내가 만든 여행"
+            card={(trip) => ({
+              pinCount: trip.pinCount,
+              participants: trip.participants,
+            })}
+            action={(trip) => (
+              <button
+                type="button"
+                className="btn link"
+                aria-label={`${trip.title} 복사해서 새 여행`}
+                onClick={() => setCopying(trip)}
+              >
+                복사해서 새 여행
+              </button>
+            )}
+          />
+        )}
+        {copying !== null && (
+          <ListCopyDialog
+            trip={copying}
+            onClose={() => setCopying(null)}
+            onCopied={(created) => void navigate(`/trips/${created.trip.id}`)}
+          />
+        )}
+        {trips.status === "ok" && (
+          <JoinedTrips title="초대받은 여행" exclude={mine} />
         )}
       </main>
     </div>

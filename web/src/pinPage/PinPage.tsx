@@ -10,8 +10,9 @@ import {
 } from "react";
 import type { Awareness } from "y-protocols/awareness";
 import type { Address, Participant, Place } from "../api/endpoints";
-import type { Pin } from "../collab/pins";
+import type { Category, Pin } from "../collab/pins";
 import { pageFragment, pageHasContent } from "../collab/pinPage";
+import { CloseButton } from "../components/ui";
 import type { LatLng } from "../geo/latLng";
 import { setPresenceField } from "../presence/awareness";
 import { createPagePeopleStore } from "../presence/pageEditors";
@@ -19,14 +20,17 @@ import type {
   ConnectionState,
   TripConnection,
 } from "../realtime/tripConnection";
+import { createPhotoFiles, type PhotoFiles } from "../photos/photoFiles";
 import { usePageConnection } from "../realtime/usePageConnection";
 import type { PinLocated } from "../tripMap/pinViews";
 import { undoKeyAction } from "../tripMap/undoKeys";
+import { DATA_PHOTO_BLOCKED } from "./dataPhotos";
 import {
   pageEditorOptions,
   type PageCursorExtension,
 } from "./pageEditorOptions";
 import { kakaoMapLink, phoneHref } from "./pageFacts";
+import { PageTemplatePicker } from "./PageTemplatePicker";
 import "./pinPage.css";
 
 /** 참여자 목록에 내가 아직 없을 때 쓰는 이름표 */
@@ -35,9 +39,10 @@ const UNKNOWN_ME = { nickname: "알 수 없는 사람", color: "#3B424D" };
 /**
  * 핀 페이지(F-06, 시안 W42-PinPage). 핀마다 문서 `page:{여행 id}:{핀 id}`를 열 때만 연결하고, 닫으면 끊는다(결정 0028).
  * 머리의 주소·전화·카카오맵 링크는 그 화면의 메모리 값으로 그때그때 보여 준다. 페이지 문서에 쓰지 않는다(결정 0007).
- * 본문은 BlockNote 기본 블록이다. 사진 올리기는 #21에서 넣는다.
+ * 본문은 BlockNote 기본 블록과 사진 블록이다. 사진은 API를 거쳐 올리고, 토큰으로 받아 보여 준다(결정 0034).
  */
 export function PinPage({
+  tripId,
   documentName,
   token,
   pin,
@@ -50,6 +55,7 @@ export function PinPage({
   onBack,
   onClose,
 }: {
+  tripId: string;
   /** `pageDocumentName(여행 id, 핀 id)`로 지은 이름 */
   documentName: string;
   token: string;
@@ -77,6 +83,13 @@ export function PinPage({
   }
   const editorConnection = shown === connection ? shown : null;
   const awareness = connection?.awareness as unknown as Awareness | null;
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const photos = useMemo(
+    () => createPhotoFiles(tripId, token, setPhotoError),
+    [tripId, token],
+  );
+  // 페이지를 닫으면 사진을 그린 blob 주소를 놓는다. 그 뒤에도 쓸 수 있어서 StrictMode가 다시 붙여도 된다.
+  useEffect(() => () => photos.dispose(), [photos]);
 
   // 여행 문서와 같은 참여자 값을 연결하자마자 싣는다. 편집기가 뜨기 전에도 같이 보는 사람에 나온다(결정 0028).
   useEffect(() => {
@@ -106,9 +119,7 @@ export function PinPage({
           카드로
         </button>
         {awareness && <PagePeople awareness={awareness} meId={me?.id ?? ""} />}
-        <button type="button" className="btn small" onClick={onClose}>
-          닫기
-        </button>
+        <CloseButton onClick={onClose} />
       </div>
       <h2 id={`${id}-title`} className="pin-page-title">
         {label}
@@ -121,11 +132,28 @@ export function PinPage({
         findAddress={findAddress}
       />
       <PageStatus state={state} savedHere={savedHere} />
+      {photoError && (
+        <p className="pin-page-status" role="alert">
+          {photoError}{" "}
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => setPhotoError(null)}
+          >
+            닫기
+          </button>
+        </p>
+      )}
       {editorConnection ? (
         <PageEditor
           key={documentName}
           connection={editorConnection}
           editable={canEdit && !state.readOnly}
+          synced={state.status === "synced"}
+          category={pin.category}
+          canUpload={canEdit}
+          photos={photos}
+          onPhotoError={setPhotoError}
           me={me}
         />
       ) : (
@@ -195,10 +223,23 @@ function PagePeople({
 function PageEditor({
   connection,
   editable,
+  synced,
+  category,
+  canUpload,
+  photos,
+  onPhotoError,
   me,
 }: {
   connection: TripConnection;
   editable: boolean;
+  /** 서버와 맞췄다. 맞추기 전에는 남이 쓴 글이 있는지 몰라서 틀 고르기를 보이지 않는다 */
+  synced: boolean;
+  category: Category;
+  /** 보기 권한이면 false다. 사진 패널에 올리기 탭을 두지 않는다 */
+  canUpload: boolean;
+  photos: PhotoFiles;
+  /** 사진을 넣지 못했을 때의 글을 보여 준다. 렌더마다 같은 함수여야 한다 */
+  onPhotoError: (message: string) => void;
   me: Participant | null;
 }) {
   // Hocuspocus 공급자의 접속 상태는 y-protocols의 Awareness다. 연결 객체는 쓰는 것만 적은 인터페이스로 들고 있다.
@@ -210,8 +251,13 @@ function PageEditor({
       pageFragment(connection.doc),
       { name: who.nickname, color: who.color },
       awareness,
+      {
+        resolveFileUrl: photos.resolveFileUrl,
+        onDataPhotoBlocked: () => onPhotoError(DATA_PHOTO_BLOCKED),
+        ...(canUpload ? { uploadFile: photos.uploadFile } : {}),
+      },
     ),
-    [connection],
+    [connection, photos, canUpload, onPhotoError],
   );
 
   // 편집기를 띄운 뒤에 참여자 목록이 오면 커서 이름표를 고친다.
@@ -224,6 +270,13 @@ function PageEditor({
   return (
     <div className="pin-page-editor">
       <BlockNoteView editor={editor} editable={editable} theme="light" />
+      {editable && synced && (
+        <PageTemplatePicker
+          editor={editor}
+          doc={connection.doc}
+          category={category}
+        />
+      )}
     </div>
   );
 }
@@ -280,7 +333,8 @@ function PageFacts({
         ? "찾는 중이에요"
         : "위치를 찾지 못함";
   } else if (!position) {
-    addressText = "위치를 찾지 못함";
+    addressText =
+      pin.slot?.choice === null ? "아직 정하지 않았어요" : "위치를 찾지 못함";
   } else if (address?.key !== key) {
     addressText = "찾는 중이에요";
   } else {

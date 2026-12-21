@@ -6,10 +6,13 @@ import { createCategoryIcon, type PinCategory } from "./pinIcons";
  * candidate: 후보. 흰 동그라미, 회색 테두리, 카테고리 아이콘.
  * stop: 확정해 동선에 들어간 핀. Day 색으로 채운 동그라미에 순서 번호.
  * confirmed: Day가 없는 확정 핀. `#3B424D`로 채운 동그라미에 흰 체크(결정 0021).
- * lodging: 숙소 후보. 흰 알약에 검은 테두리. 탈락이면 `rejected`로 흐리게 하고 이름에 줄을 긋는다.
- * stay: 확정한 숙소. 검은 알약에 집 아이콘과 이름.
+ * lodging: 숙소 후보. 흰 동그라미에 검은 테두리와 집 아이콘. 탈락이면 `rejected`로 흐리게 하고 이름에 줄을 긋는다.
+ * stay: 확정한 숙소. 검은 동그라미에 흰 집 아이콘.
  * preview: 검색 미리보기(아직 넣지 않음). 파란 점선 동그라미.
  * center: 동선 중심 점(F-13). 문서의 핀이 아니고 누를 수 없다.
+ *
+ * 이름표는 늘 그려 두고 CSS로 감춘다. 마우스를 올리거나, 초점이 오거나, 카드를 열었을 때만 보인다(결정 0071).
+ * 왼쪽 목록에서 그 줄에 마우스를 올려도 보인다. 그 클래스(`map-pin--linked`)는 핀 층이 붙인다(결정 0073).
  */
 export type PinKind =
   | "candidate"
@@ -29,8 +32,8 @@ export interface PinView {
   kind: PinKind;
   /** 남이 끄는 중이라 흐리게 그린다 */
   ghost?: boolean;
-  /** 고르지 않은 Day의 동선 핀이라 흐리게 그린다(design-rules.md의 '핀') */
-  dimmed?: boolean;
+  /** 내가 카드를 열어 둔 핀이라 이름표를 보여 준다 */
+  open?: boolean;
   /** 탈락한 숙소 후보(F-13). 흐리게 하고 이름에 줄을 긋는다 */
   rejected?: boolean;
   /** 고른 사람의 색. 이 색으로 테두리를 두른다 */
@@ -40,6 +43,8 @@ export interface PinView {
   /** stop일 때 Day 색과 그 Day 안의 순서 번호(1부터) */
   dayColor?: string;
   number?: number;
+  /** 화면에서 가까운 핀과 숫자 동그라미 하나로 묶어도 된다(결정 0074). 모양에는 쓰지 않는다 */
+  clusterable?: boolean;
 }
 
 export function samePinView(a: PinView, b: PinView): boolean {
@@ -50,12 +55,13 @@ export function samePinView(a: PinView, b: PinView): boolean {
     a.label === b.label &&
     a.kind === b.kind &&
     (a.ghost ?? false) === (b.ghost ?? false) &&
-    (a.dimmed ?? false) === (b.dimmed ?? false) &&
+    (a.open ?? false) === (b.open ?? false) &&
     (a.rejected ?? false) === (b.rejected ?? false) &&
     (a.selectedColor ?? "") === (b.selectedColor ?? "") &&
     (a.draggable ?? false) === (b.draggable ?? false) &&
     (a.dayColor ?? "") === (b.dayColor ?? "") &&
-    (a.number ?? 0) === (b.number ?? 0)
+    (a.number ?? 0) === (b.number ?? 0) &&
+    (a.clusterable ?? false) === (b.clusterable ?? false)
   );
 }
 
@@ -99,8 +105,8 @@ export function renderPin(element: HTMLElement, pin: PinView): void {
   if (pin.ghost) {
     classes.push("map-pin--ghost");
   }
-  if (pin.dimmed) {
-    classes.push("map-pin--dimmed");
+  if (pin.open) {
+    classes.push("map-pin--open");
   }
   if (pin.rejected) {
     classes.push("map-pin--rejected");
@@ -125,8 +131,8 @@ export function renderPin(element: HTMLElement, pin: PinView): void {
     element.style.removeProperty("--pin-day");
   }
 
-  // 동선 중심 점은 누를 수 없는 표시라서 키보드와 화면 낭독기가 건너뛴다.
-  if (pin.kind === "center") {
+  // 동선 중심 점과 검색 미리보기는 누를 수 없는 표시라서 키보드와 화면 낭독기가 건너뛴다. 이름은 목록에 있다.
+  if (pin.kind === "center" || pin.kind === "preview") {
     element.tabIndex = -1;
     element.setAttribute("aria-hidden", "true");
   } else {
@@ -138,15 +144,6 @@ export function renderPin(element: HTMLElement, pin: PinView): void {
     const label = span("map-pin-label");
     label.textContent = pin.label;
     element.replaceChildren(span("map-pin-center"), label);
-    return;
-  }
-
-  if (pin.kind === "lodging" || pin.kind === "stay") {
-    const pill = span("map-pin-pill");
-    const text = span("map-pin-pill-text");
-    text.textContent = pin.label;
-    pill.append(createCategoryIcon("lodging"), text);
-    element.replaceChildren(pill, span("map-pin-tail"));
     return;
   }
 

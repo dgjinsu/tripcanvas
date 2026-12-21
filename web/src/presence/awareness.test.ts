@@ -6,7 +6,10 @@ import {
   leave,
 } from "../test/awarenessPair";
 import {
+  announceTripRevision,
   groupPeople,
+  hasNewTripRevision,
+  remoteTripRevisions,
   listDevices,
   otherDevices,
   parseCursor,
@@ -14,7 +17,8 @@ import {
   parseParticipant,
   parsePresence,
   parseSelection,
-  parseViewport,
+  parseFollowing,
+  parseView,
   remoteCursors,
   remoteDrags,
   remoteSelections,
@@ -40,13 +44,6 @@ const me: PresenceParticipant = {
   color: "#2563EB",
 };
 
-const corners = [
-  { lat: 38, lng: 126 },
-  { lat: 38, lng: 127 },
-  { lat: 37, lng: 127 },
-  { lat: 37, lng: 126 },
-];
-
 describe("접속 상태 읽기", () => {
   it("참여자는 id, 닉네임, #RRGGBB 색을 받는다", () => {
     expect(parseParticipant({ ...minji, extra: 1 })).toEqual(minji);
@@ -57,6 +54,9 @@ describe("접속 상태 읽기", () => {
     expect(
       parseParticipant({ ...minji, color: "url(https://x.example/a)" }),
     ).toBeNull();
+    expect(
+      parseParticipant({ ...minji, nickname: "가".repeat(5000) })?.nickname,
+    ).toBe("가".repeat(30));
     expect(parseParticipant(null)).toBeNull();
     expect(parseParticipant([minji])).toBeNull();
   });
@@ -78,13 +78,30 @@ describe("접속 상태 읽기", () => {
     expect(parseCursor({ x: 100, y: 200, t: 1 })).toBeNull();
   });
 
-  it("보는 영역은 위도·경도 네 개다", () => {
-    expect(parseViewport(corners)).toEqual(corners);
-    expect(parseViewport(corners.slice(0, 3))).toBeNull();
-    expect(
-      parseViewport([...corners.slice(0, 3), { lat: 100, lng: 0 }]),
-    ).toBeNull();
-    expect(parseViewport({ 0: corners[0], length: 4 })).toBeNull();
+  it("보는 지도는 가운데, 핀, 모두 맞추기 셋 중 하나다", () => {
+    const free = { kind: "free", lat: 37.5, lng: 127, level: 5 };
+    const pin = { kind: "pin", pinId: "pin-1", level: 4 };
+    // 모르는 필드는 버린다. 이어서 따라가는 사람에게 다시 나가기 때문이다.
+    expect(parseView({ ...free, extra: 1 })).toEqual(free);
+    expect(parseView({ ...pin, lat: 37.5, lng: 127 })).toEqual(pin);
+    expect(parseView({ kind: "fit", lat: 37.5 })).toEqual({ kind: "fit" });
+
+    expect(parseView(null)).toBeNull();
+    expect(parseView({ kind: "box" })).toBeNull();
+    expect(parseView({ ...free, lat: 91 })).toBeNull();
+    expect(parseView({ ...pin, pinId: "" })).toBeNull();
+    for (const level of [0, 15, 3.5, "5", Number.NaN, undefined]) {
+      expect(parseView({ ...free, level })).toBeNull();
+      expect(parseView({ ...pin, level })).toBeNull();
+    }
+  });
+
+  it("따라가는 기기는 clientId 숫자다", () => {
+    expect(parseFollowing(0)).toBe(0);
+    expect(parseFollowing(4294967295)).toBe(4294967295);
+    for (const value of [null, undefined, "3", -1, 1.5, Number.NaN]) {
+      expect(parseFollowing(value)).toBeNull();
+    }
   });
 
   it("선택은 핀 id 또는 null이다", () => {
@@ -110,24 +127,31 @@ describe("접속 상태 읽기", () => {
       parsePresence({
         participant: minji,
         cursor: { lat: "x" },
-        viewport: corners,
+        view: { kind: "fit" },
+        following: "7",
         selection: 7,
         drag: { pinId: "pin-1", lat: 37, lng: 127 },
+        chat: "여기 어때?",
       }),
     ).toEqual({
       participant: minji,
       cursor: null,
-      viewport: corners,
+      view: { kind: "fit" },
+      following: null,
       selection: null,
       drag: { pinId: "pin-1", lat: 37, lng: 127 },
+      chat: "여기 어때?",
     });
     expect(parsePresence(undefined)).toEqual({
       participant: null,
       cursor: null,
-      viewport: null,
+      view: null,
+      following: null,
       selection: null,
       drag: null,
+      chat: null,
     });
+    expect(parsePresence({ chat: { text: "x" } }).chat).toBeNull();
   });
 });
 
@@ -174,6 +198,7 @@ describe("기기와 사람", () => {
         color: "#DB2777",
         position: { lat: 37.5, lng: 127 },
         t: 5,
+        chat: null,
       },
     ]);
   });
@@ -308,5 +333,50 @@ describe("기기 두 대로 주고받기", () => {
     a.setLocalState(null);
     setPresenceFields(a, { cursor: null });
     expect(a.getLocalState()).toBeNull();
+  });
+});
+
+describe("여행 정보 고침 알림", () => {
+  let group: Awareness[] = [];
+  afterEach(() => {
+    destroyAwareness(...group);
+    group = [];
+  });
+
+  it("다른 기기가 고쳤다고 알리면 새 값으로 본다", () => {
+    group = createAwarenessGroup(2);
+    const [a, b] = group as [Awareness, Awareness];
+    let seen = remoteTripRevisions(b.getStates(), b.clientID);
+    expect(seen.size).toBe(0);
+
+    announceTripRevision(a, 1000);
+    const current = remoteTripRevisions(b.getStates(), b.clientID);
+    expect(current).toEqual(new Map([[a.clientID, 1000]]));
+    expect(hasNewTripRevision(seen, current)).toBe(true);
+    seen = current;
+
+    // 내 값과 같은 값을 다시 보면 새것이 아니다.
+    expect(
+      hasNewTripRevision(seen, remoteTripRevisions(b.getStates(), b.clientID)),
+    ).toBe(false);
+    // 내가 알린 값은 보지 않는다.
+    announceTripRevision(b, 2000);
+    expect(remoteTripRevisions(b.getStates(), b.clientID)).toEqual(seen);
+  });
+
+  it("같은 값을 가진 기기가 나갔다 다시 들어오면 새것으로 본다", () => {
+    const seen = new Map([[1, 1000]]);
+    expect(hasNewTripRevision(seen, new Map())).toBe(false);
+    expect(hasNewTripRevision(new Map(), new Map([[1, 1000]]))).toBe(true);
+  });
+
+  it("숫자가 아닌 값은 읽지 않는다", () => {
+    const states = new Map<number, unknown>([
+      [1, { tripRevision: "x" }],
+      [2, { tripRevision: Infinity }],
+      [3, { tripRevision: 5 }],
+      [4, null],
+    ]);
+    expect(remoteTripRevisions(states, 9)).toEqual(new Map([[3, 5]]));
   });
 });

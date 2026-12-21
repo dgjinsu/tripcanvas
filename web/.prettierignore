@@ -2,3 +2,6 @@ dist
 coverage
 package-lock.json
 *.md
+playwright-report
+test-results
+perf/results

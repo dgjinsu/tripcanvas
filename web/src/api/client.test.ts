@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeFetch, problem } from "../test/helpers";
-import { ApiError, apiRequest, buildHeaders, readCookie } from "./client";
+import {
+  ApiError,
+  apiRequest,
+  buildHeaders,
+  readCookie,
+  readRetryAfter,
+} from "./client";
 import { errorMessage } from "./errorMessages";
 
 afterEach(() => {
@@ -87,6 +93,34 @@ describe("errorMessage", () => {
   const e = (status: number, code: string | null) =>
     new ApiError(status, code, null);
 
+  it("사진 오류를 나눠 안내한다(결정 0034)", () => {
+    expect(errorMessage(e(413, "PHOTO_TOO_LARGE"), "photo")).toBe(
+      "사진이 너무 커요. 한 장에 5MB까지 올릴 수 있어요.",
+    );
+    expect(errorMessage(e(415, "UNSUPPORTED_PHOTO"), "photo")).toBe(
+      "JPEG, PNG, WebP 사진만 올릴 수 있어요.",
+    );
+    expect(errorMessage(e(409, "PHOTO_QUOTA_EXCEEDED"), "photo")).toBe(
+      "이 여행의 사진 용량을 다 썼어요. 더 올릴 수 없어요.",
+    );
+    expect(errorMessage(e(409, "PHOTO_STORAGE_FULL"), "photo")).toBe(
+      "서버의 사진 자리가 다 찼어요. 지금은 사진을 더 올릴 수 없어요.",
+    );
+    expect(errorMessage(e(403, "FORBIDDEN"), "photo")).toBe(
+      "보기 권한으로는 사진을 올릴 수 없어요.",
+    );
+    // 502지만 API 서버는 살아 있다.
+    expect(errorMessage(e(502, "STORAGE_UNAVAILABLE"), "photo")).toBe(
+      "지금은 사진을 다룰 수 없어요. 잠시 뒤 다시 시도해 주세요.",
+    );
+  });
+
+  it("가질 수 있는 여행 수를 다 채우면 지우라고 안내한다(결정 0053)", () => {
+    expect(errorMessage(e(409, "TRIP_LIMIT_EXCEEDED"), "createTrip")).toBe(
+      "가질 수 있는 여행 수를 다 채웠어요. 쓰지 않는 여행을 지우면 다시 만들 수 있어요.",
+    );
+  });
+
   it("초대 오류를 나눠 안내한다", () => {
     expect(errorMessage(e(404, "NOT_FOUND"), "invite")).toBe(
       "없는 초대 링크예요. 링크를 다시 확인해 주세요.",
@@ -112,6 +146,13 @@ describe("errorMessage", () => {
     expect(errorMessage(e(502, "KAKAO_UNAVAILABLE"), "trip")).toBe(
       "지금은 장소를 찾을 수 없어요. 잠시 뒤 다시 시도해 주세요.",
     );
+  });
+
+  it("호출 제한에 걸리면(429) 어디서든 기다리라고 한다(결정 0045)", () => {
+    const wait = "요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.";
+    for (const context of ["general", "invite", "join", "photo"] as const) {
+      expect(errorMessage(e(429, "TOO_MANY_REQUESTS"), context)).toBe(wait);
+    }
   });
 
   it("입장에서 403은 만든 사람에게 카카오 로그인을 안내한다", () => {
@@ -140,5 +181,32 @@ describe("errorMessage", () => {
     expect(errorMessage(e(418, "TEAPOT"))).toBe(
       "문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.",
     );
+  });
+});
+
+describe("Retry-After", () => {
+  const now = Date.parse("2026-12-16T00:00:00Z");
+  it.each([
+    ["12", 12],
+    [" 0 ", 0],
+    ["Wed, 16 Dec 2026 00:00:30 GMT", 30],
+    ["Tue, 15 Dec 2026 00:00:00 GMT", 0],
+    ["곧", null],
+    ["", null],
+    [null, null],
+  ])("%s를 %s초로 읽는다", (value, seconds) => {
+    expect(readRetryAfter(value, now)).toBe(seconds);
+  });
+
+  it("실패 응답의 값을 오류에 담는다", async () => {
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        new Response("{}", { status: 429, headers: { "Retry-After": "7" } }),
+      ),
+    );
+    await expect(apiRequest("GET", "/api/x")).rejects.toMatchObject({
+      status: 429,
+      retryAfter: 7,
+    });
   });
 });

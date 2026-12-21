@@ -2,6 +2,7 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
+import { serviceWorker } from "./vite.serviceWorker.ts";
 
 // 환경 변수는 저장소 루트의 .env 하나로 모은다. 브라우저에는 VITE_로 시작하는 값만 들어간다.
 const envDir = fileURLToPath(new URL("..", import.meta.url));
@@ -16,7 +17,8 @@ export default defineConfig(({ mode }) => {
   const api = { target: "http://localhost:8080", changeOrigin: false };
 
   return {
-    plugins: [react()],
+    // 빌드할 때만 서비스 워커(dist/sw.js)를 만든다(결정 0077). 개발 서버에는 없다.
+    plugins: [react(), serviceWorker()],
     envDir,
     server: {
       proxy: {
@@ -30,6 +32,8 @@ export default defineConfig(({ mode }) => {
     test: {
       // 순수 함수 테스트는 DOM 없이 돈다. 화면 테스트는 파일 첫 줄에 `// @vitest-environment jsdom`을 쓴다.
       environment: "node",
+      // e2e/의 브라우저 테스트는 Playwright가 돌린다(`npm run e2e`).
+      include: ["src/**/*.test.{ts,tsx}"],
     },
   };
 });

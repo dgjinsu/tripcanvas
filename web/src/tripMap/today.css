@@ -1,0 +1,227 @@
+/* 오늘 모드(결정 0049). 휴대폰 시트에만 그린다. 시안은 화면 시안 M13-Today다(docs/mockups/README.md). */
+
+.today-switch {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--field);
+}
+
+.today-switch button {
+  flex: 1;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-sub);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.today-switch button[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
+}
+
+.today-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.today-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+
+.today-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.today-next {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--warn-bg);
+}
+
+.today-place {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.today-place .btn,
+.today-links .btn,
+.today-actions .btn {
+  height: 44px;
+}
+
+.today-place-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.today-place-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.today-place-text strong {
+  font-size: 17px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.today-note {
+  color: var(--warn-text);
+  font-size: 12px;
+}
+
+/* 다음 장소의 시각. 카드에서 가장 크다 */
+.today-next-time {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding-right: 10px;
+  border-right: 1px solid rgba(154, 52, 18, 0.25);
+}
+
+.today-next-time b {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  line-height: 28px;
+}
+
+.today-next-time .today-time-note {
+  color: var(--warn-text);
+}
+
+.today-links,
+.today-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.today-links .btn,
+.today-actions .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.today-links .today-kakao {
+  flex-grow: 1.5;
+  border-color: var(--text);
+  background: var(--text);
+  color: #fff;
+}
+
+.today-empty {
+  margin: 0;
+  color: var(--text-sub);
+}
+
+.today-list {
+  gap: 0;
+}
+
+.today-list li[aria-current="step"] strong {
+  font-weight: 700;
+}
+
+/* 시각 칸. 폭을 고정해 숫자가 세로로 맞는다 */
+.today-time-note {
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 14px;
+}
+
+.today-list .pin-row-main {
+  padding: 6px 0;
+}
+
+/* 번호를 잇는 선의 자리(tripMap.css의 --route-axis). 번호 반 13. 시각 칸이 있으면 48 + 8을 더한다 */
+.today-list {
+  --route-axis: 13px;
+}
+
+.today-timed {
+  --route-axis: 69px;
+}
+
+.today-done strong {
+  color: var(--text-faint);
+  font-weight: 400;
+  text-decoration: line-through;
+}
+
+.today-done .pin-row-icon.pin-row-number {
+  background: var(--text-faint);
+}
+
+/* 다녀온 표시. 누르는 자리는 44px이고 동그라미만 보인다 */
+.today-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.today-check span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid #8b95a1;
+  border-radius: 999px;
+}
+
+.today-check[aria-pressed="true"] span {
+  border-color: var(--ok-text);
+  background: var(--ok-text);
+  color: #fff;
+}
+
+/*
+ * 오늘 모드에서는 시트를 펼쳐도 여행 정보와 "연결됐어요"를 숨긴다. 제목과 기간은 지도 위 머리줄에 있다.
+ * 손잡이 바로 뒤가 여행 정보다(tripMap.css의 접은 시트와 같은 규칙). 전체 일정으로 바꾸면 보인다.
+ */
+.trip-card:has(> .today-panel) > .sheet-handle + *,
+.trip-card:has(> .today-panel) .connection:has(.chip.ok) {
+  display: none;
+}

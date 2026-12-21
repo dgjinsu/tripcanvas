@@ -1,0 +1,165 @@
+/* 전체 일정(결정 0070). 모든 Day를 한 줄로 이어 본다 */
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.overview-day {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: 10px;
+}
+
+.overview-day.drop-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+}
+
+.overview-head {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.overview-head button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--day-color) 10%, #fff);
+  color: var(--text-sub);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.overview-head button:hover {
+  background: color-mix(in srgb, var(--day-color) 16%, #fff);
+}
+
+.overview-head strong {
+  color: color-mix(in srgb, var(--day-color) 85%, #000);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.overview-sum {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 떠 있는 좁은 카드에서도 한 줄에 선다 */
+.overview-head button > * {
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) and (max-width: 1099px) {
+  .overview-head button {
+    gap: 6px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .overview-head strong {
+    font-size: 14px;
+  }
+}
+
+.overview .slot-add {
+  margin: 0;
+}
+
+/* 줄. 시각 → 번호 → 이름 → 거리 차례로 세로줄을 맞춘다 */
+.route-compact .stop-time {
+  width: 50px;
+}
+
+.route-compact .stop-time-text {
+  font-size: 14px;
+}
+
+.route-compact .stop-time-text.fixed {
+  font-size: 16px;
+}
+
+.route-compact .pin-row-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.route-compact .pin-row-text {
+  flex: 1;
+}
+
+.route-compact .pin-row-text strong {
+  font-size: 15px;
+}
+
+.route-compact .pin-row-text .faint {
+  font-size: 12px;
+}
+
+.route-note {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.route-leg {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 숙소는 순서를 바꾸지 않는 줄이라 낮게 둔다 */
+.route-compact .route-lodging,
+.route-compact.route-sortable .route-lodging {
+  padding-left: 0;
+}
+
+.route-compact .route-lodging strong {
+  font-size: 14px;
+}
+
+/* 손잡이는 카드 왼쪽 여백에 겹쳐 둔다. 줄에 올리거나 초점이 오면 보인다 */
+.route-compact .route-row {
+  position: relative;
+}
+
+.route-compact .route-grip {
+  position: absolute;
+  top: 50%;
+  left: -15px;
+  width: 16px;
+  opacity: 0;
+  transform: translateY(-50%);
+}
+
+.route-compact .route-row:hover .route-grip,
+.route-compact .route-row:focus-within .route-grip,
+.route-compact .route-grip.dragging {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .route-compact .route-grip {
+    opacity: 1;
+  }
+}
+
+/* 휴대폰에서는 누르는 자리가 44px 이상이다(design-rules.md) */
+@media (max-width: 767px) {
+  .overview-head button {
+    min-height: 44px;
+  }
+}
