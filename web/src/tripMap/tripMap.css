@@ -1589,18 +1589,24 @@
   .trip-screen[data-layer="card"] :is(.trip-card, .mobile-add, .trip-toolbar),
   .trip-screen[data-layer="screen"]
     :is(.trip-card, .mobile-add, .trip-toolbar, .mobile-topbar),
-  .trip-screen[data-layer="placing"] :is(.trip-card, .mobile-add, .trip-panel) {
+  .trip-screen:is([data-layer="placing"], [data-layer="peek"])
+    :is(.trip-card, .mobile-add, .trip-panel) {
     display: none;
   }
 
-  /* 붙여 넣은 장소의 자리를 찍는 동안: 안내 띠와 취소만 보인다 */
-  .trip-screen[data-layer="placing"] .trip-toolbar {
+  /*
+   * 붙여 넣은 장소의 자리를 찍는 동안: 안내 띠와 취소만 보인다.
+   * 붙여넣기의 `지도`로 자리를 보는 동안: 붙여넣기로 돌아가기만 보인다
+   */
+  .trip-screen:is([data-layer="placing"], [data-layer="peek"]) .trip-toolbar {
     right: 12px;
     bottom: calc(24px + env(safe-area-inset-bottom));
     justify-content: flex-end;
   }
 
-  .trip-screen[data-layer="placing"] .trip-toolbar > :not(:last-child) {
+  .trip-screen:is([data-layer="placing"], [data-layer="peek"])
+    .trip-toolbar
+    > :not(:last-child) {
     display: none;
   }
 }

@@ -95,7 +95,7 @@ export function sheetFitPadding(
   };
 }
 
-/** 자리를 찍는 동안 남는 `취소`가 차지하는 높이(아래 여백 24 + 높이 44) */
+/** 자리를 찍거나 붙여넣기의 자리를 보는 동안 남는 단추가 차지하는 높이(아래 여백 24 + 높이 44) */
 const PLACING_BAR = 68;
 /** 핀 카드와 참여자 카드의 가장 큰 높이. tripMap.css의 60dvh와 같다 */
 const CARD_MAX_RATIO = 0.6;
@@ -118,7 +118,7 @@ function coveredBottom(
   if (layer === "card") {
     return viewportHeight * CARD_MAX_RATIO;
   }
-  return layer === "placing"
+  return layer === "placing" || layer === "peek"
     ? PLACING_BAR
     : sheetHeights(viewportHeight, statusBottom)[sheet] + ABOVE_SHEET;
 }
@@ -162,6 +162,7 @@ export function mobilePinPadding(
   const toolbar =
     layer !== "card" &&
     layer !== "placing" &&
+    layer !== "peek" &&
     viewportHeight - top - bottom < PIN_ROOM
       ? ABOVE_SHEET
       : 0;
@@ -218,8 +219,9 @@ export function snapSheet(
  * - `card`: 지도와 아래 핀 카드·참여자 카드. 시트는 숨긴다
  * - `screen`: 검색, 붙여넣기, 숙소 비교, 준비물, 가계부, 핀 페이지, 여행 설정을 화면 가득 연다
  * - `placing`: 붙여 넣은 장소의 자리를 찍는 동안. 지도만 보인다
+ * - `peek`: 붙여넣기의 `지도`로 그 자리를 보는 동안. 지도와 `붙여넣기로 돌아가기`만 보인다
  */
-export type MobileLayer = "sheet" | "card" | "screen" | "placing";
+export type MobileLayer = "sheet" | "card" | "screen" | "placing" | "peek";
 
 export type PanelType =
   | "pin"
@@ -240,13 +242,19 @@ export function mobileLayer({
   panel,
   searchOpen,
   pastePlacing,
+  pastePeek = false,
 }: {
   panel: PanelType | null;
   searchOpen: boolean;
   pastePlacing: boolean;
+  /** 붙여넣기 줄의 `지도`를 눌러 패널을 가리고 지도를 보는 중이다 */
+  pastePeek?: boolean;
 }): MobileLayer {
   if (panel === "paste" && pastePlacing) {
     return "placing";
+  }
+  if (panel === "paste" && pastePeek) {
+    return "peek";
   }
   if (panel === "pin" || panel === "people") {
     return "card";

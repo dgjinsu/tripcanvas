@@ -62,6 +62,7 @@ export function PastePanel({
   onAdd,
   onStartPlacing,
   onFocusPlace,
+  onViewPlace,
   onShowPin,
   onClose,
   category = "other",
@@ -83,7 +84,10 @@ export function PastePanel({
   onAdd: () => void;
   /** 이 줄의 자리를 지도에서 찍기 시작한다. null이면 그만둔다 */
   onStartPlacing: (key: string | null) => void;
+  /** 여럿 가운데 하나를 골랐다. 지도를 그 장소로 옮긴다 */
   onFocusPlace: (place: Place) => void;
+  /** 줄의 `지도`를 눌렀다. 휴대폰은 패널을 가리고 그 자리를 보여 준다 */
+  onViewPlace: (place: Place) => void;
   onShowPin: (pinId: string) => void;
   onClose: () => void;
 }) {
@@ -117,6 +121,7 @@ export function PastePanel({
           onAdd={onAdd}
           onStartPlacing={onStartPlacing}
           onFocusPlace={onFocusPlace}
+          onViewPlace={onViewPlace}
           onShowPin={onShowPin}
         />
       ) : (
@@ -230,6 +235,7 @@ function ReviewStep({
   onAdd,
   onStartPlacing,
   onFocusPlace,
+  onViewPlace,
   onShowPin,
 }: {
   state: PasteState;
@@ -240,6 +246,7 @@ function ReviewStep({
   onAdd: () => void;
   onStartPlacing: (key: string | null) => void;
   onFocusPlace: (place: Place) => void;
+  onViewPlace: (place: Place) => void;
   onShowPin: (pinId: string) => void;
 }) {
   const addable = state.rows.filter(
@@ -270,6 +277,7 @@ function ReviewStep({
             }
             onStartPlacing={onStartPlacing}
             onFocusPlace={onFocusPlace}
+            onViewPlace={onViewPlace}
             onShowPin={onShowPin}
           />
         ))}
@@ -300,6 +308,7 @@ function PasteRowCard({
   pinnedId,
   onStartPlacing,
   onFocusPlace,
+  onViewPlace,
   onShowPin,
 }: {
   row: PasteRow;
@@ -311,6 +320,7 @@ function PasteRowCard({
   pinnedId: string | null;
   onStartPlacing: (key: string | null) => void;
   onFocusPlace: (place: Place) => void;
+  onViewPlace: (place: Place) => void;
   onShowPin: (pinId: string) => void;
 }) {
   const id = useId();
@@ -395,6 +405,7 @@ function PasteRowCard({
             row={row}
             review={review}
             onFocusPlace={onFocusPlace}
+            onViewPlace={onViewPlace}
           />
           <QueryField row={row} review={review} />
           <div className="row paste-actions">
@@ -450,10 +461,12 @@ function RowFindStatus({
   row,
   review,
   onFocusPlace,
+  onViewPlace,
 }: {
   row: PasteRow;
   review: PasteReview;
   onFocusPlace: (place: Place) => void;
+  onViewPlace: (place: Place) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
   const { candidate, find } = row;
@@ -541,7 +554,7 @@ function RowFindStatus({
                   type="button"
                   className="btn link small"
                   aria-label={`${place.name ?? "이름 없는 장소"} 지도에서 보기`}
-                  onClick={() => onFocusPlace(place)}
+                  onClick={() => onViewPlace(place)}
                 >
                   지도
                 </button>

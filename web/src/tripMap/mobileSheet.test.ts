@@ -85,6 +85,34 @@ describe("휴대폰에서 지도 위에 뜨는 것", () => {
     ).toBe("placing");
   });
 
+  it("붙여넣기의 지도로 자리를 보는 동안은 패널을 가리고 지도만 보인다", () => {
+    expect(
+      mobileLayer({
+        panel: "paste",
+        searchOpen: false,
+        pastePlacing: false,
+        pastePeek: true,
+      }),
+    ).toBe("peek");
+    // 찍기가 먼저다. 다른 패널로 바뀌면 보는 중이 아니다.
+    expect(
+      mobileLayer({
+        panel: "paste",
+        searchOpen: false,
+        pastePlacing: true,
+        pastePeek: true,
+      }),
+    ).toBe("placing");
+    expect(
+      mobileLayer({
+        panel: "pin",
+        searchOpen: false,
+        pastePlacing: false,
+        pastePeek: true,
+      }),
+    ).toBe("card");
+  });
+
   it("검색을 연 채 핀을 고르면 카드가 위다", () => {
     expect(
       mobileLayer({ panel: "pin", searchOpen: true, pastePlacing: false }),
@@ -165,6 +193,7 @@ describe("화면 밖 커서를 붙일 가장자리", () => {
   it("핀 카드가 떠 있으면 가장 큰 카드 위에, 자리를 찍는 동안에는 취소 위에 둔다", () => {
     expect(mobileEdgeInsets("card", "collapsed", 800)?.bottom).toBe(498);
     expect(mobileEdgeInsets("placing", "expanded", 800)?.bottom).toBe(86);
+    expect(mobileEdgeInsets("peek", "expanded", 800)?.bottom).toBe(86);
   });
 
   it("상태 띠가 있으면 그 아래에 둔다", () => {
@@ -193,6 +222,15 @@ describe("핀으로 옮길 때 비울 자리", () => {
     expect(mobilePinPadding("sheet", "expanded", 844, 128)).toMatchObject({
       top: 136,
       bottom: 632,
+    });
+  });
+
+  it("붙여넣기의 자리를 보는 동안은 돌아가기 단추만 비운다", () => {
+    expect(mobilePinPadding("peek", "expanded", 640, 128)).toEqual({
+      top: 136,
+      right: 0,
+      bottom: 68,
+      left: 0,
     });
   });
 

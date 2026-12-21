@@ -23,6 +23,7 @@ import type {
 } from "../realtime/tripConnection";
 import { createAwarenessGroup, destroyAwareness } from "../test/awarenessPair";
 import { fakeMapLoader } from "../test/fakeMapView";
+import { SEOUL_POSITION, seoulJpeg } from "../test/exifJpeg";
 import { fakeFetch, type FakeReply } from "../test/helpers";
 import { MOBILE_QUERY } from "./mobileSheet";
 import { TripMapScreen } from "./TripMapScreen";
@@ -519,6 +520,119 @@ describe("휴대폰 화면 (F-10)", () => {
     await userEvent.keyboard("{Escape}");
     expect(layer()).toBe("sheet");
     expect(document.activeElement).toBe(add);
+  });
+
+  it("붙여넣기 줄의 지도를 누르면 패널을 가리고 그 자리를 보여 주고, 돌아가면 그 줄이 그대로다", async () => {
+    const other = {
+      ...market,
+      placeId: "k-other",
+      name: "다른 시장",
+      lat: 35.2,
+    };
+    const name = (text: string) => ({
+      kind: "NAME",
+      line: `- ${text}`,
+      name: text,
+      url: null,
+      kakaoPlaceId: null,
+      status: null,
+      title: null,
+      description: null,
+      imageUrl: null,
+    });
+    const { map } = setup({
+      routes: {
+        "POST /api/trips/t-1/candidates/preview": {
+          status: 200,
+          body: { candidates: [name("sijang")] },
+        },
+        [searchUrl("sijang")]: {
+          status: 200,
+          body: { places: [market, other], isEnd: true },
+        },
+      },
+    });
+    const view = await map();
+    await userEvent.click(
+      within(screen.getByRole("toolbar", { name: "편집" })).getByRole(
+        "button",
+        { name: "붙여넣기" },
+      ),
+    );
+    const panel = screen.getByRole("region", { name: "후보 모으기" });
+    await userEvent.type(
+      within(panel).getByLabelText(/한 줄에 하나씩/),
+      "- sijang",
+    );
+    await userEvent.click(
+      within(panel).getByRole("button", { name: "확인하기" }),
+    );
+    expect(await within(panel).findByText(/2곳이 나왔어요/)).toBeTruthy();
+
+    // 고르기만 하면 패널을 가리지 않는다.
+    await userEvent.click(within(panel).getAllByRole("radio")[0]!);
+    expect(layer()).toBe("screen");
+
+    const showOther = within(panel).getByRole("button", {
+      name: "다른 시장 지도에서 보기",
+    });
+    await userEvent.click(showOther);
+    expect(layer()).toBe("peek");
+    // 패널은 숨기기만 한다. 확인 중인 줄과 고른 결과가 남는다.
+    expect(screen.getByRole("region", { name: "후보 모으기" })).toBe(panel);
+    // 머리줄(72)과 돌아가기 단추(600 - 68) 사이의 가운데다.
+    expect(view.toPoint(other)).toEqual({
+      x: expect.closeTo(400, 3) as number,
+      y: expect.closeTo((72 + 532) / 2, 3) as number,
+    });
+    const back = screen.getByRole("button", { name: "붙여넣기로 돌아가기" });
+    expect(document.activeElement).toBe(back);
+
+    await userEvent.click(back);
+    expect(layer()).toBe("screen");
+    expect(
+      screen.queryByRole("button", { name: "붙여넣기로 돌아가기" }),
+    ).toBeNull();
+    expect(
+      (within(panel).getAllByRole("radio")[0] as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(document.activeElement).toBe(showOther);
+  });
+
+  it("사진으로 찾은 줄의 지도도 패널을 가리고 보여 준다. 다 읽은 뒤 첫 자리로 옮길 때는 가리지 않는다", async () => {
+    const { map } = setup();
+    const view = await map();
+    await userEvent.click(
+      within(screen.getByRole("toolbar", { name: "편집" })).getByRole(
+        "button",
+        { name: "붙여넣기" },
+      ),
+    );
+    const panel = screen.getByRole("region", { name: "후보 모으기" });
+    fireEvent.change(within(panel).getByLabelText("사진 파일"), {
+      target: {
+        files: [new File([seoulJpeg()], "seoul.jpg", { type: "image/jpeg" })],
+      },
+    });
+    const list = await within(panel).findByRole("list", {
+      name: "사진에서 찾은 곳",
+    });
+    expect(layer()).toBe("screen");
+
+    act(() => view.moveTo({ lat: 35.1, lng: 129.03 }));
+    await userEvent.click(
+      within(list).getByRole("button", { name: "1번째 곳 지도에서 보기" }),
+    );
+    expect(layer()).toBe("peek");
+    expect(view.toPoint(SEOUL_POSITION).y).toBeCloseTo((72 + 532) / 2, 3);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "붙여넣기로 돌아가기" }),
+    );
+    expect(layer()).toBe("screen");
+    expect(within(panel).getByRole("list", { name: "사진에서 찾은 곳" })).toBe(
+      list,
+    );
   });
 
   it("화면 가득 연 패널 안에서 끊김을 알리고 다시 연결할 수 있다", async () => {
