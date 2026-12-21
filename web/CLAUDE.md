@@ -88,7 +88,7 @@ e2e/
   vite.config.ts  E2E용 화면 설정
   fakes/          가짜 카카오 서버(로그인, 장소 검색), 가짜 지도 SDK, 지어낸 장소
 sw/
-  sw.js           서비스 워커 원본. 빌드 때 vite.serviceWorker.ts가 파일 목록을 채워 dist/sw.js로 낸다
+  sw.js           서비스 워커 원본. 빌드 때 vite.serviceWorker.ts가 파일 목록과 묶은 share/shareKeep.ts를 채워 dist/sw.js로 낸다
 perf/
   pins300.perf.ts 재는 장면과 기기(데스크톱, 느린 노트북, 휴대폰)
   trip.ts         핀 300개와 표, 동선, 숙소가 든 여행 만들기
@@ -350,7 +350,7 @@ perf/
   - 링크 사진은 `referrerPolicy="no-referrer"`로 그린다. 원본 링크와 사진 주소는 `isWebUrl`을 지난 값만 쓴다.
   - 견본 여행(`services.preview`가 null)이면 글 붙여넣기 자리에 쓸 수 없다고 알리고, 사진으로 넣기는 그대로 둔다.
 - 사진으로 넣기(결정 0076, 0084)는 붙여넣기 패널 아래의 `PhotoPick`, 확인은 `PhotoReviewStep`(`PhotoStep.tsx`)이다.
-  - 읽기는 `photos/photoExif.ts`의 `readPhotoFile`이다. 파일 앞 256KB를 읽는다. 사진을 서버로 보내거나 저장하지 않는다.
+  - 읽기는 `photos/photoExif.ts`의 `readPhotoFile`이다. 파일 앞 256KB를 읽는다. 사진을 서버로 보내거나 저장하지 않는다. 바이트를 어디서 가져올지는 `readPhotoBytes(크기, 읽기)`로 바꿔 끼운다(공유받은 사진).
   - HEIC·HEIF·AVIF는 `heifSteps`가 상자를 따라가 `meta`의 `iinf`·`iloc`에서 Exif 항목을 찾는다. 앞부분 밖이면(삼성) 상자 머리, `meta`, Exif 자리만 더 읽는다. 통째로 읽지 않는다.
   - `heifSteps`는 읽을 범위를 내놓는 생성기다. 시험은 `readPhotoMeta`(가진 바이트만), 화면은 `readPhotoFile`(`Blob.slice`)로 돌린다.
   - 읽은 HEIC(`heif`)는 JPEG와 같이 센다. 따라가지 못한 HEIC(`heif-unread`)만 따로 알린다.
@@ -452,7 +452,9 @@ perf/
 
 - `public/manifest.webmanifest`의 `share_target`은 `POST /share`다(`multipart/form-data`, 사진은 `photos`). 서비스 워커(`sw/sw.js`의 `receiveShare`)가 받아 다시 연다. 아이콘은 `public/icons/`에 있다.
   - 사진이 없으면 `/share?title=...&text=...&url=...`로 연다. 아래 링크 공유 흐름(`ShareFlow`)이다.
-  - 사진이 있으면 앞 256KB만 Cache Storage `tripcanvas-share`에 두고 `/share?photos={id}`로 연다. 이름과 모양은 `share/sharedPhotos.ts`와 `sw/sw.js`가 같아야 한다.
+  - 사진이 있으면 위치를 읽는 데 드는 조각만 Cache Storage `tripcanvas-share`에 두고 `/share?photos={id}`로 연다. 이름과 모양은 `share/sharedPhotos.ts`와 `sw/sw.js`가 같아야 한다.
+  - 조각은 `share/shareKeep.ts`의 `keptRanges`가 화면과 같은 읽기(`readPhotoBytes`)로 고른다. 빌드 때 `vite.serviceWorker.ts`가 이 파일을 묶어 `dist/sw.js`에 넣는다. 그래서 `shareKeep.ts`와 그것이 가져오는 파일은 React, DOM, 화면 코드를 가져오지 않는다.
+  - 화면은 꺼낸 사진을 `readSharedPhotoFile`로 읽는다. 원래 파일의 자리를 조각에서 찾는다.
   - 서비스 워커 없이 Nginx가 받으면 `/share?failed=1`이다. 공유 안내 화면이 다시 공유하라고 알린다.
 - 여행 고르기와 토큰 받기는 `useShareTrip.ts`, 그 조각은 `ShareTripParts.tsx`다. 링크와 사진 흐름이 같이 쓴다.
 - 사진 흐름(`SharePhotosFlow`)은 `takeSharedPhotos`로 조각을 한 번 꺼내고 바로 지운다. 확인 목록은 `PhotoReviewStep`을 지도 없이(`onAdd`, `onFocusSpot`, `onShowPin` 없이) 쓴다. 넣기와 안내는 `SharePhotosFooter`와 `photoAddState.ts`다. 서버가 받은 뒤에만 줄에 넣었다고 적는다.
@@ -473,8 +475,8 @@ perf/
 자세한 이유는 결정 0077에 있다.
 
 - 서비스 워커는 빌드한 화면에서만 켠다(`offline/serviceWorker.ts`). 개발 서버에는 `/sw.js`가 없고, 같은 주소에 남은 것은 지운다. HMR을 가리지 않는다.
-- 원본은 `sw/sw.js`다. 빌드 때 `vite.serviceWorker.ts`가 이번 빌드의 파일 목록과 지문을 채워 `dist/sw.js`로 낸다. 확인은 `npm run build` 뒤 `npm run preview`로 한다.
-- 서비스 워커가 받아 두는 것은 우리 파일과 Google Fonts, 공유받은 사진의 앞부분(결정 0083)뿐이다. `/api/`, `/oauth2/`, `/login/oauth2/`, `/realtime`과 카카오 주소는 손대지 않는다(결정 0007). 새 바깥 주소를 받아 둘 일이 생기면 `infra/nginx/nginx-start.sh`의 `connect-src`에도 더한다.
+- 원본은 `sw/sw.js`다. 빌드 때 `vite.serviceWorker.ts`가 이번 빌드의 파일 목록과 지문, 묶은 `share/shareKeep.ts`를 채워 `dist/sw.js`로 낸다. 확인은 `npm run build` 뒤 `npm run preview`로 한다.
+- 서비스 워커가 받아 두는 것은 우리 파일과 Google Fonts, 공유받은 사진의 위치 조각(결정 0083)뿐이다. `/api/`, `/oauth2/`, `/login/oauth2/`, `/realtime`과 카카오 주소는 손대지 않는다(결정 0007). 새 바깥 주소를 받아 둘 일이 생기면 `infra/nginx/nginx-start.sh`의 `connect-src`에도 더한다.
 - 화면 주소는 서버에 먼저 묻고, 닿지 못하면 받아 둔 `index.html`을 준다. `skipWaiting`을 부르지 않는다.
 - 여행 정보는 `offline/savedTrips.ts`가 `tripcanvas.saved.{여행 id}`에 둔다. `TripView`가 서버에서 받을 때마다 쓴다.
 - 서버에 닿지 못하면(`status` 0) 저장본으로 연다. `TripMapScreen`의 `offline`이 참이다. 서버가 답한 실패는 지금처럼 알린다.

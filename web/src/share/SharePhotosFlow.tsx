@@ -9,11 +9,10 @@ import { Link } from "react-router";
 import type { Address } from "../api/endpoints";
 import { Loading, Notice } from "../components/ui";
 import type { LatLng } from "../geo/latLng";
-import { readPhotoFile } from "../photos/photoExif";
 import { createPhotoReview } from "../photos/photoReview";
 import { createApiPlaceSearch } from "../places/placeSearch";
 import { PhotoReviewStep } from "../tripMap/PhotoStep";
-import { takeSharedPhotos } from "./sharedPhotos";
+import { readSharedPhotoFile, takeSharedPhotos } from "./sharedPhotos";
 import { SharePhotosFooter, type PendingPhotos } from "./SharePhotosFooter";
 import {
   LeavingNotice,
@@ -37,7 +36,9 @@ const waitForTrip = () => new Promise<Address>(() => undefined);
  */
 export function SharePhotosFlow({ id }: { id: string }) {
   const choice = useShareTrip();
-  const [review] = useState(() => createPhotoReview({ read: readPhotoFile }));
+  const [review] = useState(() =>
+    createPhotoReview({ read: readSharedPhotoFile }),
+  );
   const state = useSyncExternalStore(review.subscribe, review.getState);
   const [load, setLoad] = useState<Load>("loading");
   const [pending, setPending] = useState<PendingPhotos | null>(null);
