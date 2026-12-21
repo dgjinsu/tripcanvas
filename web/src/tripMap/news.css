@@ -159,6 +159,32 @@
   color: var(--accent-press);
 }
 
+/* 이 기기 알림(결정 0092). 새 소식 패널의 맨 아래다 */
+.push-settings {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.push-settings h3 {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.push-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.push-problem {
+  color: var(--danger-text);
+  font-size: 13px;
+}
+
 @media (max-width: 767px) {
   .mobile-topbar .news-bell {
     position: relative;

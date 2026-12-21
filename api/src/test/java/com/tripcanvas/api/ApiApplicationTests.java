@@ -66,7 +66,7 @@ class ApiApplicationTests {
                 String.class);
         assertThat(tables).contains("trip", "participant", "invite", "yjs_document", "trip_summary",
                 "link_preview", "photo", "trip_photo_cleanup", "route_call_count", "trip_recap",
-                "trip_recap_photo", "kakao_unlink", "terms_consent");
+                "trip_recap_photo", "kakao_unlink", "push_subscription", "terms_consent");
     }
 
     @Test

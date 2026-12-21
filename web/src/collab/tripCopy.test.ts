@@ -103,7 +103,13 @@ function sourceTrip() {
   addComment(doc, market, "좋아요", { participantId: FRIEND });
   addExpense(
     doc,
-    { text: "택시", amount: 10_000, payer: ME, sharers: [ME, FRIEND], day: 1 },
+    {
+      text: "택시",
+      money: { currency: "JPY", amount: 1_200, rate: 9 },
+      payer: ME,
+      sharers: [ME, FRIEND],
+      day: 1,
+    },
     { origin },
   );
   const sunscreen = addPackingItem(

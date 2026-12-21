@@ -41,7 +41,7 @@ describe("도움말 (W08)", () => {
     expect(screen.queryByRole("heading", { name: "주제별로 보기" })).toBeNull();
 
     await userEvent.clear(search);
-    await userEvent.type(search, "환율");
+    await userEvent.type(search, "영수증");
     expect(screen.getByText(/맞는 질문이 없어요/)).toBeTruthy();
   });
 

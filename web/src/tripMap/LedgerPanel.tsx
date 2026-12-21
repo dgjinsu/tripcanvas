@@ -14,26 +14,38 @@ import {
   type Expense,
   type ExpenseFields,
 } from "../collab/expenses";
+import { KRW } from "../collab/money";
 import { CloseButton } from "../components/ui";
 import { useFocusHandoff } from "../components/useFocusHandoff";
 import { withSubject } from "../text/korean";
+import { currencyOptions, rateUnit } from "../trip/currencies";
 import type { TripDay } from "../trip/days";
+import {
+  currencyDigits,
+  formatMoney,
+  rateDateText,
+  rateText,
+  rateUnitText,
+} from "../trip/moneyText";
 import {
   activePeople,
   amountCaret,
   buildLedger,
   changedFields,
   checkExpenseDraft,
-  expenseDraft,
-  formatAmount,
+  lastRate,
   newExpenseDraft,
+  openExpense,
   personOptions,
   shareHint,
   typedAmount,
+  wonHint,
   type ExpenseDraft,
   type Ledger,
   type LedgerRow,
+  type OpenedExpense,
 } from "./ledgerViews";
+import type { RateBook } from "./rateBook";
 import "./ledger.css";
 
 export interface LedgerActions {
@@ -49,9 +61,36 @@ export interface LedgerActions {
   onLocalChange: (listener: () => void) => () => void;
 }
 
+/** 환율을 어디서 얻었는지 칸 아래에 적는다. null이면 적지 않는다(원, 이미 있던 환율, 사람이 고친 환율) */
+type RateNote =
+  | { kind: "loading" }
+  | { kind: "fetched"; date: string }
+  | { kind: "last" }
+  | { kind: "failed" }
+  | null;
+
+function rateNoteText(note: RateNote): string {
+  switch (note?.kind) {
+    case "loading":
+      return "환율을 불러오는 중이에요.";
+    case "fetched":
+      return `${rateDateText(note.date)} 기준 환율이에요. 출처는 Frankfurter예요.`;
+    case "last":
+      return "환율을 불러오지 못해 이 여행에서 마지막에 쓴 환율을 넣었어요.";
+    case "failed":
+      return "환율을 불러오지 못했어요. 직접 적어 주세요.";
+    default:
+      return "";
+  }
+}
+
+/** 원이 아니고 환율이 비었으면 불러와야 한다 */
+const needsRate = (draft: ExpenseDraft) =>
+  draft.currency !== KRW && draft.rate === "";
+
 /**
- * 공동 가계부(결정 0064). 여행에 하나다. 휴대폰에서는 화면 가득 연다.
- * 합, 몫, 정산은 저장하지 않고 쓴 돈의 목록에서 계산한다.
+ * 공동 가계부(결정 0064, 0094). 여행에 하나다. 휴대폰에서는 화면 가득 연다.
+ * 합, 몫, 정산은 저장하지 않고 쓴 돈의 목록에서 계산한다. 정산은 원화로만 한다.
  */
 export function LedgerPanel({
   expenses,
@@ -61,6 +100,8 @@ export function LedgerPanel({
   participants,
   meId,
   canEdit,
+  currency,
+  rates,
   actions,
   onClose,
 }: {
@@ -73,11 +114,16 @@ export function LedgerPanel({
   participants: readonly Participant[];
   meId: string;
   canEdit: boolean;
+  /** 새 줄의 처음 통화. 해외 여행이면 그 나라 통화, 국내면 원이다 */
+  currency: string;
+  /** 오늘 기준 환율 */
+  rates: RateBook;
   actions: LedgerActions;
   onClose: () => void;
 }) {
   const id = useId();
   const dayCount = days.length;
+  const money = { tripCurrency: currency, rates, expenses };
   const ledger = useMemo(
     () => buildLedger(expenses, participants, meId, { title, dayCount }),
     [expenses, participants, meId, title, dayCount],
@@ -135,6 +181,11 @@ export function LedgerPanel({
           </div>
         </dl>
       )}
+      {expenses.length > 0 && ledger.currencies !== null && (
+        <p className="faint ledger-currencies">
+          원래 통화로 {ledger.currencies}
+        </p>
+      )}
       {canEdit && full && (
         <p className="notice" role="status">
           {EXPENSES_MAX}개까지 적을 수 있어요.
@@ -145,22 +196,24 @@ export function LedgerPanel({
         (adding ? (
           <ExpenseForm
             label="쓴 돈 적기"
-            initial={newExpenseDraft(meId)}
+            initial={newExpenseDraft(meId, currency)}
             participants={participants}
             meId={meId}
             days={days}
+            money={money}
             submitLabel="넣기"
             closeLabel="닫기"
             onSubmit={(fields) => {
               if (!actions.add(fields)) {
                 return null;
               }
-              setAdded(
-                `${fields.text} ${formatAmount(fields.amount)} 넣었어요.`,
-              );
-              // 이어서 적는다. 낸 사람과 Day는 이어지는 때가 많다. 나눌 사람은 잘못 이어지면 돈이 틀려서 모두로 되돌린다.
+              setAdded(`${fields.text} ${formatMoney(fields.money)} 넣었어요.`);
+              // 이어서 적는다. 낸 사람, Day, 통화와 환율은 이어지는 때가 많다.
+              // 나눌 사람은 잘못 이어지면 돈이 틀려서 모두로 되돌린다.
+              const { currency: next, rate } = fields.money;
               return {
-                ...newExpenseDraft(fields.payer),
+                ...newExpenseDraft(fields.payer, next),
+                rate: next === KRW ? "" : rateText(rate, rateUnit(next)),
                 day: fields.day === null ? "" : String(fields.day),
               };
             }}
@@ -221,6 +274,7 @@ export function LedgerPanel({
                 participants={participants}
                 meId={meId}
                 days={days}
+                money={money}
                 canEdit={canEdit}
                 onUpdate={(changes) => actions.update(row.expense.id, changes)}
                 onRemove={() => {
@@ -244,11 +298,21 @@ export function LedgerPanel({
   );
 }
 
+/** 폼이 통화와 환율을 고를 때 쓰는 것 */
+interface MoneyContext {
+  /** 고르는 목록의 맨 앞 통화 */
+  tripCurrency: string;
+  rates: RateBook;
+  /** 환율을 불러오지 못할 때 이 여행에서 마지막에 쓴 환율을 찾는다 */
+  expenses: readonly Expense[];
+}
+
 function Row({
   row,
   participants,
   meId,
   days,
+  money,
   canEdit,
   onUpdate,
   onRemove,
@@ -257,43 +321,48 @@ function Row({
   participants: readonly Participant[];
   meId: string;
   days: readonly TripDay[];
+  money: MoneyContext;
   canEdit: boolean;
   onUpdate: (changes: Partial<ExpenseFields>) => void;
   onRemove: () => void;
 }) {
   const [box, handoff] = useFocusHandoff<HTMLLIElement>();
   // 고치기를 열 때의 값. 줄은 적은 순서라 남이 무엇을 바꿔도 자리와 초안을 지킨다.
-  const [from, setFrom] = useState<ExpenseDraft | null>(null);
+  const [opened, setOpened] = useState<OpenedExpense | null>(null);
   const content = (
     <>
       <span className="ledger-text">
         <span className="ledger-name">{row.expense.text}</span>{" "}
         <span className="ledger-note">{row.note}</span>
       </span>{" "}
-      <strong className="ledger-amount">{row.amount}</strong>
+      <span className="ledger-money">
+        <strong className="ledger-amount">{row.amount}</strong>
+        {row.won !== null && <span className="ledger-won"> {row.won}</span>}
+      </span>
     </>
   );
-  if (from !== null && canEdit) {
+  if (opened !== null && canEdit) {
     return (
       <li ref={box}>
         <ExpenseForm
-          label={`${from.text} 고치기`}
-          initial={from}
+          label={`${opened.draft.text} 고치기`}
+          initial={opened.draft}
+          opened={opened}
           participants={participants}
           meId={meId}
           days={days}
+          money={money}
           submitLabel="저장"
           closeLabel="취소"
           onSubmit={(fields) => {
-            const before = checkExpenseDraft(from, []);
-            onUpdate(before.ok ? changedFields(before.fields, fields) : fields);
+            onUpdate(changedFields(opened.fields, fields));
             handoff();
-            setFrom(null);
+            setOpened(null);
             return null;
           }}
           onClose={() => {
             handoff();
-            setFrom(null);
+            setOpened(null);
           }}
           onRemove={onRemove}
         />
@@ -308,7 +377,7 @@ function Row({
           className="ledger-row"
           data-focus-next
           data-ledger-row={row.expense.id}
-          onClick={() => setFrom(expenseDraft(row.expense, days.length))}
+          onClick={() => setOpened(openExpense(row.expense, days.length))}
         >
           {content} <span className="visually-hidden">고치기</span>
         </button>
@@ -323,9 +392,11 @@ function Row({
 function ExpenseForm({
   label,
   initial,
+  opened = null,
   participants,
   meId,
   days,
+  money,
   submitLabel,
   closeLabel,
   onSubmit,
@@ -334,9 +405,12 @@ function ExpenseForm({
 }: {
   label: string;
   initial: ExpenseDraft;
+  /** 고칠 때 연 줄. 칸 글이 그대로인 금액은 다시 읽지 않고 이 줄의 돈을 쓴다 */
+  opened?: OpenedExpense | null;
   participants: readonly Participant[];
   meId: string;
   days: readonly TripDay[];
+  money: MoneyContext;
   submitLabel: string;
   closeLabel: string;
   /** 이어서 적을 초안을 돌려준다. null이면 지금 초안을 그대로 둔다 */
@@ -345,12 +419,97 @@ function ExpenseForm({
   onRemove?: () => void;
 }) {
   const id = useId();
-  const [draft, setDraft] = useState(initial);
+  const { rates } = money;
+  // 새 줄은 오늘 기준 환율로 채운다. 이 화면에서 한 시간 안에 받았으면 기다리지 않는다.
+  const [draft, setDraft] = useState(() => {
+    const known = needsRate(initial) ? rates.peek(initial.currency) : null;
+    return known === null
+      ? initial
+      : { ...initial, rate: rateText(known.rate, rateUnit(initial.currency)) };
+  });
+  const [rateNote, setRateNote] = useState<RateNote>(() => {
+    if (!needsRate(initial)) {
+      return null;
+    }
+    const known = rates.peek(initial.currency);
+    return known === null
+      ? { kind: "loading" }
+      : { kind: "fetched", date: known.date };
+  });
+  // 늦게 온 환율이 다른 통화나 사람이 고친 칸을 덮지 않게 한다.
+  const rateRequest = useRef(0);
+  const rateTouched = useRef(false);
   const [submitted, setSubmitted] = useState(false);
   const first = useRef<HTMLInputElement>(null);
   useEffect(() => first.current?.focus(), []);
+
+  /** 환율을 받아 칸을 채운다. 못 받으면 이 여행에서 마지막에 쓴 환율을 넣는다 */
+  const requestRate = (code: string) => {
+    const request = rateRequest.current;
+    const fill = (rate: number) =>
+      setDraft((current) =>
+        current.currency === code
+          ? { ...current, rate: rateText(rate, rateUnit(code)) }
+          : current,
+      );
+    rates.get(code).then(
+      (found) => {
+        if (request !== rateRequest.current || rateTouched.current) {
+          return;
+        }
+        fill(found.rate);
+        setRateNote({ kind: "fetched", date: found.date });
+      },
+      () => {
+        if (request !== rateRequest.current || rateTouched.current) {
+          return;
+        }
+        const last = lastRate(money.expenses, code);
+        if (last === null) {
+          setRateNote({ kind: "failed" });
+          return;
+        }
+        fill(last);
+        setRateNote({ kind: "last" });
+      },
+    );
+  };
+  useEffect(() => {
+    if (needsRate(initial) && rates.peek(initial.currency) === null) {
+      requestRate(initial.currency);
+    }
+    return () => {
+      rateRequest.current += 1;
+    };
+    // 폼을 열 때 한 번만 부른다. 통화를 바꾸면 chooseCurrency가 부른다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const chooseCurrency = (code: string) => {
+    rateRequest.current += 1;
+    rateTouched.current = false;
+    const back = code === initial.currency && initial.rate !== "";
+    const known = code === KRW || back ? null : rates.peek(code);
+    const rate =
+      code === KRW
+        ? ""
+        : back
+          ? initial.rate
+          : known === null
+            ? ""
+            : rateText(known.rate, rateUnit(code));
+    setDraft((current) => ({ ...current, currency: code, rate }));
+    if (code === KRW || back) {
+      setRateNote(null);
+    } else if (known !== null) {
+      setRateNote({ kind: "fetched", date: known.date });
+    } else {
+      setRateNote({ kind: "loading" });
+      requestRate(code);
+    }
+  };
   const everyone = activePeople(participants);
-  const result = checkExpenseDraft(draft, everyone);
+  const result = checkExpenseDraft(draft, everyone, opened);
   // 처음 보낼 때까지는 오류를 숨긴다. 한 번 보낸 뒤로는 고칠 때마다 다시 본다.
   const errors = submitted && !result.ok ? result.errors : {};
   const set = (patch: Partial<ExpenseDraft>) =>
@@ -366,7 +525,14 @@ function ExpenseForm({
   ]);
   const sharers = draft.sharers ?? everyone;
   const all = everyone.every((person) => sharers.includes(person));
-  const hint = shareHint(draft.amount, sharers.length);
+  const hint = shareHint(draft.amount, sharers.length, draft.currency);
+  const foreign = draft.currency !== KRW;
+  const unit = rateUnit(draft.currency);
+  const won = wonHint(draft, opened);
+  const currencies = currencyOptions(money.tripCurrency, [
+    initial.currency,
+    draft.currency,
+  ]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -392,10 +558,16 @@ function ExpenseForm({
         {errors[name]}
       </span>
     );
-  const invalid = (name: keyof typeof errors) =>
-    errors[name] === undefined
-      ? {}
-      : { "aria-invalid": true, "aria-describedby": `${id}-${name}-error` };
+  const invalid = (name: keyof typeof errors, hintId?: string) => {
+    const described = [
+      ...(errors[name] === undefined ? [] : [`${id}-${name}-error`]),
+      ...(hintId === undefined ? [] : [hintId]),
+    ].join(" ");
+    return {
+      ...(errors[name] === undefined ? {} : { "aria-invalid": true }),
+      ...(described === "" ? {} : { "aria-describedby": described }),
+    };
+  };
 
   return (
     <form
@@ -429,16 +601,64 @@ function ExpenseForm({
       <div className="field">
         <label htmlFor={`${id}-amount`}>금액</label>
         <div className="ledger-amount-line">
+          <select
+            className="input ledger-currency"
+            aria-label="통화"
+            value={draft.currency}
+            onChange={(event) => chooseCurrency(event.target.value)}
+          >
+            {currencies.map((option) => (
+              <option key={option.code} value={option.code}>
+                {option.label}
+              </option>
+            ))}
+          </select>
           <AmountInput
             id={`${id}-amount`}
+            decimals={currencyDigits(draft.currency)}
             value={draft.amount}
             onChange={(amount) => set({ amount })}
-            {...invalid("amount")}
+            {...invalid("amount", won === null ? undefined : `${id}-won`)}
           />
-          <span aria-hidden="true">원</span>
         </div>
         {error("amount")}
+        {won !== null && (
+          <span id={`${id}-won`} className="faint">
+            {won}
+          </span>
+        )}
       </div>
+      {foreign && (
+        <div className="field">
+          <label htmlFor={`${id}-rate`}>환율</label>
+          <div className="ledger-amount-line">
+            <span aria-hidden="true">{rateUnitText(draft.currency, unit)}</span>
+            <input
+              id={`${id}-rate`}
+              className="input"
+              data-field="rate"
+              inputMode="decimal"
+              autoComplete="off"
+              maxLength={20}
+              value={draft.rate}
+              onChange={(event) => {
+                rateTouched.current = true;
+                setRateNote(null);
+                set({ rate: event.target.value });
+              }}
+              {...invalid("rate", `${id}-rate-unit`)}
+            />
+            <span aria-hidden="true">원</span>
+          </div>
+          <span id={`${id}-rate-unit`} className="visually-hidden">
+            {`${formatMoney({ currency: draft.currency, amount: unit })}이 몇 원인지 적어요.`}
+          </span>
+          {error("rate")}
+          <span className="faint" role="status">
+            {rateNoteText(rateNote)}
+          </span>
+        </div>
+      )}
       <div className="ledger-pair">
         <div className="field">
           <label htmlFor={`${id}-payer`}>낸 사람</label>
@@ -544,13 +764,16 @@ function ExpenseForm({
   );
 }
 
-/** 적는 동안 쉼표를 넣는 금액 칸. 휴대폰에서는 숫자 자판이 뜬다 */
+/** 적는 동안 쉼표를 넣는 금액 칸. 휴대폰에서는 숫자 자판이 뜬다. 소수 자리가 있는 통화는 소수점 자판이다 */
 function AmountInput({
+  decimals,
   value,
   onChange,
   ...rest
 }: {
   id: string;
+  /** 그 통화의 소수 자리. 0이면 소수점을 오류로 알린다 */
+  decimals: number;
   value: string;
   onChange: (value: string) => void;
   "aria-invalid"?: boolean;
@@ -570,14 +793,14 @@ function AmountInput({
       ref={input}
       className="input"
       data-field="amount"
-      inputMode="numeric"
+      inputMode={decimals > 0 ? "decimal" : "numeric"}
       autoComplete="off"
       placeholder="0"
       maxLength={20}
       value={value}
       onChange={(event) => {
         const { value: typed, selectionStart } = event.target;
-        const next = typedAmount(typed);
+        const next = typedAmount(typed, decimals);
         if (next !== typed) {
           const after = typed.slice(selectionStart ?? typed.length);
           caret.current = amountCaret(next, after.replace(/\D/g, "").length);

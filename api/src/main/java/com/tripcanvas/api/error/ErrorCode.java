@@ -19,6 +19,10 @@ public enum ErrorCode {
     KAKAO_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
     /** 해외 장소 검색(Photon)이 꺼져 있거나, 실패했거나, 3초 안에 답하지 않았다(결정 0087). */
     WORLD_SEARCH_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
+    /** 가계부의 환율(Frankfurter)이 꺼져 있거나, 실패했거나, 3초 안에 답하지 않았다(결정 0094). */
+    EXCHANGE_RATE_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
+    /** 한국어 해외 장소 검색(Nominatim)을 부를 차례가 많이 밀렸다. 서버 전체에서 1초에 한 번까지만 부른다(결정 0096). */
+    WORLD_SEARCH_BUSY(HttpStatus.SERVICE_UNAVAILABLE),
     /** 사진 한 장이 상한(기본 5MB)을 넘었다. */
     PHOTO_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
     /** JPEG, PNG, WebP가 아니다. 파일 앞 바이트로 판단한다. */
@@ -34,7 +38,9 @@ public enum ErrorCode {
     /** 호출 제한에 걸렸다. {@code Retry-After}초 뒤에 다시 부를 수 있다(결정 0045). */
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS),
     /** 카카오 길찾기를 오늘 부를 만큼 다 불렀다. 한국 시각으로 자정이 지나면 풀린다(결정 0050). */
-    ROUTE_QUOTA_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS);
+    ROUTE_QUOTA_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS),
+    /** 서버에 VAPID 키가 없어 웹 푸시가 꺼져 있다. 이 기기 알림을 켤 수 없다(결정 0092). */
+    PUSH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE);
 
     private final HttpStatus status;
 

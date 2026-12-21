@@ -137,7 +137,7 @@ export interface RequestOptions {
   body?: unknown;
 }
 
-/** API를 부르고 JSON을 돌려준다. 204면 undefined다. 실패하면 ApiError를 던진다. */
+/** API를 부르고 JSON을 돌려준다. 202와 204면 undefined다. 실패하면 ApiError를 던진다. */
 export async function apiRequest<T>(
   method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
@@ -161,7 +161,8 @@ export async function apiRequest<T>(
   if (!response.ok) {
     throw await toApiError(response);
   }
-  if (response.status === 204) {
+  // 202(받고 뒤에서 하는 일)와 204는 본문이 없다.
+  if (response.status === 204 || response.status === 202) {
     return undefined as T;
   }
   return (await response.json()) as T;

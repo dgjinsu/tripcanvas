@@ -3,13 +3,21 @@
 import {
   closeRecap,
   fetchPhoto,
+  getExchangeRate,
+  getPushKey,
   getRecapState,
   nearestStation,
   leaveTrip,
+  notifyComment,
   previewCandidates,
   publishRecap,
+  savePushSubscription,
   travelTime,
+  type ExchangeRate,
+  type CommentNotice,
   type NearestStation,
+  type PushDevice,
+  type PushPrefs,
   type PastedCandidate,
   type RecapContent,
   type RecapState,
@@ -51,6 +59,16 @@ export interface RecapLinkApi {
   close: () => Promise<void>;
 }
 
+/** 댓글 알림(결정 0092). 이 기기의 구독을 적고, 댓글을 쓴 뒤 알림을 부탁한다 */
+export interface PushApi {
+  /** 서버의 공개 키. 서버에 키가 없으면 null이다 */
+  key: () => Promise<string | null>;
+  /** 이 기기의 구독을 이 여행에 적는다. 두 종류를 모두 끄면 지운다 */
+  save: (device: PushDevice, prefs: PushPrefs) => Promise<void>;
+  /** 받는 사람에게 알려 달라고 부탁한다. 편집 권한만 부른다 */
+  notify: (notice: CommentNotice) => Promise<void>;
+}
+
 export interface TripServices {
   /** 장소 검색과 좌표의 주소 */
   search: PlaceSearch;
@@ -72,6 +90,10 @@ export interface TripServices {
   recapLink: RecapLinkApi | null;
   /** 이 참여자가 여행에서 나간다(결정 0085). null이면 `여행에서 나가기`를 그리지 않는다 */
   leaveTrip: (() => Promise<void>) | null;
+  /** 가계부의 오늘 기준 환율(결정 0094). null이면 사람이 환율을 적는다 */
+  exchangeRate: ((currency: string) => Promise<ExchangeRate>) | null;
+  /** 댓글 알림(결정 0092). null이면 `이 기기 알림`을 그리지 않고 알림을 부탁하지 않는다 */
+  push: PushApi | null;
 }
 
 /**
@@ -121,5 +143,12 @@ export function createApiServices(
         }
         throw error;
       }),
+    exchangeRate: (currency) => getExchangeRate(token, currency),
+    push: {
+      key: getPushKey,
+      save: (device, prefs) =>
+        savePushSubscription(tripId, token, device, prefs),
+      notify: (notice) => notifyComment(tripId, token, notice),
+    },
   };
 }
