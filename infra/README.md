@@ -122,6 +122,7 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
    - `ALERT_WEBHOOK_URL`은 경보를 받을 Discord 웹훅 주소다. 비워 둬도 된다. 만드는 방법은 아래 '경보'에 있다.
    - `HEARTBEAT_URL`은 바깥 감시 서비스가 준 주소다. 비워 둬도 된다. 만드는 방법은 아래 '바깥 감시'에 있다.
    - `CSP_MODE`는 `report`로 둔다.
+   - `KAKAO_ADMIN_KEY`는 카카오 콘솔 [앱 > 앱 키]의 Admin 키다. 탈퇴한 사람의 카카오 연결을 끊을 때 쓴다([결정 0089](../docs/decisions/0089-account-delete-owned-trips-then-unlink.md)). 비우면 끊기만 건너뛴다.
    - `PHOTON_URL`은 해외 장소 검색 서버다. 공개 서버를 쓰면 `https://photon.komoot.io` 그대로 둔다. 직접 띄웠으면 그 주소를 넣는다.
    - `VITE_KAKAO_JS_KEY`는 서버 `.env`에 넣어도 쓰이지 않는다. 화면 이미지를 빌드할 때 박히므로 GitHub 저장소 변수에 넣는다.
 
@@ -160,7 +161,7 @@ Actions 탭의 deploy에서 **Run workflow**로 손으로 돌릴 수도 있다.
 | Variable | `DEPLOY_PATH` | 서버의 배포 폴더. 비우면 배포 사용자 홈의 `tripcanvas` |
 
 - GHCR 이미지는 비공개로 생긴다. 서버는 배포 중에만 로그인하므로 따로 토큰을 둘 필요가 없다.
-- 운영 비밀 값(JWT, DB, 카카오 REST 키)은 GitHub에 두지 않는다. 서버의 `.env`에만 있다.
+- 운영 비밀 값(JWT, DB, 카카오 REST 키와 어드민 키)은 GitHub에 두지 않는다. 서버의 `.env`에만 있다.
 
 ## 첫 배포
 

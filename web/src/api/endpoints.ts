@@ -101,6 +101,14 @@ export function logout(): Promise<void> {
   return apiRequest<void>("POST", "/api/logout", { auth: session });
 }
 
+/**
+ * 탈퇴한다(결정 0089). 내가 만든 여행을 모두 지우고 세션을 끝낸다. 되돌릴 수 없다.
+ * 이 기기의 여행 값은 화면이 지운다.
+ */
+export function deleteAccount(): Promise<void> {
+  return apiRequest<void>("DELETE", "/api/me", { auth: session });
+}
+
 export function createTrip(trip: NewTrip): Promise<CreatedTrip> {
   return apiRequest<CreatedTrip>("POST", "/api/trips", {
     auth: session,

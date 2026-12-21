@@ -1,0 +1,186 @@
+/* 계정 화면(결정 0089). 시안 W70-Account, M16-Account. 지도가 없는 화면의 모양을 따른다. */
+/* 이 파일은 index.css보다 앞에 묶인다. .card를 덮는 규칙은 .card까지 붙여 쓴다. */
+
+.account .back-link {
+  align-self: flex-start;
+  margin-bottom: -8px;
+}
+
+.card.account-profile {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.account-person {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.account-person .av {
+  width: 56px;
+  height: 56px;
+  font-size: 22px;
+  border: 0;
+}
+
+.account-person-text {
+  min-width: 0;
+}
+
+.account-person-text .faint {
+  margin: 2px 0 0;
+}
+
+.account-facts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.account-facts > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.account-facts > div:first-child {
+  padding-top: 0;
+}
+
+.account-facts > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.account-facts dt {
+  color: var(--text-sub);
+  flex: none;
+}
+
+.account-facts dd {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.account p {
+  margin: 0;
+}
+
+.account-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.account-links a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 40px;
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.account-links li:last-child a {
+  border-bottom: 0;
+}
+
+.account-links a::after {
+  content: "›";
+  color: var(--text-faint);
+  font-size: 18px;
+}
+
+.account-links a:hover {
+  color: var(--accent);
+}
+
+.card.account-danger {
+  border-color: var(--danger-text);
+}
+
+.account-danger .row.head-row {
+  align-items: center;
+}
+
+.account-danger .section-title {
+  color: var(--danger-text);
+}
+
+/* 탈퇴 확인 */
+.withdraw-part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.withdraw-dialog p {
+  margin: 0;
+}
+
+.withdraw-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.withdraw-list strong {
+  overflow-wrap: anywhere;
+}
+
+.notice.withdraw-shared {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.withdraw-shared .section-title {
+  color: inherit;
+}
+
+.withdraw-actions {
+  justify-content: flex-end;
+}
+
+@media (max-width: 767px) {
+  .account .back-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    margin-bottom: -16px;
+  }
+
+  .account-links a {
+    min-height: 44px;
+  }
+
+  /* 휴대폰 시안(M16)처럼 단추를 가득 채운다 */
+  .account-profile > .btn,
+  .account-danger .btn.danger {
+    flex: 1 1 100%;
+  }
+
+  .account-danger .row.head-row {
+    flex-wrap: wrap;
+  }
+
+  .withdraw-actions .btn {
+    flex: 1;
+  }
+}

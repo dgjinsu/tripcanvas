@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router";
 import { DemoPage } from "./demo/DemoPage";
+import { AccountPage } from "./pages/AccountPage";
 import { HomePage } from "./pages/HomePage";
 import { JoinPage } from "./pages/JoinPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -17,6 +18,7 @@ export default function App() {
       <Route path="/share" element={<SharePage />} />
       <Route path="/demo" element={<DemoPage />} />
       <Route path="/recap/:token" element={<RecapPage />} />
+      <Route path="/account" element={<AccountPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );

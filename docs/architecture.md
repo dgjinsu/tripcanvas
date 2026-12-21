@@ -6,7 +6,7 @@
 브라우저 (React 한 페이지 앱)
   ├─ HTTPS ────────▶ API 서버 (Spring Boot) ──▶ PostgreSQL
   │                    ├─▶ 파일 저장소 (S3 호환, 사진)
-  │                    ├─▶ 카카오 API (장소 검색, 길찾기, 로그인)
+  │                    ├─▶ 카카오 API (장소 검색, 길찾기, 로그인, 연결 끊기)
   │                    └─▶ 외부 페이지 (링크 미리보기)
   ├─ WebSocket ────▶ 실시간 서버 (Hocuspocus) ─▶ PostgreSQL (Yjs 저장본)
   └─ 카카오맵 JS SDK
@@ -80,6 +80,7 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 | 길찾기 호출 수 | 날짜(한국 시각), 종류, 횟수 | PostgreSQL `route_call_count`. 좌표와 걸리는 시간은 넣지 않는다([결정 0050](decisions/0050-travel-time-kakao-route-daily-cap.md)) | 아니오 |
 | 여행 기록 | 여행 id, 링크 토큰, 요약(JSON), 만든·고친 시각 | PostgreSQL `trip_recap`. 여행마다 한 줄이다. 링크를 끄면 줄을 지운다([결정 0082](decisions/0082-trip-recap-saved-summary-link.md)) | 아니오 |
 | 여행 기록 사진 | 여행 id, 사진 id, 차례 | PostgreSQL `trip_recap_photo`. 링크로 내줄 사진만 적는다 | 아니오 |
+| 카카오 연결 끊기 할 일 | 카카오 회원번호, 적은 시각, 다음에 해 볼 시각, 해 본 횟수 | PostgreSQL `kakao_unlink`. 탈퇴할 때 적고, 카카오 연결을 끊으면 지운다([결정 0089](decisions/0089-account-delete-owned-trips-then-unlink.md)) | 아니오 |
 | 링크 미리보기 | 주소, 제목, 설명, 사진 주소, 읽은 시각 | PostgreSQL `link_preview` (하루 보관, [결정 0022](decisions/0022-link-preview-db-cache-and-separate-place-search.md)) | 아니오 |
 | 커서·보는 지도 | 위도·경도, 지도가 움직인 이유, 선택한 핀 | 서버 메모리만 | 예 |
 
@@ -90,6 +91,7 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 - **카카오 장소 정보는 장소 id만 저장한다.** 이름·위치·주소·전화는 화면이 볼 때마다 검색해 메모리에만 둔다. API 서버도 카카오 응답을 캐시하지 않는다([결정 0007](decisions/0007-kakao-place-store-id-only.md)).
 - **참여자 목록은 API 서버가 준다.** 화면은 접속하지 않은 사람의 이름과 색을 이 목록에서 찾는다. 참여자는 지우지 않는다([결정 0008](decisions/0008-participant-list-from-api.md)).
 - **내보낸 참여자는 `removed_at`만 채운다.** 행과 색은 남는다. 두 서버가 이 열을 보고 그 사람의 토큰을 막는다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)).
+- **탈퇴는 내가 만든 여행을 모두 지운다.** 여행 지우기를 여행마다 한 번에 하는 것과 같다. 사람 테이블은 없다. 초대받아 들어간 여행의 참여자 행은 카카오 회원번호가 없어 남는다([결정 0089](decisions/0089-account-delete-owned-trips-then-unlink.md)).
 - **여행을 지우면 DB가 나머지를 지운다.** 참여자, 초대, 여행 요약, Yjs 저장본이 `trip`에 `on delete cascade`로 걸려 있다. Yjs 저장본은 이름에서 꺼낸 `trip_id` 생성 열로 건다(결정 0036). 사진 파일은 DB 밖에 있어 API 서버가 나중에 지운다(아래 '사진').
 - **PostgreSQL 테이블은 API 서버의 Flyway가 모두 만든다.** 실시간 서버가 쓰는 Yjs 저장본(`yjs_document`)과 여행 요약도 그렇다. 실시간 서버는 테이블을 만들지 않는다([결정 0013](decisions/0013-flyway-owns-schema-uuid-v7.md)).
 - **Yjs 저장본 테이블은 실시간 서버만 읽고 쓴다.** API 서버에는 이 테이블의 엔티티가 없다.
@@ -137,6 +139,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | --- | --- | --- |
 | `GET /api/me` | 세션 | 로그인한 사람을 돌려준다. 로그인하지 않았으면 401이다. `XSRF-TOKEN` 쿠키도 심는다 |
 | `POST /api/logout` | 세션 | 세션을 끝낸다. 204 |
+| `DELETE /api/me` | 세션 | 탈퇴한다. 내가 만든 여행을 모두 지우고, 카카오 연결 끊기를 적어 두고, 세션을 끝낸다. 204([결정 0089](decisions/0089-account-delete-owned-trips-then-unlink.md)) |
 | `POST /api/trips` | 세션 | 여행을 만든다. 만든 사람의 참여자 행과 편집용·보기용 초대를 함께 만든다. 201. 한 사람이 50개까지 가진다([결정 0053](decisions/0053-photo-streaming-and-total-limits.md)) |
 | `GET /api/trips` | 세션 | 내가 만든 여행 목록. 최근에 만든 것부터 |
 | `POST /api/trips/{id}/token` | 세션 | 만든 사람의 참여자 토큰을 다시 발급한다. 내 여행이 아니면 403 |
@@ -159,6 +162,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 여행 | `{ "id", "title", "startDate", "endDate", "region", "country" }` |
 | 참여자 | `{ "id", "nickname", "color", "owner", "removed" }`. `owner`는 만든 사람만 `true`다. `removed`는 내보냈거나 스스로 나간 사람만 `true`다 |
 | `GET /api/me` | `{ "nickname" }` |
+| `DELETE /api/me` | 본문 없음. 204 |
 | `POST /api/trips`, `PUT /api/trips/{id}` 요청 | `{ "title", "startDate", "endDate", "region", "country" }`. `country`는 빼도 된다. 만들 때 빼면 `"KR"`, 고칠 때 빼면 그대로다 |
 | `PUT /api/trips/{id}` 응답 | 여행 |
 | `POST /api/trips` 응답 | `{ "trip": 여행, "participantToken" }` |
@@ -402,9 +406,9 @@ API 서버는 바깥과 통하는 일만 맡는다.
 3. 브라우저는 이 토큰으로 실시간 서버에 연결한다. 실시간 서버는 토큰의 서명과 DB의 참여자 행을 확인하고, 보기 권한이면 읽기 전용 연결로 받는다. API 서버에는 묻지 않는다.
    - 열 수 있는 문서는 토큰의 여행 문서 `trip:{여행 id}`와 그 여행의 핀 페이지 `page:{여행 id}:{핀 id}`다. 핀 페이지도 보기 권한이면 읽기 전용이다([결정 0028](decisions/0028-pin-page-document-name-and-seed.md)).
 
-4. 만든 사람이 참여자를 내보내거나 여행을 지우면 두 서버가 DB로 그 토큰을 막는다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)). 참여자가 스스로 나가도 내보낸 것과 같다([결정 0085](decisions/0085-leave-trip-same-as-remove.md)).
+4. 만든 사람이 참여자를 내보내거나 여행을 지우면 두 서버가 DB로 그 토큰을 막는다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)). 참여자가 스스로 나가도 내보낸 것과 같다([결정 0085](decisions/0085-leave-trip-same-as-remove.md)). 만든 사람이 탈퇴하면 그 사람의 여행을 모두 지운 것과 같다([결정 0089](decisions/0089-account-delete-owned-trips-then-unlink.md)).
    - API 서버는 참여자 토큰 요청마다 내보내지 않은 참여자 행이 있는지 본다. 없으면 401이다.
-   - API 서버는 같은 트랜잭션에서 PostgreSQL `NOTIFY tripcanvas_access`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기, 나가기)나 `{여행 id}`(지우기)다.
+   - API 서버는 같은 트랜잭션에서 PostgreSQL `NOTIFY tripcanvas_access`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기, 나가기)나 `{여행 id}`(지우기, 탈퇴)다.
    - 실시간 서버는 `LISTEN`으로 받아 그 여행의 열린 연결을 다시 보고, 빠진 사람의 문서 연결을 `permission-denied`로 닫는다.
 
 토큰의 내용, 세션 쿠키, 주소 나누기는 [결정 0014](decisions/0014-session-cookie-and-participant-jwt.md)에 있다.
@@ -419,7 +423,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `/api`, `/oauth2`, `/login/oauth2` | API 서버(8080) | Vite 프록시 | Nginx |
 | `/realtime` | 실시간 서버(1234), WebSocket | Vite 프록시 | Nginx |
 
-화면의 경로는 `/`(첫 화면과 내 여행 목록), `/trips/{여행 id}`(여행), `/join/{초대 코드}`(입장), `/share`(휴대폰의 공유하기로 받은 링크와 사진을 후보로 넣기), `/demo`(견본 여행), `/recap/{토큰}`(로그인 없이 보는 여행 기록)다. `/demo`는 API 서버와 실시간 서버를 부르지 않는다([결정 0068](decisions/0068-demo-trip-in-browser-memory.md)). `/share`는 설치한 앱이 공유 목록에서 `POST /share`로 보낸다. 서비스 워커가 받아 글과 링크는 `/share?title=...&text=...&url=...`로, 사진은 위치를 읽는 조각만 이 기기에 두고 `/share?photos={id}`로 다시 연다. 서버로는 보내지 않는다. 주소에 공유한 글이 들어 있어서 Nginx가 접근 로그에 남기지 않는다([결정 0039](decisions/0039-web-share-target-without-service-worker.md), [0083](decisions/0083-share-photos-post-share-target.md)). `/recap/{토큰}`은 API 서버가 저장한 요약만 읽고 실시간 서버에 잇지 않는다. Nginx가 접근 로그의 토큰을 가리고, 검색 엔진과 Referer를 막는 머리글을 붙인다([결정 0082](decisions/0082-trip-recap-saved-summary-link.md)). 다른 경로와 없는 여행은 없는 페이지를 보여 준다.
+화면의 경로는 `/`(첫 화면과 내 여행 목록), `/trips/{여행 id}`(여행), `/join/{초대 코드}`(입장), `/share`(휴대폰의 공유하기로 받은 링크와 사진을 후보로 넣기), `/demo`(견본 여행), `/recap/{토큰}`(로그인 없이 보는 여행 기록), `/account`(로그인한 사람의 계정과 탈퇴)다. `/demo`는 API 서버와 실시간 서버를 부르지 않는다([결정 0068](decisions/0068-demo-trip-in-browser-memory.md)). `/share`는 설치한 앱이 공유 목록에서 `POST /share`로 보낸다. 서비스 워커가 받아 글과 링크는 `/share?title=...&text=...&url=...`로, 사진은 위치를 읽는 조각만 이 기기에 두고 `/share?photos={id}`로 다시 연다. 서버로는 보내지 않는다. 주소에 공유한 글이 들어 있어서 Nginx가 접근 로그에 남기지 않는다([결정 0039](decisions/0039-web-share-target-without-service-worker.md), [0083](decisions/0083-share-photos-post-share-target.md)). `/recap/{토큰}`은 API 서버가 저장한 요약만 읽고 실시간 서버에 잇지 않는다. Nginx가 접근 로그의 토큰을 가리고, 검색 엔진과 Referer를 막는 머리글을 붙인다([결정 0082](decisions/0082-trip-recap-saved-summary-link.md)). 다른 경로와 없는 여행은 없는 페이지를 보여 준다.
 
 ## 링크 미리보기
 
