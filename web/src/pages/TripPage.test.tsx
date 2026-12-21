@@ -505,7 +505,16 @@ describe("여행 정보 다시 받기 (결정 0033)", () => {
     current = trip;
     await act(() => new Promise((resolve) => setTimeout(resolve, 2100)));
     fakeConnection.emit({ status: "synced" });
-    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(4));
+    await waitFor(() =>
+      expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+        "전체",
+        "Day 1",
+        "Day 2",
+        "Day 3",
+        "후보 0",
+      ]),
+    );
+    expect(tripGets()).toBe(before + 2);
   }, 10_000);
 
   it("다른 기기가 알리면 참여자 목록도 다시 받아 내보낸 사람을 뺀다 (결정 0036)", async () => {
