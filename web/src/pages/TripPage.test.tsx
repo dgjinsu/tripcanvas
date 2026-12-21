@@ -770,6 +770,82 @@ describe("여행에서 나가기 (결정 0085)", () => {
     expect(localStorage.getItem("tripcanvas.visited.t-1")).toBeNull();
   });
 
+  it("나가기가 401이면 나간 것으로 보지 않고 저장본을 남긴 채 토큰을 다시 찾는다", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
+    );
+    localStorage.setItem("tripcanvas.invite.t-1", "code-a");
+    setup(
+      tripRoutes({
+        "POST /api/trips/t-1/leave": problem(401, "UNAUTHORIZED"),
+        "GET /api/me": problem(401, "UNAUTHORIZED"),
+        "GET /api/invites/code-a": {
+          status: 200,
+          body: { trip, role: "EDIT", participants, pinCount: 0 },
+        },
+      }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    fakeConnection.emit({ status: "synced" });
+    localStorage.setItem("tripcanvas.visited.t-1", "[]");
+    await userEvent.click(
+      screen.getByRole("button", { name: "여행에서 나가기" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "나가기" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).toBe("/join/code-a"),
+    );
+    expect(localStorage.getItem("tripcanvas.visited.t-1")).toBe("[]");
+  });
+
+  it("나가기 응답을 잃고 한참 뒤에 온 거절은 여느 거절로 다룬다", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
+    );
+    localStorage.setItem("tripcanvas.invite.t-1", "code-a");
+    setup(
+      tripRoutes({
+        "POST /api/trips/t-1/leave": { status: 502 },
+        "GET /api/me": problem(401, "UNAUTHORIZED"),
+        "GET /api/invites/code-a": {
+          status: 200,
+          body: { trip, role: "EDIT", participants, pinCount: 0 },
+        },
+      }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    fakeConnection.emit({ status: "synced" });
+    localStorage.setItem("tripcanvas.visited.t-1", "[]");
+    await userEvent.click(
+      screen.getByRole("button", { name: "여행에서 나가기" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "나가기" }));
+    expect(
+      await screen.findByText(
+        "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+      ),
+    ).toBeTruthy();
+
+    const later = Date.now() + 60_000;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    try {
+      fakeConnection.emit({ status: "rejected" });
+      await waitFor(() =>
+        expect(screen.getByTestId("location").textContent).toBe("/join/code-a"),
+      );
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(localStorage.getItem("tripcanvas.visited.t-1")).toBe("[]");
+  });
+
   it("서버에 보내지 못한 변경이 있으면 나가지 않는다", async () => {
     localStorage.setItem(
       "tripcanvas.token.t-1",

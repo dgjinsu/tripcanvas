@@ -61,6 +61,9 @@ interface TripData {
   participants: Participant[];
 }
 
+/** 나가기 응답을 잃은 뒤 토큰 거절을 나간 증거로 보는 시간. 서버는 커밋하고 몇 ms 안에 연결을 닫는다 */
+const LEAVE_WAIT_MS = 10_000;
+
 /**
  * 이 기기에서 그 여행을 모두 지운다. 여행을 지웠거나 여행에서 나갔을 때 쓴다(결정 0036, 0085).
  * 토큰, 초대 코드, 저장본, IndexedDB, 다녀왔어요·읽은 댓글·본 소식, 넣기 전 복사본이다.
@@ -93,9 +96,10 @@ export function TripView({
   loadMap?: MapLoader;
 }) {
   const navigate = useNavigate();
-  // 여행에서 나가기를 부른 뒤다(결정 0085). 그사이 서버가 이 토큰을 거절하면 나간 것으로 본다.
+  // 이 시각(밀리초)까지 토큰이 거절되면 여행에서 나간 것으로 본다(결정 0085).
   // 서버가 나가기 응답보다 연결 닫기를 먼저 보내거나 응답을 잃어도, 입장 화면이 아니라 첫 화면으로 가고 이 기기의 여행을 지운다.
-  const leaving = useRef(false);
+  // 나가기를 부르는 동안은 끝이 없고, 응답을 잃으면 그 뒤 잠깐만 기다린다. 나중에 토큰이 만료돼 거절되는 것과 섞지 않는다.
+  const leavingUntil = useRef(0);
   const left = useRef(false);
   const finishLeaving = useCallback(() => {
     if (left.current) {
@@ -106,7 +110,7 @@ export function TripView({
     void navigate("/", { replace: true });
   }, [tripId, navigate]);
   const rejectToken = useCallback(() => {
-    if (leaving.current) {
+    if (Date.now() < leavingUntil.current) {
       finishLeaving();
       return;
     }
@@ -369,16 +373,20 @@ export function TripView({
   const editor = claims.role === "EDIT";
   const runLeave = useCallback(
     async (callApi: () => Promise<void>) => {
-      leaving.current = true;
+      leavingUntil.current = Infinity;
       try {
         await callApi();
       } catch (error) {
-        // 서버가 답한 실패면 나가지 않았다. 닿지 못했거나 5xx면 나갔을 수 있어 거절을 계속 기다린다.
-        if (
-          !isApiError(error) ||
-          (error.status !== NETWORK_ERROR_STATUS && error.status < 500)
-        ) {
-          leaving.current = false;
+        // 닿지 못했거나 5xx면 나갔을 수 있다. 서버가 연결을 닫는 데 넉넉한 만큼만 거절을 더 기다린다.
+        // 서버가 답한 다른 실패면 나가지 않았다.
+        const unknown =
+          isApiError(error) &&
+          (error.status === NETWORK_ERROR_STATUS || error.status >= 500);
+        leavingUntil.current = unknown ? Date.now() + LEAVE_WAIT_MS : 0;
+        // 토큰이 만료됐거나 거절됐다. 나가지 않았으니 여느 때처럼 토큰을 다시 찾는다.
+        if (isApiError(error, 401)) {
+          onTokenRejected(token);
+          return;
         }
         throw error;
       }
@@ -387,7 +395,7 @@ export function TripView({
       }
       finishLeaving();
     },
-    [awareness, finishLeaving],
+    [awareness, finishLeaving, onTokenRejected, token],
   );
   const leave = useMemo<LeaveFlow | undefined>(
     () =>

@@ -88,10 +88,11 @@ export function createApiServices(tripId: string, token: string): TripServices {
       publish: (content) => publishRecap(tripId, content),
       close: () => closeRecap(tripId),
     },
-    // 401과 404는 이미 여행에 없다는 뜻이다(내보냈거나 지운 여행). 나간 것과 같이 본다.
+    // 404는 이미 여행이 없다는 뜻이다. 나간 것과 같이 본다.
+    // 401은 토큰이 만료됐을 수도 있어 나간 것으로 보지 않는다. 부른 쪽이 토큰을 다시 찾는다.
     leaveTrip: () =>
       leaveTrip(tripId, token).catch((error: unknown) => {
-        if (isApiError(error, 401) || isApiError(error, 404)) {
+        if (isApiError(error, 404)) {
           return;
         }
         throw error;
