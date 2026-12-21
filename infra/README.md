@@ -123,6 +123,8 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
    - `HEARTBEAT_URL`은 바깥 감시 서비스가 준 주소다. 비워 둬도 된다. 만드는 방법은 아래 '바깥 감시'에 있다.
    - `CSP_MODE`는 `report`로 둔다.
    - `KAKAO_ADMIN_KEY`는 카카오 콘솔 [앱 > 앱 키]의 Admin 키다. 탈퇴한 사람의 카카오 연결을 끊을 때 쓴다([결정 0089](../docs/decisions/0089-account-delete-owned-trips-then-unlink.md)). 비우면 끊기만 건너뛴다.
+   - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`는 댓글 알림(웹 푸시)의 키다([결정 0092](../docs/decisions/0092-comment-push-asked-by-web-sent-by-api.md)). 저장소를 받은 PC에서 `node infra/vapid-keys.mjs`로 만들고 나온 두 줄을 붙여 넣는다. 둘 다 비우면 알림만 꺼진다. 하나만 넣거나 짝이 틀리면 api가 뜨지 않는다. 한 번 넣은 키는 바꾸지 않는다. 바꾸면 모든 기기의 구독이 끊기고, 여행을 다시 열 때 새로 받는다.
+   - `VAPID_SUBJECT`는 푸시 서비스가 문제를 알릴 연락처다. `mailto:내 메일`로 둔다. 비우면 `PUBLIC_ORIGIN`을 쓴다.
    - `PHOTON_URL`은 해외 장소 검색 서버다. 공개 서버를 쓰면 `https://photon.komoot.io` 그대로 둔다. 직접 띄웠으면 그 주소를 넣는다.
    - `VITE_KAKAO_JS_KEY`는 서버 `.env`에 넣어도 쓰이지 않는다. 화면 이미지를 빌드할 때 박히므로 GitHub 저장소 변수에 넣는다. 운영자 값 셋(`VITE_OPERATOR_NAME`, `VITE_CONTACT_EMAIL`, `VITE_HOSTING_PROVIDER`)도 같다.
    - `BACKUP_KEEP_DAYS`를 바꾸면 화면의 개인정보 처리방침(`web/src/legal/PrivacyPage.tsx`)의 14일도 고친다(결정 0090).

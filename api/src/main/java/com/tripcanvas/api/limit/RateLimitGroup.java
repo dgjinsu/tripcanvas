@@ -17,7 +17,9 @@ public enum RateLimitGroup {
     /** 로그인 없이 부르는 여행 기록 보기(결정 0082). */
     RECAP("recap"),
     /** 로그인 없이 부르는 여행 기록의 사진. 기록 한 장에 12장까지라 기록 보기보다 넉넉하다(결정 0082). */
-    RECAP_PHOTO("recap-photo");
+    RECAP_PHOTO("recap-photo"),
+    /** 댓글 알림 부탁(결정 0092). 댓글을 하나 쓸 때 한 번 부르고, 푸시 서비스로 알림을 보낸다. */
+    PUSH("push");
 
     private final String label;
 
