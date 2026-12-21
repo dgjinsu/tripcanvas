@@ -96,6 +96,14 @@ export function ShortcutHelp({
                 : []),
             ]}
           />
+          <p className="faint">
+            쓰는 방법은{" "}
+            <a href="/help" target="_blank" rel="noopener">
+              도움말
+              <span className="visually-hidden"> (새 탭에서 열려요)</span>
+            </a>
+            에 있어요.
+          </p>
         </Dialog>
       )}
     </>

@@ -41,22 +41,23 @@
 - 루트 `.env`를 읽는다(`vite.config.ts`의 `envDir`). 이 폴더에 `.env`를 따로 두지 않는다.
 - 브라우저 코드에는 `VITE_`로 시작하는 값만 들어간다. 빌드 결과에 그대로 박히므로 비밀 값에 `VITE_`를 붙이지 않는다.
 - 새 변수는 루트 `.env.example` 끝의 `# --- 화면 ---` 구역에 넣는다. 구역이 없으면 만든다.
+- 운영자 값 셋(`VITE_OPERATOR_NAME`, `VITE_CONTACT_EMAIL`, `VITE_HOSTING_PROVIDER`)은 약관, 개인정보 처리방침, 도움말에 들어간다. `legal/siteInfo.ts`가 읽고, 비었으면 화면이 그 줄을 숨긴다(결정 0090).
 
 ## 운영 이미지
 
 - `Dockerfile`이 빌드 결과를 Nginx 이미지(루트가 아닌 사용자)에 담는다. 혼자 띄우면 8080에서 화면만 내준다(`nginx.conf`).
 - 운영에서는 `infra/nginx/`의 설정이 `nginx.conf`를 덮어써 HTTPS와 API·실시간 서버 넘기기를 더한다.
 - 화면이 새 바깥 주소의 스크립트, 스타일, 글꼴, API를 부르면 `infra/nginx/nginx-start.sh`의 CSP에 그 주소를 더한다(결정 0054). 빠뜨리면 개발에서는 되고 운영에서만 막힌다.
-- `VITE_KAKAO_JS_KEY`는 빌드 인자로 받아 빌드 결과에 박힌다. 배포 워크플로는 저장소 변수에서 넣는다.
+- `VITE_KAKAO_JS_KEY`와 운영자 값 셋은 빌드 인자로 받아 빌드 결과에 박힌다. 배포 워크플로는 저장소 변수에서 넣는다. 새 `VITE_` 값을 운영에 쓰려면 `Dockerfile`, `.github/workflows/deploy.yml`, `infra/compose.local.yml`에 같이 더한다.
 
 ## 폴더
 
 ```
 src/
   main.tsx        시작점. BrowserRouter를 둔다
-  App.tsx         화면 경로: /, /trips/:tripId, /join/:code, /share, /demo, /recap/:token. 나머지는 없는 페이지
+  App.tsx         화면 경로: /, /trips/:tripId, /join/:code, /share, /demo, /recap/:token, /terms, /privacy, /help. 나머지는 없는 페이지
   pages/          화면. 상태와 API 호출을 묶는다
-  components/     여러 화면이 같이 쓰는 조각(머리줄, 아바타, 알림, 카카오 버튼)
+  components/     여러 화면이 같이 쓰는 조각(머리줄, 아래 글줄, 아바타, 알림, 카카오 버튼)
   api/            API 호출 도우미(client.ts), 엔드포인트와 응답 모양(endpoints.ts), 오류 코드 → 안내 문구
   auth/           참여자 토큰 읽기, localStorage 키, 여행에 들어갈 토큰 찾기
   trip/           기간 → Day 목록과 날짜 글, 입력 규칙, 참여자 색, 주소 만들기, 이동 시간 글과 합, 하루 시간표 계산, 가계부 정산 계산
@@ -75,6 +76,8 @@ src/
   recap/          여행 기록(결정 0082). 요약 만들기, 기록 한 장, 만들기 다이얼로그
   tripCopy/       여행 복사(결정 0079). 다이얼로그, 새 여행 만들기, 넣기 전 복사본 두기
   offline/        오프라인 보기(결정 0077). 서비스 워커 등록, 여행 정보 저장본, 기기 저장본 지우기
+  legal/          이용약관과 개인정보 처리방침(결정 0090). 틀, 두 문서, 운영자 값과 시행일
+  help/           도움말(결정 0090). 질문과 답, 검색
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기. 사진 위치 읽기와 묶기(결정 0076, 0084)
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
@@ -474,6 +477,16 @@ perf/
 - `connection.hasUnsent()`와 `subscribeUnsent`는 `TrackedConnection`에 있다. 테스트는 `fakeConnection.setUnsent`로 바꾸고, `lastDoc()`으로 쓴 문서를 본다.
 - 고른 여행의 지역에서 가까운 장소를 먼저 찾는다(결정 0040). 여행을 바꿔 지역이 달라지면 다시 찾는다. 사람이 고른 장소와 하나뿐인 결과는 지킨다.
 - 개발 서버로 볼 때는 `/share?text=https://...`를 직접 연다. 실제 공유 목록은 HTTPS로 연 사이트를 안드로이드에 설치해야 뜬다.
+
+## 약관, 개인정보 처리방침, 도움말 (`src/legal/`, `src/help/`)
+
+자세한 이유와 처리방침의 근거 표는 결정 0090에 있다.
+
+- 세 페이지는 서버를 부르지 않는다. 로그인 없이 연다.
+- **저장하는 값, 보관 기간, 이 기기에 두는 것, 바깥 서비스가 바뀌면 `PrivacyPage.tsx`도 같이 고치고 `siteInfo.ts`의 시행일을 바꾼다.** 결정 0090의 근거 표에 줄을 더한다.
+- 도움말은 `docs/product.md`에 있는 기능만 적는다. 답의 단추 이름은 화면 글 그대로 `` `추가` ``처럼 감싼다. 화면 글을 바꾸면 `helpTopics.ts`도 고친다.
+- 지도가 없는 화면의 아래에는 `components/SiteFooter.tsx`의 `SiteFooter`를 둔다. 로그인이나 입장 단추 아래에는 `ConsentNote`를 둔다.
+- 세 페이지는 앱 묶음에 들어서 서비스 워커의 받아 둘 파일에 따로 더하지 않는다.
 
 ## 오프라인 보기 (`src/offline/`, `sw/`)
 

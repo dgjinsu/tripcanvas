@@ -1,0 +1,71 @@
+/* 지도가 없는 화면의 아래 글줄(결정 0090) */
+
+.site-footer {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 20px max(16px, calc((100% - 960px) / 2));
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.site-footer-name {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.site-footer-links {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.site-footer-links a {
+  color: var(--text-sub);
+  text-decoration: none;
+}
+
+.site-footer-links a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.site-footer-links a.strong {
+  font-weight: 700;
+}
+
+/* 로그인 카드에서는 제목과 단추 아래에 한 줄로 둔다 */
+.landing-login .consent-note {
+  flex-basis: 100%;
+}
+
+.consent-note a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+@media (max-width: 767px) {
+  .site-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .site-footer-links {
+    margin-left: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 12px;
+  }
+
+  /* 휴대폰에서 누르는 영역은 44px 이상이다 */
+  .site-footer-links a {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+}

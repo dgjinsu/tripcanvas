@@ -8,6 +8,7 @@ import {
   type TripSummary,
 } from "../api/endpoints";
 import { removeToken, saveToken } from "../auth/tokenStorage";
+import { SiteFooter } from "../components/SiteFooter";
 import { Loading, Notice, TopBar } from "../components/ui";
 import { forgetTripOnDevice } from "../offline/forgetTrip";
 import { ListCopyDialog } from "../tripCopy/ListCopyDialog";
@@ -182,6 +183,7 @@ export function MyTrips({
           <JoinedTrips title="초대받은 여행" exclude={mine} />
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }
