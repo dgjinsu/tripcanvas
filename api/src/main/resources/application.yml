@@ -80,6 +80,22 @@ tripcanvas:
     base-url: ${PHOTON_URL:https://photon.komoot.io}
     # 이 안에 연결하고 답을 받지 못하면 502 WORLD_SEARCH_UNAVAILABLE이다.
     timeout: 3s
+  nominatim:
+    # 한국어로 찾는 해외 장소 검색(결정 0096). 한글이 든 검색어만 OpenStreetMap의 Nominatim에 묻는다. 키가 없다.
+    # 공개 서버 정책: 서버 전체에서 1초에 한 번까지, 자동 완성 금지, 앱을 알리는 User-Agent, 출처 표기. 결과 캐시는 권한다.
+    # 비우면 한국어 검색만 끈다. 그때 한국어 검색 요청은 502 WORLD_SEARCH_UNAVAILABLE이고 서버는 뜬다.
+    base-url: ${NOMINATIM_URL:https://nominatim.openstreetmap.org}
+    # 공개 서버가 문제가 있을 때 연락할 주소. email 파라미터로 보낸다. 비우면 보내지 않는다.
+    email: ${NOMINATIM_EMAIL:}
+    # 이 안에 연결하고 답을 받지 못하면 502 WORLD_SEARCH_UNAVAILABLE이다.
+    timeout: 5s
+    # 서버 전체에서 부르는 최소 간격. 직접 띄운 서버면 줄여도 된다.
+    min-interval: 1s
+    # 차례를 이보다 오래 기다려야 하면 부르지 않고 503 WORLD_SEARCH_BUSY다. 기다리는 요청은 많아야 4~5개다.
+    max-wait: 4s
+    # 같은 검색어(와 앞에 둘 영역)는 이 시간 동안 메모리의 결과로 답한다. 옮긴 결과만 두고 DB와 로그에는 두지 않는다.
+    cache-size: 1000
+    cache-ttl: 1d
   routes:
     # 이동 시간(결정 0050). 카카오 길찾기를 종류(걷기, 대중교통)마다 하루에 부르는 횟수다. 넘으면 429 ROUTE_QUOTA_EXCEEDED다.
     # 무료는 종류마다 하루 1,000건이다. 유료 설정을 켠 앱이면 그 뒤로 건당 10원이 든다.
@@ -129,6 +145,11 @@ tripcanvas:
       # 한 사람은 하루 3,180번, 한 주소는 하루 7,800번까지다.
       person: { capacity: 300, refill-per-minute: 2 }
       address: { capacity: 600, refill-per-minute: 5 }
+    world-korean-search:
+      # 한국어로 찾는 해외 장소 검색(결정 0096). 사람이 검색을 누를 때와 붙여넣기(한 번에 20줄까지)만 부른다.
+      # 서버 전체가 1초에 한 번까지라 한 사람이 다 쓰지 못하게 한다. 한 사람은 하루 1,500번, 한 주소는 하루 3,000번까지다.
+      person: { capacity: 60, refill-per-minute: 1 }
+      address: { capacity: 120, refill-per-minute: 2 }
     routes:
       # 카카오 길찾기는 하루 상한(tripcanvas.routes.daily-limit)이 따로 있다. 여기서는 한 사람이 한꺼번에 다 쓰지 못하게 한다.
       # 10일 여행의 구간 100개를 한 번에 볼 수 있다.

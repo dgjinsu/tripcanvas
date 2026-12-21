@@ -294,8 +294,9 @@ export function addressAt(token: string, latlng: LatLng): Promise<Address> {
   });
 }
 
-// --- 해외 장소 검색(결정 0087) ---
+// --- 해외 장소 검색(결정 0087, 0096) ---
 // API 서버가 OpenStreetMap 자료를 찾는 Photon을 대신 부른다. 쪽이 없고 한 번에 15개까지다.
+// 한글이 든 검색어는 Nominatim으로 찾는다. 이름이 한국어로 온다.
 
 /** 해외 장소 하나. 이름과 좌표를 핀에 저장해도 된다(ODbL) */
 export interface WorldPlace {
@@ -327,6 +328,27 @@ export function searchWorldPlaces(
   return apiRequest<WorldSearchResult>(
     "GET",
     `/api/places/world/search?${params}`,
+    { auth: participant(token) },
+  );
+}
+
+/**
+ * 해외 장소를 한국어로 찾는다(결정 0096). 검색어에 한글이 있어야 한다.
+ * API 서버가 Nominatim을 서버 전체에서 1초에 한 번까지만 부른다. 사람이 검색을 누를 때만 부른다.
+ */
+export function searchWorldPlacesInKorean(
+  token: string,
+  query: string,
+  near?: LatLng,
+): Promise<WorldSearchResult> {
+  const params = new URLSearchParams({ query });
+  if (near) {
+    params.set("lat", String(near.lat));
+    params.set("lng", String(near.lng));
+  }
+  return apiRequest<WorldSearchResult>(
+    "GET",
+    `/api/places/world/korean-search?${params}`,
     { auth: participant(token) },
   );
 }

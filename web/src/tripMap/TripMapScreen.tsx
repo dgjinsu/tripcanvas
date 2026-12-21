@@ -96,7 +96,7 @@ import { useMapPresence, useOnlineIds } from "../presence/usePresence";
 import { createPlaceResolver } from "../places/placeResolver";
 import { createTripArea } from "../places/tripArea";
 import { createWorldArea } from "../places/worldArea";
-import { NO_KAKAO_SEARCH } from "../places/worldPlaceSearch";
+import { hasHangul, NO_KAKAO_SEARCH } from "../places/worldPlaceSearch";
 import { placePinInput } from "../places/placePin";
 import { DOMESTIC, overseasView, tripCountry } from "../trip/countries";
 import {
@@ -420,7 +420,10 @@ export function TripMapScreen({
       ? createPlaceResolver(NO_KAKAO_SEARCH)
       : createPlaceResolver(search, { centers: area }),
   );
-  const [searchBox] = useState(() => createPlaceSearchBox(area));
+  // 해외 여행의 한국어 검색은 검색을 누를 때만 찾는다. 공급자가 자동 완성을 막는다(결정 0096).
+  const [searchBox] = useState(() =>
+    createPlaceSearchBox(area, overseas ? { manual: hasHangul } : {}),
+  );
   const [lookupStore] = useState(() => createPlaceLookupStore(resolver));
   const [pinsStore] = useState(() => createPinsStore(doc));
   const [remoteStore] = useState(() => createRemotePinStore(awareness));
@@ -1938,6 +1941,7 @@ export function TripMapScreen({
       onShowPin={showPin}
       onMore={() => searchBox.loadMore()}
       onRetry={() => searchBox.retry()}
+      onSubmit={() => searchBox.submit()}
     />
   );
 

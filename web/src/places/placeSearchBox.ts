@@ -8,10 +8,13 @@ import type { Area, NearbySearch } from "./tripArea";
 
 // 검색 입력칸의 상태. React 없이 쓰고, 화면은 useSyncExternalStore로 구독한다.
 
-export type PlaceSearchStatus = "idle" | "loading" | "done" | "error";
+export type PlaceSearchStatus = "idle" | "ready" | "loading" | "done" | "error";
 
 export interface PlaceSearchState {
-  /** idle: 입력이 비었다. loading: 찾는 중. done: 찾았다. error: 실패했다. */
+  /**
+   * idle: 입력이 비었다. ready: 검색을 눌러야 찾는 검색어를 적었다(결정 0096).
+   * loading: 찾는 중. done: 찾았다. error: 실패했다.
+   */
   status: PlaceSearchStatus;
   /**
    * `places`를 찾은 검색어. 입력이 비면 null이다. 입력칸의 지금 글과 다를 수 있다.
@@ -38,8 +41,13 @@ export interface PlaceSearchBox {
   getState(): PlaceSearchState;
   /** 상태가 바뀌면 부른다. 끄는 함수를 돌려준다. */
   subscribe(listener: () => void): () => void;
-  /** 입력칸의 글이 바뀌었다. 멈추고 300ms 뒤에 찾는다. 비면 바로 결과를 비운다. */
+  /**
+   * 입력칸의 글이 바뀌었다. 멈추고 300ms 뒤에 찾는다. 비면 바로 결과를 비운다.
+   * 누를 때만 찾는 검색어(`manual`)면 찾지 않고 ready에 둔다.
+   */
   setInput(text: string): void;
+  /** 검색을 눌렀다. 기다리지 않고 지금 글로 바로 찾는다. 이미 찾았거나 찾는 중인 글이면 그대로 둔다. */
+  submit(): void;
   /** 다음 쪽을 받아 이어 붙인다. 찾은 뒤에만 된다. */
   loadMore(): void;
   /** 실패한 요청을 다시 보낸다. */
@@ -61,21 +69,28 @@ export const IDLE_SEARCH_STATE: PlaceSearchState = {
 
 export interface PlaceSearchBoxOptions {
   debounceMs?: number;
+  /**
+   * 치는 대로 찾지 않고 검색을 누를 때만 찾을 검색어. 해외 여행의 한국어 검색이다(결정 0096).
+   * 그 공급자는 자동 완성을 허락하지 않는다. 부를 때마다 읽는다.
+   */
+  manual?: (query: string) => boolean;
 }
 
 /**
  * 검색 입력칸 도우미.
  *
- * - 입력이 멈추고 300ms 뒤에 1쪽을 찾는다.
+ * - 입력이 멈추고 300ms 뒤에 1쪽을 찾는다. `manual` 검색어는 검색을 누를 때만 찾는다.
  * - 새 검색을 시작하면 그 전 요청의 응답은 늦게 와도 버린다. 늦은 응답이 새 결과를 덮지 않는다.
  * - 입력이 비면 결과를 바로 비운다.
  * - 결과는 메모리에만 둔다(결정 0007).
  */
 export function createPlaceSearchBox(
   search: NearbySearch,
-  { debounceMs = PLACE_SEARCH_DEBOUNCE_MS }: PlaceSearchBoxOptions = {},
+  { debounceMs = PLACE_SEARCH_DEBOUNCE_MS, manual }: PlaceSearchBoxOptions = {},
 ): PlaceSearchBox {
   let state = IDLE_SEARCH_STATE;
+  /** 입력칸의 지금 글을 다듬은 것. 비었으면 null이다. */
+  let input: string | null = null;
   const listeners = new Set<() => void>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   /** 마지막으로 보낸 요청의 번호. 이 번호가 아닌 응답은 버린다. */
@@ -156,6 +171,7 @@ export function createPlaceSearchBox(
       }
       cancelTimer();
       const query = normalizePlaceQuery(text);
+      input = query;
       if (query === null) {
         latest++;
         if (state !== IDLE_SEARCH_STATE) {
@@ -167,10 +183,30 @@ export function createPlaceSearchBox(
       if (query === state.query && state.status !== "error") {
         return;
       }
+      if (manual?.(query)) {
+        // 늦게 오는 앞 검색의 응답은 버린다. 결과는 지금 글과 맞지 않아 비운다.
+        latest++;
+        emit({ ...IDLE_SEARCH_STATE, status: "ready", query });
+        return;
+      }
       timer = setTimeout(() => {
         timer = null;
         request(query, 1);
       }, debounceMs);
+    },
+
+    submit() {
+      if (disposed || input === null) {
+        return;
+      }
+      if (
+        input === state.query &&
+        (state.status === "loading" || state.status === "done")
+      ) {
+        return;
+      }
+      cancelTimer();
+      request(input, 1);
     },
 
     loadMore() {

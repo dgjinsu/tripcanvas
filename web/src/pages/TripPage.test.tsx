@@ -550,7 +550,7 @@ describe("여행 정보 다시 받기 (결정 0033)", () => {
     act(() => announceTripRevision(theirs, 1));
     // 문서를 맞출 때 이미 한 번 받았다. 다시 받기는 2초에 한 번으로 묶는다.
     await screen.findByPlaceholderText(
-      /영어나 현지 이름으로 찾기/,
+      /예: 에펠탑, Dotonbori/,
       {},
       { timeout: 4000 },
     );
