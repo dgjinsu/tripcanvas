@@ -112,6 +112,14 @@ export function readDeletedPins(doc: Y.Doc, now: number): DeletedPin[] {
     .slice(0, DELETED_MAX);
 }
 
+/**
+ * 이 핀을 누가 지운 기록이 문서에 있는지. 오래됐거나 모양이 틀린 기록도 센다.
+ * 공유받기 화면이 넣은 핀이 없을 때, 서버에 갔다가 남이 지운 것인지 가린다(결정 0039, 0083)
+ */
+export function hasDeleteRecord(doc: Y.Doc, pinId: string): boolean {
+  return tripMaps(doc).deletedPins.has(pinId);
+}
+
 /** 지운 장소가 바뀌면 부른다. 핀이 돌아오거나 사라지면 목록도 바뀌므로 `pins`도 본다 */
 export function observeDeletedPins(
   doc: Y.Doc,

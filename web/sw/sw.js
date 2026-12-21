@@ -23,6 +23,18 @@ const PAGE_TIMEOUT_MS = 4000;
  */
 const MATCH = { ignoreVary: true };
 
+/**
+ * 공유받기(결정 0039, 0083). 매니페스트의 share_target이 글, 링크, 사진을 `POST /share`로 보낸다.
+ * 아래 세 값은 src/share/sharedPhotos.ts와 같아야 한다.
+ */
+const SHARE_INBOX_CACHE = "tripcanvas-share";
+const SHARE_INBOX_PATH = "/share-inbox/";
+const SHARE_INBOX_MAX = 50;
+/** 사진마다 받아 두는 앞부분. 화면이 찍은 위치를 읽는 만큼이다(photos/photoExif.ts의 PHOTO_HEAD_BYTES) */
+const SHARE_HEAD_BYTES = 256 * 1024;
+/** 공유 글은 칸마다 이만큼만 주소로 넘긴다. 화면도 이만큼만 읽는다(share/sharedText.ts) */
+const SHARE_TEXT_MAX = 10000;
+
 self.addEventListener("install", (event) => {
   // 하나라도 받지 못하면 설치가 실패하고, 다음에 열 때 다시 받는다.
   // skipWaiting을 부르지 않는다. 열려 있는 옛 화면은 옛 파일로 끝까지 돈다.
@@ -50,10 +62,18 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
+  const url = new URL(request.url);
+  if (
+    request.method === "POST" &&
+    url.origin === self.location.origin &&
+    url.pathname === "/share"
+  ) {
+    event.respondWith(receiveShare(request));
+    return;
+  }
   if (request.method !== "GET") {
     return;
   }
-  const url = new URL(request.url);
   if (url.origin === self.location.origin) {
     if (PASS_PATHS.some((path) => url.pathname.startsWith(path))) {
       return;
@@ -108,6 +128,66 @@ async function font(event) {
     return cached;
   }
   return fresh;
+}
+
+/**
+ * 공유받은 것을 받아 화면으로 다시 보낸다. 서버로는 보내지 않는다.
+ * - 사진이 있으면 사진마다 앞부분만 받아 두고 `/share?photos={id}`로 연다. 화면이 꺼내고 지운다.
+ *   지난번에 받아 두고 꺼내지 않은 사진은 지운다. 한 번에 한 공유만 둔다.
+ * - 없으면 글과 링크를 `/share?title=...&text=...&url=...`로 연다. 링크 공유 화면은 그대로다.
+ * 303으로 보내야 브라우저가 GET으로 다시 연다. 새로 고쳐도 다시 보내지 않는다.
+ */
+async function receiveShare(request) {
+  const back = (search) =>
+    Response.redirect(new URL("/share" + search, self.location.origin), 303);
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return back("?failed=1");
+  }
+  const photos = form
+    .getAll("photos")
+    .filter((value) => typeof value !== "string" && value.size > 0);
+  if (photos.length === 0) {
+    const params = new URLSearchParams();
+    for (const key of ["title", "text", "url"]) {
+      const value = form.get(key);
+      if (typeof value === "string" && value !== "") {
+        params.set(key, value.slice(0, SHARE_TEXT_MAX));
+      }
+    }
+    const query = params.toString();
+    return back(query === "" ? "" : "?" + query);
+  }
+  try {
+    const id = self.crypto.randomUUID();
+    const taken = photos.slice(0, SHARE_INBOX_MAX);
+    await caches.delete(SHARE_INBOX_CACHE);
+    const cache = await caches.open(SHARE_INBOX_CACHE);
+    const base = SHARE_INBOX_PATH + id + "/";
+    await Promise.all(
+      taken.map((photo, index) =>
+        cache.put(
+          base + index,
+          new Response(photo.slice(0, SHARE_HEAD_BYTES), {
+            headers: { "Content-Type": "application/octet-stream" },
+          }),
+        ),
+      ),
+    );
+    // 사진을 다 넣은 뒤에 쓴다. 화면은 이것이 있어야 꺼낸다.
+    await cache.put(
+      base + "meta",
+      new Response(
+        JSON.stringify({ count: taken.length, total: photos.length }),
+        { headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    return back("?photos=" + id);
+  } catch {
+    return back("?failed=1");
+  }
 }
 
 function withTimeout(promise, ms) {

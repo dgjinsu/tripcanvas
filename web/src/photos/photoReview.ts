@@ -56,9 +56,14 @@ export interface PhotoReview {
   subscribe: (listener: () => void) => () => void;
   /**
    * 사진들을 읽는다. 앞의 결과는 버린다. 읽기가 끝나면 풀린다.
-   * 그사이 다시 고르거나 처음으로 돌아가 이 결과를 버렸으면 false다
+   * 그사이 다시 고르거나 처음으로 돌아가 이 결과를 버렸으면 false다.
+   * `picked`는 고른 사진 수다. 공유로 받을 때는 서비스 워커가 먼저 덜어 내서 `files`보다 많을 수 있다
    */
-  pick(files: readonly Blob[], category?: Category): Promise<boolean>;
+  pick(
+    files: readonly Blob[],
+    category?: Category,
+    picked?: number,
+  ): Promise<boolean>;
   /** 사진 고르기 전으로 돌아간다. 읽는 중인 결과는 버린다 */
   reset(): void;
   setInclude(key: string, include: boolean): void;
@@ -112,14 +117,15 @@ export function createPhotoReview(deps: PhotoReviewDeps): PhotoReview {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    async pick(files, category = "other") {
+    async pick(files, category = "other", picked = files.length) {
       const mine = ++generation;
       const taken = files.slice(0, PHOTO_PICK_MAX);
+      const total = Math.max(picked, files.length);
       emit({
         ...INITIAL_PHOTO_STATE,
         phase: "reading",
-        picked: files.length,
-        dropped: files.length - taken.length,
+        picked: total,
+        dropped: total - taken.length,
       });
       // 파일마다 앞부분만 읽는다. 하나가 실패해도 나머지는 읽는다(read가 던지지 않게 한다).
       const metas = await Promise.all(
