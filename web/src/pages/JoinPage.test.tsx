@@ -302,10 +302,15 @@ describe("입장 화면", () => {
     ).toHaveLength(2);
   });
 
-  it("거절된 색은 참여자 목록에 주인이 없어도 다시 고르지 않는다", async () => {
-    // 초록은 내보낸 사람의 색이다. 다시 받은 참여자 목록에도 나오지 않는다(결정 0036).
+  it("참여자 목록을 다시 받지 못하면 거절된 색을 다시 고르지 않는다", async () => {
+    let calls = 0;
     const api = setup({
-      "GET /api/invites/code-a": invite({ participants: [owner, minji] }),
+      "GET /api/invites/code-a": () => {
+        calls += 1;
+        return calls === 1
+          ? invite({ participants: [owner, minji] })
+          : { status: 502 };
+      },
       "POST /api/invites/code-a/join": problem(409, "COLOR_TAKEN"),
     });
     await userEvent.type(
@@ -335,6 +340,33 @@ describe("입장 화면", () => {
         { nickname: "준호", color: "#047857" },
         { nickname: "준호", color: "#B45309" },
       ]),
+    );
+  });
+
+  it("거절된 색도 다시 받은 목록에 주인이 없으면 다시 고를 수 있다 (결정 0091)", async () => {
+    // 초록을 고른 사람이 그사이 나갔다. 지금 있는 사람만 색을 차지한다.
+    setup({
+      "GET /api/invites/code-a": invite({ participants: [owner, minji] }),
+      "POST /api/invites/code-a/join": problem(409, "COLOR_TAKEN"),
+    });
+    await userEvent.type(
+      await screen.findByLabelText("지도에 보일 이름"),
+      "준호",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "편집자로 입장하기" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "그 색은 방금 다른 사람이 골랐어요. 다른 색을 골라 주세요.",
+      ),
+    ).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(screen.getByRole("radio", { name: "초록" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
     );
   });
 

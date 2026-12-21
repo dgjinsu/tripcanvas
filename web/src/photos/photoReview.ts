@@ -180,8 +180,18 @@ export function createPhotoReview(deps: PhotoReviewDeps): PhotoReview {
   };
 }
 
+/**
+ * 사진이 어디서 왔는가. 할 일을 알리는 글이 다르다(결정 0091).
+ * - `pick`: 붙여넣기 패널에서 사람이 골랐다(결정 0076).
+ * - `share`: 휴대폰 갤러리의 공유하기로 받았다(결정 0083). 사람이 고른 적이 없다.
+ */
+export type PhotoSource = "pick" | "share";
+
 /** 넣지 못한 사진을 알리는 글. 없으면 빈 목록이다 */
-export function photoNotes(state: PhotoState): string[] {
+export function photoNotes(
+  state: PhotoState,
+  source: PhotoSource = "pick",
+): string[] {
   const { noLocation, abroad, heifUnread, unknown } = state.skipped;
   const notes: string[] = [];
   if (state.dropped > 0) {
@@ -198,8 +208,11 @@ export function photoNotes(state: PhotoState): string[] {
     );
   }
   if (heifUnread > 0) {
+    // 공유받은 사진은 고른 적이 없다. 바꿔 고르라고 하지 않고 그 장소를 넣을 길을 알린다.
     notes.push(
-      `HEIC 사진 ${heifUnread}장은 위치를 읽지 못했어요. JPEG로 바꿔 골라 주세요.`,
+      source === "share"
+        ? `HEIC 사진 ${heifUnread}장은 위치를 읽지 못했어요. 그 장소는 여행 화면에서 검색해 넣어 주세요.`
+        : `HEIC 사진 ${heifUnread}장은 위치를 읽지 못했어요. JPEG로 바꿔 골라 주세요.`,
     );
   }
   if (unknown > 0) {

@@ -63,9 +63,10 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - `ddl-auto`는 `validate`다. 엔티티가 테이블과 다르면 서버가 뜨지 않는다.
 - id는 UUID v7이고 Hibernate가 만든다(`@UuidGenerator(style = VERSION_7)`).
 - 여행과 만든 사람은 서로를 가리킨다. 여행을 저장하고, 참여자를 저장한 뒤, `trip.setCreatedBy(...)`로 채운다.
-- 같은 여행에서 참여자 색은 겹치지 않는다(`participant (trip_id, color)` 유니크 인덱스). 색이 6개라 참여자는 6명까지다.
+- 같은 여행에 지금 있는 참여자끼리 색은 겹치지 않는다(`participant (trip_id, color) where removed_at is null` 부분 유니크 인덱스, V12). 색이 6개라 지금 있는 참여자는 6명까지다([결정 0091](../docs/decisions/0091-color-only-while-in-trip-and-participants-notice.md)).
+  - 인원과 색을 셀 때 내보낸 사람과 나간 사람을 빼는 메서드(`…RemovedAtIsNull`)를 쓴다. 다 세면 빈자리가 있어도 막힌다.
 - 다른 기기로 다시 들어오면 새 행을 만들지 않고 고른 참여자의 토큰을 준다([결정 0009](../docs/decisions/0009-guest-rejoin-by-picking-name.md)).
-- 참여자를 내보내면 행을 지우지 않고 `participant.removed_at`을 채운다([결정 0036](../docs/decisions/0036-invite-settings-remove-and-delete.md)). 색은 그대로 차지한다.
+- 참여자를 내보내면 행을 지우지 않고 `participant.removed_at`을 채운다([결정 0036](../docs/decisions/0036-invite-settings-remove-and-delete.md)). 그 색은 새 참여자가 고를 수 있다(결정 0091).
   - 참여자가 스스로 나가도(`TripService.leave`) 같다. 만든 사람은 나가지 못한다(403)([결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md)).
   - 내 여행 목록과 초대 화면의 참여자에서는 뺀다. 여행 화면의 참여자 목록에는 `removed: true`로 남긴다.
   - 내보낸 참여자는 이름을 골라 다시 들어오지 못한다(404).

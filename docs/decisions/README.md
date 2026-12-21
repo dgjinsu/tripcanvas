@@ -89,6 +89,7 @@
 | [0084](0084-heic-location-follow-boxes.md) | HEIC 사진의 위치는 상자를 따라가 메타 상자와 Exif 자리만 읽는다 | 2026-12-21 |
 | [0085](0085-leave-trip-same-as-remove.md) | 참여자가 스스로 여행에서 나가면 내보낸 것과 같은 상태가 된다 | 2026-12-21 |
 | [0086](0086-mobile-paste-map-peek.md) | 휴대폰에서 붙여넣기의 `지도`는 패널을 숨기고 그 자리를 보여 주며, 돌아가면 같은 줄이 보인다 | 2026-12-21 |
+| [0091](0091-color-only-while-in-trip-and-participants-notice.md) | 지금 있는 참여자만 색을 차지하고, 참여자 목록은 실시간 서버가 알릴 때 다시 받는다 | 2026-12-21 |
 
 ## 쓰는 방법
 

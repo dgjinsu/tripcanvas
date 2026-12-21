@@ -508,11 +508,7 @@ describe("여행 정보 다시 받기 (결정 0033)", () => {
     await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(4));
   }, 10_000);
 
-  it("다른 기기가 알리면 참여자 목록도 다시 받아 내보낸 사람을 뺀다 (결정 0036)", async () => {
-    const group = createAwarenessGroup(2);
-    groups.push(group);
-    const [mine, theirs] = group as [Awareness, Awareness];
-    fakeConnection.setAwareness(mine);
+  it("실시간 서버가 알리면 참여자 목록을 다시 받아 내보낸 사람을 뺀다 (결정 0036, 0091)", async () => {
     localStorage.setItem(
       "tripcanvas.token.t-1",
       makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
@@ -545,7 +541,7 @@ describe("여행 정보 다시 받기 (결정 0033)", () => {
         removed: true,
       },
     ];
-    act(() => announceTripRevision(theirs, 1));
+    fakeConnection.notify("participants");
     await waitFor(() => expect(within(dialog).queryByText("준호")).toBeNull());
   });
 });
@@ -680,11 +676,7 @@ describe("여행에서 나가기 (결정 0085)", () => {
     }
   });
 
-  it("나가면 다른 기기에 알리고, 이 기기의 여행을 모두 지운 뒤 첫 화면으로 간다", async () => {
-    const group = createAwarenessGroup(2);
-    groups.push(group);
-    const [mine, theirs] = group as [Awareness, Awareness];
-    fakeConnection.setAwareness(mine);
+  it("나가면 이 기기의 여행을 모두 지운 뒤 첫 화면으로 간다", async () => {
     const token = makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" });
     localStorage.setItem("tripcanvas.token.t-1", token);
     const keys = [
@@ -711,13 +703,6 @@ describe("여행에서 나가기 (결정 0085)", () => {
     for (const key of keys) {
       localStorage.setItem(key, "x");
     }
-    const seen: unknown[] = [];
-    theirs.on("change", () =>
-      seen.push(
-        (theirs.getStates().get(mine.clientID) as Record<string, unknown>)
-          ?.tripRevision,
-      ),
-    );
 
     await userEvent.click(
       screen.getByRole("button", { name: "여행에서 나가기" }),
@@ -730,7 +715,6 @@ describe("여행에서 나가기 (결정 0085)", () => {
     const leave = api.calls.find((call) => call.url.endsWith("/leave"));
     expect(leave?.method).toBe("POST");
     expect(leave?.headers.Authorization).toBe(`Bearer ${token}`);
-    expect(seen.some((value) => typeof value === "number")).toBe(true);
     expect(localStorage.getItem("tripcanvas.token.t-1")).toBeNull();
     for (const key of keys) {
       expect(localStorage.getItem(key), key).toBeNull();
@@ -869,7 +853,7 @@ describe("여행에서 나가기 (결정 0085)", () => {
     expect(api.calls.some((call) => call.url.endsWith("/leave"))).toBe(false);
   });
 
-  it("남의 기기가 접속 상태에서 빠지면 참여자 목록을 다시 받아 나간 사람을 뺀다", async () => {
+  it("남의 기기가 접속 상태에서 빠지기만 하면 참여자 목록을 다시 받지 않고, 서버가 알리면 받는다 (결정 0091)", async () => {
     const group = createAwarenessGroup(2);
     groups.push(group);
     const [mine, theirs] = group as [Awareness, Awareness];
@@ -880,7 +864,7 @@ describe("여행에서 나가기 (결정 0085)", () => {
     );
     let members: ((typeof participants)[number] & { removed?: boolean })[] =
       participants;
-    setup(
+    const api = setup(
       tripRoutes({
         "GET /api/trips/t-1/participants": () => ({
           status: 200,
@@ -888,17 +872,29 @@ describe("여행에서 나가기 (결정 0085)", () => {
         }),
       }),
     );
+    const participantGets = () =>
+      api.calls.filter(
+        (c) => c.method === "GET" && c.url === "/api/trips/t-1/participants",
+      ).length;
     act(() => theirs.setLocalStateField("participant", participants[1]));
     await userEvent.click(
       await screen.findByRole("button", { name: "참여자" }),
     );
     const dialog = await screen.findByRole("dialog", { name: "참여자" });
     expect(within(dialog).getByText("민지")).toBeTruthy();
+    const before = participantGets();
 
-    // 서버가 연결을 닫으면 그 기기의 접속 상태가 빠진다. 알림(tripRevision)은 오지 않는다.
-    members = [participants[0]!, { ...participants[1]!, removed: true }];
+    // 민지가 탭을 닫았다. 접속 상태만 빠지고 목록은 그대로다.
     act(() => theirs.setLocalState(null));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(participantGets()).toBe(before);
+    expect(within(dialog).getByText("민지")).toBeTruthy();
+
+    // 민지가 나갔다. 서버가 민지의 연결을 닫고 남은 기기에 알린다.
+    members = [participants[0]!, { ...participants[1]!, removed: true }];
+    fakeConnection.notify("participants");
     await waitFor(() => expect(within(dialog).queryByText("민지")).toBeNull());
+    expect(participantGets()).toBe(before + 1);
   });
 
   it("만든 사람에게는 나가기가 없다", async () => {

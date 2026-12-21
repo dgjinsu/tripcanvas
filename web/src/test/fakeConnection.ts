@@ -2,6 +2,7 @@ import { act } from "@testing-library/react";
 import { vi } from "vitest";
 import * as Y from "yjs";
 import type { AwarenessLike } from "../presence/awareness";
+import type { ServerNotice } from "../realtime/serverNotice";
 import type {
   ConnectionState,
   TrackedConnection,
@@ -24,6 +25,7 @@ let state: ConnectionState = {
 
 const fakeReconnect = vi.fn();
 const unsentListeners = new Set<() => void>();
+const noticeListeners = new Set<(notice: ServerNotice) => void>();
 let unsent = false;
 let docs: Y.Doc[] = [];
 
@@ -45,6 +47,10 @@ export const fakeConnection = {
         subscribeUnsent: (listener) => {
           unsentListeners.add(listener);
           return () => unsentListeners.delete(listener);
+        },
+        subscribeNotices: (listener) => {
+          noticeListeners.add(listener);
+          return () => noticeListeners.delete(listener);
         },
         reconnect: fakeReconnect,
         destroy: () => undefined,
@@ -71,6 +77,15 @@ export const fakeConnection = {
     });
   },
 
+  /** 실시간 서버가 상태 없는 메시지로 알린 것처럼 한다(결정 0091) */
+  notify(notice: ServerNotice) {
+    act(() => {
+      for (const listener of noticeListeners) {
+        listener(notice);
+      }
+    });
+  },
+
   /** 화면의 `지금 연결`이 부른다. */
   reconnect: fakeReconnect,
 
@@ -92,6 +107,7 @@ export const fakeConnection = {
   reset() {
     listeners.clear();
     unsentListeners.clear();
+    noticeListeners.clear();
     unsent = false;
     docs = [];
     awareness = null;

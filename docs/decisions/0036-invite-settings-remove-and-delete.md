@@ -1,6 +1,6 @@
 # 0036. 초대 링크는 새로 만들고 닫을 수 있고, 내보낸 참여자와 지운 여행은 두 서버가 DB로 막는다
 
-- 상태: 결정. [0014](0014-session-cookie-and-participant-jwt.md)의 "실시간 서버는 토큰 서명만 확인한다"를 바꾼다
+- 상태: 결정. [0014](0014-session-cookie-and-participant-jwt.md)의 "실시간 서버는 토큰 서명만 확인한다"를 바꾼다. 내보낸 사람의 색은 [0091](0091-color-only-while-in-trip-and-participants-notice.md)로 바뀜
 - 날짜: 2026-12-15
 
 ## 배경

@@ -26,6 +26,7 @@ import {
   saveTrip,
 } from "../offline/savedTrips";
 import type { MapLoader } from "../map/mapView";
+import { grayOutGone } from "../trip/participants";
 import {
   announceTripRevision,
   hasNewTripRevision,
@@ -150,7 +151,11 @@ export function TripView({
     Promise.all([getTrip(tripId, token), getParticipants(tripId, token)]).then(
       ([trip, participants]) =>
         active &&
-        setData({ status: "ok", data: { trip, participants }, saved: false }),
+        setData({
+          status: "ok",
+          data: { trip, participants: grayOutGone(participants) },
+          saved: false,
+        }),
       (error: unknown) => {
         if (!active) {
           return;
@@ -162,7 +167,7 @@ export function TripView({
             const { trip, participants } = saved;
             setData({
               status: "ok",
-              data: { trip, participants },
+              data: { trip, participants: grayOutGone(participants) },
               saved: true,
             });
             return;
@@ -198,6 +203,7 @@ export function TripView({
   }, [tripId]);
 
   // 목록에 없는 참여자를 만나면 목록을 다시 받는다(결정 0008).
+  // 나간 사람과 내보낸 사람은 회색으로 바꿔 둔다. 그 색을 새 사람이 쓸 수 있다(결정 0091).
   // 받는 중에 온 요청은 버리지 않고 끝난 뒤 한 번 더 받는다. 그사이 온 요청은 그 한 번으로 묶는다.
   // 실패하면 거절해서 부른 쪽이 다음에 다시 묻게 한다. 지금 목록은 그대로 쓴다.
   const lastRefresh = useRef<Promise<void>>(Promise.resolve());
@@ -215,7 +221,13 @@ export function TripView({
       .then((participants) =>
         setData((current) =>
           current.status === "ok"
-            ? { ...current, data: { ...current.data, participants } }
+            ? {
+                ...current,
+                data: {
+                  ...current.data,
+                  participants: grayOutGone(participants),
+                },
+              }
             : current,
         ),
       );
@@ -276,7 +288,7 @@ export function TripView({
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
   }, [openedSaved, synced]);
-  // 끊긴 사이 누가 나갔을 수 있다. 참여자 목록도 다시 받는다(결정 0085).
+  // 끊긴 사이 누가 나갔을 수 있다. 그때 서버가 보낸 알림은 받지 못했다. 참여자 목록도 다시 받는다(결정 0085).
   useEffect(() => {
     if (synced) {
       refreshTrip();
@@ -290,7 +302,7 @@ export function TripView({
       return;
     }
     let seen = remoteTripRevisions(awareness.getStates(), awareness.clientID);
-    const onChange = ({ removed }: { removed: readonly number[] }) => {
+    const onChange = () => {
       const current = remoteTripRevisions(
         awareness.getStates(),
         awareness.clientID,
@@ -300,15 +312,22 @@ export function TripView({
       if (revised) {
         refreshTrip();
       }
-      // 만든 사람이 참여자를 내보냈을 때도 알린다(결정 0036). 목록도 다시 받는다.
-      // 남의 기기가 접속 상태에서 빠져도 다시 받는다. 스스로 나간 사람은 알림보다 서버의 연결 닫기가 먼저 닿는다(결정 0085).
-      if (revised || removed.length > 0) {
-        refreshParticipants().catch(() => undefined);
-      }
     };
     awareness.on("change", onChange);
     return () => awareness.off("change", onChange);
-  }, [awareness, refreshTrip, refreshParticipants]);
+  }, [awareness, refreshTrip]);
+
+  // 누가 나갔거나 내보내지면 실시간 서버가 알린다(결정 0091). 참여자 목록을 다시 받는다.
+  // 남의 기기가 접속 상태에서 빠지는 것으로는 받지 않는다. 탭을 닫거나 잠깐 끊겨도 빠지기 때문이다.
+  useEffect(
+    () =>
+      connection?.subscribeNotices((notice) => {
+        if (notice === "participants") {
+          refreshParticipants().catch(() => undefined);
+        }
+      }),
+    [connection, refreshParticipants],
+  );
 
   useEffect(() => {
     const onVisible = () => {
@@ -343,10 +362,7 @@ export function TripView({
           }
           throw error;
         }
-        // 다른 기기도 참여자 목록을 다시 받게 알린다.
-        if (awareness !== null) {
-          announceTripRevision(awareness, Date.now());
-        }
+        // 다른 기기에는 실시간 서버가 알린다(결정 0091).
         // 목록을 받지 못해도 내보내기는 끝났다. 다음에 다시 받는다.
         await refreshParticipants().catch(() => undefined);
       },
@@ -365,10 +381,10 @@ export function TripView({
         void navigate(`/trips/${created.trip.id}`);
       },
     };
-  }, [invites, tripId, token, refreshParticipants, navigate, awareness]);
+  }, [invites, tripId, token, refreshParticipants, navigate]);
 
   // 여행에서 나가기(결정 0085). 나가면 이 기기의 여행을 지우고 첫 화면으로 간다.
-  // 다른 기기는 내 기기가 접속 상태에서 빠지는 것을 보고 참여자 목록을 다시 받는다. tripRevision은 닿으면 좋은 덤이다.
+  // 다른 기기에는 실시간 서버가 알린다(결정 0091). 서버는 이 기기의 연결을 먼저 닫는다.
   // 편집 권한이면 서버에 보내지 못한 변경이 없을 때만 나간다. 나가면 기기 저장본을 지우기 때문이다.
   const editor = claims.role === "EDIT";
   const runLeave = useCallback(
@@ -390,12 +406,9 @@ export function TripView({
         }
         throw error;
       }
-      if (!left.current && awareness !== null) {
-        announceTripRevision(awareness, Date.now());
-      }
       finishLeaving();
     },
-    [awareness, finishLeaving, onTokenRejected, token],
+    [finishLeaving, onTokenRejected, token],
   );
   const leave = useMemo<LeaveFlow | undefined>(
     () =>

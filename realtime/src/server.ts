@@ -442,6 +442,56 @@ export async function recheckConnections(
 }
 
 /**
+ * 참여자 목록이 바뀌었다고 화면에 알리는 상태 없는 메시지(결정 0091).
+ * 화면(`web/src/realtime/serverNotice.ts`)과 같은 모양이다. 바꾸면 화면도 같이 고친다.
+ */
+export const PARTICIPANTS_CHANGED = JSON.stringify({ type: "participants" });
+
+/**
+ * 여행 문서 연결에 참여자 목록이 바뀌었다고 알린다(결정 0091). 받은 화면은 참여자 목록을 다시 받는다.
+ * `tripId`를 주면 그 여행 문서에만, null이면 모든 여행 문서에 보낸다. 핀 페이지에는 보내지 않는다.
+ * 알린 여행 문서 수를 돌려준다.
+ */
+export function announceParticipantsChanged(
+  instance: Hocuspocus<RealtimeContext>,
+  tripId: string | null,
+): number {
+  const prefix = tripDocumentName("");
+  let announced = 0;
+  for (const [name, document] of instance.documents) {
+    const matches =
+      tripId === null
+        ? name.startsWith(prefix)
+        : name === tripDocumentName(tripId);
+    if (matches && document.getConnectionsCount() > 0) {
+      document.broadcastStateless(PARTICIPANTS_CHANGED);
+      announced += 1;
+    }
+  }
+  return announced;
+}
+
+/**
+ * API 서버의 접근 알림을 받았을 때 한다(결정 0036, 0085, 0091).
+ * 먼저 빠진 사람의 연결을 닫고(`recheckConnections`), 남은 여행 문서 연결에 참여자 목록이 바뀌었다고 알린다.
+ * 닫은 연결은 문서에서 빠져서 알림을 받지 않는다.
+ * `tripId`가 null이면 알림 연결을 다시 열었다는 뜻이다. 끊긴 사이 놓친 알림이 있을 수 있어 모든 여행 문서에 알린다.
+ * 탭을 닫거나 연결이 끊긴 것은 알림이 아니라서 화면이 목록을 다시 받지 않는다.
+ */
+export async function handleAccessNotice(
+  instance: Hocuspocus<RealtimeContext>,
+  access: ParticipantAccess,
+  tripId: string | null,
+  log: (message: string) => void = console.error,
+): Promise<void> {
+  try {
+    await recheckConnections(instance, access, tripId, log);
+  } finally {
+    announceParticipantsChanged(instance, tripId);
+  }
+}
+
+/**
  * 여행 문서면 핀 수를 센다(결정 0010). 여행 문서가 아니면 null이다.
  * 투표로 정할 자리는 장소가 아니라서 세지 않는다(결정 0062).
  * 지운 장소 기록(`deletedPins`, 결정 0078)은 `pins` 밖에 있어서 세지 않는다.
