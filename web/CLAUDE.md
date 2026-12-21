@@ -65,7 +65,7 @@ src/
   text/           한국어 조사 맞추기
   collab/         Yjs 문서를 읽고 쓰는 순수 함수. 화면 코드는 여기 넣지 않는다
   geo/            위도·경도 타입과 검사. 모든 폴더가 같이 쓴다
-  places/         장소 검색과 카카오 핀 다시 찾기, 해외 장소 검색(Photon). API 서버를 거친다
+  places/         장소 검색과 카카오 핀 다시 찾기, 해외 장소 검색(Photon, 한국어는 Nominatim). API 서버를 거친다
   map/            지도 어댑터(MapView)와 카카오 구현, 해외 구현(MapLibre), 핀 그리기
   presence/       접속 상태(awareness) 보내기, 남의 커서와 아바타 그리기
   tripMap/        여행 지도 화면. 위 폴더들을 잇는다
@@ -475,7 +475,10 @@ perf/
   - 오늘 모드는 네이버 지도 링크를 감춘다.
 - 공유받기는 고른 여행의 나라로 검색을 고른다(`createCountrySearch`). 나라가 바뀌면 고른 장소도 버리고 다시 찾는다.
 - 여행 기록 공개 페이지는 `recap.country`가 국내가 아니면 `map/worldRecapMap.ts`로 그린다.
-- 공개 Photon 서버는 한국어 이름을 모른다. 해외 여행의 입력칸 안내와 빈 결과 안내는 "영어나 현지 이름"으로 찾으라고 적는다.
+- 공개 Photon 서버는 한국어 이름을 모른다. 한글이 든 검색어는 `WorldSearchApi.searchKorean`(`/api/places/world/korean-search`, Nominatim)으로 찾는다([결정 0096](../docs/decisions/0096-korean-overseas-search-nominatim.md)).
+  - 판단은 `hasHangul`(`places/worldPlaceSearch.ts`)이다. `createWorldPlaceSearch`가 한국어 검색을 한 번에 하나씩 보낸다. 서버가 1초에 한 번씩만 부르기 때문이다.
+  - **한국어 검색은 칠 때마다 부르지 않는다.** 공급자가 자동 완성을 막는다. 검색칸은 `createPlaceSearchBox(area, { manual: hasHangul })`로 만들어 한글이면 `ready`에 두고, `검색` 단추나 Enter(`submit()`)로만 찾는다. 칠 때마다 찾는 검색칸을 새로 만들면 같은 옵션을 넘긴다.
+  - 503 `WORLD_SEARCH_BUSY`는 "한국어 검색을 찾는 사람이 많아요"로 알린다.
 - 해외 지도 시험은 `vi.mock("maplibre-gl")`로 가짜 지도를 넣는다(`map/worldMapView.test.ts`). 여행 화면 시험은 국내와 같이 `fakeMapLoader()`를 넘긴다(`TripMapScreen.overseas.test.tsx`).
 
 ## 여행 복사 (`src/tripCopy/`)

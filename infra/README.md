@@ -77,6 +77,7 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
 - 서비스 워커가 글꼴을 받아 두려고 `fonts.googleapis.com`, `fonts.gstatic.com`을 부른다. 그래서 CSP의 `connect-src`에 두 주소가 있다. 서비스 워커 자체는 `worker-src 'self'`로 우리 주소의 것만 받는다.
 - 해외 여행의 지도(MapLibre)는 `tiles.openfreemap.org`에서 지도 그림을 fetch로 받는다. 그래서 `connect-src`에 이 주소도 있다. MapLibre의 워커는 우리 주소에서 내준다([결정 0087](../docs/decisions/0087-overseas-maplibre-openfreemap-photon.md)).
 - API 서버는 해외 장소 검색을 `PHOTON_URL`의 Photon 서버에 묻는다. `.env`에 없으면 공개 서버(`https://photon.komoot.io`)이고, 빈 값이면 해외 검색을 끈다.
+- 한글이 든 해외 검색어는 `NOMINATIM_URL`의 Nominatim 서버에 묻는다([결정 0096](../docs/decisions/0096-korean-overseas-search-nominatim.md)). `.env`에 없으면 공개 서버(`https://nominatim.openstreetmap.org`)이고, 빈 값이면 한국어 검색만 끈다. 브라우저는 부르지 않아서 CSP는 그대로다.
 - 앱 이미지 셋은 루트가 아닌 사용자로 돈다. Nginx도 그래서 컨테이너 안에서는 8080·8443을 받는다.
 - 운영 값은 서버의 `.env` 하나에 둔다. 루트 `.env.example`의 모든 구역을 채운다. 맨 아래 '운영 서버' 구역이 운영에만 쓰는 값이다.
 
@@ -126,6 +127,7 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
    - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`는 댓글 알림(웹 푸시)의 키다([결정 0092](../docs/decisions/0092-comment-push-asked-by-web-sent-by-api.md)). 저장소를 받은 PC에서 `node infra/vapid-keys.mjs`로 만들고 나온 두 줄을 붙여 넣는다. 둘 다 비우면 알림만 꺼진다. 하나만 넣거나 짝이 틀리면 api가 뜨지 않는다. 한 번 넣은 키는 바꾸지 않는다. 바꾸면 모든 기기의 구독이 끊기고, 여행을 다시 열 때 새로 받는다.
    - `VAPID_SUBJECT`는 푸시 서비스가 문제를 알릴 연락처다. `mailto:내 메일`로 둔다. 비우면 `PUBLIC_ORIGIN`을 쓴다.
    - `PHOTON_URL`은 해외 장소 검색 서버다. 공개 서버를 쓰면 `https://photon.komoot.io` 그대로 둔다. 직접 띄웠으면 그 주소를 넣는다.
+   - `NOMINATIM_URL`은 한국어로 찾는 해외 장소 검색 서버다. 공개 서버를 쓰면 `https://nominatim.openstreetmap.org` 그대로 둔다. `NOMINATIM_EMAIL`에는 공개 서버가 연락할 메일 주소를 넣는다. 비워도 된다.
    - `VITE_KAKAO_JS_KEY`는 서버 `.env`에 넣어도 쓰이지 않는다. 화면 이미지를 빌드할 때 박히므로 GitHub 저장소 변수에 넣는다. 운영자 값 셋(`VITE_OPERATOR_NAME`, `VITE_CONTACT_EMAIL`, `VITE_HOSTING_PROVIDER`)도 같다.
    - `BACKUP_KEEP_DAYS`를 바꾸면 화면의 개인정보 처리방침(`web/src/legal/PrivacyPage.tsx`)의 14일도 고친다(결정 0090).
 

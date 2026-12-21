@@ -52,6 +52,9 @@ import org.springframework.context.annotation.Import;
                 // 테스트는 모두 같은 주소(127.0.0.1)로 부른다. 주소 제한은 다른 테스트가 걸리지 않게 넉넉히 둔다.
                 "tripcanvas.rate-limit.routes.address.capacity=10000",
                 "tripcanvas.rate-limit.world-places.address.capacity=10000",
+                "tripcanvas.rate-limit.world-korean-search.address.capacity=10000",
+                // 한국어 검색(결정 0096)의 서버 전체 간격을 줄여 테스트가 기다리지 않게 한다. 1초 간격은 NominatimClientTest가 본다.
+                "tripcanvas.nominatim.min-interval=10ms",
                 "tripcanvas.rate-limit.preview.address.capacity=10000",
                 "tripcanvas.rate-limit.invite.address.capacity=" + ApiIntegrationTest.INVITES_PER_ADDRESS,
                 "tripcanvas.rate-limit.push.address.capacity=10000",

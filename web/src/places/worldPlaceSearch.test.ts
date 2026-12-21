@@ -4,6 +4,7 @@ import { placePinInput } from "./placePin";
 import { createWorldArea } from "./worldArea";
 import {
   createWorldPlaceSearch,
+  hasHangul,
   inCountryFirst,
   worldPlaceToPlace,
   type WorldSearchApi,
@@ -85,6 +86,68 @@ describe("해외 장소 검색 어댑터(결정 0087)", () => {
       isEnd: true,
     });
     expect(api.search).toHaveBeenCalledTimes(1);
+  });
+
+  it("한글이 든 검색어는 한국어 검색으로 보내고 여행 나라를 앞에 둔다(결정 0096)", async () => {
+    const api = {
+      ...fakeApi([world("node/9", "JP")]),
+      searchKorean: vi.fn(() =>
+        Promise.resolve({
+          places: [world("node/1", "FR"), world("node/2", "JP")],
+        }),
+      ),
+    };
+    const search = createWorldPlaceSearch(api, "JP");
+    const center = { lat: 34.7, lng: 135.5 };
+
+    const found = await search.searchPlaces("도톤보리", 1, center);
+    expect(found.places.map((p) => p.placeId)).toEqual(["node/2", "node/1"]);
+    expect(api.searchKorean).toHaveBeenCalledWith("도톤보리", center);
+    await search.searchPlaces("Ichiran 라멘", 1);
+    expect(api.searchKorean).toHaveBeenLastCalledWith(
+      "Ichiran 라멘",
+      undefined,
+    );
+
+    await search.searchPlaces("Dotonbori", 1);
+    expect(api.search).toHaveBeenCalledTimes(1);
+    expect(api.searchKorean).toHaveBeenCalledTimes(2);
+  });
+
+  it("한국어 검색은 한 번에 하나씩 부른다. 서버가 1초에 한 번씩만 부르기 때문이다", async () => {
+    const pending: (() => void)[] = [];
+    const api = {
+      ...fakeApi([]),
+      searchKorean: vi.fn(
+        () =>
+          new Promise<{ places: WorldPlace[] }>((resolve) => {
+            pending.push(() => resolve({ places: [] }));
+          }),
+      ),
+    };
+    const search = createWorldPlaceSearch(api, "JP");
+
+    const first = search.searchPlaces("도쿄 타워", 1);
+    const second = search.searchPlaces("에펠탑", 1);
+    void search.searchPlaces("Osaka", 1);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(api.searchKorean).toHaveBeenCalledTimes(1);
+    expect(api.search).toHaveBeenCalledTimes(1);
+
+    pending[0]?.();
+    await first;
+    await vi.waitFor(() => expect(api.searchKorean).toHaveBeenCalledTimes(2));
+    pending[1]?.();
+    await second;
+  });
+
+  it("한글은 음절이든 자모든 한글로 본다. 한자와 가나는 아니다", () => {
+    expect(hasHangul("에펠탑")).toBe(true);
+    expect(hasHangul("ㅇㅅㅋ")).toBe(true);
+    expect(hasHangul("Ichiran 라멘")).toBe(true);
+    expect(hasHangul("東京タワー")).toBe(false);
+    expect(hasHangul("Eiffel Tower")).toBe(false);
   });
 
   it("주소는 한 줄이고 도로명 주소가 없다", async () => {

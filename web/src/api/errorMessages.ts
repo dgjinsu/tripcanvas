@@ -38,6 +38,10 @@ export function errorMessage(
   ) {
     return KAKAO_UNAVAILABLE;
   }
+  // 503. 한국어 해외 검색은 서버 전체에서 1초에 한 번씩만 부른다. 차례가 많이 밀렸다(결정 0096).
+  if (error.code === "WORLD_SEARCH_BUSY") {
+    return "한국어 검색을 찾는 사람이 많아요. 잠시 뒤 다시 찾아 주세요.";
+  }
   // 502지만 API 서버는 살아 있다. 파일 저장소가 답하지 않는다.
   if (error.code === "STORAGE_UNAVAILABLE") {
     return "지금은 사진을 다룰 수 없어요. 잠시 뒤 다시 시도해 주세요.";

@@ -421,7 +421,8 @@ Day마다 시작 시각을, 확정한 장소마다 머무는 시간을 적으면
 여행을 만들 때나 여행 설정에서 나라를 고른다. 국내가 아니면 해외 여행이다. 있던 여행은 국내 여행이다.
 
 - 해외 여행의 지도는 OpenStreetMap 지도(MapLibre, OpenFreeMap)다. 지도 글자는 한국어 이름이 있으면 한국어로 보인다.
-- 장소 검색은 OpenStreetMap 데이터(Photon)다. 영어나 현지 이름으로 찾는다. 여행 나라의 장소가 먼저 나온다.
+- 장소 검색은 OpenStreetMap 데이터(Photon)다. 영어나 현지 이름은 치는 대로 찾는다. 여행 나라의 장소가 먼저 나온다.
+- 한국어로도 찾는다(Nominatim). "도쿄 타워", "에펠탑"처럼 다 적고 `검색`이나 Enter를 누른다. 찾은 곳은 이름이 한국어로 나오고 핀 이름도 한국어다. OpenStreetMap에 한국어 이름이 있는 곳만 찾는다.
 - 찾은 장소를 넣으면 위치와 이름이 핀에 바로 남는다. 카카오 핀처럼 다시 찾지 않는다. 같은 장소가 있으면 "이미 있음"이다.
 - 카카오에만 있는 기능은 바꾸거나 감춘다.
   - 장소 링크는 구글 지도와 OpenStreetMap이다. 오늘 모드의 길찾기도 구글 지도다.
@@ -431,7 +432,7 @@ Day마다 시작 시각을, 확정한 장소마다 머무는 시간을 적으면
   - 국내에서 넣은 카카오 핀은 "위치를 찾지 못함"에 둔다.
 - 사진으로 넣기는 어느 나라 사진이든 받는다.
 - 여러 나라를 다니는 여행은 한 나라만 고른다. 다른 나라 장소도 찾을 수 있다.
-- 자세한 내용은 [결정 0087](decisions/0087-overseas-maplibre-openfreemap-photon.md)과 [결정 0088](decisions/0088-trip-country-and-osm-pins.md)에 있다.
+- 자세한 내용은 [결정 0087](decisions/0087-overseas-maplibre-openfreemap-photon.md), [결정 0088](decisions/0088-trip-country-and-osm-pins.md), [결정 0096](decisions/0096-korean-overseas-search-nominatim.md)에 있다.
 
 ## 안내 페이지
 

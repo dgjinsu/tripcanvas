@@ -21,6 +21,90 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("누를 때만 찾는 검색어(결정 0096)", () => {
+  const manual = (query: string) => /\p{Script=Hangul}/u.test(query);
+
+  it("치는 동안 찾지 않고 ready에 둔다. 검색을 누르면 기다리지 않고 바로 찾는다", async () => {
+    const search = controlledSearch();
+    const box = createPlaceSearchBox(search, { manual });
+
+    box.setInput("도톤");
+    box.setInput("도톤보리 ");
+    vi.advanceTimersByTime(1000);
+    expect(search.calls).toHaveLength(0);
+    expect(box.getState()).toEqual({
+      ...IDLE_SEARCH_STATE,
+      status: "ready",
+      query: "도톤보리",
+    });
+
+    box.submit();
+    expect(search.calls.map((c) => [c.query, c.page])).toEqual([
+      ["도톤보리", 1],
+    ]);
+    box.submit();
+    search.calls[0]?.resolve({ places: [place("1")], isEnd: true });
+    await settle();
+    box.submit();
+    box.setInput("도톤보리  ");
+    expect(search.calls).toHaveLength(1);
+    expect(box.getState()).toMatchObject({
+      status: "done",
+      query: "도톤보리",
+      places: [place("1")],
+    });
+  });
+
+  it("찾은 뒤 다른 한국어를 치면 결과를 비우고 ready다. 늦게 온 앞 응답은 버린다", async () => {
+    const search = controlledSearch();
+    const box = createPlaceSearchBox(search, { manual });
+
+    box.setInput("도쿄");
+    box.submit();
+    box.setInput("도쿄 타워");
+    search.calls[0]?.resolve({ places: [place("1")], isEnd: true });
+    await settle();
+    expect(box.getState()).toEqual({
+      ...IDLE_SEARCH_STATE,
+      status: "ready",
+      query: "도쿄 타워",
+    });
+  });
+
+  it("다른 말은 치는 대로 찾는다. Enter를 누르면 기다리지 않고 바로 찾는다", () => {
+    const search = controlledSearch();
+    const box = createPlaceSearchBox(search, { manual });
+
+    box.setInput("Dotonbori");
+    vi.advanceTimersByTime(300);
+    expect(search.calls.map((c) => c.query)).toEqual(["Dotonbori"]);
+
+    box.setInput("Osaka");
+    box.submit();
+    expect(search.calls.map((c) => c.query)).toEqual(["Dotonbori", "Osaka"]);
+    vi.advanceTimersByTime(300);
+    expect(search.calls).toHaveLength(2);
+  });
+
+  it("입력이 비었으면 눌러도 찾지 않는다. 실패한 검색은 다시 누르면 다시 찾는다", async () => {
+    const search = controlledSearch();
+    const box = createPlaceSearchBox(search, { manual });
+
+    box.submit();
+    box.setInput("   ");
+    box.submit();
+    expect(search.calls).toHaveLength(0);
+
+    box.setInput("에펠탑");
+    box.submit();
+    search.calls[0]?.reject(new Error("busy"));
+    await settle();
+    expect(box.getState().status).toBe("error");
+    box.submit();
+    expect(search.calls).toHaveLength(2);
+  });
+});
+
 describe("createPlaceSearchBox", () => {
   it("입력이 멈추고 300ms 뒤에 마지막 검색어로 한 번만 찾는다", async () => {
     const search = controlledSearch();
