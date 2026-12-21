@@ -346,6 +346,7 @@ perf/
   - 카카오 핀의 검색어는 결과를 찾은 검색어(`row.searched`)다. 입력칸 글이 아니다. 지역이 앞에 붙을 수 있다.
   - 결과가 여럿이어도 여행 지역 안에 이름이 같은 곳이 하나면 바로 고른다(`placeByName`, `row.byName`).
   - `지도에서 직접 찍기`를 고른 동안의 우클릭은 그 줄의 자리가 된다. 지도의 미리보기를 지우고 찍는다.
+  - 줄의 `지도`는 `onViewPlace`, 여럿 가운데 고르기는 `onFocusPlace`다. 휴대폰에서 `지도`는 패널을 가리고 그 자리를 보여 준다(결정 0086).
   - 링크 사진은 `referrerPolicy="no-referrer"`로 그린다. 원본 링크와 사진 주소는 `isWebUrl`을 지난 값만 쓴다.
   - 견본 여행(`services.preview`가 null)이면 글 붙여넣기 자리에 쓸 수 없다고 알리고, 사진으로 넣기는 그대로 둔다.
 - 사진으로 넣기(결정 0076)는 붙여넣기 패널 아래의 `PhotoPick`, 확인은 `PhotoReviewStep`(`PhotoStep.tsx`)이다.
@@ -526,7 +527,8 @@ perf/
 - 상태와 계산은 `mobileSheet.ts`의 순수 함수다. 시트 높이와 끌기(`sheetHeights`, `dragSheetHeight`, `snapSheet`), 떠 있는 것(`mobileLayer`), 그날 요약(`daySummary`), 툴바 안내(`toolbarHint`).
 - 휴대폰에서만 그리는 조각은 `MobileChrome.tsx`에 있다. 머리줄, 시트 손잡이, `+`, 화면 머리줄이다. 시트 끌기는 `useSheetDrag`다.
 - 넓은 화면의 왼쪽 카드(`.trip-card`)가 아래 시트다. `data-sheet`가 `collapsed`나 `expanded`다. 시트 높이는 `--sheet-h`이고 끄는 동안은 `.trip-screen`의 인라인 스타일로 넣는다. 펼친 높이는 CSS와 `sheetHeights`가 같은 식으로 센다. 상태 띠의 아래 끝은 `--status-bottom`이다. 하나를 고치면 같이 고친다.
-- `.trip-screen`의 `data-layer`가 지금 떠 있는 것이다(`sheet`, `card`, `screen`, `placing`). 가려진 것은 CSS로 숨기기만 한다. 언마운트하지 않아 초안과 상태가 남는다.
+- `.trip-screen`의 `data-layer`가 지금 떠 있는 것이다(`sheet`, `card`, `screen`, `placing`, `peek`). 가려진 것은 CSS로 숨기기만 한다. 언마운트하지 않아 초안과 상태가 남는다.
+- 붙여넣기 줄과 사진으로 찾은 줄의 `지도`는 `viewPasteSpot`이다(결정 0086). 휴대폰은 패널 상태에 `peek`을 켜 `peek` 층으로 바꾸고, 툴바에 `붙여넣기로 돌아가기`만 남긴다. 비울 자리는 `mobilePinPadding("peek", …)`이다. 여럿 가운데 고르기(`onFocusPlace`)는 패널을 가리지 않는다.
 - 오른쪽 패널(`.trip-panel`)은 아래 카드, 넓은 패널(`.wide`, `.lodging-wide`, `.pin-page-panel`, `.screen`)은 화면 가득이다. 새 패널을 만들면 이 둘 중 하나에 넣는다.
 - 휴대폰에서는 동선 끌기 손잡이를 그리지 않는다. 동선은 보기만 한다.
 - 화면 가득 여는 패널은 지도 위 상태 띠를 덮는다. 패널 첫머리에 `PanelStatus`를 둬 끊김과 보기 전용을 알린다. 이 띠가 있으면 지도 위 띠(`.trip-status`)는 숨긴다. 핀 페이지는 끊김을 스스로 알리므로 보기 전용만 둔다.
