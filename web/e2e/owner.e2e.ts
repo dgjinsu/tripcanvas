@@ -11,12 +11,15 @@ import { WAVE_HOTEL } from "./fakes/places";
 import { WEB_ORIGIN } from "./settings";
 
 // 만든 사람의 여행 관리(F-01, F-02, 결정 0036).
-// 카카오로 로그인해 여행을 만들고, 초대하고, 내보내고, 복사하고(결정 0079), 지우고, 로그아웃한다.
+// 카카오로 로그인해 여행을 만들고, 초대하고, 내보내고, 손님이 스스로 나가고(결정 0085),
+// 복사하고(결정 0079), 지우고, 로그아웃한다.
 
 const OWNER = OWNER_ACCOUNT.nickname;
 /** 내보낼 사람과 남을 사람 */
 const REMOVED = "준호";
 const STAYING = "서연";
+/** 내보내진 브라우저가 새 이름으로 들어왔다가 스스로 나간다 */
+const LEAVING = "민수";
 const TITLE = "강릉 바다 여행";
 
 test("로그인해 만든 여행에 초대하고, 내보내고, 복사하고, 지운다", async ({
@@ -165,6 +168,47 @@ test("로그인해 만든 여행에 초대하고, 내보내고, 복사하고, �
     await removed.getByRole("button", { name: "전에 들어왔어요" }).click();
     await expect(removed.getByRole("radio", { name: STAYING })).toBeVisible();
     await expect(removed.getByRole("radio", { name: REMOVED })).toHaveCount(0);
+  });
+
+  await test.step("손님이 스스로 나가면 그 창은 첫 화면으로 가고, 남은 사람의 목록에서도 사라진다", async () => {
+    // 내보내진 사람도 링크가 있으면 새 이름으로 들어온다.
+    // 내보낸 사람의 색은 서버가 계속 차지한다. 처음 고른 색이 거절되면 화면이 다음 색을 골라 둔다(결정 0036).
+    await removed.goto(inviteLink);
+    await removed
+      .getByRole("textbox", { name: "지도에 보일 이름" })
+      .fill(LEAVING);
+    const enter = removed.getByRole("button", { name: "편집자로 입장하기" });
+    await enter.click();
+    await expect(
+      removed.getByText("그 색은 방금 다른 사람이 골랐어요."),
+    ).toBeVisible();
+    await enter.click();
+    await expectTripOpen(removed, TITLE);
+    for (const page of [owner, staying]) {
+      await expect(member(page, LEAVING)).toContainText("접속 중");
+    }
+    await removed.getByRole("button", { name: "참여자", exact: true }).click();
+    const dialog = removed.getByRole("dialog", { name: "참여자" });
+    await dialog.getByRole("button", { name: "여행에서 나가기" }).click();
+    const confirm = dialog.getByRole("group", { name: "여행에서 나가기 확인" });
+    await expect(confirm).toContainText(`‘${TITLE}’에서 나갈까요?`);
+    await confirm.getByRole("button", { name: "나가기" }).click();
+
+    await expect(removed).toHaveURL("/");
+    for (const page of [owner, staying]) {
+      await expect(page.getByRole("dialog")).toContainText(
+        "참여자 2명 · 2명 접속 중",
+      );
+      await expect(member(page, LEAVING)).toHaveCount(0);
+    }
+    // 이 기기에 그 여행의 입장 정보가 남지 않는다.
+    const tripId = new URL(owner.url()).pathname.split("/").pop() ?? "";
+    expect(
+      await removed.evaluate(
+        (id) => Object.keys(localStorage).filter((key) => key.endsWith(id)),
+        tripId,
+      ),
+    ).toEqual([]);
   });
 
   await test.step("장소를 넣고 복사해서 새 여행을 만들면 그 장소가 든 새 여행이 열린다", async () => {

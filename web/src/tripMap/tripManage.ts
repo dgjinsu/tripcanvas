@@ -20,6 +20,22 @@ export interface OwnerTools {
   copyTrip: (doc: Y.Doc, values: TripFormValues) => Promise<void>;
 }
 
+/** 여행에서 나가기(결정 0085). 만든 사람이 아닌 참여자의 초대 다이얼로그가 쓴다 */
+export interface LeaveTool {
+  /** 나간다. 끝나면 부른 쪽이 화면을 옮긴다. 실패하면 던진다 */
+  run: () => Promise<void>;
+  /** 서버에 보내지 못한 변경이 있는지. 있으면 나가지 못한다. 나가면 이 기기의 저장본을 지우기 때문이다 */
+  hasUnsent: () => boolean;
+  subscribeUnsent: (listener: () => void) => () => void;
+}
+
+/** `TripView`가 지도 화면에 넘기는 나가기. 지도 화면이 API를 부르는 함수를 넘겨 `LeaveTool`로 바꾼다 */
+export interface LeaveFlow {
+  run: (callApi: () => Promise<void>) => Promise<void>;
+  hasUnsent: () => boolean;
+  subscribeUnsent: (listener: () => void) => () => void;
+}
+
 export const ROLE_LABELS: Record<Role, { name: string; hint: string }> = {
   EDIT: { name: "편집용", hint: "핀을 넣고 투표할 수 있어요" },
   VIEW: { name: "보기용", hint: "보기만 할 수 있어요" },

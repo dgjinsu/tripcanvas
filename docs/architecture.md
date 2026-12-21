@@ -147,6 +147,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `GET /api/trips/{id}` | 참여자 토큰 | 여행 정보. 토큰의 여행이 아니면 403 |
 | `PUT /api/trips/{id}` | 참여자 토큰 | 제목, 기간, 지역을 고친다. 편집 권한이어야 한다. 토큰의 여행이 아니거나 보기 권한이면 403([결정 0033](decisions/0033-trip-period-edit-keeps-day-numbers.md)) |
 | `GET /api/trips/{id}/participants` | 참여자 토큰 | 참여자 목록([결정 0008](decisions/0008-participant-list-from-api.md)). 내보낸 사람도 들어 있다. 토큰의 여행이 아니면 403 |
+| `POST /api/trips/{id}/leave` | 참여자 토큰 | 이 참여자가 여행에서 나간다. 내보낸 것과 같은 상태가 된다. 이미 나간 토큰도 204다. 만든 사람이거나 토큰의 여행이 아니면 403, 지운 여행이면 401([결정 0085](decisions/0085-leave-trip-same-as-remove.md)) |
 | `GET /api/invites/{code}` | 없음 | 초대 화면 정보 |
 | `POST /api/invites/{code}/join` | 없음 | 새 참여자로 들어오거나, 고른 기존 참여자로 다시 들어온다. 권한은 이번 링크를 따른다([결정 0009](decisions/0009-guest-rejoin-by-picking-name.md)) |
 
@@ -155,7 +156,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 이름 | 모양 |
 | --- | --- |
 | 여행 | `{ "id", "title", "startDate", "endDate", "region" }` |
-| 참여자 | `{ "id", "nickname", "color", "owner", "removed" }`. `owner`는 만든 사람만 `true`다. `removed`는 내보낸 사람만 `true`다 |
+| 참여자 | `{ "id", "nickname", "color", "owner", "removed" }`. `owner`는 만든 사람만 `true`다. `removed`는 내보냈거나 스스로 나간 사람만 `true`다 |
 | `GET /api/me` | `{ "nickname" }` |
 | `POST /api/trips`, `PUT /api/trips/{id}` 요청 | `{ "title", "startDate", "endDate", "region" }` |
 | `PUT /api/trips/{id}` 응답 | 여행 |
@@ -373,9 +374,9 @@ API 서버는 바깥과 통하는 일만 맡는다.
 3. 브라우저는 이 토큰으로 실시간 서버에 연결한다. 실시간 서버는 토큰의 서명과 DB의 참여자 행을 확인하고, 보기 권한이면 읽기 전용 연결로 받는다. API 서버에는 묻지 않는다.
    - 열 수 있는 문서는 토큰의 여행 문서 `trip:{여행 id}`와 그 여행의 핀 페이지 `page:{여행 id}:{핀 id}`다. 핀 페이지도 보기 권한이면 읽기 전용이다([결정 0028](decisions/0028-pin-page-document-name-and-seed.md)).
 
-4. 만든 사람이 참여자를 내보내거나 여행을 지우면 두 서버가 DB로 그 토큰을 막는다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)).
+4. 만든 사람이 참여자를 내보내거나 여행을 지우면 두 서버가 DB로 그 토큰을 막는다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)). 참여자가 스스로 나가도 내보낸 것과 같다([결정 0085](decisions/0085-leave-trip-same-as-remove.md)).
    - API 서버는 참여자 토큰 요청마다 내보내지 않은 참여자 행이 있는지 본다. 없으면 401이다.
-   - API 서버는 같은 트랜잭션에서 PostgreSQL `NOTIFY tripcanvas_access`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기)나 `{여행 id}`(지우기)다.
+   - API 서버는 같은 트랜잭션에서 PostgreSQL `NOTIFY tripcanvas_access`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기, 나가기)나 `{여행 id}`(지우기)다.
    - 실시간 서버는 `LISTEN`으로 받아 그 여행의 열린 연결을 다시 보고, 빠진 사람의 문서 연결을 `permission-denied`로 닫는다.
 
 토큰의 내용, 세션 쿠키, 주소 나누기는 [결정 0014](decisions/0014-session-cookie-and-participant-jwt.md)에 있다.

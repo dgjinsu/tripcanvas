@@ -2,6 +2,8 @@ package com.tripcanvas.api.auth;
 
 import static org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.pathPattern;
 
+import com.tripcanvas.api.participant.ParticipantRepository;
+import javax.crypto.SecretKey;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -46,16 +48,35 @@ class SecurityConfig {
             pathPattern(HttpMethod.POST, "/api/trips/{id}/photos"),
             pathPattern(HttpMethod.GET, "/api/trips/{id}/photos/{photoId}"));
 
+    /**
+     * 여행에서 나가기(결정 0085). 참여자 토큰으로 부르지만 이미 나간 사람의 토큰도 받는다.
+     * 그래서 위 묶음과 확인기가 다른 체인을 따로 둔다.
+     */
+    static final RequestMatcher LEAVE_REQUEST = pathPattern(HttpMethod.POST, "/api/trips/{id}/leave");
+
     static final String KAKAO_LOGIN_START = "/oauth2/authorization/kakao";
+
+    /** 여행에서 나가기. 확인기만 다르고 나머지는 참여자 토큰 체인과 같다 */
+    @Bean
+    @Order(0)
+    SecurityFilterChain leaveChain(HttpSecurity http, SecretKey participantTokenKey,
+            ParticipantRepository participants, ProblemSupport problems) throws Exception {
+        return tokenChain(http.securityMatcher(LEAVE_REQUEST),
+                ParticipantTokenConfig.leaveTokenDecoder(participantTokenKey, participants), problems);
+    }
 
     @Bean
     @Order(1)
     SecurityFilterChain participantTokenChain(HttpSecurity http, JwtDecoder participantTokenDecoder,
             ProblemSupport problems) throws Exception {
-        http.securityMatcher(PARTICIPANT_REQUESTS)
-                .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+        return tokenChain(http.securityMatcher(PARTICIPANT_REQUESTS), participantTokenDecoder, problems);
+    }
+
+    private static SecurityFilterChain tokenChain(HttpSecurity http, JwtDecoder decoder, ProblemSupport problems)
+            throws Exception {
+        http.authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server
-                        .jwt(jwt -> jwt.decoder(participantTokenDecoder))
+                        .jwt(jwt -> jwt.decoder(decoder))
                         .authenticationEntryPoint(problems)
                         .accessDeniedHandler(problems))
                 // 세션을 만들지도 읽지도 않는다. 쿠키만 있는 요청은 401이다.

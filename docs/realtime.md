@@ -292,7 +292,7 @@ Yjs 문서를 읽고 쓰는 코드는 모두 이 문서를 따른다. 실시간 
 | 선택 | 선택한 핀 id |
 | 글 | `chat`. 커서 옆에 치는 글. 80자까지고 없으면 비운다 |
 | 드래그 | 끌고 있는 직접 핀의 id와 지금 위치. 동선 목록의 줄과 보드의 카드를 끄는 것은 보내지 않는다 |
-| 여행 고침 | `tripRevision`. 여행 정보를 고치거나 참여자를 내보낸 시각(밀리초). 다른 기기는 값이 바뀌면 여행과 참여자 목록을 다시 받는다 |
+| 여행 고침 | `tripRevision`. 여행 정보를 고치거나, 참여자를 내보내거나, 여행에서 나간 시각(밀리초). 다른 기기는 값이 바뀌면 여행과 참여자 목록을 다시 받는다. 남의 기기가 접속 상태에서 빠질 때도 참여자 목록을 다시 받는다([결정 0085](decisions/0085-leave-trip-same-as-remove.md)) |
 
 필드 이름과 모양은 [결정 0016](decisions/0016-pin-fields-presence-and-places-api.md)에 있다. 보내는 방법과 받는 쪽 규칙은 [결정 0018](decisions/0018-presence-pointer-fields-sent-together.md)에 있다. 보는 지도와 따라가기는 [결정 0048](decisions/0048-follow-sends-why-map-moved.md)에 있다. 커서 옆의 글은 [결정 0056](decisions/0056-cursor-chat-awareness-only.md)에 있다.
 
@@ -419,6 +419,7 @@ Yjs 배열에는 "옮기기"가 없어서 지우고 다시 넣어야 한다. 두
 - `permission-denied`는 토큰 문제에만 쓴다. 화면은 모르는 이유를 일시 장애로 본다.
 - 내보낸 참여자와 지운 여행의 토큰도 `permission-denied`로 거절한다. 실시간 서버가 연결할 때 `participant` 행을 본다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)).
 - 이미 열린 연결은 서버가 먼저 닫는다. API 서버가 `pg_notify`로 알리면 실시간 서버가 그 여행의 연결을 다시 보고 빠진 사람을 닫는다. 화면은 다시 인증하다 거절되어 토큰을 버린다.
+- 참여자가 스스로 나가도 같다([결정 0085](decisions/0085-leave-trip-same-as-remove.md)). 나가기를 부른 화면은 거절을 받으면 입장 화면 대신 첫 화면으로 가고 그 여행을 기기에서 지운다. 남은 기기는 그 기기가 접속 상태에서 빠진 것을 보고 참여자 목록을 다시 받는다.
 - 다시 보다 DB가 실패하면 `document-unavailable` 이유로 닫는다. 화면은 토큰을 지키고 다시 들어오고, 그때 다시 본다.
 - 지운 여행의 저장본은 DB가 외래 키로 함께 지운다. 늦게 온 저장은 버린다.
 - 편집 권한이면 브라우저도 Yjs 문서를 IndexedDB에 저장한다. 연결이 끊겨도 계속 고칠 수 있고, 다시 연결되면 자동으로 합쳐진다.

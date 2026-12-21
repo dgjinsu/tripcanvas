@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
@@ -58,7 +59,21 @@ class ParticipantTokenConfig {
      */
     @Bean
     JwtDecoder participantTokenDecoder(SecretKey participantTokenKey, ParticipantRepository participants) {
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(participantTokenKey)
+        return decoder(participantTokenKey, (participantId, tripId) ->
+                participants.existsByIdAndTrip_IdAndRemovedAtIsNull(participantId, tripId));
+    }
+
+    /**
+     * 여행에서 나가기(결정 0085)만 쓰는 확인기. 빈으로 두지 않는다. 다른 곳이 확인기를 타입으로 받기 때문이다.
+     * 나간 사람의 참여자 행도 받는다. 이미 나간 토큰으로 다시 불러도 같은 답을 주려는 것이다.
+     * 행이 없으면(지운 여행) 401이다.
+     */
+    static JwtDecoder leaveTokenDecoder(SecretKey participantTokenKey, ParticipantRepository participants) {
+        return decoder(participantTokenKey, participants::existsByIdAndTrip_Id);
+    }
+
+    private static JwtDecoder decoder(SecretKey key, BiPredicate<UUID, UUID> member) {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
         OAuth2TokenValidator<Jwt> token = new DelegatingOAuth2TokenValidator<>(
@@ -69,15 +84,15 @@ class ParticipantTokenConfig {
         // 서명 말고는 틀린 토큰으로 DB를 묻지 않게, 앞 검사가 모두 맞을 때만 DB를 본다.
         decoder.setJwtValidator(jwt -> {
             OAuth2TokenValidatorResult result = token.validate(jwt);
-            return result.hasErrors() ? result : validateMembership(jwt, participants);
+            return result.hasErrors() ? result : validateMembership(jwt, member);
         });
         return decoder;
     }
 
-    private static OAuth2TokenValidatorResult validateMembership(Jwt jwt, ParticipantRepository participants) {
+    private static OAuth2TokenValidatorResult validateMembership(Jwt jwt, BiPredicate<UUID, UUID> member) {
         UUID participantId = UUID.fromString(jwt.getSubject());
         UUID tripId = UUID.fromString(jwt.getClaimAsString(ParticipantTokens.TRIP_CLAIM));
-        if (participants.existsByIdAndTrip_IdAndRemovedAtIsNull(participantId, tripId)) {
+        if (member.test(participantId, tripId)) {
             return OAuth2TokenValidatorResult.success();
         }
         return OAuth2TokenValidatorResult.failure(

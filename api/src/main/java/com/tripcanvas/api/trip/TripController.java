@@ -110,6 +110,13 @@ class TripController {
         return service.participants(participant(jwt), id);
     }
 
+    /** 여행에서 나간다(결정 0085). 이미 나간 토큰도 같은 답이다 */
+    @PostMapping("/{id}/leave")
+    ResponseEntity<Void> leave(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        service.leave(participant(jwt), id);
+        return ResponseEntity.noContent().build();
+    }
+
     private static InviteRole role(String value) {
         return InviteRole.parse(value)
                 .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION, "role: EDIT이나 VIEW다."));

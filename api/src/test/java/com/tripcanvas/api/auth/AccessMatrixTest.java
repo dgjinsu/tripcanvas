@@ -37,7 +37,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * 모든 API를 들어오면 안 되는 사람으로 불러 본다(결정 0051).
  *
  * <p>API 목록은 컨트롤러에서 읽는다. 새 API를 더하면 여기에 저절로 들어오고, 권한 확인을 빠뜨리면 실패한다.
- * 어느 쪽 인증을 쓰는지는 {@link SecurityConfig#PARTICIPANT_REQUESTS}가 정한다.
+ * 어느 쪽 인증을 쓰는지는 {@link SecurityConfig#PARTICIPANT_REQUESTS}와 {@link SecurityConfig#LEAVE_REQUEST}가 정한다.
  */
 @ApiIntegrationTest
 class AccessMatrixTest {
@@ -68,7 +68,14 @@ class AccessMatrixTest {
         boolean isParticipantApi() {
             MockHttpServletRequest request = new MockHttpServletRequest(method.name(),
                     path.replaceAll("\\{[^}]+}", "x"));
-            return SecurityConfig.PARTICIPANT_REQUESTS.matches(request);
+            return SecurityConfig.PARTICIPANT_REQUESTS.matches(request) || isLeave();
+        }
+
+        /** 여행에서 나가기(결정 0085). 토큰으로 부르지만 나간 사람과 보기 권한도 부른다 */
+        boolean isLeave() {
+            MockHttpServletRequest request = new MockHttpServletRequest(method.name(),
+                    path.replaceAll("\\{[^}]+}", "x"));
+            return SecurityConfig.LEAVE_REQUEST.matches(request);
         }
 
         boolean isTripApi() {
@@ -134,13 +141,16 @@ class AccessMatrixTest {
     }
 
     @Test
-    @DisplayName("내보낸 사람과 지운 여행의 토큰은 어느 API든 401이다")
+    @DisplayName("내보낸 사람과 지운 여행의 토큰은 어느 API든 401이다. 나가기만 내보낸 사람에게 204다")
     void removedMemberAndDeletedTrip() {
         List<Api> participantApis = apis.stream().filter(Api::isParticipantApi).toList();
 
         Member removed = trips.newMember(InviteRole.EDIT);
         jdbc.update("update participant set removed_at = now() where id = ?", removed.participantId());
-        check(participantApis, removed.tripId(), 401, bearer(removed));
+        check(participantApis.stream().filter(api -> !api.isLeave()).toList(), removed.tripId(), 401,
+                bearer(removed));
+        // 나가기는 나간 사람이 다시 불러도 같은 답을 준다(결정 0085). 내보낸 사람도 같은 상태다.
+        check(participantApis.stream().filter(Api::isLeave).toList(), removed.tripId(), 204, bearer(removed));
 
         Member deleted = trips.newMember(InviteRole.EDIT);
         jdbc.update("delete from trip where id = ?", deleted.tripId());
@@ -158,11 +168,12 @@ class AccessMatrixTest {
     }
 
     @Test
-    @DisplayName("보기 토큰으로는 쓰는 여행 API가 모두 403이다")
+    @DisplayName("보기 토큰으로는 쓰는 여행 API가 모두 403이다. 여행에서 나가기는 뺀다")
     void viewerCannotWrite() {
         Member viewer = trips.newMember(InviteRole.VIEW);
 
-        check(apis.stream().filter(Api::isParticipantApi).filter(Api::isTripApi).filter(Api::isWrite).toList(),
+        check(apis.stream().filter(Api::isParticipantApi).filter(Api::isTripApi).filter(Api::isWrite)
+                        .filter(api -> !api.isLeave()).toList(),
                 viewer.tripId(), 403, bearer(viewer));
         assertThat(jdbc.queryForObject("select title from trip where id = ?", String.class, viewer.tripId()))
                 .isEqualTo("테스트 여행");

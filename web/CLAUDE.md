@@ -276,6 +276,11 @@ perf/
   - 만든 사람에게만 링크, 링크 새로 만들기·켜고 끄기, 내보내기, 여행 삭제가 있다. `TripView`가 초대 코드를 받으면 만든 사람으로 보고 `OwnerTools`(`tripManage.ts`)를 넘긴다.
   - 참여자 줄은 `trip/members.ts`의 `buildMemberRows`로 만든다. 내보낸 사람(`removed`)은 빼고 나를 맨 앞에 둔다. 접속 여부는 접속 상태의 참여자 id(`useOnlineIds`)로 본다.
   - 내보내기와 여행 삭제는 한 번 더 묻는다. 여행을 지우면 이 기기의 토큰과 초대 코드를 지우고 첫 화면으로 간다.
+  - 만든 사람이 아니면 다이얼로그 아래에 `여행에서 나가기`가 있다([결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md)). 한 번 더 묻는다. API는 `TripServices.leaveTrip`으로 부르고, 견본은 `null`이라 그리지 않는다. 저장본으로 열었을 때도 감춘다.
+  - 흐름은 `TripView`의 `LeaveFlow`(`tripManage.ts`)다. 편집 권한이면 `synced`이고 `hasUnsent()`가 거짓일 때만 `나가기`를 누른다.
+  - 나가면 `forgetJoinedTrip`으로 이 기기의 그 여행을 지운 뒤 첫 화면으로 간다. 여행 지우기도 같은 함수를 쓴다. 이 기기에 여행의 값을 새로 두면 여기에 더한다.
+  - 나가기를 부른 뒤 토큰이 거절되면(`rejectToken`) 입장 화면 대신 같은 일을 한다. 서버는 응답보다 연결 닫기를 먼저 보낼 수 있다.
+  - 나간 사람은 다른 화면에서 내보낸 사람과 같다(`removed`). 다른 기기는 남의 기기가 접속 상태에서 빠지거나(`removed`가 있는 `change`) 문서를 다시 맞추면 참여자 목록을 다시 받는다. 나가는 기기의 `tripRevision`은 서버가 먼저 닫으면 버려진다.
   - 내보낸 사람의 화면은 실시간 서버가 문서 연결을 닫는다. 다시 인증할 때 `permission-denied`를 받아 토큰을 버린다. 입장 화면은 거절된 토큰의 참여자가 목록에 없으면 내보낸 사람으로 보고 "처음 왔어요"를 연다(`JoinRedirectState.rejectedId`).
   - 내보낸 사람의 색은 서버가 계속 차지하지만 초대의 참여자 목록에는 없다. 입장 화면은 `COLOR_TAKEN`을 받은 색을 쓰는 색으로 적어 둔다(`refusedColors`).
   - 내보내면 만든 사람이 접속 상태에 `tripRevision`을 보낸다. 다른 기기는 여행과 함께 참여자 목록도 다시 받는다.
@@ -326,7 +331,7 @@ perf/
   - 표와 확정에 나온 참여자 id도 `onUnknownParticipant`로 목록을 다시 받게 한다.
 - 핀 댓글은 이렇게 보여 준다(결정 0059).
   - 핀 카드의 `PinComments`에서 읽고 쓴다. 입력칸은 숙소 메모 칸처럼 한 줄 값의 `textarea`다. Enter가 쓰기다. 한글 조합 중의 Enter도 같다.
-  - 읽은 댓글은 `commentsSeen.ts`가 `tripcanvas.commentsSeen.{여행 id}`에 댓글 id만 적는다. 문서와 접속 상태에 쓰지 않는다. 여행을 지우면 키도 지운다.
+  - 읽은 댓글은 `commentsSeen.ts`가 `tripcanvas.commentsSeen.{여행 id}`에 댓글 id만 적는다. 문서와 접속 상태에 쓰지 않는다. 여행을 지우거나 여행에서 나가면 키도 지운다.
   - 카드가 열려 있고 탭이 보일 때만 읽은 것으로 적는다. `onSeen`은 렌더마다 같은 함수여야 한다.
   - 쓰다 만 글은 `createCommentDrafts`가 화면 메모리에 핀마다 둔다. 카드를 닫았다 열어도 남는다.
   - 목록의 개수는 `countComments`로 한 번 세어 행에 넣는다(`PinRow.comments`). 그리는 것은 `CommentCountText`다.
@@ -334,7 +339,7 @@ perf/
   - `@`를 치면 입력칸 위에 참여자 목록을 띄운다. 입력칸에는 `@이름`이 보이고, 고른 사람은 따로 든다. 보낼 때와 쓰다 만 글을 둘 때 `encodeMentions`로 문서 모양으로 바꾼다.
 - 새 소식은 아바타 옆의 종(`NewsBell`)으로 `NewsPanel`을 연다(결정 0067). 문서에 쓰지 않는다.
   - `newsEvents.ts`의 `readNews`가 남이 한 일을 읽고 `groupNews`가 묶는다. 글과 날짜는 `newsText.ts`가 만든다. 사람과 시각이 있는 값을 문서에 새로 두면 여기에 더한다.
-  - 본 소식은 `newsSeen.ts`가 `tripcanvas.newsSeen.{여행 id}`에 해시로 적는다. 이름과 글은 적지 않는다. 여행을 지우면 키도 지운다.
+  - 본 소식은 `newsSeen.ts`가 `tripcanvas.newsSeen.{여행 id}`에 해시로 적는다. 이름과 글은 적지 않는다. 여행을 지우거나 여행에서 나가면 키도 지운다.
   - 처음의 기준, 보는 동안 들어온 것, 패널을 연 동안의 새것 표시는 `useNews.ts`가 맡는다.
   - `readNews`는 저장소의 값이 바뀔 때만 부른다. 접속 상태로 바뀌는 값을 넘기지 않는다.
   - 나를 부른 댓글은 `mention` 소식이다. 패널은 `partitionMentions`로 새것 가운데 맨 위에 따로 모은다.
@@ -484,7 +489,7 @@ perf/
 - `offline`이면 `connectionNotice`가 처음 연결하는 중에도 띠를 띄운다. 장소 검색, 붙여넣기, 장소 넣기, 설정을 감춘다(`canSearch`). 문서 쓰기는 막지 않는다.
 - 지도를 받지 못하면 `MapCanvas`의 `다시 시도` 대신 상태 띠 아래에 "지도를 띄우지 못했어요"를 쌓고(`failedNote`가 null), 툴바의 지도 찍기 안내를 감추고, 휴대폰 시트를 펼친다. 인터넷이 돌아오면 못 찾은 카카오 핀을 다시 찾는다.
 - 첫 화면은 서버에 닿지 못하면 토큰이 있는 저장본(`listOpenableSavedTrips`)을 `SavedTrips`로 보여 준다.
-- 로그아웃과 여행 지우기는 `forgetTripOnDevice`로 저장본, 여행 문서와 핀 페이지의 IndexedDB를 지운다. 이 기기에 여행 내용을 새로 두면 여기서도 지운다.
+- 로그아웃, 여행 지우기, 여행에서 나가기는 `forgetTripOnDevice`로 저장본, 여행 문서와 핀 페이지의 IndexedDB를 지운다. 이 기기에 여행 내용을 새로 두면 여기서도 지운다.
 - E2E와 성능 재기는 서비스 워커를 막는다(`serviceWorkers: "block"`).
 - 직접 볼 때는 `npm run preview`로 연 뒤 브라우저의 오프라인 흉내를 켜고 연 적 있는 여행을 다시 연다.
 
@@ -597,7 +602,7 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 - 시각은 `TripMapScreen`의 `now`로 바꿔 끼운다. 렌더마다 같은 함수를 넘긴다.
 - 사람이 탭을 고르지 않았으면 고른 탭은 `null`이다. 그때는 오늘 Day를 보여 준다. 여행 기간 밖이면 데스크톱은 전체, 휴대폰은 Day 1이다.
 - `오늘`과 `전체 일정`은 화면 상태다(`SheetMode`). `오늘`이면 `TripTabs`가 탭 대신 `TodayPanel`을 그린다. 고른 Day가 오늘이라 지도의 선과 핀도 오늘을 진하게 그린다.
-- 다녀왔어요는 `createVisitedStore`가 `tripcanvas.visited.{여행 id}`에 핀 id만 적는다. 문서와 접속 상태에 쓰지 않는다. 여행을 지우면 키도 지운다.
+- 다녀왔어요는 `createVisitedStore`가 `tripcanvas.visited.{여행 id}`에 핀 id만 적는다. 문서와 접속 상태에 쓰지 않는다. 여행을 지우거나 여행에서 나가면 키도 지운다.
 - 숙소에는 다녀왔어요가 없다. 여러 날에 나오는 핀이라 핀 id로는 날을 나눌 수 없다.
 - 네이버 지도에는 `naverSearchLink`로 사람이 쓴 이름이나 검색어만 넘긴다. `pinLabel`을 넘기지 않는다. 카카오에서 찾은 이름이 섞인다(결정 0007).
 - `TodaySwitch`는 시트 손잡이 바로 뒤에 두지 않는다. 손잡이 다음 요소는 접은 시트와 오늘 모드에서 숨긴다.
