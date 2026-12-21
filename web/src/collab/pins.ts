@@ -37,6 +37,12 @@ export const PIN_TEXT_MAX = 100;
 /** 원본 링크와 미리보기 사진 주소는 이 길이까지 받는다. 더 긴 주소는 화면이 쓰지 않고 넘긴다(결정 0024). */
 export const PIN_URL_MAX = 2000;
 
+/**
+ * OpenStreetMap 장소 id. `node/123`처럼 openstreetmap.org 주소의 뒷부분과 같다(결정 0088).
+ * 해외 장소 검색으로 넣은 직접 핀에만 있다. 만들 때 한 번 쓰고 고치지 않는다.
+ */
+const OSM_ID = /^(node|way|relation)\/[1-9][0-9]{0,15}$/;
+
 /** 1박 가격(원)은 0부터 이 값까지의 정수다. 숙소 하룻밤으로 이보다 비싼 값은 잘못 친 것으로 본다(결정 0026). */
 export const PRICE_MAX = 100_000_000;
 
@@ -120,6 +126,11 @@ export interface KakaoPin extends PinBase {
 export interface DroppedPin extends PinBase {
   kind: "dropped";
   position: LatLng | null;
+  /**
+   * 해외 장소 검색으로 넣었으면 그 OpenStreetMap 장소 id(결정 0088). 링크와 "이미 있음"에만 쓴다.
+   * 위치와 이름은 문서에 있으니 다시 찾지 않는다. 사람이 핀을 옮겨도 그대로 둔다.
+   */
+  osm?: string;
 }
 
 /** 문서에서 읽은 핀. `kind`는 저장하지 않고 `kakao` 값이 올바른지로 계산한다. */
@@ -179,6 +190,11 @@ export function isWebUrl(value: unknown): value is string {
   } catch {
     return false;
   }
+}
+
+/** OpenStreetMap 장소 id 꼴이면 true다(결정 0088) */
+export function isOsmId(value: unknown): value is string {
+  return typeof value === "string" && OSM_ID.test(value);
 }
 
 /** 1박 가격으로 쓸 수 있는 값. 0~PRICE_MAX의 정수(원)다 */
@@ -339,13 +355,18 @@ function toPin(id: string, value: unknown): Pin | null {
     return { ...base, kind: "dropped", position: null };
   }
   const position = map.get("position");
-  return {
+  const pin: DroppedPin = {
     ...base,
     kind: "dropped",
     position: isLatLng(position)
       ? { lat: position.lat, lng: position.lng }
       : null,
   };
+  const osm = map.get("osm");
+  if (isOsmId(osm)) {
+    pin.osm = osm;
+  }
+  return pin;
 }
 
 /** `confirmed`에 값이 있으면 확정이다. 안의 모양이 틀려도 확정으로 읽고, 틀린 칸만 null로 둔다 */
@@ -406,6 +427,29 @@ export function findPinsByPlaceId(doc: Y.Doc, placeId: string): KakaoPin[] {
 }
 
 /**
+ * 검색 결과와 견줄 장소 id. 카카오 핀은 카카오 장소 id, 해외 장소 검색으로 넣은 직접 핀은 OpenStreetMap 장소 id다.
+ * 카카오 id는 숫자뿐이고 OpenStreetMap id에는 `/`가 있어 겹치지 않는다. 둘 다 아니면 null이다.
+ */
+export function pinPlaceKey(pin: Pin): string | null {
+  if (pin.kind === "kakao") {
+    return pin.kakao.placeId;
+  }
+  return pin.osm ?? null;
+}
+
+/** 새 핀의 장소 id. `pinPlaceKey`와 같은 값이다 */
+export function newPinPlaceKey(input: NewPin): string | null {
+  return input.kakao?.placeId ?? input.osm ?? null;
+}
+
+/** 같은 OpenStreetMap 장소의 직접 핀 모두. 동시에 넣으면 여럿일 수 있다(결정 0088). */
+export function findPinsByOsmId(doc: Y.Doc, osm: string): DroppedPin[] {
+  return readPins(doc).filter(
+    (pin): pin is DroppedPin => pin.kind === "dropped" && pin.osm === osm,
+  );
+}
+
+/**
  * 핀이나 핀 필드가 바뀌면 부른다. 내 변경과 다른 사람의 변경 모두에 불린다.
  * 트랜잭션 하나에 한 번 불린다. 끄는 함수를 돌려준다.
  */
@@ -427,11 +471,18 @@ interface NewPinFields {
   imageUrl?: string;
 }
 
-/** 새 핀 하나. `kakao`와 `position` 중 하나만 있다. */
+/**
+ * 새 핀 하나. `kakao`와 `position` 중 하나만 있다.
+ * `osm`은 해외 장소 검색 결과로 만든 직접 핀에만 붙인다(결정 0088).
+ */
 export type NewPin = NewPinFields &
   (
-    | { kakao: { placeId: string; query: string }; position?: never }
-    | { position: LatLng; kakao?: never }
+    | {
+        kakao: { placeId: string; query: string };
+        position?: never;
+        osm?: never;
+      }
+    | { position: LatLng; osm?: string; kakao?: never }
   );
 
 /** 입력을 검사하고 새 핀 Y.Map에 넣을 필드를 만든다. 잘못된 입력은 RangeError다. */
@@ -456,6 +507,9 @@ function pinEntries(
   } else {
     link = ["position", checkLatLng(input.position)];
   }
+  if (input.osm !== undefined && !isOsmId(input.osm)) {
+    throw new RangeError("osm: node/123, way/123, relation/123 꼴이어야 한다");
+  }
   const category = checkCategory(input.category ?? "other");
   const name = cleanText(input.name ?? "", "name");
   const entries: [string, unknown][] = [
@@ -472,6 +526,9 @@ function pinEntries(
   }
   if (input.imageUrl !== undefined) {
     entries.push(["imageUrl", checkUrl(input.imageUrl, "imageUrl")]);
+  }
+  if (input.osm !== undefined) {
+    entries.push(["osm", input.osm]);
   }
   return entries;
 }
@@ -509,10 +566,17 @@ export function createPins(
   return prepared.map((p) => p.id);
 }
 
-function insertPin(doc: Y.Doc, input: NewPin, ctx: PinWriteContext): string {
+/** 핀 하나를 만들고 새 핀 id를 돌려준다. 검색 결과로 만드는 핀은 `places/placePin.ts`의 `placePinInput`으로 짓는다 */
+export function createPin(
+  doc: Y.Doc,
+  input: NewPin,
+  ctx: PinWriteContext,
+): string {
   const [id] = createPins(doc, [input], ctx);
   return id as string;
 }
+
+const insertPin = createPin;
 
 /**
  * 장소 검색 결과로 카카오 핀을 만들고 새 핀 id를 돌려준다. 검색어는 사람이 친 말 그대로다. 앞뒤 공백만 지운다.
@@ -527,10 +591,13 @@ export function createKakaoPin(
   return insertPin(doc, { ...fields, kakao: { placeId, query } }, ctx);
 }
 
-/** 지도에 찍은 자리에 직접 핀을 만들고 새 핀 id를 돌려준다. */
+/**
+ * 지도에 찍은 자리에 직접 핀을 만들고 새 핀 id를 돌려준다.
+ * 해외 장소 검색 결과면 `osm`과 검색 결과의 이름을 함께 넘긴다. OpenStreetMap 값은 저장해도 된다(결정 0087).
+ */
 export function createDroppedPin(
   doc: Y.Doc,
-  input: { position: LatLng } & NewPinFields,
+  input: { position: LatLng; osm?: string } & NewPinFields,
   ctx: PinWriteContext,
 ): string {
   return insertPin(doc, input, ctx);

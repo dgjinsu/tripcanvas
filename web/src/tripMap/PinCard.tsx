@@ -20,6 +20,9 @@ import { PlanSection } from "./PlanSection";
 import { VoteButton } from "./VoteButton";
 import { VoterAvatars } from "./VoterAvatars";
 import { urlHost } from "./pasteReview";
+import { useOverseas } from "./overseasContext";
+import { osmPlaceUrl } from "../places/worldPlaceSearch";
+import { googleMapsLink } from "../trip/mapLinks";
 import "./pinCard.css";
 
 /**
@@ -326,7 +329,11 @@ export function PinCard({
               located={located}
             />
           ) : (
-            <DroppedFacts position={position} findAddress={findAddress} />
+            <DroppedFacts
+              position={position}
+              osm={pin.kind === "dropped" ? pin.osm : undefined}
+              findAddress={findAddress}
+            />
           )}
           {pin.sourceUrl && (
             <>
@@ -697,11 +704,15 @@ type AddressState =
 
 function DroppedFacts({
   position,
+  osm,
   findAddress,
 }: {
   position: LatLng | null;
+  /** 해외 장소 검색으로 넣은 핀의 OpenStreetMap 장소 id(결정 0088) */
+  osm: string | undefined;
   findAddress: (latlng: LatLng) => Promise<Address>;
 }) {
+  const overseas = useOverseas();
   const key = position ? `${position.lat},${position.lng}` : "";
   const [address, setAddress] = useState<AddressState | null>(null);
 
@@ -742,6 +753,35 @@ function DroppedFacts({
     <>
       <dt>주소</dt>
       <dd>{text}</dd>
+      {/* 해외 여행은 카카오맵이 그리지 않는다. 구글 지도와 OpenStreetMap으로 연다(결정 0088) */}
+      {overseas && position && (
+        <>
+          <dt>구글 지도</dt>
+          <dd>
+            <a
+              href={googleMapsLink(position)}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              구글 지도에서 보기
+            </a>
+          </dd>
+        </>
+      )}
+      {osm && (
+        <>
+          <dt>OpenStreetMap</dt>
+          <dd>
+            <a
+              href={osmPlaceUrl(osm)}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              OpenStreetMap에서 보기
+            </a>
+          </dd>
+        </>
+      )}
     </>
   );
 }

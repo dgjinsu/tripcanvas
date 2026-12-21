@@ -8,6 +8,7 @@ import {
 } from "react";
 import { errorMessage, type ErrorContext } from "../api/errorMessages";
 import { Notice } from "./ui";
+import { DOMESTIC, otherCountries, POPULAR_COUNTRIES } from "../trip/countries";
 import { dayCount, formatDateRange } from "../trip/days";
 import {
   followStart,
@@ -20,7 +21,8 @@ import {
 } from "../trip/tripForm";
 
 /**
- * 여행의 제목, 시작·끝 날짜, 지역을 받는 폼. 여행 만들기(F-01)와 고치기(결정 0033)가 같이 쓴다.
+ * 여행의 제목, 시작·끝 날짜, 나라, 지역을 받는 폼. 여행 만들기(F-01)와 고치기(결정 0033)가 같이 쓴다.
+ * 나라는 국내와 해외를 가른다. 해외면 지도와 장소 검색이 카카오가 아니다(결정 0087, 0088).
  * `submit`이 던지면 `errorContext`로 안내 문구를 만들어 폼에 보여 준다.
  */
 export function TripForm({
@@ -92,7 +94,11 @@ export function TripForm({
     if (!result.ok) {
       // 고칠 첫 칸으로 간다. 화면에 놓인 순서로 찾는다.
       const { errors: found } = result;
-      [...event.currentTarget.querySelectorAll("input")]
+      [
+        ...event.currentTarget.querySelectorAll<
+          HTMLInputElement | HTMLSelectElement
+        >("input, select"),
+      ]
         .find((input) => input.name in found)
         ?.focus();
       return;
@@ -166,10 +172,21 @@ export function TripForm({
           min: values.startDate || undefined,
         })}
       </div>
+      <CountryField
+        id={`${id}-country`}
+        value={values.country}
+        error={errors.country}
+        onChange={(value) => set("country")(value)}
+      />
       {field("region", "지역", {
         maxLength: REGION_MAX,
-        placeholder: "예: 부산",
+        placeholder: values.country === DOMESTIC ? "예: 부산" : "예: Osaka",
       })}
+      {values.country !== DOMESTIC && (
+        <p className="faint">
+          해외 지역은 영어나 현지 이름으로 적어요. 지도가 그 지역에서 시작해요.
+        </p>
+      )}
       <p className="faint" aria-live="polite">
         {days > 0 && days <= MAX_DAYS
           ? `${formatDateRange(values.startDate, values.endDate)} · ${daysText(days)}`
@@ -188,5 +205,55 @@ export function TripForm({
         )}
       </div>
     </form>
+  );
+}
+
+/** 나라 고르기. 국내, 자주 가는 나라, 나머지 나라 순서다 */
+function CountryField({
+  id,
+  value,
+  error,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  error: string | undefined;
+  onChange: (value: string) => void;
+}) {
+  const errorId = `${id}-error`;
+  return (
+    <div className="field">
+      <label htmlFor={id}>나라</label>
+      <select
+        id={id}
+        className="input"
+        name="country"
+        value={value}
+        aria-invalid={error !== undefined}
+        aria-describedby={error !== undefined ? errorId : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value={DOMESTIC}>국내 (대한민국)</option>
+        <optgroup label="해외">
+          {POPULAR_COUNTRIES.map((country) => (
+            <option key={country.code} value={country.code}>
+              {country.name}
+            </option>
+          ))}
+        </optgroup>
+        <optgroup label="다른 나라">
+          {otherCountries().map((country) => (
+            <option key={country.code} value={country.code}>
+              {country.name}
+            </option>
+          ))}
+        </optgroup>
+      </select>
+      {error !== undefined && (
+        <span id={errorId} className="field-error">
+          {error}
+        </span>
+      )}
+    </div>
   );
 }

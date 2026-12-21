@@ -75,6 +75,8 @@ export interface PhotoReview {
 
 export interface PhotoReviewDeps {
   read(file: Blob): Promise<PhotoMeta>;
+  /** 한국 밖에서 찍은 사진도 넣는다. 해외 여행이다(결정 0088) */
+  anywhere?: boolean;
 }
 
 /** 넣을 수 있는 줄: 체크했고 아직 넣지 않았다 */
@@ -136,7 +138,9 @@ export function createPhotoReview(deps: PhotoReviewDeps): PhotoReview {
       if (mine !== generation) {
         return false;
       }
-      const { spots, ...skipped } = sortPhotos(metas);
+      const { spots, ...skipped } = sortPhotos(metas, {
+        anywhere: deps.anywhere ?? false,
+      });
       emit({
         ...state,
         phase: "review",

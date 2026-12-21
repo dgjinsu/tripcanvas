@@ -91,6 +91,10 @@ function pinEntries(
         { lat: pin.position.lat, lng: pin.position.lng },
       ]);
     }
+    if (pin.kind === "dropped" && pin.osm !== undefined) {
+      // 해외 장소 검색으로 넣은 핀의 OpenStreetMap 장소 id(결정 0088). 위치를 몰라도 옮긴다.
+      entries.push(["osm", pin.osm]);
+    }
     if (pin.confirmed !== undefined) {
       entries.push(["confirmed", { by, at }]);
     }

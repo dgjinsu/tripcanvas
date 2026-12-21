@@ -2,7 +2,7 @@
 // 카카오 핀의 이름·위치는 화면 메모리에서 찾은 값(PlaceLookup)으로만 채운다(결정 0007).
 import type { Place } from "../api/endpoints";
 import { dayLodging, type Lodging, type LodgingState } from "../collab/lodging";
-import type { Category, Pin } from "../collab/pins";
+import { pinPlaceKey, type Category, type Pin } from "../collab/pins";
 import type { Route } from "../collab/route";
 import type { Voter } from "../collab/votes";
 import type { LatLng } from "../geo/latLng";
@@ -316,8 +316,9 @@ export function buildPinViews({
     if (!inDay(pin) && !keep.has(pin.id)) {
       continue;
     }
-    if (pin.kind === "kakao") {
-      pinnedPlaces.add(pin.kakao.placeId);
+    const placeKey = pinPlaceKey(pin);
+    if (placeKey !== null) {
+      pinnedPlaces.add(placeKey);
     }
     if (onlyLodging && pin.category !== "lodging") {
       continue;

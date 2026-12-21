@@ -6,6 +6,7 @@ import { Dialog } from "../components/Dialog";
 import { TripForm } from "../components/TripForm";
 import { Notice } from "../components/ui";
 import { hasFinalConsonant } from "../text/korean";
+import { isOverseas, tripCountry } from "../trip/countries";
 import {
   mergeTripEdit,
   sameTripValues,
@@ -124,6 +125,7 @@ function BasicSection({
     startDate: trip.startDate,
     endDate: trip.endDate,
     region: trip.region,
+    country: tripCountry(trip),
   };
   // 폼을 연 때의 값. 다이얼로그를 여는 동안 그대로 둔다.
   const [opened] = useState<TripFormValues>(current);
@@ -153,6 +155,14 @@ function BasicSection({
                 설정을 연 뒤 다른 사람이 여행 정보를 바꿨어요. 내가 고친 칸만
                 저장하고 나머지는 바뀐 값을 그대로 둬요.
               </Notice>
+            )}
+            {values.country !== opened.country && (
+              <p className="faint">
+                나라를 바꾸면 모두의 지도와 장소 검색이 바뀌어요. 넣은 장소는
+                그대로 둬요.
+                {isOverseas(values) &&
+                  " 카카오에서 찾은 장소는 해외 지도에 위치가 보이지 않아요."}
+              </p>
             )}
             {values.startDate !== opened.startDate && (
               <p className="faint">

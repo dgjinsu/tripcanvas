@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 호출 제한 설정({@code tripcanvas.rate-limit}, 결정 0045).
  *
  * @param places 장소 검색, 주소 찾기, 가까운 역
+ * @param worldPlaces 해외 장소 검색과 주소 찾기(결정 0087)
  * @param routes 이동 시간
  * @param preview 후보 미리보기
  * @param photoUpload 사진 올리기
@@ -14,20 +15,21 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param recapPhoto 여행 기록의 사진
  */
 @ConfigurationProperties("tripcanvas.rate-limit")
-record RateLimitProperties(Rules places, Rules routes, Rules preview, Rules photoUpload, Rules invite, Rules recap,
+record RateLimitProperties(Rules places, Rules worldPlaces, Rules routes, Rules preview, Rules photoUpload, Rules invite, Rules recap,
         Rules recapPhoto) {
 
     RateLimitProperties {
-        if (places == null || routes == null || preview == null || photoUpload == null || invite == null
+        if (places == null || worldPlaces == null || routes == null || preview == null || photoUpload == null || invite == null
                 || recap == null || recapPhoto == null) {
-            throw new IllegalArgumentException("tripcanvas.rate-limit: places, routes, preview, photo-upload, invite,"
-                    + " recap, recap-photo를 모두 정한다.");
+            throw new IllegalArgumentException("tripcanvas.rate-limit: places, world-places, routes, preview, photo-upload,"
+                    + " invite, recap, recap-photo를 모두 정한다.");
         }
     }
 
     Rules of(RateLimitGroup group) {
         return switch (group) {
             case PLACES -> places;
+            case WORLD_PLACES -> worldPlaces;
             case ROUTES -> routes;
             case PREVIEW -> preview;
             case PHOTO_UPLOAD -> photoUpload;

@@ -4,8 +4,11 @@ import {
   createDroppedPin,
   createKakaoPin,
   deletePin,
+  findPinsByOsmId,
   findPinsByPlaceId,
+  isOsmId,
   movePin,
+  pinPlaceKey,
   observePins,
   readPin,
   readPins,
@@ -845,5 +848,127 @@ describe("1박 가격", () => {
     expect(readPin(a, "h1")).toEqual(readPin(b, "h1"));
     expect([140_000, 90_000]).toContain(readPin(a, "h1")?.pricePerNight);
     expect(readPin(a, "h1")?.name).toBe("광안리 숙소");
+  });
+});
+
+describe("해외 장소 핀(결정 0088)", () => {
+  const OSAKA = { lat: 34.6687, lng: 135.5023 };
+
+  it("위치, 이름, OpenStreetMap id를 직접 핀으로 저장한다", () => {
+    const doc = new Y.Doc();
+    const id = createDroppedPin(
+      doc,
+      { position: OSAKA, osm: "node/2345678901", name: "Ichiran Dotonbori" },
+      ctx({ newId: () => "p1" }),
+    );
+    expect(tripMaps(doc).pins.toJSON()).toEqual({
+      p1: {
+        position: OSAKA,
+        osm: "node/2345678901",
+        name: "Ichiran Dotonbori",
+        category: "other",
+        createdBy: "u1",
+        createdAt: 1000,
+      },
+    });
+    expect(readPin(doc, id)).toMatchObject({
+      kind: "dropped",
+      position: OSAKA,
+      osm: "node/2345678901",
+    });
+    expect(pinPlaceKey(readPin(doc, id)!)).toBe("node/2345678901");
+    expect(findPinsByOsmId(doc, "node/2345678901").map((p) => p.id)).toEqual([
+      "p1",
+    ]);
+  });
+
+  it("OpenStreetMap id 꼴이 아니면 던지고 아무것도 쓰지 않는다", () => {
+    const doc = new Y.Doc();
+    for (const osm of [
+      "",
+      "node/0",
+      "node/-1",
+      "nodes/1",
+      "node/1/",
+      " node/1",
+      "way/12345678901234567",
+      "javascript:alert(1)",
+    ]) {
+      expect(() =>
+        createDroppedPin(doc, { position: OSAKA, osm }, ctx()),
+      ).toThrow(RangeError);
+    }
+    expect(tripMaps(doc).pins.size).toBe(0);
+    expect(isOsmId("relation/7")).toBe(true);
+    expect(isOsmId("way/9999999999999999")).toBe(true);
+  });
+
+  it("문서의 틀린 osm은 없는 것으로 읽고, 카카오 핀의 osm은 읽지 않는다", () => {
+    const doc = new Y.Doc();
+    tripMaps(doc).pins.set(
+      "bad",
+      new Y.Map<unknown>([
+        ["position", OSAKA],
+        ["osm", "node/abc"],
+      ]),
+    );
+    tripMaps(doc).pins.set(
+      "kakao",
+      new Y.Map<unknown>([
+        ["kakao", { placeId: "1", query: "국밥" }],
+        ["osm", "node/1"],
+      ]),
+    );
+    expect(readPin(doc, "bad")).not.toHaveProperty("osm");
+    expect(readPin(doc, "kakao")).not.toHaveProperty("osm");
+    expect(pinPlaceKey(readPin(doc, "kakao")!)).toBe("1");
+    expect(pinPlaceKey(readPin(doc, "bad")!)).toBeNull();
+  });
+
+  it("옮겨도 OpenStreetMap id는 그대로 남는다", () => {
+    const doc = new Y.Doc();
+    const id = createDroppedPin(doc, { position: OSAKA, osm: "way/42" }, ctx());
+    expect(movePin(doc, id, SEOUL, ORIGIN)).toBe(true);
+    expect(readPin(doc, id)).toMatchObject({ position: SEOUL, osm: "way/42" });
+  });
+
+  it("두 사람이 같은 해외 장소를 동시에 넣으면 핀이 둘 남고 두 문서가 같다", () => {
+    const [a, b] = twoDocs(() => undefined);
+    const mine = createDroppedPin(
+      a,
+      { position: OSAKA, osm: "node/5", name: "Osaka Castle" },
+      ctx({ participantId: "u1" }),
+    );
+    const theirs = createDroppedPin(
+      b,
+      { position: OSAKA, osm: "node/5", name: "Osaka Castle" },
+      ctx({ participantId: "u2" }),
+    );
+    sync(a, b);
+    expectSameDocs(a, b);
+    expect(
+      findPinsByOsmId(a, "node/5")
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual([mine, theirs].sort());
+  });
+
+  it("한 사람이 옮기는 동안 다른 사람이 이름을 고쳐도 둘 다 남고 osm은 그대로다", () => {
+    const [a, b] = twoDocs((doc) =>
+      createDroppedPin(
+        doc,
+        { position: OSAKA, osm: "node/5", name: "Osaka Castle" },
+        ctx({ newId: () => "p1" }),
+      ),
+    );
+    movePin(a, "p1", BUSAN, ORIGIN);
+    renamePin(b, "p1", "오사카성", ORIGIN);
+    sync(a, b);
+    expectSameDocs(a, b);
+    expect(readPin(a, "p1")).toMatchObject({
+      position: BUSAN,
+      name: "오사카성",
+      osm: "node/5",
+    });
   });
 });

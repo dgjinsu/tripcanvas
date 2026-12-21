@@ -3,9 +3,12 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Awareness } from "y-protocols/awareness";
+import { readPins } from "../collab/pins";
+import { loadKakaoMap } from "../map/kakaoMapView";
 import { announceTripRevision } from "../presence/awareness";
 import { createAwarenessGroup, destroyAwareness } from "../test/awarenessPair";
 import { fakeConnection } from "../test/fakeConnection";
+import type { fakeMapLoader } from "../test/fakeMapView";
 import { fakeFetch, makeToken, problem, type FakeReply } from "../test/helpers";
 import { renderApp } from "../test/renderApp";
 
@@ -15,10 +18,13 @@ vi.mock("../realtime/tripConnection", async (importOriginal) => ({
     .connectTrip,
 }));
 
-// jsdom에는 카카오 SDK가 없다. 지도는 가짜로 바꿔 끼운다.
+// jsdom에는 카카오 SDK와 WebGL이 없다. 지도는 가짜로 바꿔 끼운다.
 vi.mock("../map/kakaoMapView", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   loadKakaoMap: (await import("../test/fakeMapView")).fakeMapLoader(),
+}));
+vi.mock("../map/loadWorldMap", async () => ({
+  loadWorldMap: (await import("../test/fakeMapView")).fakeMapLoader(),
 }));
 
 const trip = {
@@ -506,6 +512,44 @@ describe("여행 정보 다시 받기 (결정 0033)", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 2100)));
     fakeConnection.emit({ status: "synced" });
     await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(4));
+  }, 10_000);
+
+  it("남이 나라를 바꿔 지도 화면을 새로 만들어도 되돌리기가 이어진다 (결정 0088)", async () => {
+    const group = createAwarenessGroup(2);
+    groups.push(group);
+    const [mine, theirs] = group as [Awareness, Awareness];
+    fakeConnection.setAwareness(mine);
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
+    );
+    let current: typeof trip & { country?: string } = trip;
+    setup(
+      tripRoutes({
+        "GET /api/trips/t-1": () => ({ status: 200, body: current }),
+      }),
+    );
+    await screen.findByRole("heading", { name: "부산 2박 3일" });
+    act(() => fakeConnection.emit({ status: "synced" }));
+    const kakaoMap = (loadKakaoMap as ReturnType<typeof fakeMapLoader>).created;
+    await waitFor(() => expect(kakaoMap()).not.toBeNull());
+    act(() => kakaoMap()!.fireContextMenu({ lat: 35.2, lng: 129.1 }));
+    const doc = fakeConnection.lastDoc();
+    expect(readPins(doc)).toHaveLength(1);
+
+    current = { ...trip, country: "JP" };
+    act(() => announceTripRevision(theirs, 1));
+    // 문서를 맞출 때 이미 한 번 받았다. 다시 받기는 2초에 한 번으로 묶는다.
+    await screen.findByPlaceholderText(
+      /영어나 현지 이름으로 찾기/,
+      {},
+      { timeout: 4000 },
+    );
+
+    const undo = screen.getByRole("button", { name: "되돌리기" });
+    expect(undo).toHaveProperty("disabled", false);
+    await userEvent.click(undo);
+    expect(readPins(doc)).toEqual([]);
   }, 10_000);
 
   it("실시간 서버가 알리면 참여자 목록을 다시 받아 내보낸 사람을 뺀다 (결정 0036, 0091)", async () => {

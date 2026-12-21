@@ -1,6 +1,6 @@
 # web/
 
-화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06), 따라가기, 오늘 모드, 구간 이동 시간, 핀 댓글, 하루 시간표, 준비물 목록, 공동 가계부, 단축키, 커서 채팅을 쓴다. 휴대폰의 공유하기로 받은 링크와 사진을 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
+화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 계정과 탈퇴, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06), 따라가기, 오늘 모드, 구간 이동 시간, 핀 댓글, 하루 시간표, 준비물 목록, 공동 가계부, 단축키, 커서 채팅을 쓴다. 휴대폰의 공유하기로 받은 링크와 사진을 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
 
 ## 명령
 
@@ -54,7 +54,7 @@
 ```
 src/
   main.tsx        시작점. BrowserRouter를 둔다
-  App.tsx         화면 경로: /, /trips/:tripId, /join/:code, /share, /demo, /recap/:token. 나머지는 없는 페이지
+  App.tsx         화면 경로: /, /trips/:tripId, /join/:code, /share, /demo, /recap/:token, /account. 나머지는 없는 페이지
   pages/          화면. 상태와 API 호출을 묶는다
   components/     여러 화면이 같이 쓰는 조각(머리줄, 아바타, 알림, 카카오 버튼)
   api/            API 호출 도우미(client.ts), 엔드포인트와 응답 모양(endpoints.ts), 오류 코드 → 안내 문구
@@ -64,8 +64,8 @@ src/
   text/           한국어 조사 맞추기
   collab/         Yjs 문서를 읽고 쓰는 순수 함수. 화면 코드는 여기 넣지 않는다
   geo/            위도·경도 타입과 검사. 모든 폴더가 같이 쓴다
-  places/         장소 검색과 카카오 핀 다시 찾기. API 서버를 거친다
-  map/            지도 어댑터(MapView)와 카카오 구현, 핀 그리기
+  places/         장소 검색과 카카오 핀 다시 찾기, 해외 장소 검색(Photon). API 서버를 거친다
+  map/            지도 어댑터(MapView)와 카카오 구현, 해외 구현(MapLibre), 핀 그리기
   presence/       접속 상태(awareness) 보내기, 남의 커서와 아바타 그리기
   tripMap/        여행 지도 화면. 위 폴더들을 잇는다
   pinPage/        핀 페이지(F-06). BlockNote 편집기, 스키마, 페이지 머리, 남의 글 커서, 틀
@@ -99,6 +99,7 @@ perf/
 
 - `api/`, `auth/`, `trip/`, `text/`, `geo/`, `places/`는 React를 가져오지 않는 순수 함수다. 화면에서 쓸 계산은 여기에 두고 테스트한다.
 - `.tsx` 파일은 컴포넌트만 내보낸다(`react-refresh/only-export-components`). 함수와 상수는 `.ts`에 둔다.
+- 화면의 CSS는 `index.css`보다 앞에 묶인다. `main.tsx`가 `App`을 먼저 가져와서다. `.card`, `.notice` 같은 공용 클래스의 값을 덮을 때는 `.card.account-profile`처럼 공용 클래스까지 붙여 쓴다.
 
 ## API와 토큰
 
@@ -117,7 +118,12 @@ perf/
 - 첫 화면은 이 기기에 쓸 수 있는 토큰이 있는 여행(`listUsableTokens`)을 "초대받은 여행"(로그인 전에는 "이 기기에서 들어간 여행")으로 보여 준다. 내가 만든 여행은 뺀다. 그 토큰으로 여행과 참여자를 받고, 401이나 404면 토큰을 지운다.
 - 내 여행 목록은 다가오는 여행(하는 중 포함, 출발이 가까운 순서)과 지난 여행(최근 순서)으로 나눈다(`trip/tripList.ts`). 카드에 기간, N박 M일, D-n, 장소 수, 참여자 아바타를 보여 준다.
 - 만든 사람은 참여자의 `owner`로 알아본다. 색으로 알아보지 않는다. 입장 화면의 이름 고르기에서 빼고, 여행 화면 참여자 목록에 "만든 사람"을 붙인다.
-- 세션으로 보내는 `DELETE`(내보내기, 여행 지우기, 링크 끄기, 기록 링크 끄기)와 `PUT`(기록 올리기)도 `X-XSRF-TOKEN`을 담는다.
+- 세션으로 보내는 `DELETE`(내보내기, 여행 지우기, 링크 끄기, 기록 링크 끄기, 탈퇴)와 `PUT`(기록 올리기)도 `X-XSRF-TOKEN`을 담는다.
+- 계정 화면은 `pages/AccountPage.tsx`(`/account`)다([결정 0089](../docs/decisions/0089-account-delete-owned-trips-then-unlink.md)). 내 여행 목록 머리줄의 내 이름(`.account-link`)으로 들어간다. 로그인하지 않았으면 첫 화면으로 보낸다.
+  - 우리가 가진 값(닉네임, 카카오 로그인, 내가 만든 여행 수)만 보여 준다. 고치는 칸은 없다.
+  - 도움 링크는 `/help`, `/terms`, `/privacy`다.
+  - 탈퇴는 `WithdrawDialog`가 지워지는 것, 다른 사람과 함께 쓰는 여행(참여자가 둘 이상), 남는 것을 보여 주고 한 번 더 묻는다. 내가 만든 여행 목록을 받기 전에는 누를 수 없다.
+  - 탈퇴하면(`deleteAccount`) 내가 만든 여행마다 `forgetJoinedTrip`을 부르고 첫 화면으로 간다. 주소 상태 `withdrawn`으로 "탈퇴했어요"를 한 번 띄운다. 초대받은 여행의 토큰은 남긴다.
 
 ## 실시간 연결 (`src/realtime/`)
 
@@ -221,12 +227,12 @@ perf/
   - 호출 제한(429)으로 실패했으면 `Retry-After`만큼 기다렸다가 저절로 하나씩 다시 찾는다(`tripMap/lookupRetry.ts`). 핀마다 세 번까지다. 다른 실패는 사람이 `다시 찾기`를 눌러야 한다.
   - 동시에 6개까지 찾는다. 찾은 값은 바로 바꾸고 화면에는 100ms마다 모아서 알린다. 알릴 때마다 지도 화면 전체를 다시 그려서다(결정 0046).
 - 찾은 값은 메모리에만 둔다. localStorage, IndexedDB, 접속 상태, 문서에 넣지 않는다(결정 0007).
-- 검색 결과 목록 아래에 `PLACE_SEARCH_ATTRIBUTION`("장소 검색: 카카오맵 오픈 API")을 적는다.
+- 검색 결과 목록 아래에 `PLACE_SEARCH_ATTRIBUTION`("장소 검색: 카카오맵 오픈 API")을 적는다. 해외 여행은 `WORLD_SEARCH_ATTRIBUTION`이다. 화면은 `services.searchSource`를 적는다.
 - `normalizePlaceQuery`는 앞뒤 공백을 지우고 100자에서 자른다. `kakao.query`의 길이 제한(`PIN_TEXT_MAX`)과 같다.
 
 ## 지도와 접속 상태 (`src/map/`, `src/presence/`)
 
-- 화면은 카카오 SDK를 직접 부르지 않고 `MapView`만 쓴다. 카카오는 `src/map/kakao*.ts`와 `loadKakaoSdk.ts`에만 있다.
+- 화면은 카카오 SDK를 직접 부르지 않고 `MapView`만 쓴다. 카카오는 `src/map/kakao*.ts`와 `loadKakaoSdk.ts`에만 있다. MapLibre는 `src/map/world*.ts`에만 있다(아래 '해외 여행').
 - `addMarker`는 요소의 왼쪽 위를 그 점에 둔다. 기준점은 요소가 CSS `transform`으로 맞춘다.
 - 카카오 지도는 화면 밖 핀의 요소를 페이지에서 뺀다. `[data-pin-id]` 요소가 없다고 핀이 없는 것이 아니다.
 - 핀 층은 문서도 접속 상태도 쓰지 않는다. 끄는 동안은 접속 상태로만 보낸다. 손을 떼면 문서에 한 번 쓴 뒤 `drag`를 `null`로 보낸다(결정 0018).
@@ -278,7 +284,7 @@ perf/
   - 내보내기와 여행 삭제는 한 번 더 묻는다. 여행을 지우면 이 기기의 토큰과 초대 코드를 지우고 첫 화면으로 간다.
   - 만든 사람이 아니면 다이얼로그 아래에 `여행에서 나가기`가 있다([결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md)). 한 번 더 묻는다. API는 `TripServices.leaveTrip`으로 부르고, 견본은 `null`이라 그리지 않는다. 저장본으로 열었을 때도 감춘다.
   - 흐름은 `TripView`의 `LeaveFlow`(`tripManage.ts`)다. 편집 권한이면 `synced`이고 `hasUnsent()`가 거짓일 때만 `나가기`를 누른다.
-  - 나가면 `forgetJoinedTrip`으로 이 기기의 그 여행을 지운 뒤 첫 화면으로 간다. 여행 지우기도 같은 함수를 쓴다. 이 기기에 여행의 값을 새로 두면 여기에 더한다.
+  - 나가면 `forgetJoinedTrip`(`offline/forgetJoinedTrip.ts`)으로 이 기기의 그 여행을 지운 뒤 첫 화면으로 간다. 여행 지우기와 탈퇴도 같은 함수를 쓴다. 이 기기에 여행의 값을 새로 두면 여기에 더한다.
   - 나가기를 부른 뒤 토큰이 거절되면(`rejectToken`) 입장 화면 대신 같은 일을 한다. 서버는 응답보다 연결 닫기를 먼저 보낼 수 있다.
   - 나간 사람은 다른 화면에서 내보낸 사람과 같다(`removed`).
   - 누가 나갔거나 내보내지면 실시간 서버가 상태 없는 메시지를 보낸다([결정 0091](../docs/decisions/0091-color-only-while-in-trip-and-participants-notice.md)). `TripView`는 `connection.subscribeNotices`로 `participants`를 받으면 참여자 목록을 다시 받는다. 메시지는 `realtime/serverNotice.ts`의 `parseServerNotice`로만 읽는다.
@@ -446,6 +452,28 @@ perf/
 - 사람이 쓴 이름과 단추가 한 줄에 서면 `row spread head-row`를 쓴다. 띄어쓰기 없는 긴 이름은 줄을 바꾸고 단추를 밀어내지 않는다.
 - 지도 위에 뜬 것은 서로 덮지 않는다. 띠가 떠 있는 동안 오른쪽 패널이 내려가고(`--push-banner`, `--push-bar`), 여행 카드와 패널은 아래 툴바 위에서 끝난다.
 
+## 해외 여행 (결정 0087, 0088)
+
+- 여행의 나라는 `trip/countries.ts`의 `tripCountry(trip)`로 읽는다. 값이 없거나 `KR`이면 국내 여행이다. 해외인지는 `isOverseas`다.
+- `TripMapScreen`이 처음 그릴 때 나라로 고른다. 지도(`loadWorldMap`, `loadKakaoMap`), 서비스(`createApiServices(…, country)`), 지역(`createWorldArea`, `createTripArea`), 카카오 핀 다시 찾기(해외면 `NO_KAKAO_SEARCH`)다. 나라가 바뀌면 `TripView`가 `key`로 화면을 새로 만든다.
+  - 되돌리기는 `TripView`가 연결마다 만들어 `undo`로 넘긴다. 화면을 새로 만들어도 되돌리기 단계가 이어진다. 화면에 새로 두는 상태는 나라가 바뀌면 사라진다.
+- 해외 지도는 `map/worldMapView.ts`다. 레벨은 `20 - 확대`다. MapLibre의 워커는 `setWorkerUrl`로 우리 주소에서 내준다. 해외 여행을 열 때만 `loadWorldMap.ts`가 불러온다.
+- MapLibre CSS는 지도 상자에 `position: relative`를 준다. 나중에 불러와져 `.map-box`의 `absolute`를 덮으면 상자 높이가 0이 되어 지도가 빈 화면이다. `map.css`의 `.map-box.maplibregl-map`이 막는다. jsdom과 헤드리스 시험은 이것을 잡지 못한다. 지도 CSS를 고치면 브라우저로 해외 여행을 열어 본다.
+- 지도 스타일 주소(`WORLD_MAP_STYLE`)를 바꾸면 `infra/nginx/nginx-start.sh`의 `connect-src`도 바꾼다.
+- 해외 검색은 `places/worldPlaceSearch.ts`다. 결과의 `Place`는 `osm`(OSM id)과 `countryCode`가 있고 `placeId`가 OSM id다. 한 쪽뿐이다.
+- 검색 결과로 핀을 만들 때는 `places/placePin.ts`의 `placePinInput`을 쓴다. 해외 장소는 위치, 이름, `osm`을 단 직접 핀이고 검색어를 남기지 않는다. 카카오 장소는 카카오 핀이다.
+- 같은 장소인지는 `collab/pins.ts`의 `pinPlaceKey`(핀)와 `newPinPlaceKey`(넣을 입력)로 본다. 카카오 장소 id와 OSM id는 겹치지 않는다.
+- 핀 카드, 핀 페이지, 오늘 모드는 `tripMap/overseasContext.ts`의 `useOverseas()`로 해외 여행인지 안다. 링크는 `pinPage/pageFacts.ts`의 `pinMapLink`와 `trip/mapLinks.ts`가 고른다. 직접 핀은 구글 지도, 카카오 핀은 카카오맵이다.
+- 카카오에만 있는 기능은 해외 여행에서 이렇게 한다.
+  - `TripServices`의 `nearestStation`과 `travelTime`이 `null`이다. 숙소 비교는 가까운 역 칸에 "해외 여행은 찾지 않아요"를 적고, 이동 시간 단추는 그리지 않는다.
+  - 붙여넣기는 `kakaoLinks: () => false`로 카카오맵 링크도 적은 이름으로 찾는다.
+  - 사진으로 넣기는 `anywhere`로 한국 밖 사진도 받는다.
+  - 오늘 모드는 네이버 지도 링크를 감춘다.
+- 공유받기는 고른 여행의 나라로 검색을 고른다(`createCountrySearch`). 나라가 바뀌면 고른 장소도 버리고 다시 찾는다.
+- 여행 기록 공개 페이지는 `recap.country`가 국내가 아니면 `map/worldRecapMap.ts`로 그린다.
+- 공개 Photon 서버는 한국어 이름을 모른다. 해외 여행의 입력칸 안내와 빈 결과 안내는 "영어나 현지 이름"으로 찾으라고 적는다.
+- 해외 지도 시험은 `vi.mock("maplibre-gl")`로 가짜 지도를 넣는다(`map/worldMapView.test.ts`). 여행 화면 시험은 국내와 같이 `fakeMapLoader()`를 넘긴다(`TripMapScreen.overseas.test.tsx`).
+
 ## 여행 복사 (`src/tripCopy/`)
 
 자세한 이유는 결정 0079에 있다.
@@ -494,7 +522,7 @@ perf/
 - `offline`이면 `connectionNotice`가 처음 연결하는 중에도 띠를 띄운다. 장소 검색, 붙여넣기, 장소 넣기, 설정을 감춘다(`canSearch`). 문서 쓰기는 막지 않는다.
 - 지도를 받지 못하면 `MapCanvas`의 `다시 시도` 대신 상태 띠 아래에 "지도를 띄우지 못했어요"를 쌓고(`failedNote`가 null), 툴바의 지도 찍기 안내를 감추고, 휴대폰 시트를 펼친다. 인터넷이 돌아오면 못 찾은 카카오 핀을 다시 찾는다.
 - 첫 화면은 서버에 닿지 못하면 토큰이 있는 저장본(`listOpenableSavedTrips`)을 `SavedTrips`로 보여 준다.
-- 로그아웃, 여행 지우기, 여행에서 나가기는 `forgetTripOnDevice`로 저장본, 여행 문서와 핀 페이지의 IndexedDB를 지운다. 이 기기에 여행 내용을 새로 두면 여기서도 지운다.
+- 로그아웃, 여행 지우기, 여행에서 나가기, 탈퇴는 `forgetTripOnDevice`로 저장본, 여행 문서와 핀 페이지의 IndexedDB를 지운다. 로그아웃은 `forgetOwnTripsOnLogout`으로 내가 만든 여행의 토큰과 저장본만 지운다. 이 기기에 여행 내용을 새로 두면 여기서도 지운다.
 - E2E와 성능 재기는 서비스 워커를 막는다(`serviceWorkers: "block"`).
 - 직접 볼 때는 `npm run preview`로 연 뒤 브라우저의 오프라인 흉내를 켜고 연 적 있는 여행을 다시 연다.
 

@@ -12,6 +12,7 @@ import type { Pin } from "../collab/pins";
 import type { ExportPlace, Itinerary } from "../export/itinerary";
 import { dayColor } from "../trip/dayColors";
 import { addDays, formatDate } from "../trip/days";
+import { googleMapsLink } from "../trip/mapLinks";
 
 /** 기록 하나에 고르는 사진 수. 서버의 상한과 같다 */
 export const RECAP_MAX_PHOTOS = 12;
@@ -212,6 +213,8 @@ export interface RecapDocument extends RecapContent {
   startDate: string;
   endDate: string;
   region: string;
+  /** 여행 나라. ISO 3166-1 alpha-2이고 없으면 국내다(결정 0088) */
+  country?: string;
 }
 
 /** "Day 1 · 3월 14일(토)" */
@@ -221,11 +224,24 @@ export function recapDayHeading(startDate: string, number: number): string {
 
 /**
  * 카카오맵 링크. 장소 id나 사람이 찍은 좌표로 만든다. 둘 다 없으면 null이다.
+ * 해외 여행이면 좌표는 구글 지도로 연다(결정 0088). 카카오 장소 id는 그대로 카카오맵이다.
  * 서버가 준 값을 주소에 그대로 넣지 않는다. 장소 id는 숫자인지 다시 보고, 좌표는 숫자로 쓴다.
  */
-export function recapPlaceLink(place: RecapPlace): string | null {
+export function recapPlaceLink(
+  place: RecapPlace,
+  overseas = false,
+): string | null {
   if (place.kakaoPlaceId !== null && /^\d{1,20}$/.test(place.kakaoPlaceId)) {
     return `https://place.map.kakao.com/${place.kakaoPlaceId}`;
+  }
+  if (
+    overseas &&
+    place.lat !== null &&
+    place.lng !== null &&
+    Number.isFinite(place.lat) &&
+    Number.isFinite(place.lng)
+  ) {
+    return googleMapsLink({ lat: place.lat, lng: place.lng });
   }
   if (Number.isFinite(place.lat) && Number.isFinite(place.lng)) {
     const name = encodeURIComponent(place.name.replaceAll(",", " "));

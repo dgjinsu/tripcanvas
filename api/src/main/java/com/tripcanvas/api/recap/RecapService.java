@@ -110,7 +110,8 @@ public class RecapService {
     public PublicRecap view(String token) {
         requireTokenShape(token);
         return jdbc.sql("""
-                        select r.summary::text as summary, r.updated_at, t.title, t.start_date, t.end_date, t.region
+                        select r.summary::text as summary, r.updated_at, t.title, t.start_date, t.end_date, t.region,
+                               t.country
                         from trip_recap r join trip t on t.id = r.trip_id
                         where r.token = ?
                         """)
@@ -118,7 +119,8 @@ public class RecapService {
                 .query((row, number) -> {
                     RecapContent content = json.readValue(row.getString("summary"), RecapContent.class);
                     return new PublicRecap(row.getString("title"), row.getObject("start_date", LocalDate.class),
-                            row.getObject("end_date", LocalDate.class), row.getString("region"), content.days(),
+                            row.getObject("end_date", LocalDate.class), row.getString("region"), row.getString("country"),
+                            content.days(),
                             content.people(), row.getTimestamp("updated_at").toInstant());
                 })
                 .optional()
