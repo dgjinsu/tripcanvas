@@ -86,6 +86,7 @@
 | [0081](0081-ai-place-extract-names-only.md) | 대화·블로그 글에서 AI로 장소 이름만 뽑고, 글에 있는 말만 받는다 (철회. 기능을 뺐다) | 2026-12-18 |
 | [0082](0082-trip-recap-saved-summary-link.md) | 여행 기록은 브라우저가 만든 요약을 API에 올리고, 링크는 그 요약만 내준다 | 2026-12-18 |
 | [0083](0083-share-photos-post-share-target.md) | 공유받은 사진은 POST share_target으로 서비스 워커가 받고, 앞부분만 잠깐 두었다가 화면이 꺼내 지운다 | 2026-12-21 |
+| [0085](0085-leave-trip-same-as-remove.md) | 참여자가 스스로 여행에서 나가면 내보낸 것과 같은 상태가 된다 | 2026-12-21 |
 
 ## 쓰는 방법
 

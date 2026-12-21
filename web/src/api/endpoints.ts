@@ -155,6 +155,16 @@ export function deleteTrip(tripId: string): Promise<void> {
   return apiRequest<void>("DELETE", path("trips", tripId), { auth: session });
 }
 
+/**
+ * 참여자가 스스로 여행에서 나간다(결정 0085). 만든 사람이 내보낸 것과 같은 상태가 된다.
+ * 이미 나간 토큰으로 다시 불러도 같은 답이다. 만든 사람은 403이다
+ */
+export function leaveTrip(tripId: string, token: string): Promise<void> {
+  return apiRequest<void>("POST", path("trips", tripId, "leave"), {
+    auth: participant(token),
+  });
+}
+
 export function getTrip(tripId: string, token: string): Promise<Trip> {
   return apiRequest<Trip>("GET", path("trips", tripId), {
     auth: participant(token),

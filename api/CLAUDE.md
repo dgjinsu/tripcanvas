@@ -66,6 +66,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 같은 여행에서 참여자 색은 겹치지 않는다(`participant (trip_id, color)` 유니크 인덱스). 색이 6개라 참여자는 6명까지다.
 - 다른 기기로 다시 들어오면 새 행을 만들지 않고 고른 참여자의 토큰을 준다([결정 0009](../docs/decisions/0009-guest-rejoin-by-picking-name.md)).
 - 참여자를 내보내면 행을 지우지 않고 `participant.removed_at`을 채운다([결정 0036](../docs/decisions/0036-invite-settings-remove-and-delete.md)). 색은 그대로 차지한다.
+  - 참여자가 스스로 나가도(`TripService.leave`) 같다. 만든 사람은 나가지 못한다(403)([결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md)).
   - 내 여행 목록과 초대 화면의 참여자에서는 뺀다. 여행 화면의 참여자 목록에는 `removed: true`로 남긴다.
   - 내보낸 참여자는 이름을 골라 다시 들어오지 못한다(404).
 - 여행을 지우면 `trip` 행 하나만 지운다. 참여자, 초대, 여행 요약, Yjs 저장본은 DB의 `on delete cascade`가 지운다.
@@ -77,17 +78,19 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 ## 로그인과 권한
 
-[결정 0014](../docs/decisions/0014-session-cookie-and-participant-jwt.md)를 `auth/SecurityConfig`가 옮긴다. 필터 체인이 둘이고, 요청 경로로 고른다.
+[결정 0014](../docs/decisions/0014-session-cookie-and-participant-jwt.md)를 `auth/SecurityConfig`가 옮긴다. 필터 체인이 셋이고, 요청 경로로 고른다.
 
 | 체인 | 경로 | 인증 | CSRF |
 | --- | --- | --- | --- |
+| 나가기 | `POST /api/trips/{id}/leave` | 참여자 토큰. 마지막 DB 확인만 다르다. 나간 사람의 행도 받는다 | 없음 |
 | 참여자 토큰 | `GET /api/trips/{id}`, `PUT /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `GET /api/places/travel-time`, `POST /api/trips/{id}/candidates/preview`, `POST /api/trips/{id}/photos`, `GET /api/trips/{id}/photos/{photoId}` | `Authorization: Bearer` JWT. 세션을 보지 않는다. 서명을 확인한 뒤 DB에서 그 참여자가 여행에 있는지 본다 | 없음 |
 | 세션 | 나머지 모두 | 카카오 로그인 세션(`JSESSIONID`) | `XSRF-TOKEN` 쿠키 + `X-XSRF-TOKEN` 헤더. `/api/invites/**`는 뺀다 |
 
 - 참여자 토큰으로 부르는 API를 더하면 `SecurityConfig.PARTICIPANT_REQUESTS`에도 더한다. 빠뜨리면 세션 체인으로 가서 401이 난다.
+- 여행에서 나가기(`SecurityConfig.LEAVE_REQUEST`, [결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md))는 체인이 따로다. 확인기(`ParticipantTokenConfig.leaveTokenDecoder`)가 나간 사람의 행도 받아서, 이미 나간 토큰으로 다시 불러도 204다. 이 확인기는 빈으로 두지 않는다. `JwtDecoder`를 타입으로 받는 곳이 있다.
 - 참여자 토큰은 서명, `iss`, `exp`, 모양이 맞으면 마지막으로 DB를 본다(`ParticipantTokenConfig`, 결정 0036). `sub`와 `trip`이 맞고 내보내지 않은 참여자 행이 없으면 401이다. 내보낸 사람과 지운 여행의 토큰이 여기서 막힌다.
 - 초대 링크 새로 만들기·닫기, 참여자 내보내기, 여행 지우기는 만든 사람의 세션으로만 부른다. `DELETE`도 CSRF 헤더가 있어야 한다.
-- 내보내기와 여행 지우기는 같은 트랜잭션에서 `RealtimeAccessNotifier`로 PostgreSQL `NOTIFY tripcanvas_access`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기)나 `{여행 id}`(지우기)다. 실시간 서버가 이것을 받아 그 연결을 닫는다. 채널과 payload를 바꾸면 `realtime/`도 같이 고친다.
+- 내보내기, 나가기, 여행 지우기는 같은 트랜잭션에서 `RealtimeAccessNotifier`로 PostgreSQL `NOTIFY tripcanvas_access`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기, 나가기)나 `{여행 id}`(지우기)다. 이미 나간 사람이 다시 부르면 보내지 않는다. 실시간 서버가 이것을 받아 그 연결을 닫는다. 채널과 payload를 바꾸면 `realtime/`도 같이 고친다.
 - 참여자 토큰 체인은 세션을 건드리지 않는다. 브라우저는 토큰 요청에도 세션 쿠키를 싣는다. 그래서 이 체인의 세션 고정 보호(`sessionFixation().none()`)를 끈 채로 둔다. 켜면 토큰 요청마다 세션 ID가 바뀌어 만든 사람의 로그인이 풀린다.
 - 컨트롤러는 세션이면 `@AuthenticationPrincipal OAuth2User`를 `KakaoAccount.from(...)`으로, 토큰이면 `@AuthenticationPrincipal Jwt`를 `ParticipantToken.from(...)`으로 읽는다.
 - 장소 API는 편집과 보기 권한 모두 부른다. 토큰의 여행은 보지 않는다(결정 0016).

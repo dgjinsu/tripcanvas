@@ -181,7 +181,7 @@ import { FocusPanel } from "./FocusPanel";
 import { FollowFrame, FollowStatus } from "./FollowStatus";
 import { InviteDialog } from "./InviteDialog";
 import { TripSettingsDialog } from "./TripSettingsDialog";
-import type { OwnerTools } from "./tripManage";
+import type { LeaveFlow, LeaveTool, OwnerTools } from "./tripManage";
 import { createPanelFocus } from "./panelFocus";
 import { createPinLink, revealLinkedRow } from "./pinLink";
 import { PinLinkContext } from "./pinLinkContext";
@@ -333,6 +333,7 @@ export function TripMapScreen({
   offline = false,
   onUnknownParticipant,
   onSaveTrip,
+  leave,
   services: givenServices,
   loadMap = loadKakaoMap,
   now = Date.now,
@@ -358,6 +359,11 @@ export function TripMapScreen({
   onUnknownParticipant?: () => Promise<void>;
   /** 여행 정보를 고친다(결정 0033). 실패하면 던진다. 없으면 고치기 단추를 숨긴다 */
   onSaveTrip?: (values: TripFormValues) => Promise<void>;
+  /**
+   * 여행에서 나가기(결정 0085). 부르는 쪽이 이 기기의 여행을 지우고 화면을 옮긴다.
+   * 없으면 `여행에서 나가기`를 그리지 않는다
+   */
+  leave?: LeaveFlow | undefined;
   /** 바깥에 맡기는 일을 바꿔 끼운다(결정 0068). 처음 것만 쓴다. 없으면 API 서버를 부른다 */
   services?: TripServices;
   /** 테스트는 가짜 지도를 넘긴다 */
@@ -642,6 +648,19 @@ export function TripMapScreen({
     [meId, undo],
   );
   const me = participants.find((p) => p.id === meId) ?? null;
+  // 만든 사람은 나가지 않고 여행을 지운다. 저장본으로 열었으면 서버에 닿지 않아 감춘다.
+  const leaveService = services.leaveTrip;
+  const leaveTool = useMemo<LeaveTool | undefined>(
+    () =>
+      leaveService && leave && me !== null && !me.owner && !offline
+        ? {
+            run: () => leave.run(leaveService),
+            hasUnsent: leave.hasUnsent,
+            subscribeUnsent: leave.subscribeUnsent,
+          }
+        : undefined,
+    [leaveService, leave, me, offline],
+  );
 
   // 목록에 없는 참여자를 처음 만날 때만 다시 받게 한다. 다시 받아도 없는 id로 계속 부르지 않는다.
   // 받기가 실패하면 그 id를 빼서 다음 변경 때 다시 묻는다.
@@ -2202,6 +2221,7 @@ export function TripMapScreen({
             leaderId: follow.state.leader?.id ?? null,
             onToggle: follow.toggle,
           }}
+          {...(leaveTool ? { leave: leaveTool } : {})}
           onClose={() => setPanel(null)}
         />
       )}

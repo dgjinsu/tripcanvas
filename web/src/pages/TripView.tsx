@@ -38,7 +38,7 @@ import { TripMapScreen } from "../tripMap/TripMapScreen";
 import { commentsSeenKey } from "../tripMap/commentsSeen";
 import { newsSeenKey } from "../tripMap/newsSeen";
 import { visitedKey } from "../tripMap/todayVisited";
-import type { OwnerTools } from "../tripMap/tripManage";
+import type { LeaveFlow, OwnerTools } from "../tripMap/tripManage";
 import { copyTrip } from "../tripCopy/copyTrip";
 import {
   applyPendingCopy,
@@ -61,6 +61,21 @@ interface TripData {
   participants: Participant[];
 }
 
+/**
+ * 이 기기에서 그 여행을 모두 지운다. 여행을 지웠거나 여행에서 나갔을 때 쓴다(결정 0036, 0085).
+ * 토큰, 초대 코드, 저장본, IndexedDB, 다녀왔어요·읽은 댓글·본 소식, 넣기 전 복사본이다.
+ * 이 기기에 여행의 값을 새로 두면 여기에도 더한다.
+ */
+function forgetJoinedTrip(tripId: string): void {
+  removeToken(localStorage, tripId);
+  localStorage.removeItem(inviteKey(tripId));
+  localStorage.removeItem(visitedKey(tripId));
+  localStorage.removeItem(commentsSeenKey(tripId));
+  localStorage.removeItem(newsSeenKey(tripId));
+  localStorage.removeItem(pendingCopyKey(tripId));
+  void forgetTripOnDevice(tripId);
+}
+
 /** 여행 화면. 여행 정보와 참여자를 받고 여행 문서에 연결한 뒤 지도 화면을 띄운다. */
 export function TripView({
   tripId,
@@ -77,10 +92,26 @@ export function TripView({
   /** 테스트는 가짜 지도를 넘긴다 */
   loadMap?: MapLoader;
 }) {
-  const rejectToken = useCallback(
-    () => onTokenRejected(token),
-    [onTokenRejected, token],
-  );
+  const navigate = useNavigate();
+  // 여행에서 나가기를 부른 뒤다(결정 0085). 그사이 서버가 이 토큰을 거절하면 나간 것으로 본다.
+  // 서버가 나가기 응답보다 연결 닫기를 먼저 보내거나 응답을 잃어도, 입장 화면이 아니라 첫 화면으로 가고 이 기기의 여행을 지운다.
+  const leaving = useRef(false);
+  const left = useRef(false);
+  const finishLeaving = useCallback(() => {
+    if (left.current) {
+      return;
+    }
+    left.current = true;
+    forgetJoinedTrip(tripId);
+    void navigate("/", { replace: true });
+  }, [tripId, navigate]);
+  const rejectToken = useCallback(() => {
+    if (leaving.current) {
+      finishLeaving();
+      return;
+    }
+    onTokenRejected(token);
+  }, [onTokenRejected, token, finishLeaving]);
   // 기기 저장은 편집 권한일 때만 한다. 보기 연결은 서버가 변경을 받지 않기 때문이다.
   // 복사해서 만든 여행이면 문서를 열자마자 둔 복사본을 넣는다(결정 0079). 같은 바이트라 여러 번 넣어도 한 번만 들어간다.
   const { state, connection } = useTripConnection(
@@ -241,11 +272,13 @@ export function TripView({
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
   }, [openedSaved, synced]);
+  // 끊긴 사이 누가 나갔을 수 있다. 참여자 목록도 다시 받는다(결정 0085).
   useEffect(() => {
     if (synced) {
       refreshTrip();
+      refreshParticipants().catch(() => undefined);
     }
-  }, [synced, refreshTrip]);
+  }, [synced, refreshTrip, refreshParticipants]);
 
   const awareness = connection?.awareness ?? null;
   useEffect(() => {
@@ -253,17 +286,21 @@ export function TripView({
       return;
     }
     let seen = remoteTripRevisions(awareness.getStates(), awareness.clientID);
-    const onChange = () => {
+    const onChange = ({ removed }: { removed: readonly number[] }) => {
       const current = remoteTripRevisions(
         awareness.getStates(),
         awareness.clientID,
       );
-      if (hasNewTripRevision(seen, current)) {
+      const revised = hasNewTripRevision(seen, current);
+      seen = current;
+      if (revised) {
         refreshTrip();
-        // 만든 사람이 참여자를 내보냈을 때도 알린다(결정 0036). 목록도 다시 받는다.
+      }
+      // 만든 사람이 참여자를 내보냈을 때도 알린다(결정 0036). 목록도 다시 받는다.
+      // 남의 기기가 접속 상태에서 빠져도 다시 받는다. 스스로 나간 사람은 알림보다 서버의 연결 닫기가 먼저 닿는다(결정 0085).
+      if (revised || removed.length > 0) {
         refreshParticipants().catch(() => undefined);
       }
-      seen = current;
     };
     awareness.on("change", onChange);
     return () => awareness.off("change", onChange);
@@ -280,7 +317,6 @@ export function TripView({
   }, [refreshTrip]);
 
   // 만든 사람의 여행 관리(결정 0036). 초대 코드를 받았으면 만든 사람이다.
-  const navigate = useNavigate();
   const owner = useMemo<OwnerTools | null>(() => {
     if (invites === null) {
       return null;
@@ -294,7 +330,15 @@ export function TripView({
         setInvites(await closeInvite(tripId, role));
       },
       removeParticipant: async (participantId: string) => {
-        await removeParticipant(tripId, participantId);
+        try {
+          await removeParticipant(tripId, participantId);
+        } catch (error) {
+          // 이미 스스로 나간 사람이면 404다(결정 0085). 목록을 다시 받아 그 줄을 뺀다.
+          if (isApiError(error, 404)) {
+            await refreshParticipants().catch(() => undefined);
+          }
+          throw error;
+        }
         // 다른 기기도 참여자 목록을 다시 받게 알린다.
         if (awareness !== null) {
           announceTripRevision(awareness, Date.now());
@@ -305,13 +349,7 @@ export function TripView({
       deleteTrip: async () => {
         await deleteTrip(tripId);
         // 이 기기에 남은 입장 정보도 지운다. 여행이 없어서 다시 쓸 수 없다.
-        removeToken(localStorage, tripId);
-        localStorage.removeItem(inviteKey(tripId));
-        localStorage.removeItem(visitedKey(tripId));
-        localStorage.removeItem(commentsSeenKey(tripId));
-        localStorage.removeItem(newsSeenKey(tripId));
-        void forgetTripOnDevice(tripId);
-        localStorage.removeItem(pendingCopyKey(tripId));
+        forgetJoinedTrip(tripId);
         void navigate("/", { replace: true });
       },
       copyTrip: async (doc, values) => {
@@ -324,6 +362,44 @@ export function TripView({
       },
     };
   }, [invites, tripId, token, refreshParticipants, navigate, awareness]);
+
+  // 여행에서 나가기(결정 0085). 나가면 이 기기의 여행을 지우고 첫 화면으로 간다.
+  // 다른 기기는 내 기기가 접속 상태에서 빠지는 것을 보고 참여자 목록을 다시 받는다. tripRevision은 닿으면 좋은 덤이다.
+  // 편집 권한이면 서버에 보내지 못한 변경이 없을 때만 나간다. 나가면 기기 저장본을 지우기 때문이다.
+  const editor = claims.role === "EDIT";
+  const runLeave = useCallback(
+    async (callApi: () => Promise<void>) => {
+      leaving.current = true;
+      try {
+        await callApi();
+      } catch (error) {
+        // 서버가 답한 실패면 나가지 않았다. 닿지 못했거나 5xx면 나갔을 수 있어 거절을 계속 기다린다.
+        if (
+          !isApiError(error) ||
+          (error.status !== NETWORK_ERROR_STATUS && error.status < 500)
+        ) {
+          leaving.current = false;
+        }
+        throw error;
+      }
+      if (!left.current && awareness !== null) {
+        announceTripRevision(awareness, Date.now());
+      }
+      finishLeaving();
+    },
+    [awareness, finishLeaving],
+  );
+  const leave = useMemo<LeaveFlow | undefined>(
+    () =>
+      connection === null
+        ? undefined
+        : {
+            run: runLeave,
+            hasUnsent: () => editor && (!synced || connection.hasUnsent()),
+            subscribeUnsent: connection.subscribeUnsent,
+          },
+    [connection, editor, synced, runLeave],
+  );
 
   const saveTripInfo = useCallback(
     async (values: TripFormValues) => {
@@ -355,6 +431,7 @@ export function TripView({
         owner={owner}
         offline={data.saved}
         onUnknownParticipant={refreshParticipants}
+        leave={leave}
         {...(data.saved ? {} : { onSaveTrip: saveTripInfo })}
         {...(loadMap ? { loadMap } : {})}
       />

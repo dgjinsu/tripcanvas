@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -12,7 +13,7 @@ import { ApiError } from "../api/client";
 import type { InviteCodes, Participant, Trip } from "../api/endpoints";
 import { InviteDialog } from "./InviteDialog";
 import { TripSettingsDialog } from "./TripSettingsDialog";
-import type { OwnerTools } from "./tripManage";
+import type { LeaveTool, OwnerTools } from "./tripManage";
 import * as Y from "yjs";
 import { createKakaoPin } from "../collab/pins";
 import { confirmPin } from "../collab/route";
@@ -50,6 +51,20 @@ function ownerTools(
     deleteTrip: vi.fn(() => Promise.resolve()),
     copyTrip: vi.fn(() => Promise.resolve()),
     ...overrides,
+  };
+}
+
+function leaveTool(
+  run: () => Promise<void>,
+  unsent = { value: false, listeners: new Set<() => void>() },
+): LeaveTool {
+  return {
+    run,
+    hasUnsent: () => unsent.value,
+    subscribeUnsent: (listener) => {
+      unsent.listeners.add(listener);
+      return () => unsent.listeners.delete(listener);
+    },
   };
 }
 
@@ -207,6 +222,103 @@ describe("초대 다이얼로그 (W05)", () => {
     expect(
       within(dialog).getByText("민지").closest("li")?.textContent,
     ).toContain("(나)");
+    expect(
+      within(dialog).queryByRole("button", { name: "여행에서 나가기" }),
+    ).toBeNull();
+  });
+
+  it("여행에서 나가기는 한 번 더 묻고, 취소하면 단추로 초점을 돌려준다 (결정 0085)", async () => {
+    const user = userEvent.setup();
+    const onLeave = vi.fn(() => Promise.resolve());
+    render(
+      <InviteDialog
+        tripTitle={trip.title}
+        participants={participants}
+        meId="p-minji"
+        onlineIds={new Set()}
+        owner={null}
+        leave={leaveTool(onLeave)}
+        onClose={() => undefined}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "여행에서 나가기" }));
+    const confirm = screen.getByRole("group", {
+      name: "여행에서 나가기 확인",
+    });
+    expect(document.activeElement).toBe(confirm);
+    expect(confirm.textContent).toContain("‘부산 2박 3일’에서 나갈까요?");
+    expect(confirm.textContent).toContain("남긴 핀과 표는 그대로 있어요.");
+
+    await user.click(within(confirm).getByRole("button", { name: "취소" }));
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "여행에서 나가기" }),
+    );
+
+    await user.click(screen.getByRole("button", { name: "여행에서 나가기" }));
+    await user.click(
+      within(
+        screen.getByRole("group", { name: "여행에서 나가기 확인" }),
+      ).getByRole("button", { name: "나가기" }),
+    );
+    expect(onLeave).toHaveBeenCalledTimes(1);
+  });
+
+  it("서버에 보내지 못한 변경이 있으면 다 보낼 때까지 나가지 못한다", async () => {
+    const user = userEvent.setup();
+    const onLeave = vi.fn(() => Promise.resolve());
+    const unsent = { value: true, listeners: new Set<() => void>() };
+    render(
+      <InviteDialog
+        tripTitle={trip.title}
+        participants={participants}
+        meId="p-minji"
+        onlineIds={new Set()}
+        owner={null}
+        leave={leaveTool(onLeave, unsent)}
+        onClose={() => undefined}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "여행에서 나가기" }));
+    const leave = screen.getByRole("button", { name: "나가기" });
+    expect(
+      screen.getByText(/아직 서버에 보내지 못한 변경이 있어요/),
+    ).toBeTruthy();
+    expect((leave as HTMLButtonElement).disabled).toBe(true);
+
+    unsent.value = false;
+    act(() => unsent.listeners.forEach((listener) => listener()));
+    expect((leave as HTMLButtonElement).disabled).toBe(false);
+    expect(
+      screen.queryByText(/아직 서버에 보내지 못한 변경이 있어요/),
+    ).toBeNull();
+    await user.click(leave);
+    expect(onLeave).toHaveBeenCalledTimes(1);
+  });
+
+  it("나가기가 실패하면 안내하고 묻는 칸을 그대로 둔다", async () => {
+    const user = userEvent.setup();
+    render(
+      <InviteDialog
+        tripTitle={trip.title}
+        participants={participants}
+        meId="p-minji"
+        onlineIds={new Set()}
+        owner={null}
+        leave={leaveTool(() => Promise.reject(new ApiError(0, null, null)))}
+        onClose={() => undefined}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "여행에서 나가기" }));
+    await user.click(screen.getByRole("button", { name: "나가기" }));
+    expect(
+      await screen.findByText(
+        "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("group", { name: "여행에서 나가기 확인" }),
+    ).toBeTruthy();
   });
 });
 

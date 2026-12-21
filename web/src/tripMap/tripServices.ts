@@ -5,6 +5,7 @@ import {
   fetchPhoto,
   getRecapState,
   nearestStation,
+  leaveTrip,
   previewCandidates,
   publishRecap,
   travelTime,
@@ -13,6 +14,7 @@ import {
   type RecapContent,
   type RecapState,
 } from "../api/endpoints";
+import { isApiError } from "../api/client";
 import type { KeyValueStorage } from "../auth/tokenStorage";
 import type { LatLng } from "../geo/latLng";
 import {
@@ -61,6 +63,8 @@ export interface TripServices {
   recapPhotos: RecapPhotoSource | null;
   /** 여행 기록의 링크. 만든 사람에게만 쓴다. null이면 미리 보기만 한다 */
   recapLink: RecapLinkApi | null;
+  /** 이 참여자가 여행에서 나간다(결정 0085). null이면 `여행에서 나가기`를 그리지 않는다 */
+  leaveTrip: (() => Promise<void>) | null;
 }
 
 /** 진짜 여행이 쓰는 것. 참여자 토큰으로 API 서버를 부른다 */
@@ -84,5 +88,13 @@ export function createApiServices(tripId: string, token: string): TripServices {
       publish: (content) => publishRecap(tripId, content),
       close: () => closeRecap(tripId),
     },
+    // 401과 404는 이미 여행에 없다는 뜻이다(내보냈거나 지운 여행). 나간 것과 같이 본다.
+    leaveTrip: () =>
+      leaveTrip(tripId, token).catch((error: unknown) => {
+        if (isApiError(error, 401) || isApiError(error, 404)) {
+          return;
+        }
+        throw error;
+      }),
   };
 }

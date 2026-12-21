@@ -671,3 +671,172 @@ describe("복사해서 만든 여행 (결정 0079)", () => {
     expect(localStorage.getItem("tripcanvas.copy.t-1")).toBeNull();
   });
 });
+
+describe("여행에서 나가기 (결정 0085)", () => {
+  const groups: Awareness[][] = [];
+  afterEach(() => {
+    for (const group of groups.splice(0)) {
+      destroyAwareness(...group);
+    }
+  });
+
+  it("나가면 다른 기기에 알리고, 이 기기의 여행을 모두 지운 뒤 첫 화면으로 간다", async () => {
+    const group = createAwarenessGroup(2);
+    groups.push(group);
+    const [mine, theirs] = group as [Awareness, Awareness];
+    fakeConnection.setAwareness(mine);
+    const token = makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" });
+    localStorage.setItem("tripcanvas.token.t-1", token);
+    const keys = [
+      "tripcanvas.invite.t-1",
+      "tripcanvas.saved.t-1",
+      "tripcanvas.visited.t-1",
+      "tripcanvas.commentsSeen.t-1",
+      "tripcanvas.newsSeen.t-1",
+      "tripcanvas.copy.t-1",
+    ];
+    // 다른 여행의 값은 남는다.
+    localStorage.setItem("tripcanvas.visited.t-2", "[]");
+    const api = setup(
+      tripRoutes({
+        "POST /api/trips/t-1/leave": { status: 204 },
+        "GET /api/me": problem(401, "UNAUTHORIZED"),
+      }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    fakeConnection.emit({ status: "synced" });
+    // 화면이 뜬 뒤에 둔다. 여행 정보 저장본은 받을 때마다 다시 쓴다.
+    for (const key of keys) {
+      localStorage.setItem(key, "x");
+    }
+    const seen: unknown[] = [];
+    theirs.on("change", () =>
+      seen.push(
+        (theirs.getStates().get(mine.clientID) as Record<string, unknown>)
+          ?.tripRevision,
+      ),
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "여행에서 나가기" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "나가기" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).toBe("/"),
+    );
+    const leave = api.calls.find((call) => call.url.endsWith("/leave"));
+    expect(leave?.method).toBe("POST");
+    expect(leave?.headers.Authorization).toBe(`Bearer ${token}`);
+    expect(seen.some((value) => typeof value === "number")).toBe(true);
+    expect(localStorage.getItem("tripcanvas.token.t-1")).toBeNull();
+    for (const key of keys) {
+      expect(localStorage.getItem(key), key).toBeNull();
+    }
+    expect(localStorage.getItem("tripcanvas.visited.t-2")).toBe("[]");
+  });
+
+  it("서버가 연결을 먼저 닫고 응답을 잃어도 입장 화면이 아니라 첫 화면으로 가고 이 기기의 여행을 지운다", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
+    );
+    setup(
+      tripRoutes({
+        // 서버는 나가기를 받았다. 연결 닫기가 먼저 오고 응답은 닿지 못한다.
+        "POST /api/trips/t-1/leave": () => {
+          fakeConnection.emit({ status: "rejected" });
+          return { status: 502 };
+        },
+        "GET /api/me": problem(401, "UNAUTHORIZED"),
+      }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    fakeConnection.emit({ status: "synced" });
+    localStorage.setItem("tripcanvas.visited.t-1", "[]");
+    await userEvent.click(
+      screen.getByRole("button", { name: "여행에서 나가기" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "나가기" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).toBe("/"),
+    );
+    expect(localStorage.getItem("tripcanvas.token.t-1")).toBeNull();
+    expect(localStorage.getItem("tripcanvas.visited.t-1")).toBeNull();
+  });
+
+  it("서버에 보내지 못한 변경이 있으면 나가지 않는다", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
+    );
+    const api = setup(tripRoutes());
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    fakeConnection.emit({ status: "synced" });
+    fakeConnection.setUnsent(true);
+    await userEvent.click(
+      screen.getByRole("button", { name: "여행에서 나가기" }),
+    );
+    const leave = screen.getByRole("button", { name: "나가기" });
+    expect((leave as HTMLButtonElement).disabled).toBe(true);
+    fakeConnection.setUnsent(false);
+    expect((leave as HTMLButtonElement).disabled).toBe(false);
+    fakeConnection.emit({ status: "disconnected" });
+    expect((leave as HTMLButtonElement).disabled).toBe(true);
+    expect(api.calls.some((call) => call.url.endsWith("/leave"))).toBe(false);
+  });
+
+  it("남의 기기가 접속 상태에서 빠지면 참여자 목록을 다시 받아 나간 사람을 뺀다", async () => {
+    const group = createAwarenessGroup(2);
+    groups.push(group);
+    const [mine, theirs] = group as [Awareness, Awareness];
+    fakeConnection.setAwareness(mine);
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-owner", role: "EDIT" }),
+    );
+    let members: ((typeof participants)[number] & { removed?: boolean })[] =
+      participants;
+    setup(
+      tripRoutes({
+        "GET /api/trips/t-1/participants": () => ({
+          status: 200,
+          body: members,
+        }),
+      }),
+    );
+    act(() => theirs.setLocalStateField("participant", participants[1]));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "참여자" });
+    expect(within(dialog).getByText("민지")).toBeTruthy();
+
+    // 서버가 연결을 닫으면 그 기기의 접속 상태가 빠진다. 알림(tripRevision)은 오지 않는다.
+    members = [participants[0]!, { ...participants[1]!, removed: true }];
+    act(() => theirs.setLocalState(null));
+    await waitFor(() => expect(within(dialog).queryByText("민지")).toBeNull());
+  });
+
+  it("만든 사람에게는 나가기가 없다", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-owner", role: "EDIT" }),
+    );
+    setup(tripRoutes());
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    await screen.findByRole("dialog", { name: "참여자" });
+    expect(
+      screen.queryByRole("button", { name: "여행에서 나가기" }),
+    ).toBeNull();
+  });
+});
