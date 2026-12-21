@@ -740,33 +740,46 @@ function readU32(bytes: Uint8Array, at: number, little: boolean): number {
     : ((a << 24) | (b << 16) | (c << 8) | d) >>> 0;
 }
 
+/** 원래 파일의 `[start, end)` 바이트를 준다. 그만큼 없으면 짧게 준다 */
+export type ReadBytes = (start: number, end: number) => Promise<Uint8Array>;
+
 /**
  * 파일의 앞부분으로 형식과 위치를 본다. HEIF면 메타 상자와 Exif 자리만 더 읽는다.
- * 파일을 통째로 읽지 않는다. 읽기에 실패하면 알 수 없는 형식이다
+ * 파일을 통째로 읽지 않는다. 읽기에 실패하면 알 수 없는 형식이다.
+ * `size`는 원래 파일의 크기다. 공유받은 사진은 조각만 있어도 원래 크기로 읽는다(결정 0083)
  */
-export async function readPhotoFile(file: Blob): Promise<PhotoMeta> {
+export async function readPhotoBytes(
+  size: number,
+  read: ReadBytes,
+): Promise<PhotoMeta> {
   try {
-    const head = new Uint8Array(
-      await file.slice(0, PHOTO_HEAD_BYTES).arrayBuffer(),
-    );
+    // 파일이 더 짧으면 짧게 온다.
+    const head = await read(0, PHOTO_HEAD_BYTES);
     if (isJpeg(head)) {
       return readJpeg(head);
     }
     if (!isHeif(head)) {
       return { type: "unknown" };
     }
-    const steps = heifSteps(file.size);
+    const steps = heifSteps(size);
     let step = steps.next();
     while (!step.done) {
       const { start, end } = step.value;
       const part =
-        end <= head.length
-          ? head.subarray(start, end)
-          : new Uint8Array(await file.slice(start, end).arrayBuffer());
+        end <= head.length ? head.subarray(start, end) : await read(start, end);
       step = steps.next(part);
     }
     return step.value;
   } catch {
     return { type: "unknown" };
   }
+}
+
+/** 고른 파일에서 위치를 읽는다. `readPhotoBytes`를 본다 */
+export function readPhotoFile(file: Blob): Promise<PhotoMeta> {
+  return readPhotoBytes(
+    file.size,
+    async (start, end) =>
+      new Uint8Array(await file.slice(start, end).arrayBuffer()),
+  );
 }

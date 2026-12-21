@@ -390,7 +390,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `/api`, `/oauth2`, `/login/oauth2` | API 서버(8080) | Vite 프록시 | Nginx |
 | `/realtime` | 실시간 서버(1234), WebSocket | Vite 프록시 | Nginx |
 
-화면의 경로는 `/`(첫 화면과 내 여행 목록), `/trips/{여행 id}`(여행), `/join/{초대 코드}`(입장), `/share`(휴대폰의 공유하기로 받은 링크와 사진을 후보로 넣기), `/demo`(견본 여행), `/recap/{토큰}`(로그인 없이 보는 여행 기록)다. `/demo`는 API 서버와 실시간 서버를 부르지 않는다([결정 0068](decisions/0068-demo-trip-in-browser-memory.md)). `/share`는 설치한 앱이 공유 목록에서 `POST /share`로 보낸다. 서비스 워커가 받아 글과 링크는 `/share?title=...&text=...&url=...`로, 사진은 앞부분만 이 기기에 두고 `/share?photos={id}`로 다시 연다. 서버로는 보내지 않는다. 주소에 공유한 글이 들어 있어서 Nginx가 접근 로그에 남기지 않는다([결정 0039](decisions/0039-web-share-target-without-service-worker.md), [0083](decisions/0083-share-photos-post-share-target.md)). `/recap/{토큰}`은 API 서버가 저장한 요약만 읽고 실시간 서버에 잇지 않는다. Nginx가 접근 로그의 토큰을 가리고, 검색 엔진과 Referer를 막는 머리글을 붙인다([결정 0082](decisions/0082-trip-recap-saved-summary-link.md)). 다른 경로와 없는 여행은 없는 페이지를 보여 준다.
+화면의 경로는 `/`(첫 화면과 내 여행 목록), `/trips/{여행 id}`(여행), `/join/{초대 코드}`(입장), `/share`(휴대폰의 공유하기로 받은 링크와 사진을 후보로 넣기), `/demo`(견본 여행), `/recap/{토큰}`(로그인 없이 보는 여행 기록)다. `/demo`는 API 서버와 실시간 서버를 부르지 않는다([결정 0068](decisions/0068-demo-trip-in-browser-memory.md)). `/share`는 설치한 앱이 공유 목록에서 `POST /share`로 보낸다. 서비스 워커가 받아 글과 링크는 `/share?title=...&text=...&url=...`로, 사진은 위치를 읽는 조각만 이 기기에 두고 `/share?photos={id}`로 다시 연다. 서버로는 보내지 않는다. 주소에 공유한 글이 들어 있어서 Nginx가 접근 로그에 남기지 않는다([결정 0039](decisions/0039-web-share-target-without-service-worker.md), [0083](decisions/0083-share-photos-post-share-target.md)). `/recap/{토큰}`은 API 서버가 저장한 요약만 읽고 실시간 서버에 잇지 않는다. Nginx가 접근 로그의 토큰을 가리고, 검색 엔진과 Referer를 막는 머리글을 붙인다([결정 0082](decisions/0082-trip-recap-saved-summary-link.md)). 다른 경로와 없는 여행은 없는 페이지를 보여 준다.
 
 ## 링크 미리보기
 

@@ -2,13 +2,18 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Plugin } from "vite";
+import { build, type Plugin } from "vite";
 
 // 빌드할 때만 서비스 워커(dist/sw.js)를 만든다(결정 0077).
-// sw/sw.js의 두 자리에 이번 빌드의 껍데기 파일 목록과 지문을 넣는다.
+// sw/sw.js의 세 자리에 이번 빌드의 껍데기 파일 목록과 지문, 공유받은 사진의 조각 고르기(결정 0083)를 넣는다.
 // 개발 서버에는 /sw.js가 없다. 화면도 개발 중에는 등록하지 않는다(src/offline/serviceWorker.ts).
 
 const TEMPLATE = fileURLToPath(new URL("./sw/sw.js", import.meta.url));
+/** 서비스 워커에 묶어 넣는 모듈. 화면과 같은 사진 읽기를 쓴다 */
+const SHARE_KEEP = fileURLToPath(
+  new URL("./src/share/shareKeep.ts", import.meta.url),
+);
+const SHARE_KEEP_NAME = "tripcanvasShareKeep";
 
 /** 미리 받아 두지 않는 파일. 소스맵은 화면이 쓰지 않는다 */
 function skipped(file: string): boolean {
@@ -24,6 +29,44 @@ function publicFiles(dir: string, base = dir): string[] {
   });
 }
 
+/**
+ * shareKeep.ts를 한 덩어리 스크립트로 묶는다. 서비스 워커는 모듈을 가져오지 않는 옛 방식이라 import를 남기지 않는다.
+ * 돌려주는 글은 내보낸 함수들을 값으로 내는 식이다
+ */
+async function bundleShareKeep(): Promise<string> {
+  const result = await build({
+    configFile: false,
+    envFile: false,
+    logLevel: "silent",
+    publicDir: false,
+    root: fileURLToPath(new URL(".", import.meta.url)),
+    build: {
+      write: false,
+      emptyOutDir: false,
+      minify: true,
+      sourcemap: false,
+      lib: {
+        entry: SHARE_KEEP,
+        formats: ["iife"],
+        name: SHARE_KEEP_NAME,
+        fileName: () => "share-keep.js",
+      },
+    },
+  });
+  const outputs = Array.isArray(result) ? result : [result];
+  for (const output of outputs) {
+    if (!("output" in output)) {
+      continue;
+    }
+    for (const item of output.output) {
+      if (item.type === "chunk" && item.isEntry) {
+        return `(() => {\n${item.code}\nreturn ${SHARE_KEEP_NAME};\n})()`;
+      }
+    }
+  }
+  throw new Error("서비스 워커에 넣을 shareKeep.ts를 묶지 못했다");
+}
+
 export function serviceWorker(): Plugin {
   let publicDir = "";
   return {
@@ -34,7 +77,7 @@ export function serviceWorker(): Plugin {
     configResolved(config) {
       publicDir = config.publicDir;
     },
-    generateBundle(_options, bundle) {
+    async generateBundle(_options, bundle) {
       const hash = createHash("sha256");
       const files = new Map<string, string | Uint8Array>();
       for (const [file, output] of Object.entries(bundle)) {
@@ -55,16 +98,18 @@ export function serviceWorker(): Plugin {
       if (!shell.includes("index.html")) {
         this.error("서비스 워커에 넣을 index.html이 빌드 결과에 없다");
       }
-      // 서비스 워커 코드만 바뀌어도 새 껍데기로 받게 원본도 지문에 넣는다.
+      // 서비스 워커 코드만 바뀌어도 새 껍데기로 받게 원본과 묶은 코드도 지문에 넣는다.
       const template = readFileSync(TEMPLATE, "utf8");
-      hash.update(template);
+      const shareKeep = await bundleShareKeep();
+      hash.update(template).update("\0").update(shareKeep);
       const urls = shell.map((file) => `/${file}`);
       const source = template
         .replace(
           '"__SHELL_VERSION__"',
           JSON.stringify(hash.digest("hex").slice(0, 16)),
         )
-        .replace('"__SHELL_FILES__"', JSON.stringify(urls));
+        .replace('"__SHELL_FILES__"', JSON.stringify(urls))
+        .replace('"__SHARE_KEEP__"', () => shareKeep);
       this.emitFile({ type: "asset", fileName: "sw.js", source });
     },
   };
