@@ -180,11 +180,11 @@ export function TripForm({
       />
       {field("region", "지역", {
         maxLength: REGION_MAX,
-        placeholder: values.country === DOMESTIC ? "예: 부산" : "예: Osaka",
+        placeholder: values.country === DOMESTIC ? "예: 부산" : "예: 오사카",
       })}
       {values.country !== DOMESTIC && (
         <p className="faint">
-          해외 지역은 영어나 현지 이름으로 적어요. 지도가 그 지역에서 시작해요.
+          해외 지역은 한국어나 영어로 적어요. 지도가 그 지역에서 시작해요.
         </p>
       )}
       <p className="faint" aria-live="polite">

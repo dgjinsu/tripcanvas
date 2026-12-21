@@ -148,5 +148,7 @@ export function createDemoServices(
     // 견본은 나갈 여행이 없다. 첫 화면으로 가는 꺾쇠가 있다(결정 0085).
     leaveTrip: null,
     exchangeRate: demoExchangeRate,
+    // 견본에는 알릴 친구가 없다. `이 기기 알림`을 그리지 않는다(결정 0092).
+    push: null,
   };
 }

@@ -1,6 +1,6 @@
 # 0087. 해외 여행의 지도는 MapLibre와 OpenFreeMap, 장소 검색은 API 서버가 부르는 Photon(OpenStreetMap)이다
 
-- 상태: 결정
+- 상태: 결정. 한국어 검색은 [0096](0096-korean-overseas-search-nominatim.md)이 Nominatim으로 더했다
 - 날짜: 2026-12-21
 
 ## 배경
@@ -57,7 +57,7 @@
 
 ## 감수하는 것
 
-- 공개 Photon 서버에는 한국어 이름이 없다. "오사카"는 못 찾고 "Osaka"는 찾는다. 화면은 해외 여행에서 영어나 현지 이름으로 찾으라고 적는다.
+- 공개 Photon 서버에는 한국어 이름이 없다. "오사카"는 못 찾고 "Osaka"는 찾는다. 한글이 든 검색어는 [결정 0096](0096-korean-overseas-search-nominatim.md)이 Nominatim으로 찾는다.
 - 공개 Photon 서버는 보증이 없다. 실제로 쓰는 사람이 늘면 직접 띄워야 한다. 데이터 덤프는 GraphHopper가 매주 낸다. 수십 GB 디스크가 필요하다.
 - OSM에는 가게의 전화와 영업 정보가 적거나 오래됐다. 카카오만큼 정확하지 않다.
 - OpenFreeMap도 보증이 없다. 멈추면 해외 지도가 뜨지 않는다. 스타일 주소(`WORLD_MAP_STYLE`)와 CSP를 바꿔 다른 타일로 옮긴다.

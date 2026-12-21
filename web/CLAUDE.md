@@ -65,7 +65,7 @@ src/
   text/           한국어 조사 맞추기
   collab/         Yjs 문서를 읽고 쓰는 순수 함수. 화면 코드는 여기 넣지 않는다
   geo/            위도·경도 타입과 검사. 모든 폴더가 같이 쓴다
-  places/         장소 검색과 카카오 핀 다시 찾기, 해외 장소 검색(Photon). API 서버를 거친다
+  places/         장소 검색과 카카오 핀 다시 찾기, 해외 장소 검색(Photon, 한국어는 Nominatim). API 서버를 거친다
   map/            지도 어댑터(MapView)와 카카오 구현, 해외 구현(MapLibre), 핀 그리기
   presence/       접속 상태(awareness) 보내기, 남의 커서와 아바타 그리기
   tripMap/        여행 지도 화면. 위 폴더들을 잇는다
@@ -79,6 +79,7 @@ src/
   legal/          이용약관과 개인정보 처리방침(결정 0090). 틀, 두 문서, 운영자 값과 시행일
   help/           도움말(결정 0090). 질문과 답, 검색
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기. 사진 위치 읽기와 묶기(결정 0076, 0084)
+  push/           댓글 알림(결정 0092). 받을 수 있는지, 이 기기의 구독 켜고 끄기, 서비스 워커의 알림 고르기, 알림을 눌러 장소 열기
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
 e2e/
@@ -91,7 +92,7 @@ e2e/
   vite.config.ts  E2E용 화면 설정
   fakes/          가짜 카카오 서버(로그인, 장소 검색), 가짜 지도 SDK, 지어낸 장소
 sw/
-  sw.js           서비스 워커 원본. 빌드 때 vite.serviceWorker.ts가 파일 목록과 묶은 share/shareKeep.ts를 채워 dist/sw.js로 낸다
+  sw.js           서비스 워커 원본. 빌드 때 vite.serviceWorker.ts가 파일 목록과 묶은 share/shareKeep.ts, push/pushNotice.ts를 채워 dist/sw.js로 낸다
 perf/
   pins300.perf.ts 재는 장면과 기기(데스크톱, 느린 노트북, 휴대폰)
   trip.ts         핀 300개와 표, 동선, 숙소가 든 여행 만들기
@@ -289,7 +290,7 @@ perf/
   - 내보내기와 여행 삭제는 한 번 더 묻는다. 여행을 지우면 이 기기의 토큰과 초대 코드를 지우고 첫 화면으로 간다.
   - 만든 사람이 아니면 다이얼로그 아래에 `여행에서 나가기`가 있다([결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md)). 한 번 더 묻는다. API는 `TripServices.leaveTrip`으로 부르고, 견본은 `null`이라 그리지 않는다. 저장본으로 열었을 때도 감춘다.
   - 흐름은 `TripView`의 `LeaveFlow`(`tripManage.ts`)다. 편집 권한이면 `synced`이고 `hasUnsent()`가 거짓일 때만 `나가기`를 누른다.
-  - 나가면 `forgetJoinedTrip`(`offline/forgetJoinedTrip.ts`)으로 이 기기의 그 여행을 지운 뒤 첫 화면으로 간다. 여행 지우기와 탈퇴도 같은 함수를 쓴다. 이 기기에 여행의 값을 새로 두면 여기에 더한다.
+  - 나가면 `forgetJoinedTrip`(`offline/forgetJoinedTrip.ts`)으로 이 기기의 그 여행을 지운 뒤 첫 화면으로 간다. 이 기기 알림의 키도 지운다. 서버의 구독은 서버가 지운다. 여행 지우기와 탈퇴도 같은 함수를 쓴다. 이 기기에 여행의 값을 새로 두면 여기에 더한다.
   - 나가기를 부른 뒤 토큰이 거절되면(`rejectToken`) 입장 화면 대신 같은 일을 한다. 서버는 응답보다 연결 닫기를 먼저 보낼 수 있다.
   - 나간 사람은 다른 화면에서 내보낸 사람과 같다(`removed`).
   - 누가 나갔거나 내보내지면 실시간 서버가 상태 없는 메시지를 보낸다([결정 0091](../docs/decisions/0091-color-only-while-in-trip-and-participants-notice.md)). `TripView`는 `connection.subscribeNotices`로 `participants`를 받으면 참여자 목록을 다시 받는다. 메시지는 `realtime/serverNotice.ts`의 `parseServerNotice`로만 읽는다.
@@ -479,7 +480,10 @@ perf/
   - 오늘 모드는 네이버 지도 링크를 감춘다.
 - 공유받기는 고른 여행의 나라로 검색을 고른다(`createCountrySearch`). 나라가 바뀌면 고른 장소도 버리고 다시 찾는다.
 - 여행 기록 공개 페이지는 `recap.country`가 국내가 아니면 `map/worldRecapMap.ts`로 그린다.
-- 공개 Photon 서버는 한국어 이름을 모른다. 해외 여행의 입력칸 안내와 빈 결과 안내는 "영어나 현지 이름"으로 찾으라고 적는다.
+- 공개 Photon 서버는 한국어 이름을 모른다. 한글이 든 검색어는 `WorldSearchApi.searchKorean`(`/api/places/world/korean-search`, Nominatim)으로 찾는다([결정 0096](../docs/decisions/0096-korean-overseas-search-nominatim.md)).
+  - 판단은 `hasHangul`(`places/worldPlaceSearch.ts`)이다. `createWorldPlaceSearch`가 한국어 검색을 한 번에 하나씩 보낸다. 서버가 1초에 한 번씩만 부르기 때문이다.
+  - **한국어 검색은 칠 때마다 부르지 않는다.** 공급자가 자동 완성을 막는다. 검색칸은 `createPlaceSearchBox(area, { manual: hasHangul })`로 만들어 한글이면 `ready`에 두고, `검색` 단추나 Enter(`submit()`)로만 찾는다. 칠 때마다 찾는 검색칸을 새로 만들면 같은 옵션을 넘긴다.
+  - 503 `WORLD_SEARCH_BUSY`는 "한국어 검색을 찾는 사람이 많아요"로 알린다.
 - 해외 지도 시험은 `vi.mock("maplibre-gl")`로 가짜 지도를 넣는다(`map/worldMapView.test.ts`). 여행 화면 시험은 국내와 같이 `fakeMapLoader()`를 넘긴다(`TripMapScreen.overseas.test.tsx`).
 
 ## 여행 복사 (`src/tripCopy/`)
@@ -532,6 +536,7 @@ perf/
 
 - 서비스 워커는 빌드한 화면에서만 켠다(`offline/serviceWorker.ts`). 개발 서버에는 `/sw.js`가 없고, 같은 주소에 남은 것은 지운다. HMR을 가리지 않는다.
 - 원본은 `sw/sw.js`다. 빌드 때 `vite.serviceWorker.ts`가 이번 빌드의 파일 목록과 지문, 묶은 `share/shareKeep.ts`를 채워 `dist/sw.js`로 낸다. 확인은 `npm run build` 뒤 `npm run preview`로 한다.
+- 서비스 워커는 댓글 알림의 푸시도 받는다(위 '댓글 알림').
 - 서비스 워커가 받아 두는 것은 우리 파일과 Google Fonts, 공유받은 사진의 위치 조각(결정 0083)뿐이다. `/api/`, `/oauth2/`, `/login/oauth2/`, `/realtime`과 카카오 주소는 손대지 않는다(결정 0007). 새 바깥 주소를 받아 둘 일이 생기면 `infra/nginx/nginx-start.sh`의 `connect-src`에도 더한다.
 - 화면 주소는 서버에 먼저 묻고, 닿지 못하면 받아 둔 `index.html`을 준다. `skipWaiting`을 부르지 않는다.
 - 여행 정보는 `offline/savedTrips.ts`가 `tripcanvas.saved.{여행 id}`에 둔다. `TripView`가 서버에서 받을 때마다 쓴다.
@@ -543,6 +548,29 @@ perf/
 - 로그아웃, 여행 지우기, 여행에서 나가기, 탈퇴는 `forgetTripOnDevice`로 저장본, 여행 문서와 핀 페이지의 IndexedDB를 지운다. 로그아웃은 `forgetOwnTripsOnLogout`으로 내가 만든 여행의 토큰과 저장본만 지운다. 이 기기에 여행 내용을 새로 두면 여기서도 지운다.
 - E2E와 성능 재기는 서비스 워커를 막는다(`serviceWorkers: "block"`).
 - 직접 볼 때는 `npm run preview`로 연 뒤 브라우저의 오프라인 흉내를 켜고 연 적 있는 여행을 다시 연다.
+
+## 댓글 알림 (`src/push/`)
+
+자세한 이유는 결정 0092에 있다. API는 `docs/architecture.md`의 '2단계: 댓글 알림'에 있다.
+
+- 받는 사람은 `collab/commentPush.ts`의 `commentPushRequest`가 문서에서 계산한다. 부른 사람(`mentions`)과, 장소를 넣은 사람·그 장소에 댓글을 쓴 사람(`followers`)이다. 나는 뺀다. 부른 사람도 `followers`에 들 수 있다. 무엇을 보낼지는 서버가 이 기기의 설정을 보고 정한다. 참여자 id의 꼴은 거르지 않는다. 서버가 틀린 값을 버린다.
+- `TripMapScreen`은 댓글 id를 먼저 짓고 `addComment`에 `newId`로 넘긴다. `added`이고 `synced`일 때만 `services.push.notify`를 부른다. 실패해도 다시 하지 않는다.
+- 장소 이름은 `pushPlaceName`이다. 사람이 쓴 이름, 검색어, 자리 제목만 쓴다. `pinLabel`을 쓰지 않는다(결정 0007).
+- `TripServices.push`가 `null`이면(견본) `이 기기 알림`을 그리지 않고 부탁하지 않는다.
+- 켜고 끄기는 `pushDevice.ts`다. 브라우저(`PushBrowser`)와 API(`PushServerApi`)를 바꿔 끼운다.
+  - **권한은 `알림 받기`를 누른 그 자리에서 묻는다.** `changePush`의 첫 기다림이 `requestPermission`이다. 그 앞에 `await`을 넣지 않는다. 사파리가 묻지 않는다.
+  - 브라우저의 구독은 사이트에 하나다. 여러 여행이 같이 쓴다. 한 여행에서 끌 때 `unsubscribe`하지 않고 서버의 그 여행 줄만 지운다. 서버 키가 바뀌었을 때만 끊고 새로 받는다.
+  - 이 기기에서 켠 것은 `tripcanvas.push.{여행 id}`에 두 종류의 켜고 끔만 적는다. 여행을 열면 `resyncPush`가 서버에 다시 적는다. 권한이 없어졌으면 키를 지운다.
+  - `forgetJoinedTrip`이 키를 지운다. 로그아웃은 `forgetOwnTripsOnLogout`이 토큰을 지우기 전에 `turnOffPushOnLogout`을 부른다.
+- 화면은 새 소식 패널 맨 아래의 `PushSettings`(`tripMap/PushSettings.tsx`)다. 상태는 `usePushSetting`이다. 받을 수 있는지는 `pushSupport`가 정한다. 아이폰·아이패드 브라우저 탭은 `ios-browser`로 홈 화면에 추가하라고 알린다. 개발 서버는 `dev`다.
+- 서비스 워커는 `sw/sw.js`의 `push`와 `notificationclick`이다. 받은 값 읽기, 같은 장소의 알림 합치기, 창 고르기, 주소 짓기는 `push/pushNotice.ts`에 두고 시험한다. 빌드 때 `vite.serviceWorker.ts`가 이 파일을 묶어 넣는다. 그래서 이 파일은 React, DOM, 화면 코드를 가져오지 않는다.
+  - 알림의 `tag`는 `{여행 id}:{핀 id}`다. 합친 수는 알림의 `data`에 둔다.
+  - 그 여행 화면이 보이고 초점이 있으면 띄우지 않는다. 구독이 애플 푸시면 늘 띄운다(`isApplePush`).
+  - 어느 화면인지는 `client.url`을 믿지 않는다. 화면 안에서 옮긴 주소가 들지 않는다. 보이고 초점이 있는 창에 `tripcanvas:where`를 보내 묻고(`currentUrl`), `PushOpenListener`가 받은 포트로 `location.href`를 돌려준다. 0.5초 안에 답이 없으면 `client.url`이다.
+  - 누르면 여는 주소는 `noticeUrl`이 id로 짓는다. 알림이나 푸시에 든 주소를 열지 않는다.
+  - 열린 창이 있으면 앞으로 가져와 `tripcanvas:open-pin` 메시지를 보낸다. `App`의 `PushOpenListener`가 받아 `/trips/{여행 id}?pin={핀 id}`로 옮긴다. 없으면 새 창을 연다.
+- `TripView`는 `?pin=`을 `openPinId`로 넘긴다. `TripMapScreen`은 서버와 한 번 맞춘 뒤(`everSynced`) 그 핀이 있으면 카드를 열고 `onOpenPinDone`으로 주소에서 지운다. 핀이 없으면 지금 `synced`일 때만 지운 장소로 보고 주소를 지운다. 끊긴 동안이면 다시 맞출 때까지 기다린다.
+- 개발 서버에는 서비스 워커가 없어 켤 수 없다. `npm run build` 뒤 `npm run preview`로 연다. 미리 보기 서버도 `/api`를 API 서버로 넘긴다. API 서버에 VAPID 키가 있어야 한다(`api/CLAUDE.md`). Chrome은 localhost에서 푸시를 받는다.
 
 ## 견본 여행 (`src/demo/`)
 

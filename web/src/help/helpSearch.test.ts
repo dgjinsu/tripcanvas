@@ -64,6 +64,11 @@ describe("searchHelp", () => {
     expect(found[0]?.items.map((item) => item.id)).toEqual(["overseas-search"]);
   });
 
+  it("해외 여행의 검색 질문을 한국어 이름 예로도 찾는다(결정 0096)", () => {
+    const found = searchHelp(HELP_TOPICS, "에펠탑");
+    expect(found[0]?.items.map((item) => item.id)).toEqual(["overseas-search"]);
+  });
+
   it("맞는 질문이 없으면 빈 목록이다", () => {
     expect(searchHelp(TOPICS, "가계부")).toEqual([]);
   });

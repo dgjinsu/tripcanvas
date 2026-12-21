@@ -2,11 +2,13 @@
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
@@ -50,8 +52,45 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** 한국어 검색(결정 0096). 여행 지역(Osaka)의 가운데에서 가까운 곳을 먼저 찾는다 */
+const KOREAN_DOTONBORI = `GET /api/places/world/korean-search?${new URLSearchParams(
+  { query: "도톤보리", lat: "34.69", lng: "135.5" },
+)}`;
+
 const OSAKA_SEARCH: Record<string, FakeReply> = {
+  [KOREAN_DOTONBORI]: {
+    status: 200,
+    body: {
+      places: [
+        {
+          osmId: "node/4029007869",
+          name: "도톤보리",
+          category: null,
+          address: "도톤보리, 오사카시, 오사카부, 일본",
+          lat: 34.6687,
+          lng: 135.5013,
+          countryCode: "JP",
+        },
+      ],
+    },
+  },
   "GET /api/places/world/search?query=Osaka": {
+    status: 200,
+    body: {
+      places: [
+        {
+          osmId: "relation/358674",
+          name: "Osaka",
+          category: "도시",
+          address: "Osaka, Japan",
+          lat: 34.69,
+          lng: 135.5,
+          countryCode: "JP",
+        },
+      ],
+    },
+  },
+  "GET /api/places/world/search?query=Osaka&lat=34.69&lng=135.5": {
     status: 200,
     body: {
       places: [
@@ -118,6 +157,54 @@ async function setup({
 }
 
 describe("해외 여행의 지도 화면", () => {
+  it("한국어 검색어는 치는 동안 찾지 않고, 검색을 누르면 찾아 한국어 이름으로 핀을 넣는다(결정 0096)", async () => {
+    const { doc, api } = await setup();
+    const input = screen.getByRole("searchbox", { name: "장소 검색" });
+    expect(input.getAttribute("placeholder")).toBe(
+      "장소 이름으로 찾기 (예: 에펠탑, Dotonbori)",
+    );
+    const korean = () =>
+      api.calls.filter((call) => call.url.includes("/korean-search"));
+
+    await userEvent.type(input, "도톤보리");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+    expect(screen.getByText("한국어는 검색을 누르면 찾아요.")).toBeTruthy();
+    expect(korean()).toEqual([]);
+
+    await userEvent.click(screen.getByRole("button", { name: "검색" }));
+    const results = await screen.findByRole("list", { name: "검색 결과" });
+    expect(within(results).getByText("도톤보리")).toBeTruthy();
+    // 이미 찾은 글에서 Enter를 눌러도 다시 부르지 않는다.
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(korean()).toHaveLength(1);
+    expect(
+      screen.getByText(
+        "장소 검색: Photon · Nominatim · © OpenStreetMap 기여자",
+      ),
+    ).toBeTruthy();
+
+    await userEvent.click(
+      within(results).getByRole("button", { name: "도톤보리 추가" }),
+    );
+    expect(readPins(doc)).toMatchObject([
+      { name: "도톤보리", osm: "node/4029007869", position: DOTONBORI },
+    ]);
+  });
+
+  it("영어 검색어는 지금처럼 치는 대로 찾는다", async () => {
+    const { api } = await setup();
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "장소 검색" }),
+      "Osaka",
+    );
+    const results = await screen.findByRole("list", { name: "검색 결과" });
+    expect(within(results).getByText("Osaka")).toBeTruthy();
+    expect(screen.queryByText("한국어는 검색을 누르면 찾아요.")).toBeNull();
+    expect(
+      api.calls.filter((call) => call.url.includes("/korean-search")),
+    ).toEqual([]);
+  });
+
   it("핀 카드에 카카오맵 대신 구글 지도와 OpenStreetMap 링크를 둔다", async () => {
     const doc = new Y.Doc();
     const id = createPin(

@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * 카카오 로컬 API({@code dapi.kakao.com}), 연결 끊기({@code kapi.kakao.com/v1/user/unlink}), 해외 장소 검색 Photon({@code /api}, {@code /reverse}),
- * 가계부 환율 Frankfurter({@code /v2/rate/{통화}/KRW})를 흉내 내는 HTTP 서버. 받은 요청을 적어 두고, 경로마다 정한 응답을 준다.
+ * 한국어 해외 검색 Nominatim({@code /search}), 가계부 환율 Frankfurter({@code /v2/rate/{통화}/KRW})를 흉내 내는 HTTP 서버. 받은 요청을 적어 두고, 경로마다 정한 응답을 준다.
  *
  * <p>모든 테스트 클래스가 하나를 나눠 쓴다. 쓰는 테스트는 앞뒤로 {@link #reset()}을 부른다.
  * 정하지 않은 경로는 404다.
