@@ -196,7 +196,7 @@ class AccountApiTest {
                 new KakaoUnlinkProperties(kakao.baseUrl(), "", Duration.ofSeconds(3), Duration.ofDays(1)), jdbc);
         Created trip = createTrip(owner, "부산");
 
-        boolean scheduled = new AccountService(tripService, withoutKey)
+        boolean scheduled = new AccountService(tripService, new TermsConsents(jdbc), withoutKey)
                 .withdraw(new KakaoAccount(owner, "진수"));
         withoutKey.tryNow(owner);
         withoutKey.run();

@@ -16,7 +16,9 @@ export type ErrorContext =
   /** 참여자가 스스로 여행에서 나가기(결정 0085) */
   | "leave"
   /** 로그인한 사람의 탈퇴(결정 0089) */
-  | "account";
+  | "account"
+  /** 카카오로 로그인한 사람의 약관 동의(결정 0093) */
+  | "consent";
 
 const SERVER_DOWN = "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
 const UNKNOWN = "문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.";
@@ -91,6 +93,12 @@ export function errorMessage(
         return "이미 내보낸 사람이거나 없는 여행이에요.";
       }
       return "없는 여행이에요.";
+    // 카카오로 로그인했지만 지금 판의 약관에 동의하지 않았다(결정 0093). 첫 화면이 동의를 받는다.
+    case "CONSENT_REQUIRED":
+      return "약관에 동의해야 쓸 수 있어요. 처음 화면에서 동의해 주세요.";
+    // 이 화면이 보여 준 약관이 서버의 판과 다르다. 새 글을 받아야 한다.
+    case "CONSENT_OUTDATED":
+      return "약관이 방금 바뀌었어요. 페이지를 새로 고친 뒤 다시 동의해 주세요.";
     case "INVITE_EXPIRED":
       return "만료된 초대 링크예요. 만든 사람에게 새 링크를 받아 주세요.";
     case "COLOR_TAKEN":

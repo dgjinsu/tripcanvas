@@ -7,9 +7,13 @@ public enum ErrorCode {
     VALIDATION(HttpStatus.BAD_REQUEST),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED),
     FORBIDDEN(HttpStatus.FORBIDDEN),
+    /** 카카오로 로그인했지만 지금 판의 이용약관과 개인정보 처리방침에 동의하지 않았다(결정 0093). */
+    CONSENT_REQUIRED(HttpStatus.FORBIDDEN),
     NOT_FOUND(HttpStatus.NOT_FOUND),
     COLOR_TAKEN(HttpStatus.CONFLICT),
     NO_COLOR_LEFT(HttpStatus.CONFLICT),
+    /** 화면이 보여 준 약관이나 처리방침의 판이 지금 판과 다르다. 화면을 새로 고쳐 다시 동의한다(결정 0093). */
+    CONSENT_OUTDATED(HttpStatus.CONFLICT),
     INVITE_EXPIRED(HttpStatus.GONE),
     /** 카카오 로컬 API나 길찾기가 실패했거나, 3초 안에 답하지 않았거나, 한도를 넘었다. */
     KAKAO_UNAVAILABLE(HttpStatus.BAD_GATEWAY),

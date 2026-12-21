@@ -79,6 +79,7 @@
 | 한국어 해외 검색은 API 서버가 Nominatim에 검색어와 위치만 보낸다. 누가 찾는지는 보내지 않는다 | `NominatimClient`([결정 0096](0096-korean-overseas-search-nominatim.md)). 보내는 값은 한글이 든 검색어와 여행 지역의 중심으로 만든 범위(`viewbox`)다. `User-Agent`는 서비스 이름뿐이고, `email`은 운영자 연락 메일을 정했을 때만 보낸다. 옮긴 결과만 하루 동안 메모리에 둔다. 검색어와 응답을 로그에 남기지 않는다. 주소는 `NOMINATIM_URL`, 기본값은 OpenStreetMap 재단의 공개 서버 `https://nominatim.openstreetmap.org`다 |
 | 가계부 환율은 API 서버가 Frankfurter에 통화 코드만 보낸다 | `ExchangeRateClient`([결정 0094](0094-ledger-currency-row-rate-krw-settlement.md)). `GET /v2/rate/{통화}/KRW`이고 `User-Agent`는 서비스 이름뿐이다. 받은 환율은 서버 메모리에 한 시간 두고, 화면이 그 줄에 쓴다. 주소는 `EXCHANGE_RATE_URL`, 기본값은 `https://api.frankfurter.dev`다 |
 | 장소 링크는 누를 때만 그 사이트를 연다 | `pinPage/pageFacts.ts`의 `pinMapLink`·`kakaoMapLink`, `trip/mapLinks.ts`(구글 지도는 좌표만), `places/worldPlaceSearch.ts`의 `osmPlaceUrl`(OSM 장소 번호), 오늘 모드의 `naverSearchLink`(이름) |
+| 만든 사람이 동의한 판과 시각을 둔다. 새 판에 동의하면 바꾸고, 탈퇴하면 지운다 | `terms_consent`(`V14__terms_consent.sql`), `TermsConsents`, `AccountService.withdraw`([결정 0093](0093-kakao-login-terms-consent-and-welcome.md)) |
 | 탈퇴하면 만든 여행을 모두 지우고 카카오 연결을 끊는다. 끊을 때까지 회원번호만 둔다. 초대받은 여행의 참여자 행은 남는다 | [결정 0089](0089-account-delete-owned-trips-then-unlink.md)의 `DELETE /api/me`, `kakao_unlink` |
 | 바깥에서 닿지 않는 저장소 | `infra/compose.prod.yml`에서 바깥에 여는 포트는 Nginx뿐이다 |
 

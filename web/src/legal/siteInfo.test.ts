@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readSiteInfo } from "./siteInfo";
+import { koreanDate, readSiteInfo } from "./siteInfo";
 
 describe("readSiteInfo", () => {
   it("값이 없으면 모두 null이다", () => {
@@ -44,5 +44,12 @@ describe("readSiteInfo", () => {
         VITE_HOSTING_PROVIDER: 3,
       }),
     ).toEqual({ operator: null, email: null, hosting: null });
+  });
+});
+
+describe("koreanDate", () => {
+  it("시행일을 한국어 날짜로 쓴다", () => {
+    expect(koreanDate("2026-12-21")).toBe("2026년 12월 21일");
+    expect(koreanDate("2027-01-05")).toBe("2027년 1월 5일");
   });
 });

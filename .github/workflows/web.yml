@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - "web/**"
+      # legal/legalVersions.test.ts가 API 서버의 약관 판과 화면의 판을 견준다(결정 0093).
+      - "api/src/main/java/com/tripcanvas/api/account/LegalVersions.java"
       - ".github/workflows/web.yml"
   push:
     branches: [main]
     paths:
       - "web/**"
+      # legal/legalVersions.test.ts가 API 서버의 약관 판과 화면의 판을 견준다(결정 0093).
+      - "api/src/main/java/com/tripcanvas/api/account/LegalVersions.java"
       - ".github/workflows/web.yml"
 
 permissions:

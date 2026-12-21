@@ -210,6 +210,31 @@ class AccessMatrixTest {
     }
 
     @Test
+    @DisplayName("약관에 동의하지 않은 카카오 계정은 세션 API가 모두 403 CONSENT_REQUIRED다. 내 정보, 동의, 내 여행 목록, 탈퇴만 뺀다")
+    void sessionBeforeConsent() {
+        long owner = TestSupport.newKakaoId();
+        UUID trip = TestSupport.readUuid(mvc.post().uri("/api/trips")
+                .with(TestSupport.kakaoLogin(owner, "진수")).with(TestSupport.xsrf())
+                .contentType(MediaType.APPLICATION_JSON).content(TRIP_BODY).exchange(), "$.trip.id");
+        // 예전 판에 동의한 사람이다. 처음 로그인한 사람도 같다(account/ConsentApiTest).
+        jdbc.update("update terms_consent set privacy_version = '2000-01-01' where kakao_account_id = ?", owner);
+        List<String> allowed = List.of("GET /api/me", "POST /api/me/consent", "DELETE /api/me", "GET /api/trips");
+        List<Api> blocked = apis.stream().filter(api -> !api.isParticipantApi() && !api.isOpen())
+                .filter(api -> !allowed.contains(api.toString())).toList();
+
+        assertThat(blocked).isNotEmpty();
+        SoftAssertions softly = new SoftAssertions();
+        for (Api api : blocked) {
+            MvcTestResult result = request(api, trip)
+                    .with(TestSupport.newcomerLogin(owner, "진수")).with(TestSupport.xsrf()).exchange();
+            softly.assertThat(result.getResponse().getStatus()).as(api.toString()).isEqualTo(403);
+            softly.assertThat(TestSupport.body(result)).as(api.toString()).contains("CONSENT_REQUIRED");
+        }
+        softly.assertAll();
+        assertThat(jdbc.queryForObject("select count(*) from trip where id = ?", Long.class, trip)).isOne();
+    }
+
+    @Test
     @DisplayName("세션으로 쓰는 API는 CSRF 값이 없으면 만든 사람이라도 403이다")
     void writeWithoutCsrf() {
         UUID trip = trips.newTrip();

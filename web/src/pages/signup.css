@@ -1,0 +1,349 @@
+/* 약관 동의와 환영 화면(결정 0093). 시안 W06-Login, W07-Onboarding. 지도가 없는 화면의 모양을 따른다. */
+/* 이 파일은 index.css보다 앞에 묶인다. .card, .content, .btn을 덮는 규칙은 공용 클래스까지 붙여 쓴다. */
+
+/* --- 약관 동의 --- */
+
+.content.signup {
+  max-width: 528px;
+  flex: 1;
+  justify-content: center;
+}
+
+.card.signup-card {
+  padding: 32px;
+  gap: 24px;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16);
+}
+
+.signup-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.signup-title {
+  font-size: 24px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+.signup-title:focus {
+  outline: none;
+}
+
+.signup-profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.signup-profile .av {
+  width: 48px;
+  height: 48px;
+  font-size: 19px;
+  border: 0;
+  flex: none;
+}
+
+.signup-profile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.signup-profile-text strong {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.signup-terms {
+  display: flex;
+  flex-direction: column;
+}
+
+.signup-terms legend {
+  margin-bottom: 8px;
+}
+
+.signup-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 44px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.signup-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.signup-check.all {
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--field);
+  font-weight: 700;
+}
+
+.signup-check-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+}
+
+.signup-check-row + .signup-check-row,
+.signup-check.all + .signup-check-row {
+  margin-top: 4px;
+}
+
+.signup-check-row > a {
+  flex: none;
+  font-size: 12px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.signup-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.signup-actions .btn.link {
+  min-height: 44px;
+  color: var(--text-sub);
+  text-decoration: underline;
+}
+
+.signup-foot {
+  margin-top: -12px;
+  text-align: center;
+}
+
+/* --- 환영 --- */
+
+.content.welcome {
+  max-width: 1040px;
+  flex: 1;
+  justify-content: center;
+  align-items: center;
+  gap: 32px;
+}
+
+.welcome-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.welcome-head .page-title:focus {
+  outline: none;
+}
+
+.welcome-head .lead {
+  font-size: 15px;
+  color: var(--text-sub);
+}
+
+.welcome-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  align-self: stretch;
+}
+
+.welcome-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.welcome-art {
+  height: 150px;
+  border-radius: 10px;
+  background: #eaeff3;
+  overflow: hidden;
+}
+
+.welcome-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.welcome-votes {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 16px;
+  background: var(--field);
+}
+
+.welcome-vote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 12px;
+}
+
+.welcome-vote strong {
+  flex: 1;
+  min-width: 0;
+}
+
+.welcome-vote-count {
+  color: var(--text-faint);
+}
+
+.welcome-vote-button {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line-input);
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-sub);
+}
+
+.welcome-vote-button.voted {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.welcome-step-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.welcome-step-title strong {
+  font-size: 17px;
+}
+
+.welcome-num {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.welcome-actions .btn {
+  height: 44px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+
+.welcome-actions .btn.primary {
+  font-weight: 700;
+}
+
+.welcome-foot {
+  margin-top: -16px;
+  text-align: center;
+}
+
+/* 휴대폰. 그림을 감추고 세 걸음을 한 줄씩 쌓아 단추가 첫 화면에 보이게 한다. */
+@media (max-width: 767px) {
+  .content.signup,
+  .content.welcome {
+    justify-content: flex-start;
+  }
+
+  .welcome-steps {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .welcome-steps li {
+    padding: 14px 16px;
+    gap: 6px;
+  }
+
+  .welcome-art {
+    display: none;
+  }
+
+  .welcome-head {
+    align-items: flex-start;
+    text-align: left;
+    align-self: stretch;
+  }
+
+  .content.welcome {
+    align-items: stretch;
+    gap: 20px;
+  }
+
+  .welcome-actions {
+    flex-direction: column;
+  }
+
+  .welcome-actions .btn {
+    width: 100%;
+  }
+
+  .welcome-foot {
+    margin-top: -8px;
+  }
+}
+
+@media (max-width: 560px) {
+  .card.signup-card {
+    padding: 20px 16px;
+    gap: 20px;
+  }
+
+  .signup-title {
+    font-size: 22px;
+  }
+
+  .signup-check-row {
+    padding: 0 4px 0 12px;
+  }
+}

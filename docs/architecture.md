@@ -82,6 +82,7 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 | 길찾기 호출 수 | 날짜(한국 시각), 종류, 횟수 | PostgreSQL `route_call_count`. 좌표와 걸리는 시간은 넣지 않는다([결정 0050](decisions/0050-travel-time-kakao-route-daily-cap.md)) | 아니오 |
 | 여행 기록 | 여행 id, 링크 토큰, 요약(JSON), 만든·고친 시각 | PostgreSQL `trip_recap`. 여행마다 한 줄이다. 링크를 끄면 줄을 지운다([결정 0082](decisions/0082-trip-recap-saved-summary-link.md)) | 아니오 |
 | 여행 기록 사진 | 여행 id, 사진 id, 차례 | PostgreSQL `trip_recap_photo`. 링크로 내줄 사진만 적는다 | 아니오 |
+| 약관 동의 | 카카오 회원번호, 이용약관의 판, 개인정보 처리방침의 판, 동의한 시각 | PostgreSQL `terms_consent`. 사람마다 한 줄이다. 새 판에 동의하면 바꾸고, 탈퇴하면 지운다([결정 0093](decisions/0093-kakao-login-terms-consent-and-welcome.md)) | 아니오 |
 | 푸시 구독 | 여행 id, 푸시 주소, 참여자 id, 기기의 공개 키와 인증 값, 나를 불렀어요·새 댓글 켬, 만든·고친 시각 | PostgreSQL `push_subscription`. 여행마다 기기마다 한 줄이다. 내보내거나 나가면 지우고, 푸시 서비스가 404·410을 주면 그 주소를 모두 지운다([결정 0092](decisions/0092-comment-push-asked-by-web-sent-by-api.md)) | 아니오 |
 | 카카오 연결 끊기 할 일 | 카카오 회원번호, 적은 시각, 다음에 해 볼 시각, 해 본 횟수 | PostgreSQL `kakao_unlink`. 탈퇴할 때 적고, 카카오 연결을 끊으면 지운다([결정 0089](decisions/0089-account-delete-owned-trips-then-unlink.md)) | 아니오 |
 | 링크 미리보기 | 주소, 제목, 설명, 사진 주소, 읽은 시각 | PostgreSQL `link_preview` (하루 보관, [결정 0022](decisions/0022-link-preview-db-cache-and-separate-place-search.md)) | 아니오 |
@@ -95,7 +96,7 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 - **참여자 목록은 API 서버가 준다.** 화면은 접속하지 않은 사람의 이름과 색을 이 목록에서 찾는다. 참여자는 지우지 않는다([결정 0008](decisions/0008-participant-list-from-api.md)).
 - **내보낸 참여자는 `removed_at`만 채운다.** 행은 남는다. 두 서버가 이 열을 보고 그 사람의 토큰을 막는다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)).
 - **색은 지금 있는 참여자만 차지한다.** 나간 사람과 내보낸 사람의 색은 새 참여자가 고른다. 화면은 지난 사람을 회색으로 그린다([결정 0091](decisions/0091-color-only-while-in-trip-and-participants-notice.md)).
-- **탈퇴는 내가 만든 여행을 모두 지운다.** 여행 지우기를 여행마다 한 번에 하는 것과 같다. 사람 테이블은 없다. 초대받아 들어간 여행의 참여자 행은 카카오 회원번호가 없어 남는다([결정 0089](decisions/0089-account-delete-owned-trips-then-unlink.md)).
+- **탈퇴는 내가 만든 여행을 모두 지운다.** 여행 지우기를 여행마다 한 번에 하는 것과 같다. 약관 동의 줄도 지운다. 사람 테이블은 없다. 초대받아 들어간 여행의 참여자 행은 카카오 회원번호가 없어 남는다([결정 0089](decisions/0089-account-delete-owned-trips-then-unlink.md), [0093](decisions/0093-kakao-login-terms-consent-and-welcome.md)).
 - **여행을 지우면 DB가 나머지를 지운다.** 참여자, 초대, 여행 요약, 푸시 구독, Yjs 저장본이 `trip`에 `on delete cascade`로 걸려 있다. Yjs 저장본은 이름에서 꺼낸 `trip_id` 생성 열로 건다(결정 0036). 사진 파일은 DB 밖에 있어 API 서버가 나중에 지운다(아래 '사진').
 - **PostgreSQL 테이블은 API 서버의 Flyway가 모두 만든다.** 실시간 서버가 쓰는 Yjs 저장본(`yjs_document`)과 여행 요약도 그렇다. 실시간 서버는 테이블을 만들지 않는다([결정 0013](decisions/0013-flyway-owns-schema-uuid-v7.md)).
 - **Yjs 저장본 테이블은 실시간 서버만 읽고 쓴다.** API 서버에는 이 테이블의 엔티티가 없다.
@@ -144,9 +145,10 @@ API 서버는 바깥과 통하는 일만 맡는다.
 
 | 요청 | 인증 | 하는 일 |
 | --- | --- | --- |
-| `GET /api/me` | 세션 | 로그인한 사람을 돌려준다. 로그인하지 않았으면 401이다. `XSRF-TOKEN` 쿠키도 심는다 |
+| `GET /api/me` | 세션 | 로그인한 사람과 약관 동의를 돌려준다. 로그인하지 않았으면 401이다. `XSRF-TOKEN` 쿠키도 심는다 |
+| `POST /api/me/consent` | 세션 | 지금 판의 이용약관과 개인정보 처리방침에 동의한다. 판이 다르면 409([결정 0093](decisions/0093-kakao-login-terms-consent-and-welcome.md)) |
 | `POST /api/logout` | 세션 | 세션을 끝낸다. 204 |
-| `DELETE /api/me` | 세션 | 탈퇴한다. 내가 만든 여행을 모두 지우고, 카카오 연결 끊기를 적어 두고, 세션을 끝낸다. 204([결정 0089](decisions/0089-account-delete-owned-trips-then-unlink.md)) |
+| `DELETE /api/me` | 세션 | 탈퇴한다. 내가 만든 여행과 약관 동의를 모두 지우고, 카카오 연결 끊기를 적어 두고, 세션을 끝낸다. 204([결정 0089](decisions/0089-account-delete-owned-trips-then-unlink.md)) |
 | `POST /api/trips` | 세션 | 여행을 만든다. 만든 사람의 참여자 행과 편집용·보기용 초대를 함께 만든다. 201. 한 사람이 50개까지 가진다([결정 0053](decisions/0053-photo-streaming-and-total-limits.md)) |
 | `GET /api/trips` | 세션 | 내가 만든 여행 목록. 최근에 만든 것부터 |
 | `POST /api/trips/{id}/token` | 세션 | 만든 사람의 참여자 토큰을 다시 발급한다. 내 여행이 아니면 403 |
@@ -168,7 +170,8 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | --- | --- |
 | 여행 | `{ "id", "title", "startDate", "endDate", "region", "country" }` |
 | 참여자 | `{ "id", "nickname", "color", "owner", "removed" }`. `owner`는 만든 사람만 `true`다. `removed`는 내보냈거나 스스로 나간 사람만 `true`다 |
-| `GET /api/me` | `{ "nickname" }` |
+| `GET /api/me`, `POST /api/me/consent` 응답 | `{ "nickname", "consent", "consentRequired" }`. `consent`는 `{ "termsVersion", "privacyVersion", "agreedAt" }`이고 동의한 적이 없으면 `null`이다. 지금 판에 동의하지 않았으면 `consentRequired`가 `true`다 |
+| `POST /api/me/consent` 요청 | `{ "termsVersion", "privacyVersion" }`. 화면이 보여 준 판(시행일, `2026-12-21` 꼴)이다 |
 | `DELETE /api/me` | 본문 없음. 204 |
 | `POST /api/trips`, `PUT /api/trips/{id}` 요청 | `{ "title", "startDate", "endDate", "region", "country" }`. `country`는 빼도 된다. 만들 때 빼면 `"KR"`, 고칠 때 빼면 그대로다 |
 | `PUT /api/trips/{id}` 응답 | 여행 |
@@ -191,6 +194,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 - **다시 들어오기:** 초대 화면의 참여자 목록에는 만든 사람도 있다. 화면은 "전에 들어왔어요" 목록에서 만든 사람을 뺀다. 만든 사람의 id로 들어오려 하면 403이다([결정 0009](decisions/0009-guest-rejoin-by-picking-name.md)).
 - **초대 코드:** 무작위 43자다. 화면은 `{주소}/join/{코드}`로 링크를 만든다.
 - **장소 수(`pinCount`):** `trip_summary`에서 읽는다. 행이 없으면 0이다.
+- **약관 동의:** 지금 판에 동의하지 않은 사람의 세션 API는 403 `CONSENT_REQUIRED`다. 컨트롤러 메서드가 카카오 로그인(`OAuth2User`)을 받으면 막는다. `GET /api/me`, `POST /api/me/consent`, `DELETE /api/me`, `GET /api/trips`는 동의 전에도 부른다. 로그아웃, 초대, 참여자 토큰 API는 막지 않는다([결정 0093](decisions/0093-kakao-login-terms-consent-and-welcome.md)).
 - **오류:** `application/problem+json`(RFC 9457)으로 돌려주고 `code`를 붙인다.
 
 | 상태 | `code` | 언제 |
@@ -198,10 +202,12 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 400 | `VALIDATION` | 입력 규칙에 어긋날 때 |
 | 401 | `UNAUTHORIZED` | 세션이나 토큰이 없거나 틀릴 때. 내보낸 참여자와 지운 여행의 토큰일 때 |
 | 403 | `FORBIDDEN` | 내 여행이 아니거나 토큰의 여행이 다를 때, 만든 사람의 id로 초대 링크에 들어오려 할 때, 보기 권한으로 여행을 고치려 할 때, 만든 사람을 내보내려 할 때 |
+| 403 | `CONSENT_REQUIRED` | 지금 판의 약관에 동의하지 않은 사람이 세션 API를 부를 때. 위의 넷은 빼고다 |
 | 404 | `NOT_FOUND` | 여행, 초대, 참여자가 없을 때. 내보낸 참여자로 다시 들어오거나 다시 내보낼 때 |
 | 409 | `COLOR_TAKEN` | 그 여행에 지금 있는 사람이 쓰는 색일 때 |
 | 409 | `NO_COLOR_LEFT` | 지금 있는 사람이 색 6개를 모두 써서 새 참여자를 받을 수 없을 때 |
 | 409 | `TRIP_LIMIT_EXCEEDED` | 가진 여행이 상한(`tripcanvas.trips.max-per-owner`, 50개)에 닿았을 때 만들려 하면. 하나를 지우면 다시 만들 수 있다 |
+| 409 | `CONSENT_OUTDATED` | 동의할 때 보낸 판이 지금 판과 다를 때 |
 | 410 | `INVITE_EXPIRED` | 초대의 만료일이 지났을 때. 새로 만들었거나 닫은 링크일 때 |
 
 ### M3: 장소
@@ -476,6 +482,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 ## 로그인과 권한
 
 1. 여행을 만드는 사람은 카카오로 로그인한다. 로그인 상태는 서버 세션 쿠키로 둔다. 여행을 만들면 만든 사람도 참여자가 되고 편집 권한 토큰을 받는다.
+   - 처음 로그인하거나 약관의 판이 바뀌었으면 첫 화면이 동의를 받는다. 동의하기 전에는 여행 만들기 같은 세션 API가 막힌다([결정 0093](decisions/0093-kakao-login-terms-consent-and-welcome.md)).
 2. 초대받은 사람은 초대 링크를 열고 닉네임과 색을 고른다. API 서버가 여행 id, 참여자 id, 권한(편집·보기)을 담은 토큰을 발급한다.
    - 전에 들어온 사람은 참여자 목록에서 자기 이름을 고른다. 새 참여자를 만들지 않고 그 참여자의 토큰을 발급한다. 권한은 이번에 연 링크를 따른다([결정 0009](decisions/0009-guest-rejoin-by-picking-name.md)).
 3. 브라우저는 이 토큰으로 실시간 서버에 연결한다. 실시간 서버는 토큰의 서명과 DB의 참여자 행을 확인하고, 보기 권한이면 읽기 전용 연결로 받는다. API 서버에는 묻지 않는다.

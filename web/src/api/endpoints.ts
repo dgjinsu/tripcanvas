@@ -35,8 +35,25 @@ export interface Participant {
   removed?: boolean;
 }
 
+/** 마지막에 동의한 약관과 처리방침의 판(시행일)과 시각(결정 0093) */
+export interface Consent {
+  termsVersion: string;
+  privacyVersion: string;
+  agreedAt: string;
+}
+
 export interface Me {
   nickname: string;
+  /** 마지막에 동의한 판. 동의한 적이 없으면 null이다. 이 값이 없던 서버라면 빠져 있다 */
+  consent?: Consent | null;
+  /** 지금 판에 동의하지 않았으면 true다. 그동안 카카오 계정 API는 403 `CONSENT_REQUIRED`다 */
+  consentRequired?: boolean;
+}
+
+/** 이용약관과 개인정보 처리방침 가운데 이 화면이 보여 준 판 */
+export interface ConsentVersions {
+  termsVersion: string;
+  privacyVersion: string;
 }
 
 export interface NewTrip {
@@ -95,6 +112,17 @@ export async function getMe(): Promise<Me | null> {
     }
     throw error;
   }
+}
+
+/**
+ * 지금 판의 약관과 처리방침에 동의한다(결정 0093). 서버의 판과 다르면 409 `CONSENT_OUTDATED`다.
+ * 답은 `getMe`와 같은 모양이다.
+ */
+export function agreeToTerms(versions: ConsentVersions): Promise<Me> {
+  return apiRequest<Me>("POST", "/api/me/consent", {
+    auth: session,
+    body: versions,
+  });
 }
 
 export function logout(): Promise<void> {
