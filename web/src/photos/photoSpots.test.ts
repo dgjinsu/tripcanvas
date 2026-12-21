@@ -52,22 +52,30 @@ describe("사진 묶기", () => {
     ]);
   });
 
-  it("위치 없음, 한국 밖, HEIC, 모르는 형식은 수만 센다", () => {
+  it("위치 없음, 한국 밖, 읽지 못한 HEIC, 모르는 형식은 수만 센다", () => {
     const sort = sortPhotos([
       { type: "jpeg", position: null, takenAt: "2026-12-18T10:00:00" },
       at(35.6812, 139.7671), // 도쿄역
-      { type: "heic" },
+      { type: "heif-unread" },
+      { type: "heif", position: null, takenAt: null },
       { type: "unknown" },
       { type: "unknown" },
       at(37.5665, 126.978),
+      {
+        type: "heif",
+        position: { lat: 37.5666, lng: 126.9781 },
+        takenAt: null,
+      },
     ]);
     expect(sort).toMatchObject({
-      noLocation: 1,
+      noLocation: 2,
       abroad: 1,
-      heic: 1,
+      heifUnread: 1,
       unknown: 2,
     });
+    // 읽은 HEIC는 JPEG와 같이 묶는다.
     expect(sort.spots).toHaveLength(1);
+    expect(sort.spots[0]?.count).toBe(2);
   });
 
   it("국내 범위는 마라도부터 독도까지 든다", () => {

@@ -37,12 +37,12 @@ export interface PhotoSpot {
 
 export interface PhotoSort {
   spots: PhotoSpot[];
-  /** JPEG인데 위치가 없는 사진 수 */
+  /** 읽었는데 위치가 없는 사진 수. JPEG와 HEIC를 같이 센다 */
   noLocation: number;
   /** 한국 밖에서 찍은 사진 수 */
   abroad: number;
-  /** HEIC·HEIF 사진 수. 아직 위치를 읽지 않는다 */
-  heic: number;
+  /** 상자가 깨졌거나 Exif 자리를 따라가지 못한 HEIC·HEIF 사진 수 */
+  heifUnread: number;
   /** 읽을 수 없는 형식이나 깨진 파일 수 */
   unknown: number;
 }
@@ -57,14 +57,14 @@ export function sortPhotos(photos: readonly PhotoMeta[]): PhotoSort {
     spots: [],
     noLocation: 0,
     abroad: 0,
-    heic: 0,
+    heifUnread: 0,
     unknown: 0,
   };
   const located: { index: number; position: LatLng; takenAt: string | null }[] =
     [];
   photos.forEach((meta, index) => {
-    if (meta.type === "heic") {
-      result.heic++;
+    if (meta.type === "heif-unread") {
+      result.heifUnread++;
     } else if (meta.type === "unknown") {
       result.unknown++;
     } else if (meta.position === null) {
