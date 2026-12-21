@@ -116,6 +116,30 @@ describe("계정 화면 (결정 0089)", () => {
     ).toEqual(["/help", "/terms", "/privacy"]);
   });
 
+  it("약관에 동의한 날을 보여 준다 (결정 0093)", async () => {
+    loggedIn({
+      "GET /api/me": {
+        status: 200,
+        body: {
+          nickname: "진수",
+          consent: {
+            termsVersion: "2026-12-21",
+            privacyVersion: "2026-12-21",
+            agreedAt: "2026-12-21T12:00:00Z",
+          },
+          consentRequired: false,
+        },
+      },
+    });
+    renderApp("/account");
+
+    const facts = await screen.findByRole("region", {
+      name: "트립캔버스가 가진 정보",
+    });
+    const row = within(facts).getByText("약관 동의").parentElement;
+    expect(row?.textContent).toBe("약관 동의2026년 12월 21일");
+  });
+
   it("로그인하지 않았으면 첫 화면으로 간다", async () => {
     vi.stubGlobal(
       "fetch",

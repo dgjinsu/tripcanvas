@@ -36,6 +36,12 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 사진 저장소 변수(`S3_*`)는 비어 있어도 서버가 뜬다. 그때 사진 API만 502 `STORAGE_UNAVAILABLE`이다.
 - `KAKAO_ADMIN_KEY`(카카오 어드민 키)는 비어 있어도 서버가 뜬다. 그때 탈퇴의 카카오 연결 끊기만 건너뛴다. 아래 '계정과 탈퇴'에 있다.
 - `PHOTON_URL`(해외 장소 검색)은 없으면 공개 서버 `https://photon.komoot.io`다. 빈 값이면 해외 검색만 502 `WORLD_SEARCH_UNAVAILABLE`이고 서버는 뜬다. 키가 없다.
+- `EXCHANGE_RATE_URL`(가계부 환율)은 없으면 공개 서버 `https://api.frankfurter.dev`다. 빈 값이면 환율만 502 `EXCHANGE_RATE_UNAVAILABLE`이고 서버는 뜬다. 키가 없다.
+- `NOMINATIM_URL`(한국어로 찾는 해외 장소 검색)은 없으면 공개 서버 `https://nominatim.openstreetmap.org`다. 빈 값이면 한국어 검색만 502 `WORLD_SEARCH_UNAVAILABLE`이고 서버는 뜬다. 키가 없다. `NOMINATIM_EMAIL`은 공개 서버에 보내는 연락 메일이고 비워도 된다.
+- `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`(웹 푸시 키)는 둘 다 비면 푸시만 꺼지고 서버는 뜬다. 뜰 때 로그에 꺼졌다고 한 번 남긴다. 아래 '웹 푸시'에 있다.
+  - 하나만 있거나, base64url이 아니거나, 길이가 틀리거나, 곡선 밖의 점이거나, 공개 키가 비밀 키의 짝이 아니면 서버가 뜨지 않는다.
+  - 저장소 루트에서 `node infra/vapid-keys.mjs`로 만든다. `VAPID_PUBLIC_KEY=…`와 `VAPID_PRIVATE_KEY=…` 두 줄을 `.env`에 붙인다.
+  - `VAPID_SUBJECT`는 서명의 연락처(`mailto:`나 `https://`)다. 없으면 `PUBLIC_ORIGIN`을 쓴다. 다른 꼴이면 경고 로그만 남긴다.
 - 카카오 개발자 콘솔의 Redirect URI에 `http://localhost:5173/login/oauth2/code/kakao`를 넣는다. 운영 주소 `https://{도메인}/login/oauth2/code/kakao`도 함께 넣는다.
 
 ## 운영 (Docker)
@@ -70,9 +76,10 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 다른 기기로 다시 들어오면 새 행을 만들지 않고 고른 참여자의 토큰을 준다([결정 0009](../docs/decisions/0009-guest-rejoin-by-picking-name.md)).
 - 참여자를 내보내면 행을 지우지 않고 `participant.removed_at`을 채운다([결정 0036](../docs/decisions/0036-invite-settings-remove-and-delete.md)). 그 색은 새 참여자가 고를 수 있다(결정 0091).
   - 참여자가 스스로 나가도(`TripService.leave`) 같다. 만든 사람은 나가지 못한다(403)([결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md)).
+  - 내보내기와 나가기는 같은 트랜잭션에서 그 사람의 웹 푸시 구독을 지운다(`PushSubscriptions.deleteAllOf`, 결정 0092). 참여자 행은 남지만 구독은 남기지 않는다.
   - 내 여행 목록과 초대 화면의 참여자에서는 뺀다. 여행 화면의 참여자 목록에는 `removed: true`로 남긴다.
   - 내보낸 참여자는 이름을 골라 다시 들어오지 못한다(404).
-- 여행을 지우면 `trip` 행 하나만 지운다. 참여자, 초대, 여행 요약, Yjs 저장본은 DB의 `on delete cascade`가 지운다.
+- 여행을 지우면 `trip` 행 하나만 지운다. 참여자, 초대, 여행 요약, Yjs 저장본, 웹 푸시 구독은 DB의 `on delete cascade`가 지운다.
   - 사진 파일은 DB 밖에 있다. 아래 '지운 여행의 사진 정리'가 나중에 지운다.
   - `yjs_document.trip_id`는 문서 이름에서 꺼낸 생성 열이다(V4). API 서버는 이 열도 읽거나 쓰지 않는다.
 - 여행의 나라는 `trip.country`다(V10). ISO 3166-1 alpha-2이고 `KR`이 국내 여행이다. 받을 수 있는 코드는 `Countries.isKnown`이 JDK의 나라 목록으로 본다([결정 0088](../docs/decisions/0088-trip-country-and-osm-pins.md)).
@@ -88,7 +95,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | 체인 | 경로 | 인증 | CSRF |
 | --- | --- | --- | --- |
 | 나가기 | `POST /api/trips/{id}/leave` | 참여자 토큰. 마지막 DB 확인만 다르다. 나간 사람의 행도 받는다 | 없음 |
-| 참여자 토큰 | `GET /api/trips/{id}`, `PUT /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `GET /api/places/travel-time`, `GET /api/places/world/search`, `GET /api/places/world/address`, `POST /api/trips/{id}/candidates/preview`, `POST /api/trips/{id}/photos`, `GET /api/trips/{id}/photos/{photoId}` | `Authorization: Bearer` JWT. 세션을 보지 않는다. 서명을 확인한 뒤 DB에서 그 참여자가 여행에 있는지 본다 | 없음 |
+| 참여자 토큰 | `GET /api/trips/{id}`, `PUT /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `GET /api/places/travel-time`, `GET /api/places/world/search`, `GET /api/places/world/address`, `GET /api/exchange-rates/{currency}`, `POST /api/trips/{id}/candidates/preview`, `POST /api/trips/{id}/photos`, `GET /api/trips/{id}/photos/{photoId}`, `GET /api/places/world/korean-search`, `PUT /api/trips/{id}/push-subscription`, `POST /api/trips/{id}/comment-notifications` | `Authorization: Bearer` JWT. 세션을 보지 않는다. 서명을 확인한 뒤 DB에서 그 참여자가 여행에 있는지 본다 | 없음 |
 | 세션 | 나머지 모두 | 카카오 로그인 세션(`JSESSIONID`) | `XSRF-TOKEN` 쿠키 + `X-XSRF-TOKEN` 헤더. `/api/invites/**`는 뺀다 |
 
 - 참여자 토큰으로 부르는 API를 더하면 `SecurityConfig.PARTICIPANT_REQUESTS`에도 더한다. 빠뜨리면 세션 체인으로 가서 401이 난다.
@@ -101,6 +108,8 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 장소 API는 편집과 보기 권한 모두 부른다. 토큰의 여행은 보지 않는다(결정 0016).
 - 후보 미리보기, 여행 고치기, 사진 올리기는 토큰의 여행이 경로의 여행과 같고 편집 권한이어야 한다. 아니면 403이다.
 - 사진 보기는 토큰의 여행이 경로의 여행과 같으면 보기 권한도 된다.
+- 이 기기 알림 켜고 끄기는 토큰의 여행이 경로의 여행과 같으면 보기 권한도 된다. 댓글 알림 부탁은 편집 권한이어야 한다(결정 0092).
+- 웹 푸시 공개 키(`GET /api/push/key`)는 세션 체인에서 `permitAll`이다. 설정 값을 그대로 주므로 `@RateLimited`를 붙이지 않는다.
 - 여행 기록의 공개 요청(`GET /api/recaps/**`)은 세션 체인에서 `permitAll`이다. 세션을 만들지 않는다. 기록 링크 켜고 끄기(`/api/trips/{id}/recap`)는 만든 사람의 세션이다.
 - 카카오 로그인 주소가 카카오가 아니면 서버가 뜨지 않는다(`KakaoLoginAddressCheck`, [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)). `server.address`가 loopback일 때만 같은 컴퓨터의 가짜 카카오를 받아 준다. 브라우저 E2E가 쓴다.
 - "내 여행"은 `trip.created_by` 참여자의 `kakao_account_id`가 내 카카오 회원번호인 여행이다.
@@ -110,7 +119,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 [결정 0089](../docs/decisions/0089-account-delete-owned-trips-then-unlink.md)를 옮긴다. 사람 테이블은 없다.
 
-- `DELETE /api/me`는 세션과 CSRF로 부른다. `AccountService.withdraw`가 한 트랜잭션에서 `TripService.deleteAllOwned`로 내가 만든 여행을 모두 지우고, `KakaoUnlink.schedule`로 연결 끊기를 `kakao_unlink`에 적는다.
+- `DELETE /api/me`는 세션과 CSRF로 부른다. `AccountService.withdraw`가 한 트랜잭션에서 `TripService.deleteAllOwned`로 내가 만든 여행을 모두 지우고, `TermsConsents.delete`로 약관 동의 줄을 지우고, `KakaoUnlink.schedule`로 연결 끊기를 `kakao_unlink`에 적는다.
 - `deleteAllOwned`는 여행마다 여행 지우기와 같은 세 가지(실시간 알림, 사진 정리 적기, `trip` 행 지우기)를 한다. 여행 지우기를 고치면 이것도 같이 본다.
 - **카카오는 커밋한 뒤 트랜잭션 밖에서 부른다.** 컨트롤러가 세션을 끝낸 다음 `KakaoUnlink.tryNow`를 부른다. 트랜잭션 콜백(`afterCommit`)에서 부르지 않는다. 그 안의 DB 쓰기가 커밋되지 않을 수 있다.
 - 끊으면 줄을 지운다. 실패하면 `attempts`를 올리고 `retry-interval` 뒤로 미룬다. `@Scheduled run()`이 다시 한다.
@@ -119,6 +128,17 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 어드민 키가 없으면 줄을 적지 않고 경고 로그만 남긴다. 탈퇴는 된다.
 - 탈퇴에는 `@RateLimited`를 붙이지 않는다. 카카오를 부르지만, 한 번 부르면 세션이 끝나 다시 부르려면 카카오로 다시 로그인해야 한다.
 - 할 일 테이블(`kakao_unlink`)은 엔티티 없이 SQL로 다룬다.
+
+### 약관 동의
+
+[결정 0093](../docs/decisions/0093-kakao-login-terms-consent-and-welcome.md)을 옮긴다.
+
+- 지금 판은 `LegalVersions`의 `TERMS`, `PRIVACY`다. 시행일 꼴(`2026-12-21`)이다. **바꾸면 `web/src/legal/siteInfo.ts`의 `TERMS_VERSION`, `PRIVACY_VERSION`도 같이 바꾼다.** 화면 시험이 견준다.
+- 동의는 `terms_consent`에 사람마다 한 줄이다. `TermsConsents`가 엔티티 없이 SQL로 다룬다. 새 판에 동의하면 같은 줄을 고친다.
+- `GET /api/me`와 `POST /api/me/consent`는 `AccountController`에 있다. 응답은 `AccountDtos.MeResponse`다. 받은 판이 지금 판과 다르면 적지 않고 409 `CONSENT_OUTDATED`다.
+- **`OAuth2User`를 받는 컨트롤러 메서드는 동의 전에 막힌다.** `ConsentRequiredInterceptor`가 지금 판에 동의하지 않은 사람에게 403 `CONSENT_REQUIRED`를 던진다. 새 세션 API도 저절로 막힌다.
+- 동의 전에도 불러야 하는 메서드에만 `@AllowedBeforeConsent`를 붙인다. 지금은 `GET /api/me`, `POST /api/me/consent`, `DELETE /api/me`, `GET /api/trips` 넷이다. 늘리면 결정 0093과 `docs/architecture.md`도 고친다.
+- `OAuth2User`를 받지 않는 요청(초대, 기록 보기, 참여자 토큰 API)은 세션이 실려 와도 막지 않는다.
 
 설정은 `application.yml`의 `tripcanvas.kakao.unlink`다.
 
@@ -164,6 +184,47 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | --- | --- | --- |
 | `tripcanvas.photon.base-url` | `${PHOTON_URL:https://photon.komoot.io}` | Photon 주소. 비우면 해외 검색을 끈다. 테스트는 가짜 카카오 서버로 바꾼다 |
 | `tripcanvas.photon.timeout` | `3s` | 연결과 응답을 기다리는 시간. 넘으면 502 `WORLD_SEARCH_UNAVAILABLE`이다 |
+
+### 한국어 검색 (Nominatim)
+
+[결정 0096](../docs/decisions/0096-korean-overseas-search-nominatim.md)을 옮긴다. `WorldPlaceController`가 `GET /api/places/world/korean-search`를 받고 `NominatimClient`가 Nominatim을 부른다.
+
+- 검색어에 한글이 없으면 400이다. 한글이 아닌 검색어는 `/world/search`(Photon)가 맡는다. 한 요청에서 한글이면 Nominatim으로 보내지 않는다. 이 결정 전의 화면이 칠 때마다 `/world/search`를 부른다.
+- 검색은 `GET /search?q&format=jsonv2&limit=15&accept-language=ko&addressdetails=1`이다. 가까운 자리가 있으면 `viewbox`(가운데에서 `180 / 2^zoom`도씩)를 더한다. `email`은 정했을 때만 보낸다. `User-Agent`는 Photon과 같다.
+- **공개 서버 정책: 서버 전체에서 1초에 한 번까지다.** `NominatimClient`가 부르기 전에 꼭 `CallSpacing.reserve()`로 차례를 받는다. 새 메서드를 더해도 같다. 차례가 `max-wait`보다 늦으면 부르지 않고 503 `WORLD_SEARCH_BUSY`다.
+- 차례는 메모리로 센다. API 서버를 여럿 띄우면 정책을 넘는다.
+- 같은 검색은 `cache-ttl` 동안 메모리의 결과로 답한다. 키는 다듬은 검색어(공백, NFC, 소문자)와 `viewbox`다. 옮긴 결과만 두고 응답 본문, 부른 사람, 여행은 두지 않는다. 실패는 두지 않는다. 캐시 확인은 차례를 받기 전에 한다.
+- 응답은 JSON 배열이다. 좌표와 `osm_id`는 숫자나 글로 온다. `osm_type`이 `node`·`way`·`relation`이 아니거나 좌표가 없는 결과는 버린다. 주소는 `address`의 거리와 번지, 동네, 도시, 주, 나라를 잇는다.
+- 실패는 Photon과 같이 502 `WORLD_SEARCH_UNAVAILABLE`이다. 로그에는 상태 코드나 예외 종류만 남긴다. 검색어와 응답 본문을 남기지 않는다.
+- 호출 제한 묶음은 `WORLD_KOREAN_SEARCH`(`world-korean-search`)다. 서버 전체 간격과 따로, 한 사람이 다 쓰지 못하게 한다.
+
+| 설정 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `tripcanvas.nominatim.base-url` | `${NOMINATIM_URL:https://nominatim.openstreetmap.org}` | Nominatim 주소. 비우면 한국어 검색을 끈다. 테스트는 가짜 카카오 서버로 바꾼다 |
+| `tripcanvas.nominatim.email` | `${NOMINATIM_EMAIL:}` | 공개 서버에 보내는 연락 메일. 비면 보내지 않는다 |
+| `tripcanvas.nominatim.timeout` | `5s` | 연결과 응답을 기다리는 시간. 넘으면 502 `WORLD_SEARCH_UNAVAILABLE`이다 |
+| `tripcanvas.nominatim.min-interval` | `1s` | 서버 전체에서 부르는 최소 간격. 직접 띄운 서버면 줄여도 된다 |
+| `tripcanvas.nominatim.max-wait` | `4s` | 차례를 기다리는 가장 긴 시간. 넘으면 503 `WORLD_SEARCH_BUSY`다 |
+| `tripcanvas.nominatim.cache-size` | `1000` | 기억하는 검색 수 |
+| `tripcanvas.nominatim.cache-ttl` | `1d` | 검색 결과를 기억하는 시간 |
+
+## 가계부 환율 (`exchange`)
+
+[결정 0094](../docs/decisions/0094-ledger-currency-row-rate-krw-settlement.md)를 옮긴다. `ExchangeRateController`가 `GET /api/exchange-rates/{currency}`를 받고 `ExchangeRateClient`가 Frankfurter의 `GET /v2/rate/{currency}/KRW`를 부른다.
+
+- 보내는 것은 통화 코드뿐이다. 요청에 `User-Agent: tripcanvas-trip-planner`를 붙인다. 키가 없다.
+- 받은 값은 통화마다 메모리에 `cache-ttl`(1시간) 둔다. 실패와 모르는 통화는 두지 않는다. 환율은 카카오 값이 아니라서 둘 수 있다. DB에는 넣지 않는다.
+- Frankfurter가 404나 422로 답하면 모르는 통화라서 404 `NOT_FOUND`다. 그 밖의 실패, 시간 초과, 약속과 다른 응답(다른 통화, 원이 아닌 기준, 범위 밖 환율, 날짜 없음)은 502 `EXCHANGE_RATE_UNAVAILABLE`이다.
+- 환율의 범위(0.000001 ~ 100,000)는 화면이 문서에 쓰는 범위(`web/src/collab/money.ts`)와 같다. 바꾸면 둘을 같이 바꾼다.
+- 로그에는 통화 코드와 상태 코드나 예외 종류만 남긴다. 응답 본문은 남기지 않는다.
+- 호출 제한 묶음은 `EXCHANGE_RATES`(`exchange-rates`)다. 서버가 둔 값을 줄 때도 센다.
+- 서버는 테스트마다 같은 메모리를 나눠 쓴다. `exchange/ExchangeRateApiTest`는 테스트마다 다른 통화를 쓴다. 두는 시간은 `ExchangeRateClientTest`가 시계를 바꿔 본다.
+
+| 설정 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `tripcanvas.exchange-rate.base-url` | `${EXCHANGE_RATE_URL:https://api.frankfurter.dev}` | Frankfurter 주소. 비우면 환율 불러오기를 끈다. 테스트는 가짜 카카오 서버로 바꾼다 |
+| `tripcanvas.exchange-rate.timeout` | `3s` | 연결과 응답을 기다리는 시간. 넘으면 502 `EXCHANGE_RATE_UNAVAILABLE`이다 |
+| `tripcanvas.exchange-rate.cache-ttl` | `1h` | 받은 환율을 통화마다 두는 시간 |
 
 ## 이동 시간 (`place`)
 
@@ -239,6 +300,45 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 저장소 안의 이름은 `PhotoStorage.tripPrefix(...)`로 시작한다. 다른 곳에 두면 정리에서 빠진다.
 - 할 일 테이블(`trip_photo_cleanup`)은 엔티티 없이 SQL로 다룬다.
 
+## 웹 푸시 (`push`)
+
+[결정 0092](../docs/decisions/0092-comment-push-asked-by-web-sent-by-api.md)를 옮긴다. 화면이 댓글을 쓴 뒤 알림을 부탁하고, API 서버가 웹 푸시(RFC 8030·8291·8292)로 보낸다.
+
+| 파일 | 하는 일 |
+| --- | --- |
+| `PushController` | `GET /api/push/key`, `PUT /api/trips/{id}/push-subscription`, `POST /api/trips/{id}/comment-notifications` |
+| `PushService` | 입력 확인, 구독 적기·지우기, 받는 사람과 기기 고르기, 알림 내용(JSON) 만들기 |
+| `PushSender` | VAPID 키를 읽고, 암호화하고, 푸시 서비스에 보낸다. 404·410이면 구독을 지운다 |
+| `PushSubscriptions` | `push_subscription`(V13)을 SQL로 다룬다. 엔티티는 없다 |
+| `VapidKeys`, `P256`, `WebPushEncryption` | VAPID 서명(ES256), P-256 키, aes128gcm 암호화. JDK 암호 기능만 쓴다 |
+| `PushEndpoints`, `CommentPushText` | 받을 푸시 주소 규칙, 알림 제목과 내용 글 |
+
+- **받는 사람은 그 여행에 지금 있는 참여자뿐이다.** 나간 사람, 내보낸 사람, 다른 여행 사람, 보낸 사람은 뺀다. 화면이 보낸 id 목록을 DB로 거른다.
+  - 참여자 id(UUID) 꼴이 아닌 값은 400 없이 버린다. 화면은 문서에서 읽은 값을 그대로 보낸다. 틀린 값 하나로 그 장소의 알림이 모두 막히면 안 된다.
+  - 부른 사람(`mentions`)이 나를 불렀어요를 켰으면 그것만 보낸다. 껐으면 `followers`에도 있을 때 새 댓글로 보낸다.
+- **보낸 사람 이름, 부른 사람 이름, 여행 제목은 DB에서 채운다.** 화면이 보낸 이름을 쓰지 않는다. 글의 `<@참여자 id>`는 `@이름`이 되고, 모르는 id는 `@알 수 없는 사람`이다.
+- **장소 이름과 댓글 글은 저장하지 않고 로그에 남기지 않는다.** 로그에는 푸시 서비스의 호스트와 상태 코드만 남긴다. 푸시 주소 전체도 남기지 않는다.
+- **푸시 주소는 정한 호스트만 받는다**(`endpoint-hosts`). 서버가 사람이 준 주소로 요청을 보내기 때문이다. 받을 때와 보내기 직전에 본다. 리다이렉트는 따라가지 않는다. 남의 페이지를 읽는 일이 아니라서 `LinkFetcher`가 아니라 `PushSender`의 JDK `HttpClient`로 부른다.
+- 부탁은 202로 바로 답한다. DB 읽기까지 요청 안에서 하고, 보내기는 가상 스레드(`web-push-*`)에서 기기마다 따로 한다. 실패해도 다시 보내지 않는다.
+- 푸시 서비스가 404나 410을 주면 그 주소의 줄을 모든 여행에서 지운다. 다른 상태나 예외는 경고 로그만 남긴다.
+- 머리글은 `TTL`, `Content-Encoding: aes128gcm`, `Urgency: normal`, `Authorization: vapid t={JWT}, k={공개 키}`다. 새 댓글에만 `Topic`(여행 id와 핀 id의 SHA-256 앞 32자)을 붙인다.
+- 알림 내용은 3000바이트 안이다. 넘으면 글을 더 짧게 자른다. 암호화는 레코드 하나만 쓴다.
+- 구독은 여행마다 기기마다 한 줄이다. 같은 여행에서 같은 기기를 다른 참여자가 켜면 그 사람의 줄로 바뀐다. 한 참여자는 기기 10대까지이고 넘으면 가장 오래 다시 적지 않은 줄을 지운다.
+- 둘 다 끄는 요청은 푸시가 꺼져 있어도, 기기 키가 없어도 줄을 지운다. 켜는 요청은 푸시가 꺼져 있으면 503 `PUSH_UNAVAILABLE`이다.
+- 부탁은 호출 제한 `PUSH`(`push`)로 센다.
+
+설정은 `application.yml`의 `tripcanvas.push`다.
+
+| 설정 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `public-key`, `private-key` | `${VAPID_PUBLIC_KEY:}`, `${VAPID_PRIVATE_KEY:}` | VAPID 키. 위 '환경 변수'에 있다 |
+| `subject` | `${VAPID_SUBJECT:${PUBLIC_ORIGIN:}}` | 서명의 `sub`. 비면 넣지 않는다. 애플은 이 값이 없으면 받지 않는다 |
+| `endpoint-hosts` | FCM, 모질라, `*.push.apple.com`, `*.notify.windows.com` | 받는 푸시 주소의 호스트. `*.`은 그 아래 호스트다 |
+| `require-https` | `true` | 푸시 주소가 https여야 한다. 테스트만 끈다 |
+| `timeout` | `5s` | 푸시 서비스에 연결하고 답을 받는 시간 |
+| `ttl` | `1d` | `TTL` 머리글. 기기가 하루 안에 받지 못하면 버린다 |
+| `max-devices-per-participant` | `10` | 한 참여자가 켤 수 있는 기기 수 |
+
 ## 여행 기록 (`recap`)
 
 [결정 0082](../docs/decisions/0082-trip-recap-saved-summary-link.md)를 옮긴다.
@@ -276,13 +376,17 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 오류는 `ApiException(ErrorCode, 설명)`으로 던진다. `error/ApiExceptionHandler`가 ProblemDetail(`application/problem+json`)에 `code`를 붙여 돌려준다.
 - 보안 필터의 401·403도 `auth/ProblemSupport`가 같은 처리기로 넘긴다.
 - `code`는 `docs/architecture.md` 'API'의 오류 표에 있는 것만 쓴다. 새 코드가 필요하면 문서부터 고친다.
-- `WORLD_SEARCH_UNAVAILABLE`(502)은 해외 장소 검색(Photon)이 꺼져 있거나 실패했을 때다.
+- `CONSENT_REQUIRED`(403)는 지금 판의 약관에 동의하지 않은 사람의 세션 API다. `CONSENT_OUTDATED`(409)는 동의할 때 보낸 판이 지금 판과 다를 때다.
+- `WORLD_SEARCH_UNAVAILABLE`(502)은 해외 장소 검색(Photon, 한국어는 Nominatim)이 꺼져 있거나 실패했을 때다.
+- `WORLD_SEARCH_BUSY`(503)는 한국어 검색의 차례가 `max-wait`보다 밀렸을 때다. Nominatim을 부르지 않았다.
+- `PUSH_UNAVAILABLE`(503)은 VAPID 키가 없어 웹 푸시가 꺼진 서버에서 이 기기 알림을 켤 때다.
+- `EXCHANGE_RATE_UNAVAILABLE`(502)은 가계부 환율(Frankfurter)이 꺼져 있거나 실패했을 때다.
 - `KAKAO_UNAVAILABLE`(502)은 카카오 로컬 API나 길찾기가 실패했을 때다. 카카오의 4xx·5xx, 3초 시간 초과, 연결 실패, 한도 초과, 약속과 다른 응답을 모두 이것으로 바꾼다. 우리 입력 오류는 카카오를 부르기 전에 400 `VALIDATION`으로 막는다.
 
 ## 코드 구조
 
-- 기능별 패키지로 나눈다: `auth`, `account`, `error`, `limit`, `trip`, `participant`, `invite`, `place`, `preview`, `photo`, `recap`.
-- `place`는 카카오 로컬 API와 길찾기, 해외 장소 검색(Photon)을 대신 부른다. `PlaceController`와 `TravelTimeController`가 입력을 확인하고, `KakaoLocalClient`가 카카오를 불러 응답 모양(`PlaceDtos`)으로 옮긴다. 카카오 응답의 모양은 `KakaoLocalClient` 밖으로 내보내지 않는다.
+- 기능별 패키지로 나눈다: `auth`, `account`, `error`, `limit`, `trip`, `participant`, `invite`, `place`, `exchange`, `preview`, `photo`, `recap`, `push`.
+- `place`는 카카오 로컬 API와 길찾기, 해외 장소 검색(Photon, Nominatim)을 대신 부른다. `PlaceController`와 `TravelTimeController`가 입력을 확인하고, `KakaoLocalClient`가 카카오를 불러 응답 모양(`PlaceDtos`)으로 옮긴다. 카카오 응답의 모양은 `KakaoLocalClient` 밖으로 내보내지 않는다.
 - 요청·응답 모양은 패키지마다 `…Dtos`의 record로 둔다. 이름과 모양은 `docs/architecture.md`의 'API'를 그대로 따른다.
 - 엔티티는 기본 생성자를 `protected`로 두고, 바꿀 수 있는 필드에만 setter를 둔다.
 
@@ -290,11 +394,12 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 
 - 통합 테스트 클래스에는 `@ApiIntegrationTest`만 붙인다. 실제 PostgreSQL(Testcontainers, `postgres:18-alpine`)과 실제 서버 포트로 돈다. 모든 클래스가 컨텍스트와 컨테이너 하나를 나눠 쓴다.
 - 데이터를 지우지 않는다. 테스트마다 `TestSupport.newKakaoId()`로 다른 사람을 만들어 섞이지 않게 한다.
-- 로그인은 `TestSupport.kakaoLogin(...)`(spring-security-test의 `oauth2Login()`)으로 한다.
+- 로그인은 `TestSupport.kakaoLogin(...)`(spring-security-test의 `oauth2Login()`)으로 한다. 요청 전에 지금 판의 약관 동의 줄을 넣는다(결정 0093). 동의하지 않은 사람은 `TestSupport.newcomerLogin(...)`으로 로그인한다.
 - 세션 쿠키가 실제로 어떻게 오가는지 볼 때는 실제 서버 포트로 로그인을 끝까지 돌린다(`auth/BrowserSessionTest`). 카카오 토큰 발급과 사용자 정보는 `FakeKakaoConfiguration`이 흉내 낸다. `code`에 카카오 회원번호를 넣는다.
 - CSRF는 `TestSupport.xsrf()`로 붙인다. spring-security-test의 `csrf()`는 쓰지 않는다. 공유 컨텍스트의 CSRF 저장소를 바꿔 놓아서 뒤 테스트가 실제 쿠키를 받지 못한다.
 - 토큰 내용은 `TestSupport.verifiedClaims(...)`로 서버와 따로 서명을 확인하고 읽는다.
-- 카카오 로컬 API와 연결 끊기는 `FakeKakaoLocalServer`(JDK HTTP 서버)가 흉내 낸다. `FakeKakaoConfiguration`이 띄우고 `tripcanvas.kakao.local.base-url`과 `tripcanvas.kakao.unlink.base-url`을 그 주소로 바꾼다. Photon(`tripcanvas.photon.base-url`)도 같은 서버가 흉내 낸다. 경로는 `/api`와 `/reverse`다. 경로마다 `reply(...)`로 응답을 정하고, `requests()`로 받은 요청(헤더, 디코딩한 파라미터와 form 본문)을 본다. 모든 클래스가 나눠 쓰므로 쓰는 테스트는 앞뒤로 `reset()`을 부른다.
+- 카카오 로컬 API와 연결 끊기는 `FakeKakaoLocalServer`(JDK HTTP 서버)가 흉내 낸다. `FakeKakaoConfiguration`이 띄우고 `tripcanvas.kakao.local.base-url`과 `tripcanvas.kakao.unlink.base-url`을 그 주소로 바꾼다. Photon(`tripcanvas.photon.base-url`), Nominatim(`tripcanvas.nominatim.base-url`), Frankfurter(`tripcanvas.exchange-rate.base-url`)도 같은 서버가 흉내 낸다. 경로는 `/api`, `/reverse`, `/search`, `/v2/rate/{통화}/KRW`다. 경로마다 `reply(...)`로 응답을 정하고, `requests()`로 받은 요청(헤더, 디코딩한 파라미터와 form 본문)을 본다. 모든 클래스가 나눠 쓰므로 쓰는 테스트는 앞뒤로 `reset()`을 부른다.
+- 한국어 검색의 캐시는 컨텍스트가 나눠 쓴다. 쓰는 테스트는 앞뒤로 `NominatimClient.forgetCached()`를 부른다. 테스트는 서버 전체 간격을 10ms로 줄인다(`ApiIntegrationTest`). 1초 간격과 503은 `NominatimClientTest`가 따로 만든 클라이언트로 본다.
 - 탈퇴하는 테스트는 가짜 서버의 연결 끊기 경로에 응답을 정해 둔다. 정하지 않으면 404라 `kakao_unlink`에 줄이 남는다.
 - 연결 끊기의 주기 작업도 테스트에서 돌지 않는다(`retry-interval=1d`). `account/AccountApiTest`가 `run()`을 직접 부른다. 어드민 키가 없을 때는 `KakaoUnlink`를 키 없이 따로 만들어 본다.
 - 참여자 토큰은 DB에 그 참여자가 있어야 받는다. 여행 내용과 상관없는 테스트는 `TestTrips`로 여행과 참여자 행을 넣고 토큰을 받는다(`token(권한)`, `newMember(권한)`, `join(여행 id, 권한)`).
@@ -306,6 +411,12 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 호출 제한은 테스트에서 장소 API를 사람마다 60번, 초대 API를 주소마다 500번으로 바꾼다(`ApiIntegrationTest`). 한 토큰으로 장소 API를 60번 넘게 부르는 테스트를 쓰지 않는다.
   - 주소로 막히는 것은 MockMvc의 `setRemoteAddr`로 다른 주소를 써서 시험한다. 다른 테스트가 쓰는 127.0.0.1을 다 쓰지 않는다.
   - Nginx 뒤의 주소는 `limit/ForwardedAddressTest`가 본다. 운영 설정이 달라 DB 없이 작은 컨텍스트를 따로 띄운다.
+- 웹 푸시의 푸시 서비스는 `FakePushServer`(127.0.0.1의 JDK HTTP 서버)가 흉내 낸다. `FakePushConfiguration`이 띄운다.
+  - 테스트마다 `newEndpoint()`로 새 푸시 주소를 받아 기기 하나처럼 쓴다. 그래서 `reset()`이 없다. 정하지 않은 주소는 201이고, `reply(주소, 상태)`로 바꾼다.
+  - `ApiIntegrationTest`가 VAPID 키(RFC 8291 부록 A의 보내는 쪽 키)를 넣고, 푸시 주소 규칙을 `127.0.0.1`, `localhost`의 http로 푼다.
+  - 기기는 `push/PushReceiver`다. 키 한 쌍과 인증 값을 만들고, 받은 본문을 서버 코드와 따로 짠 코드로 푼다.
+  - 보내기는 뒤에서 하므로 `await(주소, 개수)`로 5초까지 기다린다. "보내지 않는다"는 받아야 하는 기기에 닿은 것을 본 뒤 잠깐 더 기다려 본다.
+  - 암호화는 `WebPushEncryptionTest`가 RFC 8291 부록 A의 값으로 본다. 키가 없는 서버는 `PushDisabledTest`가 `PushService`를 따로 만들어 본다.
 - 링크 미리보기가 읽는 사이트는 `FakeSitesConfiguration`이 흉내 낸다. 실제 DNS와 인터넷을 쓰지 않는다.
   - 공용 사이트는 127.0.0.2의 `FakeSiteServer`이고 `*.site.test` 이름으로 부른다. 테스트의 `AddressGuard`는 운영 규칙에서 이 주소 하나만 통과시킨다.
   - 내부망 서버는 127.0.0.1의 `FakeSiteServer`다. 차단 테스트는 여기에 요청이 하나도 오지 않았는지 본다.

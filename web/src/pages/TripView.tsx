@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { isApiError, NETWORK_ERROR_STATUS } from "../api/client";
 import { errorMessage } from "../api/errorMessages";
 import {
@@ -100,6 +100,19 @@ export function TripView({
   loadMap?: MapLoader;
 }) {
   const navigate = useNavigate();
+  // 알림을 누르면 `?pin=`으로 그 장소를 연다(결정 0092). 연 뒤에는 주소에서 지운다.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openPinId = searchParams.get("pin");
+  const clearOpenPin = useCallback(() => {
+    setSearchParams(
+      (params) => {
+        const next = new URLSearchParams(params);
+        next.delete("pin");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
   // 이 시각(밀리초)까지 토큰이 거절되면 여행에서 나간 것으로 본다(결정 0085).
   // 서버가 나가기 응답보다 연결 닫기를 먼저 보내거나 응답을 잃어도, 입장 화면이 아니라 첫 화면으로 가고 이 기기의 여행을 지운다.
   // 나가기를 부르는 동안은 끝이 없고, 응답을 잃으면 그 뒤 잠깐만 기다린다. 나중에 토큰이 만료돼 거절되는 것과 섞지 않는다.
@@ -502,6 +515,8 @@ export function TripView({
         offline={data.saved}
         onUnknownParticipant={refreshParticipants}
         leave={leave}
+        openPinId={openPinId}
+        onOpenPinDone={clearOpenPin}
         {...(data.saved ? {} : { onSaveTrip: saveTripInfo })}
         {...(loadMap ? { loadMap } : {})}
         {...(undo ? { undo } : {})}

@@ -20,7 +20,8 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
  *
  * <p><b>로컬 API와 연결 끊기:</b> 장소 검색, 주소 찾기, 탈퇴한 사람의 연결 끊기는 {@link FakeKakaoLocalServer}로
  * 실제 HTTP를 주고받는다. {@code tripcanvas.kakao.local.base-url}과 {@code tripcanvas.kakao.unlink.base-url}을
- * 그 서버 주소로 바꾼다. 해외 장소 검색({@code tripcanvas.photon.base-url})도 같은 서버다.
+ * 그 서버 주소로 바꾼다. 해외 장소 검색({@code tripcanvas.photon.base-url}), 한국어 해외 검색
+ * ({@code tripcanvas.nominatim.base-url}), 가계부 환율({@code tripcanvas.exchange-rate.base-url})도 같은 서버다.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class FakeKakaoConfiguration {
@@ -40,6 +41,8 @@ public class FakeKakaoConfiguration {
             registry.add("tripcanvas.kakao.local.base-url", server::baseUrl);
             registry.add("tripcanvas.kakao.unlink.base-url", server::baseUrl);
             registry.add("tripcanvas.photon.base-url", server::baseUrl);
+            registry.add("tripcanvas.exchange-rate.base-url", server::baseUrl);
+            registry.add("tripcanvas.nominatim.base-url", server::baseUrl);
         };
     }
 

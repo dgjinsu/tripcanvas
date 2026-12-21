@@ -40,8 +40,25 @@ export interface Participant {
   removed?: boolean;
 }
 
+/** 마지막에 동의한 약관과 처리방침의 판(시행일)과 시각(결정 0093) */
+export interface Consent {
+  termsVersion: string;
+  privacyVersion: string;
+  agreedAt: string;
+}
+
 export interface Me {
   nickname: string;
+  /** 마지막에 동의한 판. 동의한 적이 없으면 null이다. 이 값이 없던 서버라면 빠져 있다 */
+  consent?: Consent | null;
+  /** 지금 판에 동의하지 않았으면 true다. 그동안 카카오 계정 API는 403 `CONSENT_REQUIRED`다 */
+  consentRequired?: boolean;
+}
+
+/** 이용약관과 개인정보 처리방침 가운데 이 화면이 보여 준 판 */
+export interface ConsentVersions {
+  termsVersion: string;
+  privacyVersion: string;
 }
 
 export interface NewTrip {
@@ -102,6 +119,17 @@ export async function getMe(): Promise<Me | null> {
     }
     throw error;
   }
+}
+
+/**
+ * 지금 판의 약관과 처리방침에 동의한다(결정 0093). 서버의 판과 다르면 409 `CONSENT_OUTDATED`다.
+ * 답은 `getMe`와 같은 모양이다.
+ */
+export function agreeToTerms(versions: ConsentVersions): Promise<Me> {
+  return apiRequest<Me>("POST", "/api/me/consent", {
+    auth: session,
+    body: versions,
+  });
 }
 
 export function logout(): Promise<void> {
@@ -301,8 +329,9 @@ export function addressAt(token: string, latlng: LatLng): Promise<Address> {
   });
 }
 
-// --- 해외 장소 검색(결정 0087) ---
+// --- 해외 장소 검색(결정 0087, 0096) ---
 // API 서버가 OpenStreetMap 자료를 찾는 Photon을 대신 부른다. 쪽이 없고 한 번에 15개까지다.
+// 한글이 든 검색어는 Nominatim으로 찾는다. 이름이 한국어로 온다.
 
 /** 해외 장소 하나. 이름과 좌표를 핀에 저장해도 된다(ODbL) */
 export interface WorldPlace {
@@ -334,6 +363,27 @@ export function searchWorldPlaces(
   return apiRequest<WorldSearchResult>(
     "GET",
     `/api/places/world/search?${params}`,
+    { auth: participant(token) },
+  );
+}
+
+/**
+ * 해외 장소를 한국어로 찾는다(결정 0096). 검색어에 한글이 있어야 한다.
+ * API 서버가 Nominatim을 서버 전체에서 1초에 한 번까지만 부른다. 사람이 검색을 누를 때만 부른다.
+ */
+export function searchWorldPlacesInKorean(
+  token: string,
+  query: string,
+  near?: LatLng,
+): Promise<WorldSearchResult> {
+  const params = new URLSearchParams({ query });
+  if (near) {
+    params.set("lat", String(near.lat));
+    params.set("lng", String(near.lng));
+  }
+  return apiRequest<WorldSearchResult>(
+    "GET",
+    `/api/places/world/korean-search?${params}`,
     { auth: participant(token) },
   );
 }
@@ -395,6 +445,30 @@ export async function previewCandidates(
     { auth: participant(token), body: { text } },
   );
   return result.candidates;
+}
+
+// --- 가계부 환율(결정 0094) ---
+
+/** 그 통화 1단위가 몇 원인지. API 서버가 Frankfurter에서 받아 한 시간 둔다 */
+export interface ExchangeRate {
+  /** ISO 4217 */
+  currency: string;
+  /** 1단위(1엔, 1달러)가 몇 원인지 */
+  rate: number;
+  /** 기준 날짜(`2026-12-21`) */
+  date: string;
+}
+
+/** 오늘 기준 환율. 모르는 통화면 404, 출처가 꺼졌거나 실패하면 502다 */
+export function getExchangeRate(
+  token: string,
+  currency: string,
+): Promise<ExchangeRate> {
+  return apiRequest<ExchangeRate>(
+    "GET",
+    `/api/exchange-rates/${encodeURIComponent(currency)}`,
+    { auth: participant(token) },
+  );
 }
 
 // --- M4: 숙소 비교의 가까운 역(F-13, 결정 0023) ---
@@ -580,4 +654,71 @@ export function getPublicRecap(token: string): Promise<PublicRecap> {
 /** 링크로 여는 기록의 사진 주소. 기록에 고른 사진만 받을 수 있다 */
 export function recapPhotoUrl(token: string, photoId: string): string {
   return path("recaps", token, "photos", photoId);
+}
+
+// --- 웹 푸시(결정 0092) ---
+// 구독은 여행마다 기기마다 API 서버에 둔다. 댓글 알림은 화면이 댓글을 쓴 뒤 부탁하고, API 서버가 보낸다.
+
+/** 알림 종류마다 켜고 끈 것. 둘 다 끄면 이 기기에서 꺼진 것이다 */
+export interface PushPrefs {
+  /** 댓글에서 나를 불렀을 때 */
+  mentions: boolean;
+  /** 내가 넣은 장소와 내가 댓글을 쓴 장소에 새 댓글이 올 때 */
+  comments: boolean;
+}
+
+/** 브라우저의 구독. `PushSubscription.toJSON()`과 같은 모양이다 */
+export interface PushDevice {
+  endpoint: string;
+  /** 끌 때는 없어도 된다 */
+  keys: { p256dh: string; auth: string } | null;
+}
+
+/** 서버가 푸시에 쓰는 공개 키(VAPID). 서버에 키가 없으면 null이다. 로그인하지 않고 부른다 */
+export async function getPushKey(): Promise<string | null> {
+  const result = await apiRequest<{ publicKey: string | null }>(
+    "GET",
+    "/api/push/key",
+  );
+  return typeof result.publicKey === "string" && result.publicKey !== ""
+    ? result.publicKey
+    : null;
+}
+
+/** 이 기기의 구독을 그 여행에 적는다. 두 종류를 모두 끄면 지운다. 보기 권한도 부른다 */
+export function savePushSubscription(
+  tripId: string,
+  token: string,
+  device: PushDevice,
+  prefs: PushPrefs,
+): Promise<void> {
+  return apiRequest<void>("PUT", path("trips", tripId, "push-subscription"), {
+    auth: participant(token),
+    body: { ...device, ...prefs },
+  });
+}
+
+/** 댓글 알림 부탁. 받는 사람은 화면이 문서에서 계산하고, 서버가 그 여행에 지금 있는 사람만 남긴다 */
+export interface CommentNotice {
+  pinId: string;
+  commentId: string;
+  /** 사람이 쓴 이름이나 검색어. 카카오에서 찾은 이름은 보내지 않는다(결정 0007) */
+  place: string;
+  /** 문서에 쓴 글 그대로다. 부른 사람은 `<@참여자 id>`로 들어 있다. 서버가 이름으로 바꾼다 */
+  text: string;
+  mentions: string[];
+  followers: string[];
+}
+
+/** 댓글을 쓴 뒤 알림을 부탁한다. 편집 권한이어야 한다. 서버는 받자마자 답하고 뒤에서 보낸다 */
+export function notifyComment(
+  tripId: string,
+  token: string,
+  notice: CommentNotice,
+): Promise<void> {
+  return apiRequest<void>(
+    "POST",
+    path("trips", tripId, "comment-notifications"),
+    { auth: participant(token), body: notice },
+  );
 }

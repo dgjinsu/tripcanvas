@@ -447,6 +447,20 @@ describe("여행 화면", () => {
     ).toBe("/");
   });
 
+  it("약관에 동의하지 않았으면 첫 화면의 동의 화면으로 보낸다 (결정 0093)", async () => {
+    setup({
+      "GET /api/me": {
+        status: 200,
+        body: { nickname: "진수", consent: null, consentRequired: true },
+      },
+      "POST /api/trips/t-1/token": problem(403, "CONSENT_REQUIRED"),
+    });
+    expect(
+      await screen.findByRole("heading", { name: "반가워요, 처음 오셨네요" }),
+    ).toBeTruthy();
+    expect(screen.getByTestId("location").textContent).toBe("/");
+  });
+
   it("없는 여행이면 없는 페이지를 보여 준다 (W53)", async () => {
     setup({
       "GET /api/me": { status: 200, body: { nickname: "진수" } },
@@ -550,7 +564,7 @@ describe("여행 정보 다시 받기 (결정 0033)", () => {
     act(() => announceTripRevision(theirs, 1));
     // 문서를 맞출 때 이미 한 번 받았다. 다시 받기는 2초에 한 번으로 묶는다.
     await screen.findByPlaceholderText(
-      /영어나 현지 이름으로 찾기/,
+      /예: 에펠탑, Dotonbori/,
       {},
       { timeout: 4000 },
     );

@@ -93,7 +93,7 @@ it("나라를 고르면 보낼 값에 나라 코드가 들어가고 지역 예�
   await userEvent.selectOptions(country, "JP");
   expect(screen.getByLabelText("지역")).toHaveProperty(
     "placeholder",
-    "예: Osaka",
+    "예: 오사카",
   );
   await userEvent.type(screen.getByLabelText("지역"), "Osaka");
   await userEvent.click(screen.getByRole("button", { name: "만들기" }));

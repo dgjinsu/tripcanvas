@@ -45,6 +45,13 @@ class AccessMatrixTest {
     private static final String TRIP_BODY = """
             {"title": "바꾼 여행", "startDate": "2027-01-10", "endDate": "2027-01-12", "region": "부산"}""";
 
+    /** 이 기기 알림 켜기(결정 0092). 기기 키는 RFC 8291 부록 A의 받는 쪽 키다. */
+    private static final String PUSH_SUBSCRIPTION_BODY = """
+            {"endpoint": "http://127.0.0.1:9/push/access-matrix",
+             "keys": {"p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+                      "auth": "BTBZMqHH6r4Tts7J_aSIgg"},
+             "mentions": true, "comments": true}""";
+
     @Autowired
     MockMvcTester mvc;
 
@@ -62,7 +69,7 @@ class AccessMatrixTest {
     private record Api(HttpMethod method, String path) {
 
         boolean isOpen() {
-            return path.startsWith("/api/invites/") || path.startsWith("/api/recaps/");
+            return path.startsWith("/api/invites/") || path.startsWith("/api/recaps/") || path.equals("/api/push/key");
         }
 
         boolean isParticipantApi() {
@@ -76,6 +83,11 @@ class AccessMatrixTest {
             MockHttpServletRequest request = new MockHttpServletRequest(method.name(),
                     path.replaceAll("\\{[^}]+}", "x"));
             return SecurityConfig.LEAVE_REQUEST.matches(request);
+        }
+
+        /** 보기 권한도 부르는 쓰기. 나가기와 이 기기 알림 켜고 끄기(결정 0092)다 */
+        boolean viewerMayWrite() {
+            return isLeave() || path.equals("/api/trips/{id}/push-subscription");
         }
 
         boolean isTripApi() {
@@ -113,14 +125,14 @@ class AccessMatrixTest {
     @DisplayName("목록에 세 종류의 API가 모두 있다. 목록을 못 읽어 통과하는 일을 막는다")
     void listsEveryKind() {
         assertThat(apis).hasSizeGreaterThanOrEqualTo(20);
-        assertThat(apis).filteredOn(Api::isOpen).hasSize(4);
+        assertThat(apis).filteredOn(Api::isOpen).hasSize(5);
         assertThat(apis).filteredOn(Api::isParticipantApi).hasSizeGreaterThanOrEqualTo(9)
                 .noneMatch(Api::isOpen);
         assertThat(apis).allMatch(api -> api.path().startsWith("/api/"));
     }
 
     @Test
-    @DisplayName("로그인하지 않으면 초대 API와 여행 기록 보기 말고는 모두 401이다")
+    @DisplayName("로그인하지 않으면 초대 API, 여행 기록 보기, 웹 푸시 공개 키 말고는 모두 401이다")
     void anonymous() {
         UUID trip = trips.newTrip();
 
@@ -168,12 +180,12 @@ class AccessMatrixTest {
     }
 
     @Test
-    @DisplayName("보기 토큰으로는 쓰는 여행 API가 모두 403이다. 여행에서 나가기는 뺀다")
+    @DisplayName("보기 토큰으로는 쓰는 여행 API가 모두 403이다. 여행에서 나가기와 이 기기 알림 켜고 끄기는 뺀다")
     void viewerCannotWrite() {
         Member viewer = trips.newMember(InviteRole.VIEW);
 
         check(apis.stream().filter(Api::isParticipantApi).filter(Api::isTripApi).filter(Api::isWrite)
-                        .filter(api -> !api.isLeave()).toList(),
+                        .filter(api -> !api.viewerMayWrite()).toList(),
                 viewer.tripId(), 403, bearer(viewer));
         assertThat(jdbc.queryForObject("select title from trip where id = ?", String.class, viewer.tripId()))
                 .isEqualTo("테스트 여행");
@@ -195,6 +207,31 @@ class AccessMatrixTest {
         jdbc.update("delete from trip where id = ?", trip);
         check(ownerApis, trip, 404, request -> request
                 .with(TestSupport.kakaoLogin(owner, "진수")).with(TestSupport.xsrf()));
+    }
+
+    @Test
+    @DisplayName("약관에 동의하지 않은 카카오 계정은 세션 API가 모두 403 CONSENT_REQUIRED다. 내 정보, 동의, 내 여행 목록, 탈퇴만 뺀다")
+    void sessionBeforeConsent() {
+        long owner = TestSupport.newKakaoId();
+        UUID trip = TestSupport.readUuid(mvc.post().uri("/api/trips")
+                .with(TestSupport.kakaoLogin(owner, "진수")).with(TestSupport.xsrf())
+                .contentType(MediaType.APPLICATION_JSON).content(TRIP_BODY).exchange(), "$.trip.id");
+        // 예전 판에 동의한 사람이다. 처음 로그인한 사람도 같다(account/ConsentApiTest).
+        jdbc.update("update terms_consent set privacy_version = '2000-01-01' where kakao_account_id = ?", owner);
+        List<String> allowed = List.of("GET /api/me", "POST /api/me/consent", "DELETE /api/me", "GET /api/trips");
+        List<Api> blocked = apis.stream().filter(api -> !api.isParticipantApi() && !api.isOpen())
+                .filter(api -> !allowed.contains(api.toString())).toList();
+
+        assertThat(blocked).isNotEmpty();
+        SoftAssertions softly = new SoftAssertions();
+        for (Api api : blocked) {
+            MvcTestResult result = request(api, trip)
+                    .with(TestSupport.newcomerLogin(owner, "진수")).with(TestSupport.xsrf()).exchange();
+            softly.assertThat(result.getResponse().getStatus()).as(api.toString()).isEqualTo(403);
+            softly.assertThat(TestSupport.body(result)).as(api.toString()).contains("CONSENT_REQUIRED");
+        }
+        softly.assertAll();
+        assertThat(jdbc.queryForObject("select count(*) from trip where id = ?", Long.class, trip)).isOne();
     }
 
     @Test
@@ -252,6 +289,10 @@ class AccessMatrixTest {
             case "/api/trips", "/api/trips/{id}" -> TRIP_BODY;
             case "/api/trips/{id}/candidates/preview" -> "{\"text\": \"국제시장\"}";
             case "/api/trips/{id}/recap" -> "{\"days\": [{\"number\": 1, \"stops\": [{\"name\": \"해운대\"}]}]}";
+            case "/api/trips/{id}/push-subscription" -> PUSH_SUBSCRIPTION_BODY;
+            case "/api/trips/{id}/comment-notifications" -> """
+                    {"pinId": "pin-1", "commentId": "comment-1", "place": "광안리 해변", "text": "여기 어때요?",
+                     "mentions": [], "followers": []}""";
             default -> "{\"role\": \"EDIT\"}";
         };
         return request.contentType(MediaType.APPLICATION_JSON).content(body);

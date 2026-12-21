@@ -1,5 +1,6 @@
 package com.tripcanvas.api.trip;
 
+import com.tripcanvas.api.account.AllowedBeforeConsent;
 import com.tripcanvas.api.auth.KakaoAccount;
 import com.tripcanvas.api.auth.ParticipantToken;
 import com.tripcanvas.api.error.ApiException;
@@ -52,7 +53,9 @@ class TripController {
         return ResponseEntity.created(URI.create("/api/trips/" + created.trip().id())).body(created);
     }
 
+    /** 약관에 동의하기 전에도 부른다. 동의하지 않은 사람이 탈퇴하기 전에 지워질 여행을 본다(결정 0093). */
     @GetMapping
+    @AllowedBeforeConsent
     List<MyTrip> listMine(@AuthenticationPrincipal OAuth2User user) {
         return service.listMine(KakaoAccount.from(user));
     }

@@ -31,7 +31,12 @@ export function TermsPage({ info = SITE_INFO }: { info?: SiteInfo }) {
         <p>트립캔버스를 쓸 때 서로 지킬 약속을 적었어요.</p>
         <p>트립캔버스는 개인이 포트폴리오로 만들어 운영하는 서비스예요.</p>
         {info.operator !== null && <p>운영자: {info.operator}</p>}
-        <p>서비스를 쓰면 이 약관에 동의한 것으로 봐요.</p>
+        <p>
+          여행을 만드는 사람은 카카오로 처음 로그인할 때 이 약관에 동의해요.
+        </p>
+        <p>
+          초대받은 사람은 초대 링크로 들어오면 이 약관에 동의한 것으로 봐요.
+        </p>
       </LegalArticle>
 
       <LegalArticle section={S.free}>
@@ -102,7 +107,14 @@ export function TermsPage({ info = SITE_INFO }: { info?: SiteInfo }) {
 
       <LegalArticle section={S.update}>
         <p>약관을 바꾸면 위의 시행일을 고치고 이 페이지에 올려요.</p>
-        <p>바뀐 뒤에도 서비스를 쓰면 바뀐 약관에 동의한 것으로 봐요.</p>
+        <p>
+          여행을 만든 사람에게는 다음에 첫 화면을 열 때 바뀐 약관에 다시 동의를
+          받아요. 동의하지 않으면 로그아웃해요.
+        </p>
+        <p>
+          초대받은 사람은 바뀐 뒤에도 서비스를 쓰면 바뀐 약관에 동의한 것으로
+          봐요.
+        </p>
         {info.email !== null && (
           <p>
             궁금한 점은 메일(<a href={`mailto:${info.email}`}>{info.email}</a>

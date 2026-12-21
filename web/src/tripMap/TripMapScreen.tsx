@@ -16,6 +16,7 @@ import {
   type PinComment,
 } from "../collab/comments";
 import { addCandidates } from "../collab/candidates";
+import { commentPushRequest } from "../collab/commentPush";
 import {
   confirmLodging,
   lodgingStates,
@@ -96,9 +97,10 @@ import { useMapPresence, useOnlineIds } from "../presence/usePresence";
 import { createPlaceResolver } from "../places/placeResolver";
 import { createTripArea } from "../places/tripArea";
 import { createWorldArea } from "../places/worldArea";
-import { NO_KAKAO_SEARCH } from "../places/worldPlaceSearch";
+import { hasHangul, NO_KAKAO_SEARCH } from "../places/worldPlaceSearch";
 import { placePinInput } from "../places/placePin";
 import { DOMESTIC, overseasView, tripCountry } from "../trip/countries";
+import { countryCurrency } from "../trip/currencies";
 import { tripTimeZone } from "../trip/timeZones";
 import {
   createPlaceSearchBox,
@@ -201,6 +203,8 @@ import { deletedLabel } from "./deletedViews";
 import { NewsBell } from "./NewsBell";
 import { readNews } from "./newsEvents";
 import { NewsPanel } from "./NewsPanel";
+import { PushSettings } from "./PushSettings";
+import { realPushBrowser, resyncPush } from "../push/pushDevice";
 import { useNews } from "./useNews";
 import { StartGuide } from "./StartGuide";
 import { TripHeader } from "./TripHeader";
@@ -254,6 +258,7 @@ import { tidyLine } from "./tidyViews";
 import { TodayPanel, TodaySwitch } from "./TodayPanel";
 import { createVisitedStore } from "./todayVisited";
 import { createTravelTimeStore } from "./travelTimeStore";
+import { createRateBook } from "./rateBook";
 import { createApiServices, type TripServices } from "./tripServices";
 import { OverseasContext } from "./overseasContext";
 import { todayDayNumber, type SheetMode } from "./todayViews";
@@ -349,6 +354,8 @@ export function TripMapScreen({
   loadMap: givenLoadMap,
   undo: givenUndo,
   now = Date.now,
+  openPinId = null,
+  onOpenPinDone,
 }: {
   trip: Trip;
   participants: Participant[];
@@ -387,6 +394,12 @@ export function TripMapScreen({
   undo?: TripUndo;
   /** 오늘이 며칠째인지 보는 시계. 테스트가 바꿔 끼운다. 렌더마다 같은 함수여야 한다 */
   now?: () => number;
+  /**
+   * 열어 달라는 장소(주소의 `?pin=`, 결정 0092). 알림을 누르면 온다.
+   * 서버와 문서를 맞춘 뒤 그 장소가 있으면 카드를 열고 `onOpenPinDone`을 부른다. 지운 장소면 열지 않는다
+   */
+  openPinId?: string | null;
+  onOpenPinDone?: () => void;
 }) {
   const { doc, awareness } = connection;
   const canEdit = !readOnly;
@@ -408,6 +421,27 @@ export function TripMapScreen({
     () => givenServices ?? createApiServices(trip.id, token, country),
   );
   const { search } = services;
+  // 가계부의 오늘 기준 환율은 이 화면의 메모리에 한 시간 둔다(결정 0094).
+  const [rates] = useState(() => createRateBook(services.exchangeRate));
+  // 이 기기에서 켜 둔 댓글 알림을 서버에 다시 적는다(결정 0092). 브라우저가 구독을 바꿨어도 따라간다.
+  useEffect(() => {
+    const push = services.push;
+    if (push === null || offline) {
+      return;
+    }
+    let storage;
+    try {
+      storage = services.openStorage();
+    } catch {
+      return;
+    }
+    void resyncPush({
+      tripId: trip.id,
+      api: push,
+      browser: realPushBrowser(),
+      storage,
+    });
+  }, [services, trip.id, offline]);
   // 여행 지역에서 가까운 장소를 먼저 찾는다(결정 0040). 지역의 좌표는 이 객체의 메모리에만 있다.
   const [area] = useState(() =>
     overseas
@@ -421,7 +455,10 @@ export function TripMapScreen({
       ? createPlaceResolver(NO_KAKAO_SEARCH)
       : createPlaceResolver(search, { centers: area }),
   );
-  const [searchBox] = useState(() => createPlaceSearchBox(area));
+  // 해외 여행의 한국어 검색은 검색을 누를 때만 찾는다. 공급자가 자동 완성을 막는다(결정 0096).
+  const [searchBox] = useState(() =>
+    createPlaceSearchBox(area, overseas ? { manual: hasHangul } : {}),
+  );
   const [lookupStore] = useState(() => createPlaceLookupStore(resolver));
   const [pinsStore] = useState(() => createPinsStore(doc));
   const [remoteStore] = useState(() => createRemotePinStore(awareness));
@@ -632,6 +669,23 @@ export function TripMapScreen({
   }, []);
   const noMap = offline && mapFailed;
   const [searchOpen, setSearchOpen] = useState(false);
+  // 알림을 눌러 온 장소(`?pin=`, 결정 0092). 서버와 한 번 맞춘 뒤 카드를 연다. 렌더 중에 한 번만 한다.
+  // 장소가 없으면 지금 서버와 맞춘 상태일 때만 지운 장소로 본다. 끊긴 동안이면 다시 맞출 때까지 기다린다.
+  // 지도 옮기기와 주소 지우기는 아래 이펙트가 한다.
+  const [linkedPin, setLinkedPin] = useState<string | null>(null);
+  if (!openPinId && linkedPin !== null) {
+    setLinkedPin(null);
+  }
+  if (openPinId && everSynced && linkedPin !== openPinId) {
+    const linkedExists = pins.some((p) => p.id === openPinId);
+    if (linkedExists || state.status === "synced") {
+      setLinkedPin(openPinId);
+    }
+    if (linkedExists) {
+      setSearchOpen(false);
+      setPanel({ type: "pin", id: openPinId });
+    }
+  }
   // 보드 보기(F-07). 데스크톱에만 있다. 지도는 그대로 두고 위를 덮는다(결정 0038).
   const [view, setView] = useState<"map" | "board">("map");
   const board = view === "board" && !mobile;
@@ -1632,6 +1686,34 @@ export function TripMapScreen({
     setPanel({ type: "pin", id: pinId, time: timeOpens.current });
   };
 
+  // 댓글 알림(결정 0092). 서버와 맞춘 상태에서 쓴 댓글만 API 서버에 부탁한다.
+  // 받는 사람은 문서에서 계산한다. 실패해도 다시 하지 않는다. 댓글은 이미 문서에 있다.
+  const askCommentPush = (pinId: string, commentId: string) => {
+    const push = services.push;
+    if (push === null || state.status !== "synced") {
+      return;
+    }
+    const request = commentPushRequest(doc, pinId, commentId, meId);
+    if (request !== null) {
+      push.notify(request).catch(() => undefined);
+    }
+  };
+
+  // 알림으로 연 카드의 핀이 보이게 지도를 옮기고 주소에서 `pin`을 지운다.
+  const revealLinkedPin = useEffectEvent((pinId: string) => {
+    const pin = pins.find((p) => p.id === pinId);
+    const position = pin ? drawablePositions([pin], places)[0] : undefined;
+    if (map && position) {
+      moveMap.toPin(pinId, position, undefined, coverOf(map, "card"));
+    }
+    onOpenPinDone?.();
+  });
+  useEffect(() => {
+    if (linkedPin !== null) {
+      revealLinkedPin(linkedPin);
+    }
+  }, [linkedPin]);
+
   // 지도의 핀을 누르면 카드만 연다. 휴대폰에서 그 핀이 카드에 가려질 자리면 지도도 옮긴다.
   // 남을 따라가는 중이면 지도를 옮기지 않는다. 핀을 누르는 것으로 따라가기가 멈추지 않는다(결정 0048).
   const openPin = (pinId: string) => {
@@ -1943,6 +2025,7 @@ export function TripMapScreen({
       onShowPin={showPin}
       onMore={() => searchBox.loadMore()}
       onRetry={() => searchBox.retry()}
+      onSubmit={() => searchBox.submit()}
     />
   );
 
@@ -2486,6 +2569,8 @@ export function TripMapScreen({
               participants={participants}
               meId={meId}
               canEdit={canEdit}
+              currency={countryCurrency(country)}
+              rates={rates}
               actions={ledgerActions}
               onClose={() => setPanel(null)}
             />
@@ -2521,6 +2606,15 @@ export function TripMapScreen({
                 setPanel({ type: "deleted" });
               }}
               onClose={() => setPanel(null)}
+              footer={
+                services.push !== null && !offline ? (
+                  <PushSettings
+                    tripId={trip.id}
+                    api={services.push}
+                    openStorage={services.openStorage}
+                  />
+                ) : null
+              }
             />
           </FocusPanel>
         )}
@@ -2685,11 +2779,17 @@ export function TripMapScreen({
                   }
                   draft={commentDrafts.get(selectedPin.id)}
                   onDraft={(text) => commentDrafts.set(selectedPin.id, text)}
-                  onAdd={(text) =>
-                    addComment(doc, selectedPin.id, text, {
+                  onAdd={(text) => {
+                    const commentId = crypto.randomUUID();
+                    const result = addComment(doc, selectedPin.id, text, {
                       participantId: meId,
-                    })
-                  }
+                      newId: () => commentId,
+                    });
+                    if (result === "added") {
+                      askCommentPush(selectedPin.id, commentId);
+                    }
+                    return result;
+                  }}
                   onDelete={(comment) =>
                     deleteComment(doc, comment.pinId, comment.id, undo.origin)
                   }

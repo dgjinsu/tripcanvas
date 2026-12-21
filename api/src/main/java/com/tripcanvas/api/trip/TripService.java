@@ -15,6 +15,7 @@ import com.tripcanvas.api.participant.ParticipantRepository;
 import com.tripcanvas.api.participant.ParticipantResponse;
 import com.tripcanvas.api.participant.RealtimeAccessNotifier;
 import com.tripcanvas.api.photo.PhotoCleanup;
+import com.tripcanvas.api.push.PushSubscriptions;
 import com.tripcanvas.api.trip.TripDtos.TripRequest;
 import com.tripcanvas.api.trip.TripDtos.CreateTripResponse;
 import com.tripcanvas.api.trip.TripDtos.InviteCodesResponse;
@@ -41,12 +42,13 @@ public class TripService {
     private final ParticipantTokens tokens;
     private final RealtimeAccessNotifier realtime;
     private final PhotoCleanup photoCleanup;
+    private final PushSubscriptions pushSubscriptions;
     private final JdbcClient jdbc;
     private final int maxPerOwner;
 
     TripService(TripRepository trips, TripSummaryRepository summaries, ParticipantRepository participants,
             InviteRepository invites, ParticipantTokens tokens, RealtimeAccessNotifier realtime,
-            PhotoCleanup photoCleanup, JdbcClient jdbc, TripProperties properties) {
+            PhotoCleanup photoCleanup, PushSubscriptions pushSubscriptions, JdbcClient jdbc, TripProperties properties) {
         this.trips = trips;
         this.summaries = summaries;
         this.participants = participants;
@@ -54,6 +56,7 @@ public class TripService {
         this.tokens = tokens;
         this.realtime = realtime;
         this.photoCleanup = photoCleanup;
+        this.pushSubscriptions = pushSubscriptions;
         this.jdbc = jdbc;
         this.maxPerOwner = properties.maxPerOwner();
     }
@@ -132,6 +135,7 @@ public class TripService {
     /**
      * 참여자를 내보낸다(결정 0036). 행은 지우지 않고 내보낸 시각만 적는다.
      * 그 사람의 토큰은 API 서버가 바로 거절하고, 실시간 서버는 알림을 받아 연결을 닫는다.
+     * 그 사람이 켠 기기 알림은 지운다(결정 0092).
      */
     @Transactional
     public void removeParticipant(KakaoAccount me, UUID tripId, UUID participantId) {
@@ -142,12 +146,13 @@ public class TripService {
             throw new ApiException(ErrorCode.FORBIDDEN, "만든 사람은 내보낼 수 없다.");
         }
         participant.remove(Instant.now());
+        pushSubscriptions.deleteAllOf(participantId);
         realtime.participantRemoved(tripId, participantId);
     }
 
     /**
      * 참여자가 스스로 여행에서 나간다(결정 0085). 만든 사람의 내보내기와 같은 상태가 된다.
-     * 만든 사람은 나갈 수 없다. 여행 지우기가 있다.
+     * 만든 사람은 나갈 수 없다. 여행 지우기가 있다. 그 사람이 켠 기기 알림은 지운다(결정 0092).
      * 이미 나간 토큰이면 아무것도 바꾸지 않고 같은 답을 준다. 알림도 다시 보내지 않는다.
      */
     @Transactional
@@ -164,11 +169,12 @@ public class TripService {
             return;
         }
         me.remove(Instant.now());
+        pushSubscriptions.deleteAllOf(me.getId());
         realtime.participantRemoved(tripId, me.getId());
     }
 
     /**
-     * 여행을 지운다(결정 0036). 참여자, 초대, 여행 요약, Yjs 저장본이 DB cascade로 함께 지워진다.
+     * 여행을 지운다(결정 0036). 참여자, 초대, 여행 요약, Yjs 저장본, 웹 푸시 구독이 DB cascade로 함께 지워진다.
      * 실시간 서버는 알림을 받아 이 여행의 연결을 모두 닫는다.
      * 사진 파일은 지울 일만 적어 두고 나중에 지운다(결정 0042). 저장소가 꺼져 있어도 여행은 지워진다.
      */

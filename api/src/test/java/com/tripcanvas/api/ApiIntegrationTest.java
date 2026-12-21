@@ -19,6 +19,8 @@ import org.springframework.context.annotation.Import;
  * <p>사진 저장소는 {@link TestcontainersConfiguration}의 RustFS 컨테이너다.
  *
  * <p>카카오 서버는 {@link FakeKakaoConfiguration}이, 링크 미리보기가 읽는 사이트와 DNS는 {@link FakeSitesConfiguration}이 흉내 낸다.
+ *
+ * <p>웹 푸시의 푸시 서비스는 {@link FakePushConfiguration}이 흉내 낸다. VAPID 키는 RFC 8291 부록 A의 보내는 쪽 키다.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
@@ -29,6 +31,12 @@ import org.springframework.context.annotation.Import;
                 "KAKAO_CLIENT_SECRET=test-kakao-client-secret",
                 "KAKAO_ADMIN_KEY=" + ApiIntegrationTest.KAKAO_ADMIN_KEY,
                 "JWT_SECRET=" + ApiIntegrationTest.JWT_SECRET,
+                "VAPID_PUBLIC_KEY=" + ApiIntegrationTest.VAPID_PUBLIC_KEY,
+                "VAPID_PRIVATE_KEY=" + ApiIntegrationTest.VAPID_PRIVATE_KEY,
+                "VAPID_SUBJECT=" + ApiIntegrationTest.VAPID_SUBJECT,
+                // 가짜 푸시 서비스(FakePushServer)는 같은 컴퓨터의 http 서버다.
+                "tripcanvas.push.endpoint-hosts=127.0.0.1,localhost",
+                "tripcanvas.push.require-https=false",
                 // 사진 상한을 작게 둬서 작은 파일로 상한과 용량을 시험한다(photo/PhotoApiTest).
                 "tripcanvas.photos.max-size=" + ApiIntegrationTest.PHOTO_MAX_SIZE,
                 "tripcanvas.photos.trip-quota=" + ApiIntegrationTest.PHOTO_TRIP_QUOTA,
@@ -44,14 +52,19 @@ import org.springframework.context.annotation.Import;
                 // 테스트는 모두 같은 주소(127.0.0.1)로 부른다. 주소 제한은 다른 테스트가 걸리지 않게 넉넉히 둔다.
                 "tripcanvas.rate-limit.routes.address.capacity=10000",
                 "tripcanvas.rate-limit.world-places.address.capacity=10000",
+                "tripcanvas.rate-limit.world-korean-search.address.capacity=10000",
+                // 한국어 검색(결정 0096)의 서버 전체 간격을 줄여 테스트가 기다리지 않게 한다. 1초 간격은 NominatimClientTest가 본다.
+                "tripcanvas.nominatim.min-interval=10ms",
                 "tripcanvas.rate-limit.preview.address.capacity=10000",
+                "tripcanvas.rate-limit.exchange-rates.address.capacity=10000",
                 "tripcanvas.rate-limit.invite.address.capacity=" + ApiIntegrationTest.INVITES_PER_ADDRESS,
+                "tripcanvas.rate-limit.push.address.capacity=10000",
         })
 @AutoConfigureMockMvc
 // 테스트는 지표 내보내기를 꺼 두는데, /actuator/prometheus를 확인하려고 켠다.
 @AutoConfigureMetrics
 @Import({TestcontainersConfiguration.class, FakeKakaoConfiguration.class, FakeSitesConfiguration.class,
-        TestTrips.class})
+        FakePushConfiguration.class, TestTrips.class})
 public @interface ApiIntegrationTest {
 
     String KAKAO_CLIENT_ID = "test-kakao-client-id";
@@ -61,6 +74,16 @@ public @interface ApiIntegrationTest {
 
     /** 32바이트를 넘는 테스트 키. */
     String JWT_SECRET = "test-jwt-secret-for-integration-tests-0123456789";
+
+    /** VAPID 공개 키. RFC 8291 부록 A의 보내는 쪽(as) 공개 키다. */
+    String VAPID_PUBLIC_KEY =
+            "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8";
+
+    /** VAPID 비밀 키. RFC 8291 부록 A의 보내는 쪽(as) 비밀 키다. */
+    String VAPID_PRIVATE_KEY = "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw";
+
+    /** VAPID 서명의 {@code sub}. */
+    String VAPID_SUBJECT = "https://tripcanvas.test";
 
     /** 사진 한 장의 상한. 운영은 5MB다. */
     String PHOTO_MAX_SIZE = "64KB";

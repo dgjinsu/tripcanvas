@@ -9,6 +9,7 @@ import {
   type TripSummary,
 } from "../api/endpoints";
 import { Avatar, Loading, Notice, TopBar } from "../components/ui";
+import { consentText } from "../legal/consent";
 import {
   forgetJoinedTrip,
   forgetOwnTripsOnLogout,
@@ -166,6 +167,10 @@ export function AccountPage() {
                   <dd>
                     카카오 <span className="chip ok">연결됨</span>
                   </dd>
+                </div>
+                <div>
+                  <dt>약관 동의</dt>
+                  <dd>{consentText(me.value.consent ?? null)}</dd>
                 </div>
                 <div>
                   <dt>내가 만든 여행</dt>

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { Avatar, CloseButton } from "../components/ui";
 import { useFocusHandoff } from "../components/useFocusHandoff";
 import { groupNews, partitionMentions } from "./newsEvents";
@@ -24,6 +24,7 @@ export function NewsPanel({
   onPacking,
   onDeleted,
   onClose,
+  footer = null,
 }: {
   news: News;
   names: NewsNames;
@@ -34,6 +35,8 @@ export function NewsPanel({
   /** 지운 장소(결정 0078)를 연다 */
   onDeleted: () => void;
   onClose: () => void;
+  /** 맨 아래에 둘 것. 여행 화면은 `이 기기 알림`(결정 0092)을 둔다 */
+  footer?: ReactNode;
 }) {
   const id = useId();
   const [box, handoff] = useFocusHandoff<HTMLElement>();
@@ -197,6 +200,7 @@ export function NewsPanel({
       <button type="button" className="btn" onClick={onDeleted}>
         지운 장소 보기
       </button>
+      {footer}
     </section>
   );
 }

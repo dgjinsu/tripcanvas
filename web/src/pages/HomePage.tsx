@@ -4,19 +4,31 @@ import { isApiError, NETWORK_ERROR_STATUS } from "../api/client";
 import { errorMessage } from "../api/errorMessages";
 import { getMe, type Me } from "../api/endpoints";
 import { listUsableTokens } from "../auth/tokenStorage";
-import { ConsentNote, SiteFooter } from "../components/SiteFooter";
+import { LoginConsentNote, SiteFooter } from "../components/SiteFooter";
 import { KakaoLoginButton, Loading, Notice, TopBar } from "../components/ui";
 import { listOpenableSavedTrips } from "../offline/savedTrips";
 import { JoinedTrips } from "./JoinedTrips";
 import { LandingSteps } from "./LandingSteps";
 import type { WithdrawnState } from "./AccountPage";
+import { ConsentStep } from "./ConsentStep";
 import { MyTrips } from "./MyTrips";
 import { SavedTrips } from "./SavedTrips";
+import { WelcomeStep } from "./WelcomeStep";
+
+/**
+ * 로그인한 사람에게 보여 줄 것(결정 0093).
+ * `consent`는 약관 동의, `welcome`은 처음 동의한 바로 뒤의 환영, `trips`는 내 여행 목록이다.
+ * `newTrip`은 환영 화면의 `새 여행 만들기`로 온 내 여행 목록이다. 여행 만들기 칸이 열려 있다.
+ */
+type LoggedInStep = "consent" | "welcome" | "trips" | "newTrip";
+
+/** 동의하지 않고 로그아웃했다. 처음 온 사람인지에 따라 첫 화면의 안내가 다르다 */
+type Declined = "first" | "update" | null;
 
 type MeState =
   | { status: "loading" }
   | { status: "loggedOut" }
-  | { status: "loggedIn"; me: Me }
+  | { status: "loggedIn"; me: Me; step: LoggedInStep }
   /** `offline`이면 서버에 닿지 못했다. 이 기기에 저장된 여행을 보여 준다(결정 0077) */
   | { status: "error"; message: string; offline: boolean };
 
@@ -24,6 +36,7 @@ type MeState =
 export function HomePage() {
   const [state, setState] = useState<MeState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [declined, setDeclined] = useState<Declined>(null);
   const location = useLocation();
   const navigate = useNavigate();
   // 탈퇴하고 오면 한 번 알린다(결정 0089). 새로 고쳐도 다시 뜨지 않게 주소의 상태는 바로 비운다.
@@ -43,7 +56,13 @@ export function HomePage() {
       (me) => {
         if (active) {
           setState(
-            me === null ? { status: "loggedOut" } : { status: "loggedIn", me },
+            me === null
+              ? { status: "loggedOut" }
+              : {
+                  status: "loggedIn",
+                  me,
+                  step: me.consentRequired === true ? "consent" : "trips",
+                },
           );
         }
       },
@@ -63,9 +82,40 @@ export function HomePage() {
   }, [attempt]);
 
   if (state.status === "loggedIn") {
+    const { me, step } = state;
+    if (step === "consent") {
+      return (
+        <ConsentStep
+          me={me}
+          onAgreed={(agreed) =>
+            setState({
+              status: "loggedIn",
+              me: agreed,
+              // 환영 화면은 처음 동의한 바로 뒤에만 보여 준다. 바뀐 판에 다시 동의하면 보여 주지 않는다.
+              step: (me.consent ?? null) === null ? "welcome" : "trips",
+            })
+          }
+          onDeclined={() => {
+            setDeclined((me.consent ?? null) === null ? "first" : "update");
+            setState({ status: "loggedOut" });
+          }}
+        />
+      );
+    }
+    if (step === "welcome") {
+      return (
+        <WelcomeStep
+          me={me}
+          onNewTrip={() =>
+            setState({ status: "loggedIn", me, step: "newTrip" })
+          }
+        />
+      );
+    }
     return (
       <MyTrips
-        me={state.me}
+        me={me}
+        startWithForm={step === "newTrip"}
         onLoggedOut={() => setState({ status: "loggedOut" })}
       />
     );
@@ -80,6 +130,7 @@ export function HomePage() {
         ) : (
           <Landing
             withdrawn={withdrawn}
+            declined={declined}
             serverError={state.status === "error" ? state.message : null}
             offline={state.status === "error" && state.offline}
             onRetry={() => {
@@ -96,11 +147,13 @@ export function HomePage() {
 
 function Landing({
   withdrawn,
+  declined,
   serverError,
   offline,
   onRetry,
 }: {
   withdrawn: boolean;
+  declined: Declined;
   serverError: string | null;
   offline: boolean;
   onRetry: () => void;
@@ -139,6 +192,14 @@ function Landing({
       {withdrawn && (
         <Notice tone="ok">탈퇴했어요. 내가 만든 여행을 모두 지웠어요.</Notice>
       )}
+      {declined === "first" && (
+        <Notice>약관에 동의하지 않아 가입하지 않았어요. 로그아웃했어요.</Notice>
+      )}
+      {declined === "update" && (
+        <Notice>
+          바뀐 약관에 동의하지 않아 로그아웃했어요. 만든 여행은 그대로 있어요.
+        </Notice>
+      )}
       {loginFailed && (
         <Notice tone="danger">
           카카오 로그인에 실패했어요. 다시 시도해 주세요.
@@ -167,7 +228,7 @@ function Landing({
             <p className="faint">여행을 만드는 사람만 로그인해요.</p>
           </div>
           <KakaoLoginButton />
-          <ConsentNote action="카카오로 시작하면" />
+          <LoginConsentNote />
         </section>
       )}
       {joined === "none" && (
@@ -189,7 +250,7 @@ function Landing({
                 초대 링크를 받았다면 로그인 없이 들어와요.
               </span>
             </p>
-            <ConsentNote action="카카오로 시작하면" />
+            <LoginConsentNote />
           </section>
           <LandingSteps />
         </>

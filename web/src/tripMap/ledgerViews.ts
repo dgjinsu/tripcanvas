@@ -1,4 +1,4 @@
-// 공동 가계부를 그릴 모양으로 바꾸는 계산과 입력칸 규칙(결정 0064). React를 가져오지 않는다.
+// 공동 가계부를 그릴 모양으로 바꾸는 계산과 입력칸 규칙(결정 0064, 0094). React를 가져오지 않는다.
 
 import {
   isExpenseAmount,
@@ -6,7 +6,21 @@ import {
   type Expense,
   type ExpenseFields,
 } from "../collab/expenses";
+import { isMoney, KRW, moneyWon, sameMoney, type Money } from "../collab/money";
 import { withSubject } from "../text/korean";
+import { rateUnit } from "../trip/currencies";
+import {
+  amountInputText,
+  currencyDigits,
+  formatMoney,
+  moneyText,
+  parseForeignAmount,
+  parseRate,
+  rateText,
+  shareTexts,
+  totalsByCurrency,
+  wonText,
+} from "../trip/moneyText";
 import { parseWon } from "../trip/price";
 import { balances, settle } from "../trip/settlement";
 
@@ -18,22 +32,26 @@ interface PersonLike {
 
 const UNKNOWN = "알 수 없는 사람";
 
-/** 쉼표를 넣은 금액. 보낼 돈이라 "1만 2,000원"처럼 줄이지 않는다 */
+/** 쉼표를 넣은 원 금액. 보낼 돈이라 "1만 2,000원"처럼 줄이지 않는다 */
 export function formatAmount(won: number): string {
-  return `${won.toLocaleString("ko-KR")}원`;
+  return wonText(won);
 }
 
 /**
- * 적는 중인 금액 글. 숫자와 쉼표뿐이면 쉼표를 다시 넣는다.
+ * 적는 중인 금액 글. 숫자와 쉼표(소수 자리가 있는 통화는 소수점 하나까지)뿐이면 쉼표를 다시 넣는다.
  * 다른 글자가 있으면 그대로 둔다. `-`나 `.`을 말없이 빼면 다른 금액이 된다.
  */
-export function typedAmount(text: string): string {
-  return /^[\d,]*$/.test(text)
-    ? text
-        .replace(/,/g, "")
-        .replace(/^0+(?=\d)/, "")
-        .replace(/\B(?=(\d{3})+$)/g, ",")
-    : text;
+export function typedAmount(text: string, decimals = 0): string {
+  const match =
+    decimals > 0 ? /^([\d,]*)(\.\d*)?$/.exec(text) : /^([\d,]*)$/.exec(text);
+  if (!match) {
+    return text;
+  }
+  const whole = match[1]!
+    .replace(/,/g, "")
+    .replace(/^0+(?=\d)/, "")
+    .replace(/\B(?=(\d{3})+$)/g, ",");
+  return whole + (match[2] ?? "");
 }
 
 /** 쉼표를 다시 넣은 뒤의 커서 자리. 커서 뒤에 남은 숫자 수를 지킨다 */
@@ -52,7 +70,12 @@ export function amountCaret(text: string, digitsAfter: number): number {
 /** 입력칸의 값. 처음 보낼 때까지는 틀려도 된다 */
 export interface ExpenseDraft {
   text: string;
+  /** 그 통화의 큰 단위로 적은 금액 글 */
   amount: string;
+  /** ISO 4217. 원은 "KRW"다 */
+  currency: string;
+  /** 환율 칸의 글. 적는 단위(`rateUnit`)마다 몇 원인지다. 원이면 쓰지 않는다 */
+  rate: string;
   payer: string;
   /** null이면 "모두"다. 넣을 때 지금 여행에 있는 사람으로 바꿔 쓴다 */
   sharers: readonly string[] | null;
@@ -61,18 +84,39 @@ export interface ExpenseDraft {
 }
 
 export type ExpenseErrors = Partial<
-  Record<"text" | "amount" | "sharers", string>
+  Record<"text" | "amount" | "rate" | "sharers", string>
 >;
 
-export function newExpenseDraft(meId: string): ExpenseDraft {
-  return { text: "", amount: "", payer: meId, sharers: null, day: "" };
+/** 새 줄. 통화는 해외 여행이면 그 나라 통화, 국내면 원이다. 환율은 폼이 불러와 채운다 */
+export function newExpenseDraft(
+  meId: string,
+  currency: string = KRW,
+): ExpenseDraft {
+  return {
+    text: "",
+    amount: "",
+    currency,
+    rate: "",
+    payer: meId,
+    sharers: null,
+    day: "",
+  };
 }
 
 /** 기간 밖 Day는 없는 것으로 보여 준다. 사람이 고르지 않으면 쓰지 않아서 기간을 늘리면 돌아온다 */
 export function expenseDraft(expense: Expense, dayCount: number): ExpenseDraft {
+  const { money } = expense;
   return {
     text: expense.text,
-    amount: typedAmount(String(expense.amount)),
+    amount:
+      money.currency === KRW
+        ? typedAmount(String(money.amount))
+        : amountInputText(money),
+    currency: money.currency,
+    rate:
+      money.currency === KRW
+        ? ""
+        : rateText(money.rate, rateUnit(money.currency)),
     payer: expense.payer,
     sharers: expense.sharers,
     day:
@@ -82,33 +126,119 @@ export function expenseDraft(expense: Expense, dayCount: number): ExpenseDraft {
   };
 }
 
-/** 입력칸을 쓸 값으로 바꾼다. `everyone`은 지금 여행에 있는 사람이다 */
+/** 고치기를 연 때의 줄 */
+export interface OpenedExpense {
+  /** 폼에 넣을 초안 */
+  draft: ExpenseDraft;
+  /**
+   * 사람이 바꾼 칸을 가릴 기준값. 초안 글을 다시 읽지 않고 줄에서 바로 만든다.
+   * 소수 자리 표는 브라우저마다 달라서 읽기가 실패하면 모든 칸을 쓰게 된다. 기간 밖 Day만 null이다.
+   */
+  fields: ExpenseFields;
+}
+
+export function openExpense(expense: Expense, dayCount: number): OpenedExpense {
+  const draft = expenseDraft(expense, dayCount);
+  return {
+    draft,
+    fields: {
+      text: expense.text,
+      money: expense.money,
+      payer: expense.payer,
+      sharers: expense.sharers,
+      day: draft.day === "" ? null : expense.day,
+    },
+  };
+}
+
+/**
+ * 금액 칸과 환율 칸을 돈으로 바꾼다. 고치는 중이면 연 때와 같은 통화에서 글이 그대로인 금액과 환율은
+ * 다시 읽지 않고 그 줄의 값을 쓴다. 소수 자리 검사는 사람이 새로 친 금액에만 한다.
+ */
+export function draftMoney(
+  draft: Pick<ExpenseDraft, "amount" | "currency" | "rate">,
+  opened: OpenedExpense | null = null,
+):
+  | { ok: true; money: Money }
+  | { ok: false; errors: Pick<ExpenseErrors, "amount" | "rate"> } {
+  const kept =
+    opened !== null && draft.currency === opened.draft.currency
+      ? {
+          amount:
+            draft.amount === opened.draft.amount
+              ? opened.fields.money.amount
+              : null,
+          rate:
+            draft.rate === opened.draft.rate ? opened.fields.money.rate : null,
+        }
+      : { amount: null, rate: null };
+  if (draft.currency === KRW) {
+    const amount = kept.amount ?? parseWon(draft.amount);
+    if (amount === null) {
+      return { ok: false, errors: { amount: "금액을 적어요." } };
+    }
+    // EXPENSE_AMOUNT_MAX가 1억이다.
+    return isExpenseAmount(amount)
+      ? { ok: true, money: { currency: KRW, amount, rate: 1 } }
+      : { ok: false, errors: { amount: "1원부터 1억 원까지 숫자로 적어요." } };
+  }
+  const errors: Pick<ExpenseErrors, "amount" | "rate"> = {};
+  const amount =
+    kept.amount ?? parseForeignAmount(draft.amount, draft.currency);
+  if (amount === null) {
+    errors.amount = "금액을 적어요.";
+  } else if (amount === "format") {
+    errors.amount = "금액을 숫자로 적어요.";
+  } else if (amount === "decimals") {
+    const digits = currencyDigits(draft.currency);
+    errors.amount =
+      digits === 0
+        ? "소수점 없이 적어요."
+        : `소수점 아래 ${digits}자리까지 적어요.`;
+  }
+  const rate = kept.rate ?? parseRate(draft.rate, rateUnit(draft.currency));
+  if (rate === null) {
+    errors.rate = "환율을 적어요.";
+  } else if (rate === undefined) {
+    errors.rate = "환율을 숫자로 적어요.";
+  }
+  if (typeof amount !== "number" || typeof rate !== "number") {
+    return { ok: false, errors };
+  }
+  const money = { currency: draft.currency, amount, rate };
+  return isMoney(money)
+    ? { ok: true, money }
+    : {
+        ok: false,
+        errors: { amount: "원화로 1원부터 1억 원까지 적을 수 있어요." },
+      };
+}
+
+/** 입력칸을 쓸 값으로 바꾼다. `everyone`은 지금 여행에 있는 사람이다. 고칠 때는 연 줄을 넘긴다 */
 export function checkExpenseDraft(
   draft: ExpenseDraft,
   everyone: readonly string[],
+  opened: OpenedExpense | null = null,
 ): { ok: true; fields: ExpenseFields } | { ok: false; errors: ExpenseErrors } {
   const errors: ExpenseErrors = {};
   const text = draft.text.trim();
   if (text === "") {
     errors.text = "무엇에 썼는지 적어요.";
   }
-  const amount = parseWon(draft.amount);
-  if (amount === null) {
-    errors.amount = "금액을 적어요.";
-  } else if (!isExpenseAmount(amount)) {
-    // EXPENSE_AMOUNT_MAX가 1억이다.
-    errors.amount = "1원부터 1억 원까지 숫자로 적어요.";
+  const money = draftMoney(draft, opened);
+  if (!money.ok) {
+    Object.assign(errors, money.errors);
   }
   const sharers = draft.sharers ?? everyone;
   if (sharers.length === 0) {
     errors.sharers = "나눌 사람을 한 명 이상 골라요.";
   }
-  return isExpenseAmount(amount) && Object.keys(errors).length === 0
+  return money.ok && Object.keys(errors).length === 0
     ? {
         ok: true,
         fields: {
           text,
-          amount,
+          money: money.money,
           payer: draft.payer,
           sharers,
           day: draft.day === "" ? null : Number(draft.day),
@@ -119,6 +249,7 @@ export function checkExpenseDraft(
 
 /**
  * 고치기를 연 뒤 사람이 바꾼 칸만 남긴다. 그대로 둔 칸은 쓰지 않아서 그사이 남이 고친 값이 남는다.
+ * 통화, 금액, 환율은 한 칸이다. `from`은 `openExpense`의 `fields`다.
  */
 export function changedFields(
   from: ExpenseFields,
@@ -126,23 +257,66 @@ export function changedFields(
 ): Partial<ExpenseFields> {
   return {
     ...(to.text !== from.text ? { text: to.text } : {}),
-    ...(to.amount !== from.amount ? { amount: to.amount } : {}),
+    ...(sameMoney(to.money, from.money) ? {} : { money: to.money }),
     ...(to.payer !== from.payer ? { payer: to.payer } : {}),
     ...(samePeople(to.sharers, from.sharers) ? {} : { sharers: to.sharers }),
     ...(to.day !== from.day ? { day: to.day } : {}),
   };
 }
 
-/** 나눌 사람 아래의 한 줄. 금액을 읽을 수 없으면 null이다 */
-export function shareHint(amount: string, people: number): string | null {
-  const won = parseWon(amount);
-  if (!isExpenseAmount(won) || people < 2) {
+/** 원이 아닌 통화일 때 금액 아래의 한 줄. 금액과 환율을 읽을 수 없으면 null이다 */
+export function wonHint(
+  draft: Pick<ExpenseDraft, "amount" | "currency" | "rate">,
+  opened: OpenedExpense | null = null,
+): string | null {
+  if (draft.currency === KRW) {
     return null;
   }
-  const each = Math.floor(won / people);
-  return won % people === 0
-    ? `한 사람에 ${formatAmount(each)}이에요.`
-    : `한 사람에 ${formatAmount(each)}이나 ${formatAmount(each + 1)}이에요.`;
+  const money = draftMoney(draft, opened);
+  return money.ok ? `원화로 ${wonText(moneyWon(money.money))}이에요.` : null;
+}
+
+/** 이 여행에서 마지막에 적은 같은 통화의 환율(1단위). 환율을 불러오지 못할 때 쓴다 */
+export function lastRate(
+  expenses: readonly Expense[],
+  currency: string,
+): number | null {
+  return (
+    expenses.findLast((expense) => expense.money.currency === currency)?.money
+      .rate ?? null
+  );
+}
+
+/** 나눌 사람 아래의 한 줄. 그 통화로 나눈 몫이다. 금액을 읽을 수 없으면 null이다 */
+export function shareHint(
+  amount: string,
+  people: number,
+  currency: string = KRW,
+): string | null {
+  if (people < 2) {
+    return null;
+  }
+  let shares: string[];
+  if (currency === KRW) {
+    const won = parseWon(amount);
+    if (!isExpenseAmount(won)) {
+      return null;
+    }
+    const each = Math.floor(won / people);
+    shares =
+      won % people === 0
+        ? [formatAmount(each)]
+        : [formatAmount(each), formatAmount(each + 1)];
+  } else {
+    const value = parseForeignAmount(amount, currency);
+    if (typeof value !== "number" || !(value > 0)) {
+      return null;
+    }
+    shares = shareTexts({ currency, amount: value }, people);
+  }
+  return shares.length === 1
+    ? `한 사람에 ${shares[0]}이에요.`
+    : `한 사람에 ${shares[0]}이나 ${shares[1]}이에요.`;
 }
 
 export interface PersonOption {
@@ -189,8 +363,10 @@ function namer(participants: readonly PersonLike[]): (id: string) => string {
 
 export interface LedgerRow {
   expense: Expense;
-  /** `12,000원` */
+  /** `12,000원`, `JP¥4,800` */
   amount: string;
+  /** 원이 아닌 통화면 원화로 바꾼 값(`39,910원`). 원이면 null이다 */
+  won: string | null;
   /** `Day 1 · 민지가 냈어요 · 4명 모두 나눠요` */
   note: string;
 }
@@ -206,7 +382,10 @@ export interface LedgerTransfer {
 export interface Ledger {
   /** 늦게 적은 것부터 */
   rows: LedgerRow[];
+  /** 원화로 바꾼 값의 합 */
   total: string;
+  /** 원이 아닌 줄이 있으면 통화마다 원래 금액의 합(`JP¥48,000 · 35,000원`). 없으면 null이다 */
+  currencies: string | null;
   myShare: string;
   transfers: LedgerTransfer[];
   /** 단톡방에 붙일 정산 글. 보는 사람에 따라 달라지지 않는다 */
@@ -221,10 +400,22 @@ export function buildLedger(
 ): Ledger {
   const name = namer(participants);
   const active = activePeople(participants);
-  const people = balances(expenses);
-  const total = formatAmount(
-    expenses.reduce((sum, expense) => sum + expense.amount, 0),
+  // 정산은 원화로만 한다. 줄마다 원화로 바꾼 값을 원 단위로 나눈다(결정 0094).
+  const people = balances(
+    expenses.map(({ won, payer, sharers }) => ({
+      amount: won,
+      payer,
+      sharers,
+    })),
   );
+  const total = formatAmount(
+    expenses.reduce((sum, expense) => sum + expense.won, 0),
+  );
+  const currencies = expenses.some((e) => e.money.currency !== KRW)
+    ? totalsByCurrency(expenses.map((e) => e.money))
+        .map((t) => moneyText(t.currency, t.amount))
+        .join(" · ")
+    : null;
   const transfers = settle(people).map(({ from, to, amount }) => ({
     from: name(from),
     to: name(to),
@@ -235,16 +426,18 @@ export function buildLedger(
     rows: expenses
       .map((expense) => ({
         expense,
-        amount: formatAmount(expense.amount),
+        amount: formatMoney(expense.money),
+        won: expense.money.currency === KRW ? null : formatAmount(expense.won),
         note: expenseNote(expense, active, name, meId, trip.dayCount),
       }))
       .reverse(),
     total,
+    currencies,
     myShare: formatAmount(people.get(meId)?.share ?? 0),
     transfers,
     text: [
       `${trip.title} 정산`,
-      `쓴 돈 ${total}`,
+      currencies === null ? `쓴 돈 ${total}` : `쓴 돈 ${total} (${currencies})`,
       ...(transfers.length === 0
         ? ["서로 보낼 돈이 없어요."]
         : transfers.map((t) => `${t.from} → ${t.to} ${t.amount}`)),

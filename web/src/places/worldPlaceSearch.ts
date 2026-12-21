@@ -1,5 +1,6 @@
 import {
   searchWorldPlaces,
+  searchWorldPlacesInKorean,
   worldAddressAt,
   type Place,
   type WorldPlace,
@@ -7,15 +8,23 @@ import {
 } from "../api/endpoints";
 import type { LatLng } from "../geo/latLng";
 import { DOMESTIC } from "../trip/countries";
+import { createLimiter } from "./placeResolver";
 import type { PlaceSearch } from "./placeSearch";
 
 // 해외 여행의 장소 검색(결정 0087). 화면은 국내와 같은 PlaceSearch로 부른다.
 // API 서버가 OpenStreetMap 자료를 찾는 Photon을 대신 부른다. 키는 없고, 공용 서버라 적게 부른다.
+// 한글이 든 검색어는 Nominatim으로 찾는다(결정 0096). 이름이 한국어로 온다.
+// Nominatim 공개 서버는 자동 완성을 막고 1초에 한 번까지다. 검색칸은 사람이 검색을 누를 때만 찾는다.
 // 결과의 이름과 위치는 ODbL 자료라 핀에 저장해도 된다. 출처는 검색 결과 아래와 지도에 적는다.
 
 /** 검색 결과 목록 아래에 적는 출처. OpenStreetMap 자료를 쓰면 꼭 적는다(ODbL) */
 export const WORLD_SEARCH_ATTRIBUTION =
-  "장소 검색: Photon · © OpenStreetMap 기여자";
+  "장소 검색: Photon · Nominatim · © OpenStreetMap 기여자";
+
+/** 한글(음절이나 자모)이 하나라도 있으면 참이다. 이런 검색어는 한국어 검색으로 찾는다(결정 0096) */
+export function hasHangul(text: string): boolean {
+  return /\p{Script=Hangul}/u.test(text);
+}
 
 /** 장소 하나의 OpenStreetMap 주소 */
 export function osmPlaceUrl(osm: string): string {
@@ -54,24 +63,33 @@ export function inCountryFirst(
 
 export interface WorldSearchApi {
   search: (query: string, near?: LatLng) => Promise<WorldSearchResult>;
+  /** 한글이 든 검색어를 찾는다(결정 0096). 없으면 한글 검색어도 `search`로 찾는다 */
+  searchKorean?: (query: string, near?: LatLng) => Promise<WorldSearchResult>;
   address: (latlng: LatLng) => Promise<{ address: string | null }>;
 }
 
 /**
  * 해외 여행의 검색 어댑터. 쪽이 없어서 1쪽 결과가 늘 마지막 쪽이다.
  * 2쪽부터는 부르지 않고 빈 결과를 준다.
+ * 한글이 든 검색어는 한국어 검색으로 보내고 한 번에 하나씩 부른다.
+ * 서버가 1초에 한 번씩만 부르므로, 붙여넣기처럼 여럿을 한꺼번에 보내면 서버에서 밀려 실패한다.
  */
 export function createWorldPlaceSearch(
   api: WorldSearchApi,
   country: string | (() => string),
 ): PlaceSearch {
   const countryNow = typeof country === "string" ? () => country : country;
+  const oneAtATime = createLimiter(1);
+  const { searchKorean } = api;
   return {
     async searchPlaces(query, page, center) {
       if (page > 1) {
         return { places: [], isEnd: true };
       }
-      const result = await api.search(query, center);
+      const result =
+        searchKorean && hasHangul(query)
+          ? await oneAtATime(() => searchKorean(query, center))
+          : await api.search(query, center);
       return {
         places: inCountryFirst(
           result.places.map(worldPlaceToPlace),
@@ -91,6 +109,8 @@ export function createWorldPlaceSearch(
 export function apiWorldSearch(getToken: () => string): WorldSearchApi {
   return {
     search: (query, near) => searchWorldPlaces(getToken(), query, near),
+    searchKorean: (query, near) =>
+      searchWorldPlacesInKorean(getToken(), query, near),
     address: (latlng) => worldAddressAt(getToken(), latlng),
   };
 }

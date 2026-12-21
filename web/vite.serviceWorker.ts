@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "vite";
 
 // 빌드할 때만 서비스 워커(dist/sw.js)를 만든다(결정 0077).
-// sw/sw.js의 세 자리에 이번 빌드의 껍데기 파일 목록과 지문, 공유받은 사진의 조각 고르기(결정 0083)를 넣는다.
+// sw/sw.js의 네 자리에 이번 빌드의 껍데기 파일 목록과 지문, 공유받은 사진의 조각 고르기(결정 0083),
+// 푸시 알림 고르기(결정 0092)를 넣는다.
 // 개발 서버에는 /sw.js가 없다. 화면도 개발 중에는 등록하지 않는다(src/offline/serviceWorker.ts).
 
 const TEMPLATE = fileURLToPath(new URL("./sw/sw.js", import.meta.url));
@@ -14,6 +15,11 @@ const SHARE_KEEP = fileURLToPath(
   new URL("./src/share/shareKeep.ts", import.meta.url),
 );
 const SHARE_KEEP_NAME = "tripcanvasShareKeep";
+/** 받은 푸시로 띄울 알림을 정하는 모듈. 화면도 같은 주소 짓기를 쓴다 */
+const PUSH_NOTICE = fileURLToPath(
+  new URL("./src/push/pushNotice.ts", import.meta.url),
+);
+const PUSH_NOTICE_NAME = "tripcanvasPushNotice";
 
 /** 미리 받아 두지 않는 파일. 소스맵은 화면이 쓰지 않는다 */
 function skipped(file: string): boolean {
@@ -30,10 +36,10 @@ function publicFiles(dir: string, base = dir): string[] {
 }
 
 /**
- * shareKeep.ts를 한 덩어리 스크립트로 묶는다. 서비스 워커는 모듈을 가져오지 않는 옛 방식이라 import를 남기지 않는다.
+ * 모듈 하나를 한 덩어리 스크립트로 묶는다. 서비스 워커는 모듈을 가져오지 않는 옛 방식이라 import를 남기지 않는다.
  * 돌려주는 글은 내보낸 함수들을 값으로 내는 식이다
  */
-async function bundleShareKeep(): Promise<string> {
+async function bundleModule(entry: string, name: string): Promise<string> {
   const result = await build({
     configFile: false,
     envFile: false,
@@ -46,10 +52,10 @@ async function bundleShareKeep(): Promise<string> {
       minify: true,
       sourcemap: false,
       lib: {
-        entry: SHARE_KEEP,
+        entry,
         formats: ["iife"],
-        name: SHARE_KEEP_NAME,
-        fileName: () => "share-keep.js",
+        name,
+        fileName: () => `${name}.js`,
       },
     },
   });
@@ -60,11 +66,11 @@ async function bundleShareKeep(): Promise<string> {
     }
     for (const item of output.output) {
       if (item.type === "chunk" && item.isEntry) {
-        return `(() => {\n${item.code}\nreturn ${SHARE_KEEP_NAME};\n})()`;
+        return `(() => {\n${item.code}\nreturn ${name};\n})()`;
       }
     }
   }
-  throw new Error("서비스 워커에 넣을 shareKeep.ts를 묶지 못했다");
+  throw new Error(`서비스 워커에 넣을 ${entry}를 묶지 못했다`);
 }
 
 export function serviceWorker(): Plugin {
@@ -100,8 +106,14 @@ export function serviceWorker(): Plugin {
       }
       // 서비스 워커 코드만 바뀌어도 새 껍데기로 받게 원본과 묶은 코드도 지문에 넣는다.
       const template = readFileSync(TEMPLATE, "utf8");
-      const shareKeep = await bundleShareKeep();
-      hash.update(template).update("\0").update(shareKeep);
+      const shareKeep = await bundleModule(SHARE_KEEP, SHARE_KEEP_NAME);
+      const pushNotice = await bundleModule(PUSH_NOTICE, PUSH_NOTICE_NAME);
+      hash
+        .update(template)
+        .update("\0")
+        .update(shareKeep)
+        .update("\0")
+        .update(pushNotice);
       const urls = shell.map((file) => `/${file}`);
       const source = template
         .replace(
@@ -109,7 +121,8 @@ export function serviceWorker(): Plugin {
           JSON.stringify(hash.digest("hex").slice(0, 16)),
         )
         .replace('"__SHELL_FILES__"', JSON.stringify(urls))
-        .replace('"__SHARE_KEEP__"', () => shareKeep);
+        .replace('"__SHARE_KEEP__"', () => shareKeep)
+        .replace('"__PUSH_NOTICE__"', () => pushNotice);
       this.emitFile({ type: "asset", fileName: "sw.js", source });
     },
   };
