@@ -94,6 +94,11 @@ services:
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?.env에 S3_ACCESS_KEY_ID를 넣는다}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?.env에 S3_SECRET_ACCESS_KEY를 넣는다}
       PHOTO_TOTAL_QUOTA: ${PHOTO_TOTAL_QUOTA:-10GB}
+      # 댓글 알림(결정 0092). 둘 다 비면 푸시만 꺼진다. 주체가 비면 PUBLIC_ORIGIN을 쓴다.
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       # Nginx 뒤에서 https와 브라우저가 연 주소를 알아본다. 카카오 로그인 리다이렉트 주소가 이 값으로 만들어진다.
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"

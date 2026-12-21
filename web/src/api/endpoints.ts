@@ -596,3 +596,70 @@ export function getPublicRecap(token: string): Promise<PublicRecap> {
 export function recapPhotoUrl(token: string, photoId: string): string {
   return path("recaps", token, "photos", photoId);
 }
+
+// --- 웹 푸시(결정 0092) ---
+// 구독은 여행마다 기기마다 API 서버에 둔다. 댓글 알림은 화면이 댓글을 쓴 뒤 부탁하고, API 서버가 보낸다.
+
+/** 알림 종류마다 켜고 끈 것. 둘 다 끄면 이 기기에서 꺼진 것이다 */
+export interface PushPrefs {
+  /** 댓글에서 나를 불렀을 때 */
+  mentions: boolean;
+  /** 내가 넣은 장소와 내가 댓글을 쓴 장소에 새 댓글이 올 때 */
+  comments: boolean;
+}
+
+/** 브라우저의 구독. `PushSubscription.toJSON()`과 같은 모양이다 */
+export interface PushDevice {
+  endpoint: string;
+  /** 끌 때는 없어도 된다 */
+  keys: { p256dh: string; auth: string } | null;
+}
+
+/** 서버가 푸시에 쓰는 공개 키(VAPID). 서버에 키가 없으면 null이다. 로그인하지 않고 부른다 */
+export async function getPushKey(): Promise<string | null> {
+  const result = await apiRequest<{ publicKey: string | null }>(
+    "GET",
+    "/api/push/key",
+  );
+  return typeof result.publicKey === "string" && result.publicKey !== ""
+    ? result.publicKey
+    : null;
+}
+
+/** 이 기기의 구독을 그 여행에 적는다. 두 종류를 모두 끄면 지운다. 보기 권한도 부른다 */
+export function savePushSubscription(
+  tripId: string,
+  token: string,
+  device: PushDevice,
+  prefs: PushPrefs,
+): Promise<void> {
+  return apiRequest<void>("PUT", path("trips", tripId, "push-subscription"), {
+    auth: participant(token),
+    body: { ...device, ...prefs },
+  });
+}
+
+/** 댓글 알림 부탁. 받는 사람은 화면이 문서에서 계산하고, 서버가 그 여행에 지금 있는 사람만 남긴다 */
+export interface CommentNotice {
+  pinId: string;
+  commentId: string;
+  /** 사람이 쓴 이름이나 검색어. 카카오에서 찾은 이름은 보내지 않는다(결정 0007) */
+  place: string;
+  /** 문서에 쓴 글 그대로다. 부른 사람은 `<@참여자 id>`로 들어 있다. 서버가 이름으로 바꾼다 */
+  text: string;
+  mentions: string[];
+  followers: string[];
+}
+
+/** 댓글을 쓴 뒤 알림을 부탁한다. 편집 권한이어야 한다. 서버는 받자마자 답하고 뒤에서 보낸다 */
+export function notifyComment(
+  tripId: string,
+  token: string,
+  notice: CommentNotice,
+): Promise<void> {
+  return apiRequest<void>(
+    "POST",
+    path("trips", tripId, "comment-notifications"),
+    { auth: participant(token), body: notice },
+  );
+}

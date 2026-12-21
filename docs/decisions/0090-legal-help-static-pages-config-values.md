@@ -63,11 +63,16 @@
 | 백업 14일 | `BACKUP_KEEP_DAYS`의 기본값 |
 | 지운 여행의 사진 파일은 한 시간쯤 뒤에 지운다 | `tripcanvas.photos.cleanup-delay`([결정 0042](0042-trip-photo-cleanup-and-backup.md)) |
 | 입장 정보 30일 | `ParticipantTokens.LIFETIME` |
-| 이 기기에 두는 것 | localStorage `tripcanvas.token.*`, `invite.*`, `saved.*`, `copy.*`, `commentsSeen.*`, `newsSeen.*`, `visited.*`, `shortcuts`. IndexedDB `tripcanvas.trip:*`와 핀 페이지. Cache Storage `tripcanvas-shell-*`, `tripcanvas-fonts`, `tripcanvas-share`. 쿠키 `JSESSIONID`, `XSRF-TOKEN` |
+| 이 기기에 두는 것 | localStorage `tripcanvas.token.*`, `invite.*`, `saved.*`, `copy.*`, `commentsSeen.*`, `newsSeen.*`, `visited.*`, `push.*`, `shortcuts`. IndexedDB `tripcanvas.trip:*`와 핀 페이지. Cache Storage `tripcanvas-shell-*`, `tripcanvas-fonts`, `tripcanvas-share`. 쿠키 `JSESSIONID`, `XSRF-TOKEN` |
 | 로그아웃과 나가기 때 지우는 것 | `forgetTripOnDevice`, `TripView`의 `forgetJoinedTrip` |
 | 초대 링크로 들어오기 전에 보이는 것 | `GET /api/invites/{code}`. 여행 모양(`TripResponse`)에 나라가 든다 |
 | 여행 기록에 들어가는 것 | `trip_recap.summary`([결정 0082](0082-trip-recap-saved-summary-link.md)) |
-| 맡기는 바깥 서비스 | 카카오(로그인, 로컬 API, 길찾기, 지도 SDK), OpenFreeMap, Photon, Nominatim, 호스팅 업체, Google Fonts |
+| 맡기는 바깥 서비스 | 카카오(로그인, 로컬 API, 길찾기, 지도 SDK), OpenFreeMap, Photon, Nominatim, 호스팅 업체, Google Fonts, 푸시 서비스 |
+| 알림을 켠 사람의 푸시 주소와 암호 키, 켠 종류 | `push_subscription`(`V13__push_subscription.sql`, [결정 0092](0092-comment-push-asked-by-web-sent-by-api.md)) |
+| 알림 구독을 지우는 때 | 끄기(`PUT /api/trips/{id}/push-subscription`의 두 `false`), 내보내기·나가기(`TripService`), 여행 지우기·탈퇴(`on delete cascade`), 푸시 서비스의 404·410 |
+| 알림 글과 장소 이름은 저장하지 않는다 | `POST /api/trips/{id}/comment-notifications`는 받아서 암호화해 보내기만 한다. 로그에는 푸시 서비스의 호스트와 응답 코드만 남긴다 |
+| 푸시 서비스는 Google, Apple, Mozilla, Microsoft다 | `tripcanvas.push.endpoint-hosts`. 그 밖의 주소는 구독으로 받지 않는다 |
+| 로그아웃하면 이 기기에서 켠 내 여행의 알림을 끈다 | `forgetOwnTripsOnLogout`의 `turnOffPushOnLogout` |
 | 카카오 지도와 검색은 국내 여행에서만 쓴다 | 해외 여행은 `loadWorldMap`, `createWorldPlaceSearch`, `NO_KAKAO_SEARCH`이고 `nearestStation`·`travelTime`이 `null`이다(`tripServices.ts`, 결정 0088) |
 | 해외 지도는 브라우저가 OpenFreeMap에서 바로 받는다. 공개한 여행 기록도 같다 | `map/worldMapView.ts`의 `WORLD_MAP_STYLE`, `map/worldRecapMap.ts`, `infra/nginx/nginx-start.sh`의 `connect-src tiles.openfreemap.org` |
 | 해외 검색은 API 서버가 Photon에 검색어와 위치만 보낸다. 누가 찾는지는 보내지 않는다 | `PhotonClient`. 보내는 값은 검색어, 여행 지역의 중심 좌표(`worldArea.ts`), 주소를 찾을 좌표다. `User-Agent`는 서비스 이름뿐이다. 검색어와 응답을 저장하거나 로그에 남기지 않는다. 주소는 `PHOTON_URL`, 기본값은 komoot의 공개 서버 `https://photon.komoot.io`다 |

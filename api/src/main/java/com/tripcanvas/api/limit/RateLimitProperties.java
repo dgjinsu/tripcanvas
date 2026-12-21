@@ -14,16 +14,17 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param invite 초대 확인과 입장
  * @param recap 여행 기록 보기
  * @param recapPhoto 여행 기록의 사진
+ * @param push 댓글 알림 부탁(결정 0092)
  */
 @ConfigurationProperties("tripcanvas.rate-limit")
 record RateLimitProperties(Rules places, Rules worldPlaces, Rules worldKoreanSearch, Rules routes, Rules preview,
-        Rules photoUpload, Rules invite, Rules recap, Rules recapPhoto) {
+        Rules photoUpload, Rules invite, Rules recap, Rules recapPhoto, Rules push) {
 
     RateLimitProperties {
         if (places == null || worldPlaces == null || worldKoreanSearch == null || routes == null || preview == null
-                || photoUpload == null || invite == null || recap == null || recapPhoto == null) {
+                || photoUpload == null || invite == null || recap == null || recapPhoto == null || push == null) {
             throw new IllegalArgumentException("tripcanvas.rate-limit: places, world-places, world-korean-search, routes,"
-                    + " preview, photo-upload, invite, recap, recap-photo를 모두 정한다.");
+                    + " preview, photo-upload, invite, recap, recap-photo, push를 모두 정한다.");
         }
     }
 
@@ -38,6 +39,7 @@ record RateLimitProperties(Rules places, Rules worldPlaces, Rules worldKoreanSea
             case INVITE -> invite;
             case RECAP -> recap;
             case RECAP_PHOTO -> recapPhoto;
+            case PUSH -> push;
         };
     }
 
