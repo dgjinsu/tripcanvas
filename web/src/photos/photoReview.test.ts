@@ -77,6 +77,19 @@ describe("사진 확인 단계", () => {
     expect(review.getState().rows[0]?.count).toBe(50);
   });
 
+  it("공유로 덜어 받은 사진은 고른 수를 따로 받아 뺀 수를 센다", async () => {
+    const review = createPhotoReview({ read: fakeRead });
+    await review.pick(
+      Array.from({ length: 50 }, () => photo(SEA)),
+      "other",
+      57,
+    );
+    expect(review.getState()).toMatchObject({ picked: 57, dropped: 7 });
+    expect(photoNotes(review.getState())[0]).toBe(
+      "한 번에 50장까지 읽어요. 뒤의 7장은 읽지 않았어요.",
+    );
+  });
+
   it("읽기가 던지면 그 사진만 모르는 형식으로 센다", async () => {
     const review = createPhotoReview({
       read: (file) =>

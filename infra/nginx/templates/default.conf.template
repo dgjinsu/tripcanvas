@@ -162,8 +162,15 @@ server {
 
     # 공유받기 화면. 주소에 공유한 글이 있어 접근 로그에 남기지 않는다.
     # 다른 location으로 넘기지 않고 여기서 index.html을 준다. 넘기면 그쪽 설정으로 로그가 남는다.
+    # 공유는 POST로 온다(결정 0083). 서비스 워커가 받아 화면으로 돌리므로 여기까지 오지 않는다.
+    # 앱을 설치하고 한 번도 열지 않았거나 서비스 워커가 옛 버전이면 여기로 온다. 몸은 읽고 버리고 안내 화면으로 보낸다.
+    # 사진이 여러 장이라 위의 1MB에 걸리면 413이 먼저 나가서 크기를 보지 않는다.
     location = /share {
         access_log off;
+        client_max_body_size 0;
+        if ($request_method = POST) {
+            return 303 ${PUBLIC_ORIGIN}/share?failed=1;
+        }
         expires -1;
         try_files /index.html =404;
     }

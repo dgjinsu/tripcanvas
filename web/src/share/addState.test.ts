@@ -48,6 +48,7 @@ function state(
     delivered: false,
     hasUnsent: false,
     pinIds: new Set<string>(),
+    deleted: false,
     alreadyPinned: false,
     opensToEdit: true,
     ...rest,
@@ -150,5 +151,16 @@ describe("addState", () => {
       savedHere: false,
     });
     expect(state({}, lost)).toEqual({ kind: "ready" });
+    // 저장본을 다 읽지 않았거나 보낼 것이 있으면 옛 핀이 늦게 실릴 수 있다.
+    expect(state({ localLoaded: false }, lost)).toEqual({ kind: "sending" });
+    expect(state({}, { ...lost, hasUnsent: true })).toEqual({
+      kind: "sending",
+    });
+  });
+
+  it("넣은 핀을 남이 지웠으면 다시 넣게 하지 않는다", () => {
+    expect(
+      state({}, { result: created, pinIds: new Set<string>(), deleted: true }),
+    ).toEqual({ kind: "done" });
   });
 });
