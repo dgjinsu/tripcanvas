@@ -10,6 +10,7 @@ import {
   lastRate,
   ledgerPeople,
   newExpenseDraft,
+  openExpense,
   personOptions,
   shareHint,
   typedAmount,
@@ -358,6 +359,36 @@ describe("원이 아닌 통화 (결정 0094)", () => {
     expect(expenseDraft(expense("라멘", { money: yen(4_800) }), 3).rate).toBe(
       "831.45",
     );
+  });
+
+  it("고칠 때는 연 줄을 기준으로 삼는다. 브라우저가 아는 소수 자리보다 긴 금액도 그대로 둔다", () => {
+    // 엔은 어느 브라우저나 소수 0자리다. 문서는 통화와 상관없이 소수 3자리까지 받는다.
+    const opened = openExpense(
+      expense("기념품", { money: yen(4_800.5, 9), day: 5 }),
+      3,
+    );
+    expect(opened.draft).toMatchObject({ amount: "4,800.5", day: "" });
+    expect(opened.fields).toMatchObject({ money: yen(4_800.5, 9), day: null });
+    const edit = (patch: Partial<ExpenseDraft>) => {
+      const result = checkExpenseDraft(
+        { ...opened.draft, ...patch },
+        [],
+        opened,
+      );
+      return result.ok
+        ? changedFields(opened.fields, result.fields)
+        : result.errors;
+    };
+    expect(edit({ text: "열쇠고리" })).toEqual({ text: "열쇠고리" });
+    expect(edit({})).toEqual({});
+    // 4,800.5 × 9 = 43,204.5
+    expect(wonHint(opened.draft, opened)).toBe("원화로 43,205원이에요.");
+    // 사람이 새로 친 금액은 그 통화의 자리로 본다.
+    expect(edit({ amount: "4,800.7" })).toEqual({
+      amount: "소수점 없이 적어요.",
+    });
+    expect(edit({ amount: "4,801" })).toEqual({ money: yen(4_801, 9) });
+    expect(edit({ rate: "950" })).toEqual({ money: yen(4_800.5, 9.5) });
   });
 
   it("몫은 그 통화의 가장 작은 단위로 나눈다", () => {

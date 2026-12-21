@@ -33,9 +33,9 @@ import {
   buildLedger,
   changedFields,
   checkExpenseDraft,
-  expenseDraft,
   lastRate,
   newExpenseDraft,
+  openExpense,
   personOptions,
   shareHint,
   typedAmount,
@@ -43,6 +43,7 @@ import {
   type ExpenseDraft,
   type Ledger,
   type LedgerRow,
+  type OpenedExpense,
 } from "./ledgerViews";
 import type { RateBook } from "./rateBook";
 import "./ledger.css";
@@ -327,7 +328,7 @@ function Row({
 }) {
   const [box, handoff] = useFocusHandoff<HTMLLIElement>();
   // 고치기를 열 때의 값. 줄은 적은 순서라 남이 무엇을 바꿔도 자리와 초안을 지킨다.
-  const [from, setFrom] = useState<ExpenseDraft | null>(null);
+  const [opened, setOpened] = useState<OpenedExpense | null>(null);
   const content = (
     <>
       <span className="ledger-text">
@@ -340,12 +341,13 @@ function Row({
       </span>
     </>
   );
-  if (from !== null && canEdit) {
+  if (opened !== null && canEdit) {
     return (
       <li ref={box}>
         <ExpenseForm
-          label={`${from.text} 고치기`}
-          initial={from}
+          label={`${opened.draft.text} 고치기`}
+          initial={opened.draft}
+          opened={opened}
           participants={participants}
           meId={meId}
           days={days}
@@ -353,15 +355,14 @@ function Row({
           submitLabel="저장"
           closeLabel="취소"
           onSubmit={(fields) => {
-            const before = checkExpenseDraft(from, []);
-            onUpdate(before.ok ? changedFields(before.fields, fields) : fields);
+            onUpdate(changedFields(opened.fields, fields));
             handoff();
-            setFrom(null);
+            setOpened(null);
             return null;
           }}
           onClose={() => {
             handoff();
-            setFrom(null);
+            setOpened(null);
           }}
           onRemove={onRemove}
         />
@@ -376,7 +377,7 @@ function Row({
           className="ledger-row"
           data-focus-next
           data-ledger-row={row.expense.id}
-          onClick={() => setFrom(expenseDraft(row.expense, days.length))}
+          onClick={() => setOpened(openExpense(row.expense, days.length))}
         >
           {content} <span className="visually-hidden">고치기</span>
         </button>
@@ -391,6 +392,7 @@ function Row({
 function ExpenseForm({
   label,
   initial,
+  opened = null,
   participants,
   meId,
   days,
@@ -403,6 +405,8 @@ function ExpenseForm({
 }: {
   label: string;
   initial: ExpenseDraft;
+  /** 고칠 때 연 줄. 칸 글이 그대로인 금액은 다시 읽지 않고 이 줄의 돈을 쓴다 */
+  opened?: OpenedExpense | null;
   participants: readonly Participant[];
   meId: string;
   days: readonly TripDay[];
@@ -505,7 +509,7 @@ function ExpenseForm({
     }
   };
   const everyone = activePeople(participants);
-  const result = checkExpenseDraft(draft, everyone);
+  const result = checkExpenseDraft(draft, everyone, opened);
   // 처음 보낼 때까지는 오류를 숨긴다. 한 번 보낸 뒤로는 고칠 때마다 다시 본다.
   const errors = submitted && !result.ok ? result.errors : {};
   const set = (patch: Partial<ExpenseDraft>) =>
@@ -524,7 +528,7 @@ function ExpenseForm({
   const hint = shareHint(draft.amount, sharers.length, draft.currency);
   const foreign = draft.currency !== KRW;
   const unit = rateUnit(draft.currency);
-  const won = wonHint(draft);
+  const won = wonHint(draft, opened);
   const currencies = currencyOptions(money.tripCurrency, [
     initial.currency,
     draft.currency,

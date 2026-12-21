@@ -126,14 +126,54 @@ export function expenseDraft(expense: Expense, dayCount: number): ExpenseDraft {
   };
 }
 
-/** 금액 칸과 환율 칸을 돈으로 바꾼다 */
+/** 고치기를 연 때의 줄 */
+export interface OpenedExpense {
+  /** 폼에 넣을 초안 */
+  draft: ExpenseDraft;
+  /**
+   * 사람이 바꾼 칸을 가릴 기준값. 초안 글을 다시 읽지 않고 줄에서 바로 만든다.
+   * 소수 자리 표는 브라우저마다 달라서 읽기가 실패하면 모든 칸을 쓰게 된다. 기간 밖 Day만 null이다.
+   */
+  fields: ExpenseFields;
+}
+
+export function openExpense(expense: Expense, dayCount: number): OpenedExpense {
+  const draft = expenseDraft(expense, dayCount);
+  return {
+    draft,
+    fields: {
+      text: expense.text,
+      money: expense.money,
+      payer: expense.payer,
+      sharers: expense.sharers,
+      day: draft.day === "" ? null : expense.day,
+    },
+  };
+}
+
+/**
+ * 금액 칸과 환율 칸을 돈으로 바꾼다. 고치는 중이면 연 때와 같은 통화에서 글이 그대로인 금액과 환율은
+ * 다시 읽지 않고 그 줄의 값을 쓴다. 소수 자리 검사는 사람이 새로 친 금액에만 한다.
+ */
 export function draftMoney(
   draft: Pick<ExpenseDraft, "amount" | "currency" | "rate">,
+  opened: OpenedExpense | null = null,
 ):
   | { ok: true; money: Money }
   | { ok: false; errors: Pick<ExpenseErrors, "amount" | "rate"> } {
+  const kept =
+    opened !== null && draft.currency === opened.draft.currency
+      ? {
+          amount:
+            draft.amount === opened.draft.amount
+              ? opened.fields.money.amount
+              : null,
+          rate:
+            draft.rate === opened.draft.rate ? opened.fields.money.rate : null,
+        }
+      : { amount: null, rate: null };
   if (draft.currency === KRW) {
-    const amount = parseWon(draft.amount);
+    const amount = kept.amount ?? parseWon(draft.amount);
     if (amount === null) {
       return { ok: false, errors: { amount: "금액을 적어요." } };
     }
@@ -143,7 +183,8 @@ export function draftMoney(
       : { ok: false, errors: { amount: "1원부터 1억 원까지 숫자로 적어요." } };
   }
   const errors: Pick<ExpenseErrors, "amount" | "rate"> = {};
-  const amount = parseForeignAmount(draft.amount, draft.currency);
+  const amount =
+    kept.amount ?? parseForeignAmount(draft.amount, draft.currency);
   if (amount === null) {
     errors.amount = "금액을 적어요.";
   } else if (amount === "format") {
@@ -155,7 +196,7 @@ export function draftMoney(
         ? "소수점 없이 적어요."
         : `소수점 아래 ${digits}자리까지 적어요.`;
   }
-  const rate = parseRate(draft.rate, rateUnit(draft.currency));
+  const rate = kept.rate ?? parseRate(draft.rate, rateUnit(draft.currency));
   if (rate === null) {
     errors.rate = "환율을 적어요.";
   } else if (rate === undefined) {
@@ -173,17 +214,18 @@ export function draftMoney(
       };
 }
 
-/** 입력칸을 쓸 값으로 바꾼다. `everyone`은 지금 여행에 있는 사람이다 */
+/** 입력칸을 쓸 값으로 바꾼다. `everyone`은 지금 여행에 있는 사람이다. 고칠 때는 연 줄을 넘긴다 */
 export function checkExpenseDraft(
   draft: ExpenseDraft,
   everyone: readonly string[],
+  opened: OpenedExpense | null = null,
 ): { ok: true; fields: ExpenseFields } | { ok: false; errors: ExpenseErrors } {
   const errors: ExpenseErrors = {};
   const text = draft.text.trim();
   if (text === "") {
     errors.text = "무엇에 썼는지 적어요.";
   }
-  const money = draftMoney(draft);
+  const money = draftMoney(draft, opened);
   if (!money.ok) {
     Object.assign(errors, money.errors);
   }
@@ -207,7 +249,7 @@ export function checkExpenseDraft(
 
 /**
  * 고치기를 연 뒤 사람이 바꾼 칸만 남긴다. 그대로 둔 칸은 쓰지 않아서 그사이 남이 고친 값이 남는다.
- * 통화, 금액, 환율은 한 칸이다.
+ * 통화, 금액, 환율은 한 칸이다. `from`은 `openExpense`의 `fields`다.
  */
 export function changedFields(
   from: ExpenseFields,
@@ -225,11 +267,12 @@ export function changedFields(
 /** 원이 아닌 통화일 때 금액 아래의 한 줄. 금액과 환율을 읽을 수 없으면 null이다 */
 export function wonHint(
   draft: Pick<ExpenseDraft, "amount" | "currency" | "rate">,
+  opened: OpenedExpense | null = null,
 ): string | null {
   if (draft.currency === KRW) {
     return null;
   }
-  const money = draftMoney(draft);
+  const money = draftMoney(draft, opened);
   return money.ok ? `원화로 ${wonText(moneyWon(money.money))}이에요.` : null;
 }
 

@@ -186,7 +186,7 @@ perf/
   - 항목마다 맵을 두지 않는다. 글과 순서 키는 한 값이고 맡은 사람과 체크는 다른 맵이다.
   - 100개가 있으면 `addPackingItem`이 `null`이다. 동시에 넣어 넘은 것은 모두 읽는다.
 - 가계부는 `collab/expenses.ts`가 쓴다(결정 0064).
-  - `updateExpense`에는 사람이 바꾼 칸만 넘긴다. 폼의 값을 통째로 넘기면 고치는 동안 남이 바꾼 칸을 덮는다. 화면은 `ledgerViews.ts`의 `changedFields`로 고른다.
+  - `updateExpense`에는 사람이 바꾼 칸만 넘긴다. 폼의 값을 통째로 넘기면 고치는 동안 남이 바꾼 칸을 덮는다. 화면은 `ledgerViews.ts`의 `changedFields`로 고른다. 기준값은 `openExpense`가 연 때의 줄에서 바로 만든다. 초안 글을 다시 읽어 만들지 않는다. 소수 자리 표가 브라우저마다 달라 읽기가 실패할 수 있다(결정 0094).
   - 몫과 정산은 `trip/settlement.ts`가 계산한다. 참여자 id의 코드 순서만 본다. 문서에 쓰지 않는다.
   - 금액 칸은 `money`(`collab/money.ts`의 `Money`: 통화, 금액, 환율)다([결정 0094](../docs/decisions/0094-ledger-currency-row-rate-krw-settlement.md)). 원은 정수로, 다른 통화는 셋을 묶은 한 값으로 쓴다(`moneyValue`). 셋을 나눠 쓰지 않는다.
   - 원화 값(`Expense.won`)은 `wonOf`가 글자 자리로 곱해 반올림한다. 부동소수점 곱으로 다시 셈하지 않는다. 정산은 `won`만 본다.

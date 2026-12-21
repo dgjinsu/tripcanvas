@@ -620,4 +620,35 @@ describe("원이 아닌 통화 (결정 0094)", () => {
     await user.click(button("저장"));
     expect(readExpenses(doc)[0]?.money).toEqual(won(4_800));
   });
+
+  it("브라우저가 아는 소수 자리보다 긴 금액도 그대로 두고, 남이 바꾼 칸을 덮지 않는다", async () => {
+    // 엔은 어느 브라우저나 소수 0자리다. 다른 기기는 소수 3자리까지 적을 수 있다.
+    const yen = { currency: "JPY", amount: 4_800.5, rate: 9 };
+    const doc = new Y.Doc();
+    add(doc, "기념품", { money: yen });
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    await user.click(row("기념품"));
+    expect(amount().value).toBe("4,800.5");
+    expect(
+      within(panel()).getByText("원화로 43,205원이에요.", { exact: false }),
+    ).toBeTruthy();
+    await user.type(what(), " 세트");
+    act(
+      () =>
+        void updateExpense(
+          doc,
+          "기념품",
+          { payer: "p-junho", sharers: ["p-junho"] },
+          PEER,
+        ),
+    );
+    await user.click(button("저장"));
+    expect(readExpenses(doc)[0]).toMatchObject({
+      text: "기념품 세트",
+      money: yen,
+      payer: "p-junho",
+      sharers: ["p-junho"],
+    });
+  });
 });
