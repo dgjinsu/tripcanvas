@@ -426,5 +426,6 @@ describe("동시에 고친 값의 되돌리기", () => {
       expect(dump(a)).toEqual(dump(b));
     }
     expect(checked).toBeGreaterThan(500);
-  });
+    // 400판을 모두 돌려 견주는 계산이라 정말 느리다. CI에서 1.3초, 바쁜 컴퓨터에서 9초까지 걸려 기본 5초를 넘는다.
+  }, 30_000);
 });
