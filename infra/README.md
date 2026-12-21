@@ -124,7 +124,8 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
    - `CSP_MODE`는 `report`로 둔다.
    - `KAKAO_ADMIN_KEY`는 카카오 콘솔 [앱 > 앱 키]의 Admin 키다. 탈퇴한 사람의 카카오 연결을 끊을 때 쓴다([결정 0089](../docs/decisions/0089-account-delete-owned-trips-then-unlink.md)). 비우면 끊기만 건너뛴다.
    - `PHOTON_URL`은 해외 장소 검색 서버다. 공개 서버를 쓰면 `https://photon.komoot.io` 그대로 둔다. 직접 띄웠으면 그 주소를 넣는다.
-   - `VITE_KAKAO_JS_KEY`는 서버 `.env`에 넣어도 쓰이지 않는다. 화면 이미지를 빌드할 때 박히므로 GitHub 저장소 변수에 넣는다.
+   - `VITE_KAKAO_JS_KEY`는 서버 `.env`에 넣어도 쓰이지 않는다. 화면 이미지를 빌드할 때 박히므로 GitHub 저장소 변수에 넣는다. 운영자 값 셋(`VITE_OPERATOR_NAME`, `VITE_CONTACT_EMAIL`, `VITE_HOSTING_PROVIDER`)도 같다.
+   - `BACKUP_KEEP_DAYS`를 바꾸면 화면의 개인정보 처리방침(`web/src/legal/PrivacyPage.tsx`)의 14일도 고친다(결정 0090).
 
 7. **카카오 개발자 콘솔에 운영 주소를 더한다.**
    - [카카오 로그인] Redirect URI: `https://{도메인}/login/oauth2/code/kakao`
@@ -157,6 +158,9 @@ Actions 탭의 deploy에서 **Run workflow**로 손으로 돌릴 수도 있다.
 | Secret | `DEPLOY_KNOWN_HOSTS` | 서버 지문. 내 PC에서 `ssh-keyscan -t ed25519 {서버 주소}`의 출력 |
 | Variable | `DEPLOY_ENABLED` | `true`. 서버를 준비하기 전에는 넣지 않는다. 그동안은 이미지만 올린다 |
 | Variable | `VITE_KAKAO_JS_KEY` | 카카오 JavaScript 키. 브라우저로 가는 값이라 Secret이 아니다 |
+| Variable | `VITE_OPERATOR_NAME` | 약관과 개인정보 처리방침의 운영자 이름. 비우면 그 줄을 숨긴다(결정 0090) |
+| Variable | `VITE_CONTACT_EMAIL` | 문의 메일. 비우면 문의 줄과 단추를 숨긴다 |
+| Variable | `VITE_HOSTING_PROVIDER` | 서버 호스팅 업체. 개인정보 처리방침의 맡기는 회사 표에 들어간다. 비우면 그 줄을 숨긴다 |
 | Variable | `DEPLOY_PORT` | SSH 포트. 비우면 22 |
 | Variable | `DEPLOY_PATH` | 서버의 배포 폴더. 비우면 배포 사용자 홈의 `tripcanvas` |
 

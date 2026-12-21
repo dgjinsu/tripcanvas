@@ -54,9 +54,13 @@ jobs:
           tags: |
             ${{ steps.name.outputs.prefix }}-${{ matrix.app }}:${{ github.sha }}
             ${{ steps.name.outputs.prefix }}-${{ matrix.app }}:latest
-          # 카카오 지도 JS 키는 빌드할 때 화면 코드에 박힌다. 비밀 값이 아니라 저장소 변수로 둔다.
+          # 카카오 지도 JS 키와 운영자 값(결정 0090)은 빌드할 때 화면 코드에 박힌다. 비밀 값이 아니라 저장소 변수로 둔다.
+          # api와 realtime 이미지는 이 값을 읽지 않는다.
           build-args: |
             VITE_KAKAO_JS_KEY=${{ vars.VITE_KAKAO_JS_KEY }}
+            VITE_OPERATOR_NAME=${{ vars.VITE_OPERATOR_NAME }}
+            VITE_CONTACT_EMAIL=${{ vars.VITE_CONTACT_EMAIL }}
+            VITE_HOSTING_PROVIDER=${{ vars.VITE_HOSTING_PROVIDER }}
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
 

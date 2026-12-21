@@ -8,6 +8,9 @@ services:
       context: ../web
       args:
         VITE_KAKAO_JS_KEY: ${VITE_KAKAO_JS_KEY:-}
+        VITE_OPERATOR_NAME: ${VITE_OPERATOR_NAME:-}
+        VITE_CONTACT_EMAIL: ${VITE_CONTACT_EMAIL:-}
+        VITE_HOSTING_PROVIDER: ${VITE_HOSTING_PROVIDER:-}
   api:
     image: tripcanvas-local/api
     build: ../api

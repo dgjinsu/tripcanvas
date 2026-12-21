@@ -15,6 +15,7 @@ import {
   readUsableToken,
   saveJoin,
 } from "../auth/tokenStorage";
+import { ConsentNote, SiteFooter } from "../components/SiteFooter";
 import { Avatar, Loading, Notice, TopBar } from "../components/ui";
 import { availableColors, PARTICIPANT_COLORS, sameColor } from "../trip/colors";
 import { formatDateRange } from "../trip/days";
@@ -118,6 +119,7 @@ function JoinGate({ code }: { code: string }) {
           />
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }
@@ -455,6 +457,7 @@ function JoinForm({
         <p className="faint center">
           로그인 없이 들어가요. 이 기기가 이름을 기억해요.
         </p>
+        <ConsentNote action="들어가면" center />
       </div>
     </form>
   );

@@ -4,6 +4,7 @@ import { isApiError, NETWORK_ERROR_STATUS } from "../api/client";
 import { errorMessage } from "../api/errorMessages";
 import { getMe, type Me } from "../api/endpoints";
 import { listUsableTokens } from "../auth/tokenStorage";
+import { ConsentNote, SiteFooter } from "../components/SiteFooter";
 import { KakaoLoginButton, Loading, Notice, TopBar } from "../components/ui";
 import { listOpenableSavedTrips } from "../offline/savedTrips";
 import { JoinedTrips } from "./JoinedTrips";
@@ -88,6 +89,7 @@ export function HomePage() {
           />
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }
@@ -165,6 +167,7 @@ function Landing({
             <p className="faint">여행을 만드는 사람만 로그인해요.</p>
           </div>
           <KakaoLoginButton />
+          <ConsentNote action="카카오로 시작하면" />
         </section>
       )}
       {joined === "none" && (
@@ -186,6 +189,7 @@ function Landing({
                 초대 링크를 받았다면 로그인 없이 들어와요.
               </span>
             </p>
+            <ConsentNote action="카카오로 시작하면" />
           </section>
           <LandingSteps />
         </>

@@ -8,6 +8,7 @@ import {
   type TripSummary,
 } from "../api/endpoints";
 import { saveToken } from "../auth/tokenStorage";
+import { SiteFooter } from "../components/SiteFooter";
 import { Avatar, Loading, Notice, TopBar } from "../components/ui";
 import { forgetOwnTripsOnLogout } from "../offline/forgetJoinedTrip";
 import { OWNER_COLOR } from "../trip/colors";
@@ -185,6 +186,7 @@ export function MyTrips({
           <JoinedTrips title="초대받은 여행" exclude={mine} />
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }

@@ -1,5 +1,8 @@
 import { Route, Routes } from "react-router";
 import { DemoPage } from "./demo/DemoPage";
+import { HelpPage } from "./help/HelpPage";
+import { PrivacyPage } from "./legal/PrivacyPage";
+import { TermsPage } from "./legal/TermsPage";
 import { AccountPage } from "./pages/AccountPage";
 import { HomePage } from "./pages/HomePage";
 import { JoinPage } from "./pages/JoinPage";
@@ -19,6 +22,9 @@ export default function App() {
       <Route path="/demo" element={<DemoPage />} />
       <Route path="/recap/:token" element={<RecapPage />} />
       <Route path="/account" element={<AccountPage />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/help" element={<HelpPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );

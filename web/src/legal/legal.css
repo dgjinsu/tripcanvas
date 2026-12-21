@@ -1,0 +1,270 @@
+/* 이용약관과 개인정보 처리방침(시안 W09, 결정 0090) */
+
+.legal-head {
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+
+.legal-head-inner,
+.legal-body {
+  width: 100%;
+  max-width: 1072px;
+  margin: 0 auto;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+.legal-head-inner {
+  padding-top: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.legal-tabs {
+  display: flex;
+  gap: 28px;
+}
+
+.legal-tab {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-sub);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.legal-tab:hover {
+  color: var(--text);
+}
+
+.legal-tab[aria-current="page"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 700;
+}
+
+.legal-body {
+  padding-top: 32px;
+  padding-bottom: 48px;
+  display: flex;
+  align-items: flex-start;
+  gap: 40px;
+}
+
+.legal-toc {
+  position: sticky;
+  top: 16px;
+  flex: 0 0 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.legal-toc-title {
+  padding: 4px 12px 8px;
+  font-weight: 500;
+}
+
+.legal-toc a {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 8px;
+  color: var(--text-sub);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.legal-toc a:hover {
+  background: var(--accent-soft);
+  color: var(--accent-press);
+}
+
+.legal-article {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 28px 36px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.legal-article-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.legal-article-head h2 {
+  font-size: 20px;
+  line-height: 30px;
+}
+
+.legal-article-head .sub {
+  margin-left: auto;
+}
+
+.legal-lead {
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--text-sub);
+}
+
+.legal-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+  /* 목차로 옮겼을 때 제목이 화면 끝에 붙지 않게 한다 */
+  scroll-margin-top: 16px;
+}
+
+.legal-section:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.legal-section h3 {
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.legal-section p,
+.legal-section ul {
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--text-sub);
+}
+
+.legal-section ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.legal-section strong {
+  color: var(--text);
+}
+
+.legal-table-wrap {
+  overflow-x: auto;
+  margin: 4px 0 6px;
+}
+
+.legal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.legal-table th,
+.legal-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.legal-table thead th {
+  background: var(--field);
+  color: var(--text-sub);
+  font-weight: 500;
+}
+
+.legal-table tbody th {
+  width: 26%;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.legal-table td {
+  color: var(--text-sub);
+}
+
+@media (max-width: 767px) {
+  .legal-head-inner {
+    padding-top: 24px;
+    gap: 8px;
+  }
+
+  .legal-tabs {
+    gap: 20px;
+  }
+
+  .legal-body {
+    padding-top: 16px;
+    padding-bottom: 32px;
+  }
+
+  /* 휴대폰에서는 목차를 감춘다. 조 제목이 h3라 낭독기의 제목 목록으로 옮긴다 */
+  .legal-toc {
+    display: none;
+  }
+
+  .legal-article {
+    padding: 20px 16px;
+  }
+
+  .legal-article-head .sub {
+    margin-left: 0;
+  }
+
+  /* 줄마다 카드로 쌓는다. 칸 이름은 data-label로 앞에 붙인다 */
+  .legal-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .legal-table,
+  .legal-table tbody,
+  .legal-table tr,
+  .legal-table th,
+  .legal-table td {
+    display: block;
+  }
+
+  .legal-table tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .legal-table tbody tr:first-child {
+    border-top: 1px solid var(--line);
+  }
+
+  .legal-table th,
+  .legal-table td {
+    padding: 2px 0;
+    border-bottom: 0;
+  }
+
+  .legal-table tbody th {
+    width: auto;
+  }
+
+  .legal-table td::before {
+    content: attr(data-label) " · ";
+    color: var(--text-faint);
+  }
+}

@@ -12,6 +12,13 @@ COPY . .
 # VITE_로 시작하는 값은 빌드할 때 화면 코드에 박힌다. 비밀 값을 넘기지 않는다.
 ARG VITE_KAKAO_JS_KEY=""
 ENV VITE_KAKAO_JS_KEY=${VITE_KAKAO_JS_KEY}
+# 약관, 개인정보 처리방침, 도움말의 운영자 값(결정 0090). 비우면 그 줄을 숨긴다.
+ARG VITE_OPERATOR_NAME=""
+ARG VITE_CONTACT_EMAIL=""
+ARG VITE_HOSTING_PROVIDER=""
+ENV VITE_OPERATOR_NAME=${VITE_OPERATOR_NAME} \
+    VITE_CONTACT_EMAIL=${VITE_CONTACT_EMAIL} \
+    VITE_HOSTING_PROVIDER=${VITE_HOSTING_PROVIDER}
 RUN npm run build
 
 # 루트가 아닌 사용자(nginx, uid 101)로 돈다. 그래서 80·443 대신 8080·8443을 받는다.
