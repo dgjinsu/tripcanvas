@@ -457,7 +457,7 @@
 }
 
 /*
- * 표가 들어가지 않는 너비면 숙소마다 카드 한 장(docs/mockups/M08-Lodging.dc.html).
+ * 표가 들어가지 않는 너비면 숙소마다 카드 한 장(화면 시안 M08-Lodging).
  * 휴대폰과, 왼쪽 여행 카드를 빼고 남은 자리가 좁은 태블릿이 여기에 든다.
  */
 @container lodging (max-width: 739px) {

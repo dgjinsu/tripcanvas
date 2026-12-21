@@ -20,7 +20,7 @@ import type { ScheduleInput } from "../trip/schedule";
 import { TRAVEL_TIME_ATTRIBUTION } from "../trip/travelTime";
 import "./today.css";
 
-// 휴대폰 시트의 오늘 모드(결정 0049). 시안은 MobileToday.dc.html이다.
+// 휴대폰 시트의 오늘 모드(결정 0049). 시안은 화면 시안 M13-Today다(docs/mockups/README.md).
 
 /** 시트가 오늘만 보여 줄지 전체 일정을 보여 줄지 바꾸는 단추. 여행 기간 안에만 둔다 */
 export function TodaySwitch({

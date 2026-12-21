@@ -537,7 +537,7 @@ perf/
 
 ## 휴대폰 화면 (F-10)
 
-자세한 이유는 결정 0035에 있다. 시안은 `docs/mockups/M01` ~ `M12`다.
+자세한 이유는 결정 0035에 있다. 시안은 아티팩트 「트립캔버스 화면 시안」의 `M01` ~ `M12`다(`docs/mockups/design-rules.md`의 화면 목록).
 
 - 767px 이하가 휴대폰이다. CSS는 `@media (max-width: 767px)`, 코드는 `tripMap/mobileSheet.ts`의 `MOBILE_QUERY`다. 둘을 같이 고친다.
 - 배치는 CSS가 한다(`tripMap.css`, `lodging.css`, `index.css`의 휴대폰 구역). 화면 코드는 넓은 화면과 같다. `useIsMobile`로 휴대폰에서만 다른 동작만 고른다.

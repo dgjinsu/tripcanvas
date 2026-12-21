@@ -1,4 +1,4 @@
-/* 오늘 모드(결정 0049). 휴대폰 시트에만 그린다. 시안은 MobileToday.dc.html이다. */
+/* 오늘 모드(결정 0049). 휴대폰 시트에만 그린다. 시안은 화면 시안 M13-Today다(docs/mockups/README.md). */
 
 .today-switch {
   display: flex;
