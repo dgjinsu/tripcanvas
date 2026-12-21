@@ -58,6 +58,12 @@ describe("searchHelp", () => {
     expect(countHelpItems(searchHelp(TOPICS, "손잡이"))).toBe(1);
   });
 
+  it("해외 여행의 검색 질문을 영어 이름 예로 찾는다", () => {
+    const found = searchHelp(HELP_TOPICS, "osaka");
+    expect(found.map((topic) => topic.id)).toEqual(["overseas"]);
+    expect(found[0]?.items.map((item) => item.id)).toEqual(["overseas-search"]);
+  });
+
   it("맞는 질문이 없으면 빈 목록이다", () => {
     expect(searchHelp(TOPICS, "가계부")).toEqual([]);
   });

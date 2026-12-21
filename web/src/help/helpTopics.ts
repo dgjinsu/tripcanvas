@@ -9,7 +9,7 @@ export interface HelpItem {
 }
 
 export type HelpTopicId =
-  "start" | "collect" | "vote" | "lodging" | "route" | "phone";
+  "start" | "collect" | "vote" | "lodging" | "route" | "overseas" | "phone";
 
 export interface HelpTopic {
   id: HelpTopicId;
@@ -161,6 +161,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
         answer: [
           "아래 툴바의 `숙소`를 누르면 숙소 후보를 표로 나란히 봐요.",
           "1박 가격, 동선 중심까지 거리, 가까운 역, 표 수를 견줘요. 1박 가격은 직접 적어요.",
+          "가까운 역은 국내 여행에서만 찾아요.",
           "`숙소 링크 붙여넣기`로 숙소 링크를 넣으면 숙소 후보가 돼요.",
         ],
       },
@@ -202,6 +203,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
         answer: [
           "Day 탭의 줄 사이에 직선 거리가, 맨 아래에 그날의 합이 나와요.",
           "`이동 시간 보기`를 누르면 대중교통이나 걷기로 걸리는 시간이 나와요. 하루에 부를 수 있는 횟수가 정해져 있어요.",
+          "해외 여행에는 이동 시간이 없어요. 직선 거리만 나와요.",
         ],
       },
       {
@@ -211,6 +213,43 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
           "편집 권한이면 쓰던 내용이 이 기기에 남아요. 다시 연결되면 다른 사람의 변경과 합쳐져요.",
           "보기 권한이면 이 기기에 저장하지 않아요.",
           "한 번 연 여행은 인터넷이 없어도 이 기기에서 다시 열어 볼 수 있어요.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "overseas",
+    title: "해외 여행",
+    summary: "나라를 골라 해외 여행을 짜요.",
+    items: [
+      {
+        id: "overseas-create",
+        question: "해외 여행은 어떻게 만드나요?",
+        answer: [
+          "여행을 만들 때 `나라`에서 가는 나라를 골라요. 만든 뒤에는 여행 화면의 `설정`에서 바꿔요.",
+          "국내가 아니면 해외 여행이에요. 지도가 OpenStreetMap 지도로 바뀌어요.",
+          "지역은 영어나 현지 이름으로 적어요. 지도가 그 지역에서 시작해요.",
+          "여러 나라를 다니면 한 나라만 골라요. 다른 나라 장소도 찾을 수 있고, 고른 나라의 장소가 먼저 나와요.",
+        ],
+      },
+      {
+        id: "overseas-search",
+        question: "해외 장소가 검색되지 않아요.",
+        answer: [
+          '해외 장소 검색은 한국어 이름을 거의 몰라요. "오사카"는 못 찾고 "Osaka"는 찾아요.',
+          "Dotonbori, Eiffel Tower처럼 영어나 현지 이름으로 찾아 주세요.",
+          "찾은 장소를 `추가`하면 이름과 위치가 그대로 남아요. 이름은 고칠 수 있어요.",
+          "그래도 없으면 지도를 우클릭해 그 자리에 바로 넣어요. 휴대폰은 길게 눌러요.",
+        ],
+      },
+      {
+        id: "overseas-limits",
+        question: "해외 여행에서 안 되는 기능이 있나요?",
+        answer: [
+          "구간 이동 시간이 없어요. Day 탭에는 직선 거리만 나와요.",
+          "숙소 비교의 가까운 역은 찾지 않아요.",
+          "장소 링크는 카카오맵 대신 구글 지도와 OpenStreetMap으로 열려요. 오늘 모드의 길찾기도 구글 지도예요.",
+          '국내 여행일 때 넣은 카카오 장소는 "위치를 찾지 못함"에 들어가요. 국내로 되돌리면 다시 보여요.',
         ],
       },
     ],
@@ -255,5 +294,6 @@ export const POPULAR_QUERIES: readonly string[] = [
   "확정 되돌리기",
   "동선 순서",
   "숙소 밤",
+  "해외 여행",
   "홈 화면",
 ];

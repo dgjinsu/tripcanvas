@@ -8,7 +8,7 @@ const S = {
   keep: { id: "privacy-keep", title: "3. 보관 기간" },
   device: { id: "privacy-device", title: "4. 이 기기에 두는 것" },
   share: { id: "privacy-share", title: "5. 다른 사람에게 보이는 것" },
-  vendors: { id: "privacy-vendors", title: "6. 다른 회사에 맡기는 일" },
+  vendors: { id: "privacy-vendors", title: "6. 바깥 서비스에 맡기는 일" },
   delete: { id: "privacy-delete", title: "7. 지우는 방법" },
   safety: { id: "privacy-safety", title: "8. 안전하게 지키는 방법" },
   update: { id: "privacy-update", title: "9. 이 방침이 바뀔 때" },
@@ -94,7 +94,7 @@ export function PrivacyPage({ info = SITE_INFO }: { info?: SiteInfo }) {
             ["초대받은 사람", "고른 닉네임과 색", "초대 링크로 들어올 때"],
             [
               "여행에 든 사람 모두",
-              "여행 제목·기간·지역, 넣은 장소, 메모, 투표, 확정, 동선, 숙소 가격, 댓글, 준비물, 가계부, 핀 페이지의 글",
+              "여행 제목·기간·나라·지역, 넣은 장소, 메모, 투표, 확정, 동선, 숙소 가격, 댓글, 준비물, 가계부, 핀 페이지의 글",
               "여행을 고칠 때",
             ],
             [
@@ -115,6 +115,10 @@ export function PrivacyPage({ info = SITE_INFO }: { info?: SiteInfo }) {
         <p>
           카카오에서 찾은 장소 이름, 주소, 전화는 저장하지 않아요. 볼 때마다
           다시 찾아요.
+        </p>
+        <p>
+          해외 여행에서 찾은 장소는 OpenStreetMap 장소 번호, 이름, 위치로
+          남아요. OpenStreetMap 자료는 저장해도 되는 공개 자료예요.
         </p>
         <p>
           핀 페이지에 올리는 사진은 긴 변 2000px로 다시 만들어요. 이때 사진에 든
@@ -222,8 +226,8 @@ export function PrivacyPage({ info = SITE_INFO }: { info?: SiteInfo }) {
           접속해 있으면 커서와 보고 있는 곳도 봐요.
         </p>
         <p>
-          초대 링크를 가진 사람은 들어오기 전에도 여행 제목·기간·지역, 참여자의
-          닉네임과 색, 장소 수를 봐요.
+          초대 링크를 가진 사람은 들어오기 전에도 여행 제목·기간·나라·지역,
+          참여자의 닉네임과 색, 장소 수를 봐요.
         </p>
         <p>
           만든 사람이 여행 기록 링크를 켜면 링크를 가진 누구나 로그인 없이
@@ -236,8 +240,8 @@ export function PrivacyPage({ info = SITE_INFO }: { info?: SiteInfo }) {
 
       <LegalArticle section={S.vendors}>
         <Table
-          label="다른 회사에 맡기는 일"
-          head={["회사", "맡기는 일", "건네는 정보"]}
+          label="바깥 서비스에 맡기는 일"
+          head={["서비스", "맡기는 일", "건네는 정보"]}
           rows={[
             [
               "카카오",
@@ -246,8 +250,18 @@ export function PrivacyPage({ info = SITE_INFO }: { info?: SiteInfo }) {
             ],
             [
               "카카오",
-              "지도, 장소 검색, 위치로 주소 찾기, 가까운 역 찾기, 이동 시간",
+              "국내 여행의 지도, 장소 검색, 위치로 주소 찾기, 가까운 역 찾기, 이동 시간",
               "검색어와 장소의 위치. 지도는 브라우저가 카카오에서 바로 받아서 접속 주소가 전해져요",
+            ],
+            [
+              "OpenFreeMap",
+              "해외 여행의 지도",
+              "브라우저가 지도를 바로 받아서 접속 주소가 전해져요. 공개한 여행 기록의 해외 지도도 같아요",
+            ],
+            [
+              "Photon (komoot의 공개 검색 서버)",
+              "해외 여행의 장소 검색, 위치로 주소 찾기",
+              "서버가 대신 찾아서 검색어와 위치만 보내요. 여행 지역의 위치를 함께 보내 가까운 곳을 먼저 받아요. 누가 찾는지는 보내지 않아요",
             ],
             ...(info.hosting === null
               ? []
@@ -273,6 +287,11 @@ export function PrivacyPage({ info = SITE_INFO }: { info?: SiteInfo }) {
           미리보기 사진은 브라우저가 그 사이트에서 바로 받아요. 그 사이트가 접속
           주소를 알 수 있어요.
         </p>
+        <p>
+          장소 링크(카카오맵, 네이버 지도, 구글 지도, OpenStreetMap)는 누를 때만
+          그 사이트를 열어요. 그때 장소 번호나 이름, 위치가 링크에 담겨 가요.
+        </p>
+        <p>해외 여행의 장소 링크는 구글 지도와 OpenStreetMap으로 열려요.</p>
       </LegalArticle>
 
       <LegalArticle section={S.delete}>

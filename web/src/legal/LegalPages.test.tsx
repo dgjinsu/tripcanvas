@@ -72,6 +72,22 @@ describe("약관과 정책 (W09)", () => {
     }
   });
 
+  it("해외 여행의 지도와 검색 서비스를 맡기는 곳에 적는다", () => {
+    renderPage(<PrivacyPage info={EMPTY} />, "/privacy");
+    const vendors = screen.getByRole("table", {
+      name: "바깥 서비스에 맡기는 일",
+    });
+    expect(
+      within(vendors).getByRole("rowheader", { name: "OpenFreeMap" }),
+    ).toBeTruthy();
+    expect(
+      within(vendors).getByRole("rowheader", { name: /^Photon/ }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/여행 제목·기간·나라·지역, 넣은 장소/),
+    ).toBeTruthy();
+  });
+
   it("운영자 값이 없으면 그 줄을 숨긴다", () => {
     renderPage(<PrivacyPage info={EMPTY} />, "/privacy");
     expect(screen.queryByText(/개인정보 보호책임자/)).toBeNull();

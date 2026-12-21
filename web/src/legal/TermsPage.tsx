@@ -85,7 +85,9 @@ export function TermsPage({ info = SITE_INFO }: { info?: SiteInfo }) {
       </LegalArticle>
 
       <LegalArticle section={S.limit}>
-        <p>장소 정보와 이동 시간은 카카오에서 받은 참고 값이에요.</p>
+        <p>
+          장소 정보와 이동 시간은 카카오와 OpenStreetMap에서 받은 참고 값이에요.
+        </p>
         <p>거리는 직선으로 잰 값이라 실제로 가는 길과 달라요.</p>
         <p>떠나기 전에 영업시간과 가격을 한 번 더 확인해 주세요.</p>
         <p>

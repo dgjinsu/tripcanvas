@@ -37,7 +37,7 @@
 | --- | --- | --- |
 | `VITE_OPERATOR_NAME` | 운영자이자 개인정보 보호책임자의 이름 | 약관의 운영자 줄과 처리방침의 이름 줄을 숨긴다 |
 | `VITE_CONTACT_EMAIL` | 문의 메일 | 약관과 처리방침의 메일 줄, 도움말의 `메일 보내기`, 아래 글줄의 `문의`를 숨긴다 |
-| `VITE_HOSTING_PROVIDER` | 서버 호스팅 업체. 위치를 함께 적어도 된다 | 처리방침의 맡기는 회사 표에서 그 줄을 숨긴다 |
+| `VITE_HOSTING_PROVIDER` | 서버 호스팅 업체. 위치를 함께 적어도 된다 | 처리방침의 '바깥 서비스에 맡기는 일' 표에서 그 줄을 숨긴다 |
 
 - 이름과 메일이 모두 없으면 처리방침의 '개인정보 보호책임자' 조를 통째로 숨긴다. 그래서 이 조를 맨 끝에 둔다.
 - 값은 앞뒤 공백을 지우고 100자까지 받는다. 메일은 모양이 틀리면 없는 것으로 본다. `mailto:`에 물음표나 꺾쇠가 들어가 주소가 바뀌지 않게 한다.
@@ -54,6 +54,8 @@
 | 초대받은 사람의 닉네임과 색 | `participant.nickname`, `color` |
 | 나가거나 내보내져도 닉네임이 남는다 | `participant.removed_at`([결정 0036](0036-invite-settings-remove-and-delete.md), [0085](0085-leave-trip-same-as-remove.md)) |
 | 여행 내용 | `yjs_document`(여행 문서와 핀 페이지) |
+| 여행의 나라 | `trip.country`(`V10__trip_country.sql`, [결정 0088](0088-trip-country-and-osm-pins.md)) |
+| 해외 장소는 OpenStreetMap 장소 번호, 이름, 위치로 남는다 | 직접 핀의 `osm`, `name`, `position`(결정 0088). OSM 자료는 출처를 적으면 저장해도 된다(ODbL, [결정 0087](0087-overseas-maplibre-openfreemap-photon.md)) |
 | 사진, 올린 사람과 시각 | `photo`, RustFS. 올릴 때 다시 만들어 EXIF가 빠진다(`photos/resizePhoto`) |
 | 사진으로 넣기는 서버로 보내지 않는다 | [결정 0076](0076-photo-location-candidates-in-browser.md), [0083](0083-share-photos-post-share-target.md) |
 | 커서, 보는 곳, 끌기, 커서 채팅은 저장하지 않는다 | 접속 상태(awareness)로만 보낸다(`docs/realtime.md`) |
@@ -63,20 +65,27 @@
 | 입장 정보 30일 | `ParticipantTokens.LIFETIME` |
 | 이 기기에 두는 것 | localStorage `tripcanvas.token.*`, `invite.*`, `saved.*`, `copy.*`, `commentsSeen.*`, `newsSeen.*`, `visited.*`, `shortcuts`. IndexedDB `tripcanvas.trip:*`와 핀 페이지. Cache Storage `tripcanvas-shell-*`, `tripcanvas-fonts`, `tripcanvas-share`. 쿠키 `JSESSIONID`, `XSRF-TOKEN` |
 | 로그아웃과 나가기 때 지우는 것 | `forgetTripOnDevice`, `TripView`의 `forgetJoinedTrip` |
-| 초대 링크로 들어오기 전에 보이는 것 | `GET /api/invites/{code}` |
+| 초대 링크로 들어오기 전에 보이는 것 | `GET /api/invites/{code}`. 여행 모양(`TripResponse`)에 나라가 든다 |
 | 여행 기록에 들어가는 것 | `trip_recap.summary`([결정 0082](0082-trip-recap-saved-summary-link.md)) |
-| 맡기는 회사 | 카카오(로그인, 로컬 API, 길찾기, 지도 SDK), 호스팅 업체, Google Fonts |
-| 탈퇴하면 만든 여행을 모두 지우고 카카오 연결을 끊는다. 끊을 때까지 회원번호만 둔다. 초대받은 여행의 참여자 행은 남는다 | 결정 0089(같은 때 다른 PR)의 `DELETE /api/me`, `kakao_unlink` |
+| 맡기는 바깥 서비스 | 카카오(로그인, 로컬 API, 길찾기, 지도 SDK), OpenFreeMap, Photon, 호스팅 업체, Google Fonts |
+| 카카오 지도와 검색은 국내 여행에서만 쓴다 | 해외 여행은 `loadWorldMap`, `createWorldPlaceSearch`, `NO_KAKAO_SEARCH`이고 `nearestStation`·`travelTime`이 `null`이다(`tripServices.ts`, 결정 0088) |
+| 해외 지도는 브라우저가 OpenFreeMap에서 바로 받는다. 공개한 여행 기록도 같다 | `map/worldMapView.ts`의 `WORLD_MAP_STYLE`, `map/worldRecapMap.ts`, `infra/nginx/nginx-start.sh`의 `connect-src tiles.openfreemap.org` |
+| 해외 검색은 API 서버가 Photon에 검색어와 위치만 보낸다. 누가 찾는지는 보내지 않는다 | `PhotonClient`. 보내는 값은 검색어, 여행 지역의 중심 좌표(`worldArea.ts`), 주소를 찾을 좌표다. `User-Agent`는 서비스 이름뿐이다. 검색어와 응답을 저장하거나 로그에 남기지 않는다. 주소는 `PHOTON_URL`, 기본값은 komoot의 공개 서버 `https://photon.komoot.io`다 |
+| 장소 링크는 누를 때만 그 사이트를 연다 | `pinPage/pageFacts.ts`의 `pinMapLink`·`kakaoMapLink`, `trip/mapLinks.ts`(구글 지도는 좌표만), `places/worldPlaceSearch.ts`의 `osmPlaceUrl`(OSM 장소 번호), 오늘 모드의 `naverSearchLink`(이름) |
+| 탈퇴하면 만든 여행을 모두 지우고 카카오 연결을 끊는다. 끊을 때까지 회원번호만 둔다. 초대받은 여행의 참여자 행은 남는다 | [결정 0089](0089-account-delete-owned-trips-then-unlink.md)의 `DELETE /api/me`, `kakao_unlink` |
 | 바깥에서 닿지 않는 저장소 | `infra/compose.prod.yml`에서 바깥에 여는 포트는 Nginx뿐이다 |
 
 - `participant.last_seen_at`은 열만 있고 쓰는 코드가 없다. 그래서 적지 않는다.
 - 운영자가 `BACKUP_KEEP_DAYS`를 바꾸면 처리방침의 14일도 고친다.
 - 운영 서버에 `KAKAO_ADMIN_KEY`가 없으면 탈퇴할 때 카카오 연결 끊기를 건너뛴다(결정 0089). 처리방침의 "카카오 연결을 끊어요"가 맞으려면 운영에 이 키를 넣는다.
+- 운영자가 `PHOTON_URL`을 다른 Photon 서버로 바꾸면 처리방침의 Photon 줄도 고친다. 비워서 해외 검색을 끄면 그 줄을 뺀다.
+- 해외 지도 스타일 주소(`WORLD_MAP_STYLE`)를 다른 타일로 바꾸면 처리방침의 OpenFreeMap 줄도 고친다.
 
-### 아직 적지 않은 것
+### 같은 때 들어온 기능
 
-- 해외 여행(결정 0087, 같은 때 다른 PR)이 해외 장소 검색 공급자를 정하면 '다른 회사에 맡기는 일' 표에 더한다. 이 결정을 쓸 때는 정해지지 않아 비워 둔다.
-- 탈퇴는 계정 설정(결정 0089, 같은 때 다른 PR)이 만든다. 처리방침과 약관은 그 PR의 결정 기록대로 적었다. 그 PR이 병합되기 전까지 화면에는 탈퇴가 없다. 두 PR이 따로 병합되면 탈퇴 범위가 바뀌지 않았는지 다시 본다.
+- 해외 여행(결정 0087, 0088)과 탈퇴(결정 0089)는 다른 PR로 먼저 병합됐다. 처리방침, 약관, 도움말은 병합된 코드와 두 결정 기록을 읽고 맞췄다.
+- 처리방침의 표 이름은 '다른 회사에 맡기는 일'에서 '바깥 서비스에 맡기는 일'로 바꿨다. OpenFreeMap과 Photon처럼 계정이나 계약 없이 쓰는 공개 서비스도 들어가서다.
+- 해외 여행에서 카카오에만 있는 기능(이동 시간, 가까운 역)은 도움말의 '해외 여행' 주제에 적었다.
 
 ### 서비스 워커
 
