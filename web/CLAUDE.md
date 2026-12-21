@@ -1,6 +1,6 @@
 # web/
 
-화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06), 따라가기, 오늘 모드, 구간 이동 시간, 핀 댓글, 하루 시간표, 준비물 목록, 공동 가계부, 단축키, 커서 채팅을 쓴다. 휴대폰의 공유하기로 받은 링크를 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
+화면이다. React + TypeScript + Vite로 만든 한 페이지 앱이다. 로그인, 내 여행 목록, 여행 만들기, 초대 입장, 여행 지도 화면이 있다. 여행 지도 화면에서는 장소 검색, 지도에 직접 찍기, 핀 카드, 실시간 커서와 접속 중 아바타, 되돌리기(M3), 투표와 확정(F-12), 붙여넣기로 후보 모으기(F-11), 날짜별 동선과 보드 보기(F-07), 숙소 후보 비교(F-13), 핀 페이지(F-06), 따라가기, 오늘 모드, 구간 이동 시간, 핀 댓글, 하루 시간표, 준비물 목록, 공동 가계부, 단축키, 커서 채팅을 쓴다. 휴대폰의 공유하기로 받은 링크와 사진을 넣는 화면(`/share`)도 있다. 핀 페이지는 BlockNote로 같이 고친다. 768px보다 좁으면 휴대폰 배치(F-10)로 바뀐다.
 
 ## 명령
 
@@ -70,12 +70,12 @@ src/
   tripMap/        여행 지도 화면. 위 폴더들을 잇는다
   pinPage/        핀 페이지(F-06). BlockNote 편집기, 스키마, 페이지 머리, 남의 글 커서, 틀
   demo/           견본 여행(/demo). 채울 내용, 서버 대신 쓰는 것, 가짜 친구 커서
-  share/          공유받기(F-11). 공유 글 읽기, 여행 고르기, 후보로 넣기
+  share/          공유받기(F-11). 공유 글 읽기, 공유받은 사진 꺼내기, 여행 고르기, 후보로 넣기
   export/         일정 내보내기(결정 0065). 글, 인쇄 모양, 캘린더 파일
   recap/          여행 기록(결정 0082). 요약 만들기, 기록 한 장, 만들기 다이얼로그
   tripCopy/       여행 복사(결정 0079). 다이얼로그, 새 여행 만들기, 넣기 전 복사본 두기
   offline/        오프라인 보기(결정 0077). 서비스 워커 등록, 여행 정보 저장본, 기기 저장본 지우기
-  photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기. 사진 위치 읽기와 묶기(결정 0076)
+  photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기. 사진 위치 읽기와 묶기(결정 0076, 0084)
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
 e2e/
@@ -349,12 +349,15 @@ perf/
   - 줄의 `지도`는 `onViewPlace`, 여럿 가운데 고르기는 `onFocusPlace`다. 휴대폰에서 `지도`는 패널을 가리고 그 자리를 보여 준다(결정 0086).
   - 링크 사진은 `referrerPolicy="no-referrer"`로 그린다. 원본 링크와 사진 주소는 `isWebUrl`을 지난 값만 쓴다.
   - 견본 여행(`services.preview`가 null)이면 글 붙여넣기 자리에 쓸 수 없다고 알리고, 사진으로 넣기는 그대로 둔다.
-- 사진으로 넣기(결정 0076)는 붙여넣기 패널 아래의 `PhotoPick`, 확인은 `PhotoReviewStep`(`PhotoStep.tsx`)이다.
-  - 읽기는 `photos/photoExif.ts`의 `readPhotoFile`이다. 파일 앞 256KB만 읽는다. 사진을 서버로 보내거나 저장하지 않는다.
+- 사진으로 넣기(결정 0076, 0084)는 붙여넣기 패널 아래의 `PhotoPick`, 확인은 `PhotoReviewStep`(`PhotoStep.tsx`)이다.
+  - 읽기는 `photos/photoExif.ts`의 `readPhotoFile`이다. 파일 앞 256KB를 읽는다. 사진을 서버로 보내거나 저장하지 않는다.
+  - HEIC·HEIF·AVIF는 `heifSteps`가 상자를 따라가 `meta`의 `iinf`·`iloc`에서 Exif 항목을 찾는다. 앞부분 밖이면(삼성) 상자 머리, `meta`, Exif 자리만 더 읽는다. 통째로 읽지 않는다.
+  - `heifSteps`는 읽을 범위를 내놓는 생성기다. 시험은 `readPhotoMeta`(가진 바이트만), 화면은 `readPhotoFile`(`Blob.slice`)로 돌린다.
+  - 읽은 HEIC(`heif`)는 JPEG와 같이 센다. 따라가지 못한 HEIC(`heif-unread`)만 따로 알린다.
   - 묶기와 거르기는 `photos/photoSpots.ts`의 `sortPhotos`, 상태는 `photos/photoReview.ts`다. 패널을 닫아도 확인 중인 줄을 지키고, 다 넣었으면(`isPhotoDone`) 다시 열 때 고르기부터 보여 준다.
   - 넣기는 `addCandidates`로 직접 핀을 한 트랜잭션에서 쓴다. 넣지 않은 자리는 `photo:{key}` 미리보기로만 그린다.
   - 주소는 `findAddress`로 보여 주기만 한다. 찍은 시각과 사진 수는 문서에 쓰지 않는다.
-  - 시험용 위치 든 JPEG 조각은 `src/test/exifJpeg.ts`다.
+  - 시험용 위치 든 JPEG 조각은 `src/test/exifJpeg.ts`, HEIC 조각은 `src/test/exifHeif.ts`의 `heifWithExif`(iloc 판, 아이폰·삼성 순서, idat, 조각 수를 고른다)다.
 - 왼쪽 일정 패널(결정 0070)은 1100px 이상에서 화면에 붙고, 그보다 좁으면 카드로 뜬다.
   - 붙인 너비는 `.trip-screen`의 `--dock`, 일정 패널을 피한 자리는 `--card-edge`다. 지도 위에 새로 띄우는 것은 화면이 아니라 이 값으로 자리를 잡는다. 가운데는 `calc(50% + var(--dock) / 2)`다.
   - 탭은 `TripTabs`, 탭 번호는 `tabKeys.ts`다. `ALL_TAB`은 `전체`, `CANDIDATES_TAB`은 후보다. `전체`이면 `focusDay`가 null이라 지도에 모든 선과 핀을 그린다.
@@ -445,13 +448,20 @@ perf/
 
 ## 공유받기 (`src/share/`)
 
-자세한 이유는 결정 0039에 있다.
+자세한 이유는 결정 0039와 0083에 있다.
 
-- `public/manifest.webmanifest`의 `share_target`이 `/share?title=...&text=...&url=...`를 연다. 공유는 서비스 워커를 거치지 않는다. 아이콘은 `public/icons/`에 있다.
+- `public/manifest.webmanifest`의 `share_target`은 `POST /share`다(`multipart/form-data`, 사진은 `photos`). 서비스 워커(`sw/sw.js`의 `receiveShare`)가 받아 다시 연다. 아이콘은 `public/icons/`에 있다.
+  - 사진이 없으면 `/share?title=...&text=...&url=...`로 연다. 아래 링크 공유 흐름(`ShareFlow`)이다.
+  - 사진이 있으면 앞 256KB만 Cache Storage `tripcanvas-share`에 두고 `/share?photos={id}`로 연다. 이름과 모양은 `share/sharedPhotos.ts`와 `sw/sw.js`가 같아야 한다.
+  - 서비스 워커 없이 Nginx가 받으면 `/share?failed=1`이다. 공유 안내 화면이 다시 공유하라고 알린다.
+- 여행 고르기와 토큰 받기는 `useShareTrip.ts`, 그 조각은 `ShareTripParts.tsx`다. 링크와 사진 흐름이 같이 쓴다.
+- 사진 흐름(`SharePhotosFlow`)은 `takeSharedPhotos`로 조각을 한 번 꺼내고 바로 지운다. 확인 목록은 `PhotoReviewStep`을 지도 없이(`onAdd`, `onFocusSpot`, `onShowPin` 없이) 쓴다. 넣기와 안내는 `SharePhotosFooter`와 `photoAddState.ts`다. 서버가 받은 뒤에만 줄에 넣었다고 적는다.
+- 사진 공유는 개발 서버에서 볼 수 없다. `npm run build` 뒤 `npm run preview`로 열고, 폼으로 `POST /share`에 사진을 보내 본다.
 - 공유 글은 `sharedText.ts`의 `readSharedContent`로만 읽는다. 믿을 수 없는 입력이다. 링크는 `isWebUrl`을 지난 것만 쓰고, 누를 수 없게 글로만 그린다.
 - 고를 여행은 `shareTrips.ts`의 `loadShareTrips`가 모은다. 하나뿐이면 바로 고르고, 여럿이면 사람이 고른다. 내가 만든 여행에 토큰이 없으면 고를 때 받는다(`issueShareToken`). 이미 있는 쓸 수 있는 토큰은 덮지 않는다.
 - 확인 단계는 붙여넣기의 `pasteReview.ts`를 그대로 쓴다(`shareReview.ts`). 여행을 바꿔도 링크를 다시 읽지 않는다.
 - 누를 수 있는지와 넣은 뒤의 안내는 `addState.ts`가 정한다. `synced`일 때만 쓴다. 넣은 뒤에는 이 연결의 문서에 핀이 있고 `connection.hasUnsent()`가 `false`가 될 때까지 "넣었어요"라고 하지 않는다.
+- 넣은 핀이 문서에 없으면 `collab/deletedPins.ts`의 `hasDeleteRecord`로 남이 지운 것인지 본다. 지웠으면 넣은 것이다. 아니면 `localLoaded`이고 보낼 것이 없을 때만 다시 누르게 한다. 사진의 `photoAddState.ts`도 같다.
 - 다시 연결하면 `hasUnsent()`가 잠깐 `true`로 돌아간다. 서버가 받은 것을 한 번 보면 `delivered`로 남긴다. 넣은 결과와 `delivered`는 `ShareFlow`가 든다. 토큰을 새로 받으면 `ShareFooter`가 새로 만들어진다.
 - `hasUnsent()`를 믿으려면 `useTripConnection`의 `waitForLocal`을 켠다. 기기 저장본을 다 읽은 뒤에 연결한다. 여행 화면은 켜지 않는다.
 - `connection.hasUnsent()`와 `subscribeUnsent`는 `TrackedConnection`에 있다. 테스트는 `fakeConnection.setUnsent`로 바꾸고, `lastDoc()`으로 쓴 문서를 본다.
@@ -464,7 +474,7 @@ perf/
 
 - 서비스 워커는 빌드한 화면에서만 켠다(`offline/serviceWorker.ts`). 개발 서버에는 `/sw.js`가 없고, 같은 주소에 남은 것은 지운다. HMR을 가리지 않는다.
 - 원본은 `sw/sw.js`다. 빌드 때 `vite.serviceWorker.ts`가 이번 빌드의 파일 목록과 지문을 채워 `dist/sw.js`로 낸다. 확인은 `npm run build` 뒤 `npm run preview`로 한다.
-- 서비스 워커가 받아 두는 것은 우리 파일과 Google Fonts뿐이다. `/api/`, `/oauth2/`, `/login/oauth2/`, `/realtime`과 카카오 주소는 손대지 않는다(결정 0007). 새 바깥 주소를 받아 둘 일이 생기면 `infra/nginx/nginx-start.sh`의 `connect-src`에도 더한다.
+- 서비스 워커가 받아 두는 것은 우리 파일과 Google Fonts, 공유받은 사진의 앞부분(결정 0083)뿐이다. `/api/`, `/oauth2/`, `/login/oauth2/`, `/realtime`과 카카오 주소는 손대지 않는다(결정 0007). 새 바깥 주소를 받아 둘 일이 생기면 `infra/nginx/nginx-start.sh`의 `connect-src`에도 더한다.
 - 화면 주소는 서버에 먼저 묻고, 닿지 못하면 받아 둔 `index.html`을 준다. `skipWaiting`을 부르지 않는다.
 - 여행 정보는 `offline/savedTrips.ts`가 `tripcanvas.saved.{여행 id}`에 둔다. `TripView`가 서버에서 받을 때마다 쓴다.
 - 서버에 닿지 못하면(`status` 0) 저장본으로 연다. `TripMapScreen`의 `offline`이 참이다. 서버가 답한 실패는 지금처럼 알린다.

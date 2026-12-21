@@ -85,6 +85,8 @@
 | [0080](0080-lodging-walk-radius-circles.md) | 숙소 비교를 연 동안 숙소 둘레에 "걸어서 15분" 직선 반경 원을 그린다 | 2026-12-18 |
 | [0081](0081-ai-place-extract-names-only.md) | 대화·블로그 글에서 AI로 장소 이름만 뽑고, 글에 있는 말만 받는다 (철회. 기능을 뺐다) | 2026-12-18 |
 | [0082](0082-trip-recap-saved-summary-link.md) | 여행 기록은 브라우저가 만든 요약을 API에 올리고, 링크는 그 요약만 내준다 | 2026-12-18 |
+| [0083](0083-share-photos-post-share-target.md) | 공유받은 사진은 POST share_target으로 서비스 워커가 받고, 앞부분만 잠깐 두었다가 화면이 꺼내 지운다 | 2026-12-21 |
+| [0084](0084-heic-location-follow-boxes.md) | HEIC 사진의 위치는 상자를 따라가 메타 상자와 Exif 자리만 읽는다 | 2026-12-21 |
 | [0086](0086-mobile-paste-map-peek.md) | 휴대폰에서 붙여넣기의 `지도`는 패널을 숨기고 그 자리를 보여 주며, 돌아가면 같은 줄이 보인다 | 2026-12-21 |
 
 ## 쓰는 방법

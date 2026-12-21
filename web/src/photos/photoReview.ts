@@ -48,7 +48,7 @@ export const INITIAL_PHOTO_STATE: PhotoState = {
   rows: [],
   picked: 0,
   dropped: 0,
-  skipped: { noLocation: 0, abroad: 0, heic: 0, unknown: 0 },
+  skipped: { noLocation: 0, abroad: 0, heifUnread: 0, unknown: 0 },
 };
 
 export interface PhotoReview {
@@ -56,9 +56,14 @@ export interface PhotoReview {
   subscribe: (listener: () => void) => () => void;
   /**
    * 사진들을 읽는다. 앞의 결과는 버린다. 읽기가 끝나면 풀린다.
-   * 그사이 다시 고르거나 처음으로 돌아가 이 결과를 버렸으면 false다
+   * 그사이 다시 고르거나 처음으로 돌아가 이 결과를 버렸으면 false다.
+   * `picked`는 고른 사진 수다. 공유로 받을 때는 서비스 워커가 먼저 덜어 내서 `files`보다 많을 수 있다
    */
-  pick(files: readonly Blob[], category?: Category): Promise<boolean>;
+  pick(
+    files: readonly Blob[],
+    category?: Category,
+    picked?: number,
+  ): Promise<boolean>;
   /** 사진 고르기 전으로 돌아간다. 읽는 중인 결과는 버린다 */
   reset(): void;
   setInclude(key: string, include: boolean): void;
@@ -112,14 +117,15 @@ export function createPhotoReview(deps: PhotoReviewDeps): PhotoReview {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    async pick(files, category = "other") {
+    async pick(files, category = "other", picked = files.length) {
       const mine = ++generation;
       const taken = files.slice(0, PHOTO_PICK_MAX);
+      const total = Math.max(picked, files.length);
       emit({
         ...INITIAL_PHOTO_STATE,
         phase: "reading",
-        picked: files.length,
-        dropped: files.length - taken.length,
+        picked: total,
+        dropped: total - taken.length,
       });
       // 파일마다 앞부분만 읽는다. 하나가 실패해도 나머지는 읽는다(read가 던지지 않게 한다).
       const metas = await Promise.all(
@@ -176,7 +182,7 @@ export function createPhotoReview(deps: PhotoReviewDeps): PhotoReview {
 
 /** 넣지 못한 사진을 알리는 글. 없으면 빈 목록이다 */
 export function photoNotes(state: PhotoState): string[] {
-  const { noLocation, abroad, heic, unknown } = state.skipped;
+  const { noLocation, abroad, heifUnread, unknown } = state.skipped;
   const notes: string[] = [];
   if (state.dropped > 0) {
     notes.push(
@@ -191,9 +197,9 @@ export function photoNotes(state: PhotoState): string[] {
       `한국 밖에서 찍은 사진 ${abroad}장은 넣지 않았어요. 지도가 국내만 보여 줘요.`,
     );
   }
-  if (heic > 0) {
+  if (heifUnread > 0) {
     notes.push(
-      `HEIC 사진 ${heic}장은 아직 위치를 읽지 못해요. JPEG로 바꿔 골라 주세요.`,
+      `HEIC 사진 ${heifUnread}장은 위치를 읽지 못했어요. JPEG로 바꿔 골라 주세요.`,
     );
   }
   if (unknown > 0) {

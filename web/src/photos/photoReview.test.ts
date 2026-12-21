@@ -39,7 +39,7 @@ describe("사진 확인 단계", () => {
       [
         photo(SEA),
         photo(MARKET),
-        photo({ type: "heic" }),
+        photo({ type: "heif-unread" }),
         photo({ type: "jpeg", position: null, takenAt: null }),
       ],
       "food",
@@ -52,7 +52,7 @@ describe("사진 확인 단계", () => {
     expect(state.skipped).toEqual({
       noLocation: 1,
       abroad: 0,
-      heic: 1,
+      heifUnread: 1,
       unknown: 0,
     });
     expect(
@@ -75,6 +75,19 @@ describe("사진 확인 단계", () => {
     expect(reads).toBe(50);
     expect(review.getState()).toMatchObject({ picked: 52, dropped: 2 });
     expect(review.getState().rows[0]?.count).toBe(50);
+  });
+
+  it("공유로 덜어 받은 사진은 고른 수를 따로 받아 뺀 수를 센다", async () => {
+    const review = createPhotoReview({ read: fakeRead });
+    await review.pick(
+      Array.from({ length: 50 }, () => photo(SEA)),
+      "other",
+      57,
+    );
+    expect(review.getState()).toMatchObject({ picked: 57, dropped: 7 });
+    expect(photoNotes(review.getState())[0]).toBe(
+      "한 번에 50장까지 읽어요. 뒤의 7장은 읽지 않았어요.",
+    );
   });
 
   it("읽기가 던지면 그 사진만 모르는 형식으로 센다", async () => {
@@ -243,12 +256,12 @@ describe("넣지 못한 사진 알림", () => {
         position: { lat: 35.68, lng: 139.77 },
         takenAt: null,
       }),
-      photo({ type: "heic" }),
+      photo({ type: "heif-unread" }),
       photo({ type: "unknown" }),
     ]);
     expect(photoNotes(review.getState())).toEqual([
       "한국 밖에서 찍은 사진 1장은 넣지 않았어요. 지도가 국내만 보여 줘요.",
-      "HEIC 사진 1장은 아직 위치를 읽지 못해요. JPEG로 바꿔 골라 주세요.",
+      "HEIC 사진 1장은 위치를 읽지 못했어요. JPEG로 바꿔 골라 주세요.",
       "위치를 읽을 수 없는 파일 1장은 넣지 않았어요.",
     ]);
   });

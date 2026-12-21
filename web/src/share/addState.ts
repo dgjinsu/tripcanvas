@@ -32,6 +32,8 @@ export interface AddInput {
   hasUnsent: boolean;
   /** 이 연결의 문서에 있는 핀 id */
   pinIds: ReadonlySet<string>;
+  /** 넣은 핀을 누가 지운 기록이 문서에 있다. 서버에 갔다가 남이 지웠다 */
+  deleted: boolean;
   /** 고른 카카오 장소의 핀이 문서에 있다 */
   alreadyPinned: boolean;
   /** 이 기기의 여행 화면이 편집 권한으로 열린다 */
@@ -45,6 +47,7 @@ export function addState({
   connection,
   hasUnsent,
   pinIds,
+  deleted,
   alreadyPinned,
   opensToEdit,
 }: AddInput): AddState {
@@ -69,7 +72,15 @@ export function addState({
         ? { kind: "offline", savedHere: here && localLoaded && opensToEdit }
         : { kind: "sending" };
     }
-    // 서버와 맞췄는데 핀이 없다. 다시 누를 수 있게 아래로 간다.
+    // 남이 지웠으면 넣은 것이다. 다시 넣으면 남이 지운 후보가 되살아난다.
+    if (deleted) {
+      return { kind: "done" };
+    }
+    // 기기 저장본이 늦게 실릴 수 있다. 다 읽고 보낼 것이 없을 때만 정말 없는 것으로 본다.
+    if (!localLoaded || hasUnsent) {
+      return { kind: "sending" };
+    }
+    // 서버와 맞췄고 저장본에도 핀이 없다. 다시 누를 수 있게 아래로 간다.
   }
   if (connection.readOnly) {
     return { kind: "wait", reason: "readOnly" };

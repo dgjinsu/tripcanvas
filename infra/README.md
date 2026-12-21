@@ -68,6 +68,7 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
 - 컨테이너 네트워크는 여섯이다. `edge`(Nginx, API, 실시간 서버, certbot, heartbeat)와 `grafana`(Grafana만)가 바깥과 통한다. `db`, `storage`(API, 사진 저장소, 사진 백업), `monitoring`, `probe`(Alloy가 Nginx와 실시간 서버를 두드리는 곳)는 바깥으로 나가지 못한다.
 - Nginx는 요청 본문을 1MB까지 받는다. 사진 올리기(`/api/trips/{id}/photos`)만 6MB까지 받는다.
 - 공유받기 주소(`/share?text=...`)에는 사람이 공유한 글이 있다. Nginx는 이 주소를 접근 로그에 남기지 않고, `Referrer-Policy: strict-origin`으로 다음 요청의 Referer에도 싣지 않는다([결정 0039](../docs/decisions/0039-web-share-target-without-service-worker.md)).
+- 공유는 `POST /share`로 온다. 서비스 워커가 받으므로 보통 Nginx까지 오지 않는다. 서비스 워커 없이 오면 Nginx가 몸을 버리고 `/share?failed=1`로 보낸다. 이 경로만 몸 크기를 보지 않는다([결정 0083](../docs/decisions/0083-share-photos-post-share-target.md)).
 - 여행 기록 주소(`/recap/{토큰}`)는 토큰이 곧 열쇠다. Nginx는 `Referrer-Policy: strict-origin`과 `X-Robots-Tag: noindex, nofollow, noarchive`를 붙인다([결정 0082](../docs/decisions/0082-trip-recap-saved-summary-link.md)).
 - 초대 코드, 여행 기록 토큰, API 주소의 `?` 뒤는 접근 로그에 `***`로 남는다. `/api`와 `/realtime`의 오류 로그는 `crit`부터만 남는다. 뒤 서버가 죽은 것은 접근 로그의 502로 본다([결정 0051](../docs/decisions/0051-realtime-limits-origin-and-log-masking.md)).
 - 실시간 서버는 `Origin`과 `Host`가 다르면 403을 준다. 앞에 다른 프록시를 둘 때 `Host`를 바꾸지 않는다.

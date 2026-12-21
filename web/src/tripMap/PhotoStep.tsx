@@ -13,7 +13,7 @@ import {
 } from "../photos/photoReview";
 import { photoTakenText } from "../photos/photoSpots";
 
-/** 고를 수 있는 사진 형식. HEIC도 받아서 못 읽는다고 알린다 */
+/** 고를 수 있는 사진 형식. HEIC·HEIF도 찍은 위치를 읽는다(결정 0084) */
 const PHOTO_ACCEPT = "image/jpeg,image/heic,image/heif,.jpg,.jpeg,.heic,.heif";
 
 /** 붙여넣기 패널 아래의 `사진으로 넣기`(결정 0076). 사진은 이 기기에서 위치와 찍은 날만 읽는다 */
@@ -54,7 +54,11 @@ export function PhotoPick({ onPick }: { onPick: (files: File[]) => void }) {
   );
 }
 
-/** 사진에서 찾은 자리를 확인하고 고른 것만 넣는다 */
+/**
+ * 사진에서 찾은 자리를 확인하고 고른 것만 넣는다.
+ * 공유받은 사진 화면(결정 0083)에는 지도가 없고 넣기 단추가 아래에 따로 있다.
+ * 그때는 `onAdd`, `onFocusSpot`, `onShowPin`을 넘기지 않는다
+ */
 export function PhotoReviewStep({
   state,
   review,
@@ -72,9 +76,9 @@ export function PhotoReviewStep({
   summary: string | null;
   /** 자리의 주소. 보여 주기만 한다(결정 0007). 렌더마다 같은 함수여야 한다 */
   findAddress: (latlng: LatLng) => Promise<Address>;
-  onAdd: () => void;
-  onFocusSpot: (position: LatLng) => void;
-  onShowPin: (pinId: string) => void;
+  onAdd?: () => void;
+  onFocusSpot?: (position: LatLng) => void;
+  onShowPin?: (pinId: string) => void;
 }) {
   if (state.phase === "reading") {
     return (
@@ -118,21 +122,23 @@ export function PhotoReviewStep({
           ))}
         </ul>
       )}
-      <div className="row paste-foot">
-        {state.rows.length > 0 && (
-          <button
-            type="button"
-            className="btn primary"
-            disabled={addable === 0}
-            onClick={onAdd}
-          >
-            {addable > 0 ? `${addable}곳을 후보에 추가` : "후보에 추가"}
+      {onAdd !== undefined && (
+        <div className="row paste-foot">
+          {state.rows.length > 0 && (
+            <button
+              type="button"
+              className="btn primary"
+              disabled={addable === 0}
+              onClick={onAdd}
+            >
+              {addable > 0 ? `${addable}곳을 후보에 추가` : "후보에 추가"}
+            </button>
+          )}
+          <button type="button" className="btn" onClick={() => review.reset()}>
+            다른 사진 고르기
           </button>
-        )}
-        <button type="button" className="btn" onClick={() => review.reset()}>
-          다른 사진 고르기
-        </button>
-      </div>
+        </div>
+      )}
     </>
   );
 }
@@ -152,8 +158,8 @@ function PhotoRowCard({
   review: PhotoReview;
   resultGone: boolean;
   findAddress: (latlng: LatLng) => Promise<Address>;
-  onFocusSpot: (position: LatLng) => void;
-  onShowPin: (pinId: string) => void;
+  onFocusSpot?: (position: LatLng) => void;
+  onShowPin?: (pinId: string) => void;
 }) {
   const id = useId();
   const address = useAddress(row.position, findAddress);
@@ -186,14 +192,16 @@ function PhotoRowCard({
               : (address ?? "주소를 찾지 못했어요.")}
           </span>
         </div>
-        <button
-          type="button"
-          className="btn link small photo-map"
-          aria-label={`${label} 지도에서 보기`}
-          onClick={() => onFocusSpot(row.position)}
-        >
-          지도
-        </button>
+        {onFocusSpot !== undefined && (
+          <button
+            type="button"
+            className="btn link small photo-map"
+            aria-label={`${label} 지도에서 보기`}
+            onClick={() => onFocusSpot(row.position)}
+          >
+            지도
+          </button>
+        )}
       </div>
 
       {done ? (
@@ -201,7 +209,7 @@ function PhotoRowCard({
           <span className={resultGone ? "faint" : "ok"}>
             {resultGone ? "되돌렸거나 지워져서 지금은 없어요." : "넣었어요."}
           </span>
-          {!resultGone && row.result && (
+          {!resultGone && row.result && onShowPin !== undefined && (
             <button
               type="button"
               className="btn small"
