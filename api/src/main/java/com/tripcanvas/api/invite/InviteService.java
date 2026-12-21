@@ -88,17 +88,18 @@ public class InviteService {
         }
         String color = ParticipantColor.normalize(request.color())
                 .orElseThrow(() -> validation("color: 참여자 색 6개 중 하나다."));
-        // 내보낸 사람도 색을 차지하므로 함께 센다.
-        if (participants.countByTrip_Id(trip.getId()) >= ParticipantColor.ALL.size()) {
+        // 지금 있는 사람만 색을 차지한다. 나간 사람과 내보낸 사람의 색은 다시 고를 수 있다(결정 0091).
+        if (participants.countByTrip_IdAndRemovedAtIsNull(trip.getId()) >= ParticipantColor.ALL.size()) {
             throw noColorLeft();
         }
-        if (participants.existsByTrip_IdAndColor(trip.getId(), color)) {
+        if (participants.existsByTrip_IdAndColorAndRemovedAtIsNull(trip.getId(), color)) {
             throw colorTaken();
         }
         try {
             return participants.saveAndFlush(new Participant(trip, nickname, color, null));
         } catch (DataIntegrityViolationException e) {
-            // 같은 색으로 동시에 들어왔다. (trip_id, color) 유니크 인덱스가 막았다.
+            // 같은 색으로 동시에 들어왔다. 지금 있는 사람의 (trip_id, color) 유니크 인덱스가 막았다(V12).
+            // 색이 6개라서 이 인덱스가 지금 있는 사람을 6명으로 묶는다.
             throw colorTaken();
         }
     }

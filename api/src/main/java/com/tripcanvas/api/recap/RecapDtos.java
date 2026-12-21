@@ -116,8 +116,8 @@ public final class RecapDtos {
     }
 
     /** 로그인 없이 보는 기록. {@code GET /api/recaps/{token}} 응답. 제목과 기간은 지금의 여행 값이다. */
-    public record PublicRecap(String title, LocalDate startDate, LocalDate endDate, String region, List<Day> days,
-            List<String> people, Instant updatedAt) {
+    public record PublicRecap(String title, LocalDate startDate, LocalDate endDate, String region, String country,
+            List<Day> days, List<String> people, Instant updatedAt) {
     }
 
     private static String blankToNull(String value) {

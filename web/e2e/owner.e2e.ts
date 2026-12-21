@@ -12,7 +12,7 @@ import { WEB_ORIGIN } from "./settings";
 
 // 만든 사람의 여행 관리(F-01, F-02, 결정 0036).
 // 카카오로 로그인해 여행을 만들고, 초대하고, 내보내고, 손님이 스스로 나가고(결정 0085),
-// 복사하고(결정 0079), 지우고, 로그아웃한다.
+// 복사하고(결정 0079), 지우고, 로그아웃한다. 다시 로그인해 계정 화면에서 탈퇴한다(결정 0089).
 
 const OWNER = OWNER_ACCOUNT.nickname;
 /** 내보낼 사람과 남을 사람 */
@@ -172,17 +172,13 @@ test("로그인해 만든 여행에 초대하고, 내보내고, 복사하고, �
 
   await test.step("손님이 스스로 나가면 그 창은 첫 화면으로 가고, 남은 사람의 목록에서도 사라진다", async () => {
     // 내보내진 사람도 링크가 있으면 새 이름으로 들어온다.
-    // 내보낸 사람의 색은 서버가 계속 차지한다. 처음 고른 색이 거절되면 화면이 다음 색을 골라 둔다(결정 0036).
+    // 내보낸 사람의 색은 더 차지하지 않는다. 처음 고른 분홍으로 바로 들어온다(결정 0091).
     await removed.goto(inviteLink);
     await removed
       .getByRole("textbox", { name: "지도에 보일 이름" })
       .fill(LEAVING);
-    const enter = removed.getByRole("button", { name: "편집자로 입장하기" });
-    await enter.click();
-    await expect(
-      removed.getByText("그 색은 방금 다른 사람이 골랐어요."),
-    ).toBeVisible();
-    await enter.click();
+    await expect(removed.getByRole("radio", { name: "분홍" })).toBeChecked();
+    await removed.getByRole("button", { name: "편집자로 입장하기" }).click();
     await expectTripOpen(removed, TITLE);
     for (const page of [owner, staying]) {
       await expect(member(page, LEAVING)).toContainText("접속 중");
@@ -287,6 +283,29 @@ test("로그인해 만든 여행에 초대하고, 내보내고, 복사하고, �
     await owner.reload();
     await expect(login).toBeVisible();
     await expect(owner.getByText(`${OWNER}님`)).toHaveCount(0);
+  });
+
+  await test.step("다시 로그인해 계정 화면에서 탈퇴하면 첫 화면이 알리고, 로그인이 끝난다", async () => {
+    await startLogin(owner);
+    await owner.getByRole("link", { name: `${OWNER}(으)로 계속하기` }).click();
+    await owner.getByRole("link", { name: `${OWNER}님 계정` }).click();
+    await expect(owner).toHaveURL("/account");
+    await expect(owner.getByText("0개", { exact: true })).toBeVisible();
+
+    await owner.getByRole("button", { name: "회원 탈퇴" }).click();
+    const dialog = owner.getByRole("dialog", { name: "탈퇴할까요?" });
+    await expect(dialog).toContainText("내가 만든 여행은 없어요.");
+    await dialog.getByRole("button", { name: "탈퇴하기" }).click();
+
+    await expect(owner).toHaveURL("/");
+    await expect(
+      owner.getByText("탈퇴했어요. 내가 만든 여행을 모두 지웠어요."),
+    ).toBeVisible();
+    await owner.reload();
+    await expect(
+      owner.getByRole("link", { name: "카카오로 시작하기" }),
+    ).toBeVisible();
+    await expect(owner.getByText(/탈퇴했어요/)).toHaveCount(0);
   });
 
   expect(outside).toEqual([]);

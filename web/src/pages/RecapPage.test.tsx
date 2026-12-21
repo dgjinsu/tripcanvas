@@ -111,7 +111,10 @@ describe("RecapPage", () => {
         .querySelector("meta[name=referrer]")
         ?.getAttribute("content"),
     ).toBe("strict-origin");
-    expect(document.title).toBe("부산 2박 3일 · 여행 기록");
+    // 제목은 받은 기록을 그린 뒤의 useEffect가 바꾼다. 부하가 걸리면 제목보다 머리글이 먼저 보인다.
+    await waitFor(() =>
+      expect(document.title).toBe("부산 2박 3일 · 여행 기록"),
+    );
     // 지도에는 찍은 좌표가 있는 곳만 그린다
     expect(drawn).toEqual([
       [

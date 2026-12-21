@@ -3,9 +3,12 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Awareness } from "y-protocols/awareness";
+import { readPins } from "../collab/pins";
+import { loadKakaoMap } from "../map/kakaoMapView";
 import { announceTripRevision } from "../presence/awareness";
 import { createAwarenessGroup, destroyAwareness } from "../test/awarenessPair";
 import { fakeConnection } from "../test/fakeConnection";
+import type { fakeMapLoader } from "../test/fakeMapView";
 import { fakeFetch, makeToken, problem, type FakeReply } from "../test/helpers";
 import { renderApp } from "../test/renderApp";
 
@@ -15,10 +18,13 @@ vi.mock("../realtime/tripConnection", async (importOriginal) => ({
     .connectTrip,
 }));
 
-// jsdom에는 카카오 SDK가 없다. 지도는 가짜로 바꿔 끼운다.
+// jsdom에는 카카오 SDK와 WebGL이 없다. 지도는 가짜로 바꿔 끼운다.
 vi.mock("../map/kakaoMapView", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   loadKakaoMap: (await import("../test/fakeMapView")).fakeMapLoader(),
+}));
+vi.mock("../map/loadWorldMap", async () => ({
+  loadWorldMap: (await import("../test/fakeMapView")).fakeMapLoader(),
 }));
 
 const trip = {
@@ -505,14 +511,57 @@ describe("여행 정보 다시 받기 (결정 0033)", () => {
     current = trip;
     await act(() => new Promise((resolve) => setTimeout(resolve, 2100)));
     fakeConnection.emit({ status: "synced" });
-    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(4));
+    await waitFor(() =>
+      expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+        "전체",
+        "Day 1",
+        "Day 2",
+        "Day 3",
+        "후보 0",
+      ]),
+    );
+    expect(tripGets()).toBe(before + 2);
   }, 10_000);
 
-  it("다른 기기가 알리면 참여자 목록도 다시 받아 내보낸 사람을 뺀다 (결정 0036)", async () => {
+  it("남이 나라를 바꿔 지도 화면을 새로 만들어도 되돌리기가 이어진다 (결정 0088)", async () => {
     const group = createAwarenessGroup(2);
     groups.push(group);
     const [mine, theirs] = group as [Awareness, Awareness];
     fakeConnection.setAwareness(mine);
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
+    );
+    let current: typeof trip & { country?: string } = trip;
+    setup(
+      tripRoutes({
+        "GET /api/trips/t-1": () => ({ status: 200, body: current }),
+      }),
+    );
+    await screen.findByRole("heading", { name: "부산 2박 3일" });
+    act(() => fakeConnection.emit({ status: "synced" }));
+    const kakaoMap = (loadKakaoMap as ReturnType<typeof fakeMapLoader>).created;
+    await waitFor(() => expect(kakaoMap()).not.toBeNull());
+    act(() => kakaoMap()!.fireContextMenu({ lat: 35.2, lng: 129.1 }));
+    const doc = fakeConnection.lastDoc();
+    expect(readPins(doc)).toHaveLength(1);
+
+    current = { ...trip, country: "JP" };
+    act(() => announceTripRevision(theirs, 1));
+    // 문서를 맞출 때 이미 한 번 받았다. 다시 받기는 2초에 한 번으로 묶는다.
+    await screen.findByPlaceholderText(
+      /영어나 현지 이름으로 찾기/,
+      {},
+      { timeout: 4000 },
+    );
+
+    const undo = screen.getByRole("button", { name: "되돌리기" });
+    expect(undo).toHaveProperty("disabled", false);
+    await userEvent.click(undo);
+    expect(readPins(doc)).toEqual([]);
+  }, 10_000);
+
+  it("실시간 서버가 알리면 참여자 목록을 다시 받아 내보낸 사람을 뺀다 (결정 0036, 0091)", async () => {
     localStorage.setItem(
       "tripcanvas.token.t-1",
       makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" }),
@@ -545,7 +594,7 @@ describe("여행 정보 다시 받기 (결정 0033)", () => {
         removed: true,
       },
     ];
-    act(() => announceTripRevision(theirs, 1));
+    fakeConnection.notify("participants");
     await waitFor(() => expect(within(dialog).queryByText("준호")).toBeNull());
   });
 });
@@ -680,11 +729,7 @@ describe("여행에서 나가기 (결정 0085)", () => {
     }
   });
 
-  it("나가면 다른 기기에 알리고, 이 기기의 여행을 모두 지운 뒤 첫 화면으로 간다", async () => {
-    const group = createAwarenessGroup(2);
-    groups.push(group);
-    const [mine, theirs] = group as [Awareness, Awareness];
-    fakeConnection.setAwareness(mine);
+  it("나가면 이 기기의 여행을 모두 지운 뒤 첫 화면으로 간다", async () => {
     const token = makeToken({ trip: "t-1", sub: "p-minji", role: "EDIT" });
     localStorage.setItem("tripcanvas.token.t-1", token);
     const keys = [
@@ -711,13 +756,6 @@ describe("여행에서 나가기 (결정 0085)", () => {
     for (const key of keys) {
       localStorage.setItem(key, "x");
     }
-    const seen: unknown[] = [];
-    theirs.on("change", () =>
-      seen.push(
-        (theirs.getStates().get(mine.clientID) as Record<string, unknown>)
-          ?.tripRevision,
-      ),
-    );
 
     await userEvent.click(
       screen.getByRole("button", { name: "여행에서 나가기" }),
@@ -730,7 +768,6 @@ describe("여행에서 나가기 (결정 0085)", () => {
     const leave = api.calls.find((call) => call.url.endsWith("/leave"));
     expect(leave?.method).toBe("POST");
     expect(leave?.headers.Authorization).toBe(`Bearer ${token}`);
-    expect(seen.some((value) => typeof value === "number")).toBe(true);
     expect(localStorage.getItem("tripcanvas.token.t-1")).toBeNull();
     for (const key of keys) {
       expect(localStorage.getItem(key), key).toBeNull();
@@ -869,11 +906,109 @@ describe("여행에서 나가기 (결정 0085)", () => {
     expect(api.calls.some((call) => call.url.endsWith("/leave"))).toBe(false);
   });
 
-  it("남의 기기가 접속 상태에서 빠지면 참여자 목록을 다시 받아 나간 사람을 뺀다", async () => {
+  it("남의 기기가 접속 상태에서 빠지기만 하면 참여자 목록을 다시 받지 않고, 서버가 알리면 받는다 (결정 0091)", async () => {
     const group = createAwarenessGroup(2);
     groups.push(group);
     const [mine, theirs] = group as [Awareness, Awareness];
     fakeConnection.setAwareness(mine);
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-owner", role: "EDIT" }),
+    );
+    let members: ((typeof participants)[number] & { removed?: boolean })[] =
+      participants;
+    const api = setup(
+      tripRoutes({
+        "GET /api/trips/t-1/participants": () => ({
+          status: 200,
+          body: members,
+        }),
+      }),
+    );
+    const participantGets = () =>
+      api.calls.filter(
+        (c) => c.method === "GET" && c.url === "/api/trips/t-1/participants",
+      ).length;
+    act(() => theirs.setLocalStateField("participant", participants[1]));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "참여자" });
+    expect(within(dialog).getByText("민지")).toBeTruthy();
+    const before = participantGets();
+
+    // 민지가 탭을 닫았다. 접속 상태만 빠지고 목록은 그대로다.
+    act(() => theirs.setLocalState(null));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(participantGets()).toBe(before);
+    expect(within(dialog).getByText("민지")).toBeTruthy();
+
+    // 민지가 나갔다. 서버가 민지의 연결을 닫고 남은 기기에 알린다.
+    members = [participants[0]!, { ...participants[1]!, removed: true }];
+    fakeConnection.notify("participants");
+    await waitFor(() => expect(within(dialog).queryByText("민지")).toBeNull());
+    expect(participantGets()).toBe(before + 1);
+  });
+
+  it("알림으로 참여자 목록을 받지 못하면 화면이나 인터넷이 돌아올 때 다시 받는다 (결정 0091)", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-owner", role: "EDIT" }),
+    );
+    let members: ((typeof participants)[number] & { removed?: boolean })[] =
+      participants;
+    let failing = false;
+    const api = setup(
+      tripRoutes({
+        "GET /api/trips/t-1/participants": () =>
+          failing
+            ? problem(502, "BAD_GATEWAY")
+            : { status: 200, body: members },
+      }),
+    );
+    const participantGets = () =>
+      api.calls.filter(
+        (c) => c.method === "GET" && c.url === "/api/trips/t-1/participants",
+      ).length;
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "참여자" });
+    expect(within(dialog).getByText("민지")).toBeTruthy();
+
+    // 민지가 나갔는데 알림으로 다시 받기가 실패했다. 지금 목록을 그대로 쓴다.
+    members = [participants[0]!, { ...participants[1]!, removed: true }];
+    failing = true;
+    const before = participantGets();
+    fakeConnection.notify("participants");
+    await waitFor(() => expect(participantGets()).toBe(before + 1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(within(dialog).getByText("민지")).toBeTruthy();
+
+    // 화면으로 돌아와도 실패하면 낡은 채로 남는다.
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(participantGets()).toBe(before + 2));
+    expect(within(dialog).getByText("민지")).toBeTruthy();
+
+    // 인터넷이 돌아오면 다시 받는다. 이번에는 받는다.
+    failing = false;
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await waitFor(() => expect(within(dialog).queryByText("민지")).toBeNull());
+    expect(participantGets()).toBe(before + 3);
+
+    // 받은 뒤에는 화면으로 돌아와도 참여자 목록은 다시 받지 않는다.
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(participantGets()).toBe(before + 3);
+  });
+
+  it("끊겼다 다시 맞추면 참여자 목록도 다시 받는다. 끊긴 사이 온 알림은 받지 못했다 (결정 0085, 0091)", async () => {
     localStorage.setItem(
       "tripcanvas.token.t-1",
       makeToken({ trip: "t-1", sub: "p-owner", role: "EDIT" }),
@@ -888,17 +1023,63 @@ describe("여행에서 나가기 (결정 0085)", () => {
         }),
       }),
     );
-    act(() => theirs.setLocalStateField("participant", participants[1]));
+    fakeConnection.emit({ status: "synced" });
     await userEvent.click(
       await screen.findByRole("button", { name: "참여자" }),
     );
     const dialog = await screen.findByRole("dialog", { name: "참여자" });
     expect(within(dialog).getByText("민지")).toBeTruthy();
 
-    // 서버가 연결을 닫으면 그 기기의 접속 상태가 빠진다. 알림(tripRevision)은 오지 않는다.
+    // 끊긴 사이 민지가 나갔다. 알림은 오지 않는다.
+    fakeConnection.emit({ status: "disconnected" });
     members = [participants[0]!, { ...participants[1]!, removed: true }];
-    act(() => theirs.setLocalState(null));
+    fakeConnection.emit({ status: "synced" });
     await waitFor(() => expect(within(dialog).queryByText("민지")).toBeNull());
+  });
+
+  it("첫 로드가 끝나기 전에 알림으로 받은 참여자 목록이 첫 로드의 목록을 이긴다 (결정 0091)", async () => {
+    localStorage.setItem(
+      "tripcanvas.token.t-1",
+      makeToken({ trip: "t-1", sub: "p-owner", role: "EDIT" }),
+    );
+    let members: ((typeof participants)[number] & { removed?: boolean })[] =
+      participants;
+    let answerTrip: () => void = () => undefined;
+    const tripAnswered = new Promise<void>((resolve) => {
+      answerTrip = resolve;
+    });
+    const api = setup(
+      tripRoutes({
+        // 여행 정보가 늦어 첫 로드가 끝나지 않는다. 첫 로드의 참여자 목록은 민지가 있을 때 받았다.
+        "GET /api/trips/t-1": () =>
+          tripAnswered.then(() => ({ status: 200, body: trip })),
+        "GET /api/trips/t-1/participants": () => ({
+          status: 200,
+          body: members,
+        }),
+      }),
+    );
+    const participantGets = () =>
+      api.calls.filter(
+        (c) => c.method === "GET" && c.url === "/api/trips/t-1/participants",
+      ).length;
+    await waitFor(() => expect(participantGets()).toBeGreaterThan(0));
+    const before = participantGets();
+
+    // 그사이 민지가 나갔다. 서버가 알려 다시 받는다.
+    members = [participants[0]!, { ...participants[1]!, removed: true }];
+    fakeConnection.notify("participants");
+    await waitFor(() => expect(participantGets()).toBe(before + 1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    // 첫 로드가 끝난다. 먼저 받은 목록으로 되돌아가지 않는다.
+    answerTrip();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "참여자" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "참여자" });
+    expect(within(dialog).getByText("진수")).toBeTruthy();
+    expect(within(dialog).queryByText("민지")).toBeNull();
   });
 
   it("만든 사람에게는 나가기가 없다", async () => {

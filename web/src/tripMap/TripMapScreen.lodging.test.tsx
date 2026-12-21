@@ -51,7 +51,9 @@ afterEach(() => {
 
 function lodgingDoc() {
   const doc = new Y.Doc();
-  const ctx = { participantId: "p-owner", origin: REMOTE };
+  // 핀은 만든 시각 순이고, 시각이 같으면 무작위 id 순이다. 같은 밀리초에 만들어도 순서가 같게 1ms씩 띄운다.
+  let at = Date.now();
+  const ctx = { participantId: "p-owner", origin: REMOTE, now: () => at++ };
   const add = (name: string, lat: number, category = "lodging" as const) =>
     createDroppedPin(
       doc,

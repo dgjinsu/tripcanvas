@@ -39,6 +39,27 @@ public final class PlaceDtos {
     public record NearestStationResponse(String name, Integer distance, Integer walkMinutes) {
     }
 
+    /**
+     * 해외 장소 하나(결정 0087). Photon이 찾은 OpenStreetMap 자료다. 이름과 좌표를 핀에 저장해도 된다(ODbL).
+     *
+     * @param osmId {@code node/123}, {@code way/123}, {@code relation/123}. openstreetmap.org 주소의 뒷부분이다
+     * @param name 이름. 영어 이름이 있으면 그것이다. 이름이 없는 곳은 거리와 번지다
+     * @param category 한국어 종류. 모르는 종류면 {@code null}이다
+     * @param address 거리, 동네, 도시, 주, 나라를 쉼표로 이은 주소. 없으면 {@code null}이다
+     * @param countryCode ISO 3166-1 alpha-2. 모르면 {@code null}이다
+     */
+    public record WorldPlace(String osmId, String name, String category, String address, double lat, double lng,
+            String countryCode) {
+    }
+
+    /** {@code GET /api/places/world/search} 응답. 많아야 15개이고 다음 쪽이 없다. */
+    public record WorldSearchResponse(List<WorldPlace> places) {
+    }
+
+    /** {@code GET /api/places/world/address} 응답. 주소가 없는 좌표면 {@code null}이다. */
+    public record WorldAddressResponse(String address) {
+    }
+
     /** 이동 시간을 구한 결과. */
     public enum TravelTimeStatus {
         /** 길이 있다. */

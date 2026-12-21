@@ -34,6 +34,8 @@ export default defineConfig(({ mode }) => {
       environment: "node",
       // e2e/의 브라우저 테스트는 Playwright가 돌린다(`npm run e2e`).
       include: ["src/**/*.test.{ts,tsx}"],
+      // 화면 테스트의 기다림과 테스트 사이 정리. 내용은 파일 안에 있다.
+      setupFiles: ["src/test/setup.ts"],
     },
   };
 });

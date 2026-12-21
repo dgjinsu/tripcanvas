@@ -1,10 +1,11 @@
 import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 import type * as Y from "yjs";
 import {
-  createKakaoPin,
+  createPin,
   pinMapOf,
   readPin,
   readPins,
+  type NewPin,
   type Pin,
   type PinWriteContext,
 } from "./pins";
@@ -199,13 +200,13 @@ export function confirmPin(
  */
 export function addPlaceToDay(
   doc: Y.Doc,
-  place: { placeId: string; query: string },
+  place: NewPin,
   day: number,
   ctx: PinWriteContext,
 ): string {
   checkDay(day);
   return doc.transact(() => {
-    const id = createKakaoPin(doc, place, ctx);
+    const id = createPin(doc, place, ctx);
     confirmPin(doc, id, day, ctx);
     return id;
   }, ctx.origin);

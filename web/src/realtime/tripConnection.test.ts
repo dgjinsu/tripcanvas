@@ -167,6 +167,19 @@ describe("connectTrip", () => {
     expect(t.connection.hasUnsent()).toBe(true);
   });
 
+  it("서버가 보낸 메시지 가운데 아는 것만 알리고, 닫은 뒤에는 알리지 않는다 (결정 0091)", () => {
+    const t = setup();
+    const seen: string[] = [];
+    t.connection.subscribeNotices((notice) => seen.push(notice));
+    t.events.onStateless({ payload: '{"type":"participants"}' });
+    t.events.onStateless({ payload: '{"type":"later"}' });
+    t.events.onStateless({ payload: "not json" });
+    expect(seen).toEqual(["participants"]);
+    t.connection.destroy();
+    t.events.onStateless({ payload: '{"type":"participants"}' });
+    expect(seen).toEqual(["participants"]);
+  });
+
   it("permission-denied만 토큰 거절로 보고 다시 시도하지 않는다", () => {
     const t = setup();
     t.events.onAuthenticationFailed({ reason: "permission-denied" });

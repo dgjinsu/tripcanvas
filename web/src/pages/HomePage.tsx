@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { isApiError, NETWORK_ERROR_STATUS } from "../api/client";
 import { errorMessage } from "../api/errorMessages";
 import { getMe, type Me } from "../api/endpoints";
@@ -9,6 +9,7 @@ import { KakaoLoginButton, Loading, Notice, TopBar } from "../components/ui";
 import { listOpenableSavedTrips } from "../offline/savedTrips";
 import { JoinedTrips } from "./JoinedTrips";
 import { LandingSteps } from "./LandingSteps";
+import type { WithdrawnState } from "./AccountPage";
 import { MyTrips } from "./MyTrips";
 import { SavedTrips } from "./SavedTrips";
 
@@ -23,6 +24,18 @@ type MeState =
 export function HomePage() {
   const [state, setState] = useState<MeState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const location = useLocation();
+  const navigate = useNavigate();
+  // 탈퇴하고 오면 한 번 알린다(결정 0089). 새로 고쳐도 다시 뜨지 않게 주소의 상태는 바로 비운다.
+  const [withdrawn] = useState(
+    () =>
+      (location.state as Partial<WithdrawnState> | null)?.withdrawn === true,
+  );
+  useEffect(() => {
+    if (withdrawn) {
+      void navigate(".", { replace: true, state: null });
+    }
+  }, [withdrawn, navigate]);
 
   useEffect(() => {
     let active = true;
@@ -66,6 +79,7 @@ export function HomePage() {
           <Loading />
         ) : (
           <Landing
+            withdrawn={withdrawn}
             serverError={state.status === "error" ? state.message : null}
             offline={state.status === "error" && state.offline}
             onRetry={() => {
@@ -81,10 +95,12 @@ export function HomePage() {
 }
 
 function Landing({
+  withdrawn,
   serverError,
   offline,
   onRetry,
 }: {
+  withdrawn: boolean;
   serverError: string | null;
   offline: boolean;
   onRetry: () => void;
@@ -120,6 +136,9 @@ function Landing({
 
   return (
     <>
+      {withdrawn && (
+        <Notice tone="ok">탈퇴했어요. 내가 만든 여행을 모두 지웠어요.</Notice>
+      )}
       {loginFailed && (
         <Notice tone="danger">
           카카오 로그인에 실패했어요. 다시 시도해 주세요.

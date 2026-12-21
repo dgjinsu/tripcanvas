@@ -69,9 +69,15 @@ export interface FakeRequest {
   body: unknown;
 }
 
+interface FakeResponse {
+  status: number;
+  body?: unknown;
+}
+
+/** 함수가 Promise를 돌려주면 그것이 풀릴 때까지 답하지 않는다. 답 순서를 정할 때 쓴다 */
 export type FakeReply =
-  | { status: number; body?: unknown }
-  | ((request: FakeRequest) => { status: number; body?: unknown });
+  | FakeResponse
+  | ((request: FakeRequest) => FakeResponse | Promise<FakeResponse>);
 
 /**
  * `"GET /api/me"` 꼴의 키로 응답을 정하는 가짜 fetch.
@@ -101,7 +107,7 @@ export function fakeFetch(routes: Record<string, FakeReply>) {
     if (route === undefined) {
       throw new TypeError(`정하지 않은 요청: ${method} ${url}`);
     }
-    const reply = typeof route === "function" ? route(request) : route;
+    const reply = typeof route === "function" ? await route(request) : route;
     await Promise.resolve();
     const isProblem = reply.status >= 400;
     return new Response(

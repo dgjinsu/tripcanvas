@@ -38,6 +38,14 @@ const minji = {
   color: "#DB2777",
   owner: false,
 };
+/** 나간 사람. 카드에 그리지 않는다(결정 0091) */
+const gone = {
+  id: "p-gone",
+  nickname: "나간이",
+  color: "#5B6370",
+  owner: false,
+  removed: true,
+};
 
 beforeEach(() => {
   document.cookie = "XSRF-TOKEN=csrf-1";
@@ -166,7 +174,7 @@ describe("첫 화면: 인터넷이 없을 때 (결정 0077)", () => {
       JSON.stringify({
         v: 1,
         trip: { ...trip, id, title },
-        participants: [owner, minji],
+        participants: [owner, minji, gone],
         savedAt: 1,
       }),
     );
@@ -183,9 +191,12 @@ describe("첫 화면: 인터넷이 없을 때 (결정 0077)", () => {
     const list = await screen.findByRole("region", {
       name: "이 기기에 저장된 여행",
     });
+    const card = within(list).getByRole("link", { name: /부산 2박 3일/ });
+    // 나간 사람은 카드에 그리지 않는다(결정 0091).
     expect(
-      within(list).getByRole("link", { name: /부산 2박 3일/ }),
+      within(card).getByRole("img", { name: "참여자: 진수, 민지" }),
     ).toBeTruthy();
+    expect(card.textContent).toContain("2명");
     expect(within(list).queryByText("토큰 없는 여행")).toBeNull();
     expect(screen.getByRole("button", { name: "다시 시도" })).toBeTruthy();
     expect(
@@ -261,7 +272,10 @@ describe("첫 화면: 로그인 뒤", () => {
         body: [{ ...trip, pinCount: 0, participants: [owner] }],
       },
       "GET /api/trips/t-9": { status: 200, body: joined },
-      "GET /api/trips/t-9/participants": { status: 200, body: [owner, minji] },
+      "GET /api/trips/t-9/participants": {
+        status: 200,
+        body: [owner, minji, gone],
+      },
       "GET /api/trips/t-8": problem(401, "UNAUTHORIZED"),
       "GET /api/trips/t-8/participants": problem(401, "UNAUTHORIZED"),
     });
@@ -275,6 +289,11 @@ describe("첫 화면: 로그인 뒤", () => {
     expect(item.getAttribute("href")).toBe("/trips/t-9");
     expect(item.textContent).toContain("제주 3박 4일");
     expect(item.textContent).not.toContain("장소");
+    // 나간 사람은 카드에 그리지 않는다(결정 0091).
+    expect(
+      within(item).getByRole("img", { name: "참여자: 진수, 민지" }),
+    ).toBeTruthy();
+    expect(item.textContent).toContain("2명");
     // 내가 만든 여행은 토큰이 있어도 다시 받지 않는다.
     expect(api.calls.some((c) => c.url === "/api/trips/t-1")).toBe(false);
     await waitFor(() =>
@@ -363,9 +382,9 @@ describe("여행 만들기", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "여행 만들기" }));
 
-    expect(await screen.findByTestId("location")).toHaveProperty(
-      "textContent",
-      "/trips/t-1",
+    // 주소 칸은 처음부터 있다. 서버 응답 뒤의 이동은 나눠 그려질 수 있어 글이 바뀔 때까지 기다린다.
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).toBe("/trips/t-1"),
     );
     const create = api.calls.find(
       (c) => c.method === "POST" && c.url === "/api/trips",
@@ -375,6 +394,7 @@ describe("여행 만들기", () => {
       startDate: "2026-03-14",
       endDate: "2026-03-16",
       region: "부산",
+      country: "KR",
     });
     expect(create?.headers["X-XSRF-TOKEN"]).toBe("csrf-1");
     expect(localStorage.getItem("tripcanvas.token.t-1")).toBe(token);
@@ -444,8 +464,11 @@ describe("여행 복사 (결정 0079)", () => {
     expect(within(dialog).getByRole("status").textContent).toContain(
       "불러오는 중",
     );
-    expect(fakeConnection.connectTrip).toHaveBeenCalledWith(
-      expect.objectContaining({ tripId: "t-1", persistLocally: true }),
+    // 만든 사람 토큰을 받은 뒤에 문서에 잇는다. 응답과 그리기가 끝날 때까지 기다린다.
+    await waitFor(() =>
+      expect(fakeConnection.connectTrip).toHaveBeenCalledWith(
+        expect.objectContaining({ tripId: "t-1", persistLocally: true }),
+      ),
     );
     // 서버와 맞춘 문서에 장소 하나가 있다.
     const { createKakaoPin } = await import("./collab/pins");
@@ -461,9 +484,8 @@ describe("여행 복사 (결정 0079)", () => {
       within(dialog).getByRole("button", { name: "복사해서 만들기" }),
     );
 
-    expect(await screen.findByTestId("location")).toHaveProperty(
-      "textContent",
-      "/trips/t-2",
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).toBe("/trips/t-2"),
     );
     const create = api.calls.find(
       (c) => c.method === "POST" && c.url === "/api/trips",
@@ -473,6 +495,7 @@ describe("여행 복사 (결정 0079)", () => {
       startDate: "2026-03-14",
       endDate: "2026-03-17",
       region: "부산",
+      country: "KR",
     });
     await waitFor(() =>
       expect(fakeConnection.connectTrip).toHaveBeenLastCalledWith(

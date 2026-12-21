@@ -48,8 +48,8 @@ function setup(
   };
 }
 
-const A = { tripId: "a", token: "ta", region: "" };
-const B = { tripId: "b", token: "tb", region: "" };
+const A = { tripId: "a", token: "ta", region: "", country: "KR" };
+const B = { tripId: "b", token: "tb", region: "", country: "KR" };
 const BUSAN = { ...A, region: "부산" };
 const GANGNEUNG = { ...B, region: "강릉" };
 
@@ -230,5 +230,81 @@ describe("createShareReview", () => {
       await settle();
       expect(t.queries()).toHaveLength(before);
     });
+  });
+});
+
+describe("해외 여행으로 공유받기(결정 0088)", () => {
+  const OSAKA = { tripId: "o", token: "to", region: "Osaka", country: "JP" };
+  const osaka = (id: string, name: string, countryCode = "JP"): Place => ({
+    ...place(id, name),
+    osm: id,
+    lat: 34.69,
+    lng: 135.5,
+    countryCode,
+  });
+
+  it("나라를 읽어 검색을 고르고, 카카오맵 링크도 적은 이름으로 찾는다", async () => {
+    const countries: string[] = [];
+    const searchPlaces = vi.fn((query: string) =>
+      Promise.resolve({
+        places:
+          query === "Osaka"
+            ? [osaka("relation/1", "Osaka")]
+            : query === "Dotonbori"
+              ? [osaka("node/2", "Dotonbori")]
+              : [],
+        isEnd: true,
+      }),
+    );
+    const session = createShareReview(
+      { link: URL, name: "Dotonbori", fromMapApp: true },
+      {
+        preview: () =>
+          Promise.resolve([
+            link({ kind: "KAKAO_MAP", status: null, kakaoPlaceId: "1" }),
+          ]),
+        createSearch: (_token, getCountry) => ({
+          searchPlaces: (query) => {
+            countries.push(getCountry());
+            return searchPlaces(query);
+          },
+        }),
+      },
+    );
+    session.use(OSAKA);
+    await settle();
+    const row = session.review.getState().rows[0];
+    session.review.search(row?.key ?? "");
+    await settle();
+
+    expect(countries.every((code) => code === "JP")).toBe(true);
+    const chosen = session.review.getState().rows[0];
+    expect(chosen?.chosen?.osm).toBe("node/2");
+    // 해외 지역은 핀에 지역을 붙인 검색어를 남기지 않는다.
+    expect(chosen?.searched).toBe("Dotonbori");
+  });
+
+  it("국내 여행에서 해외 여행으로 바꾸면 다시 찾는다", async () => {
+    const searchPlaces = vi.fn((query: string) =>
+      Promise.resolve({
+        places: query.includes("Dotonbori")
+          ? [osaka("node/2", "Dotonbori")]
+          : [],
+        isEnd: true,
+      }),
+    );
+    const session = createShareReview(
+      { link: URL, name: null, fromMapApp: false },
+      {
+        preview: () => Promise.resolve([link({ title: "Dotonbori" })]),
+        createSearch: () => ({ searchPlaces }),
+      },
+    );
+    session.use(A);
+    await settle();
+    const before = searchPlaces.mock.calls.length;
+    session.use({ ...A, country: "JP" });
+    await settle();
+    expect(searchPlaces.mock.calls.length).toBeGreaterThan(before);
   });
 });

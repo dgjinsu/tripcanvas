@@ -3,6 +3,7 @@ import { DemoPage } from "./demo/DemoPage";
 import { HelpPage } from "./help/HelpPage";
 import { PrivacyPage } from "./legal/PrivacyPage";
 import { TermsPage } from "./legal/TermsPage";
+import { AccountPage } from "./pages/AccountPage";
 import { HomePage } from "./pages/HomePage";
 import { JoinPage } from "./pages/JoinPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -20,6 +21,7 @@ export default function App() {
       <Route path="/share" element={<SharePage />} />
       <Route path="/demo" element={<DemoPage />} />
       <Route path="/recap/:token" element={<RecapPage />} />
+      <Route path="/account" element={<AccountPage />} />
       <Route path="/terms" element={<TermsPage />} />
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/help" element={<HelpPage />} />

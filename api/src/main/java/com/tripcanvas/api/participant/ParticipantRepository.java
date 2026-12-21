@@ -29,8 +29,9 @@ public interface ParticipantRepository extends JpaRepository<Participant, UUID> 
     /** 나간 사람까지 이 여행의 참여자. */
     Optional<Participant> findByIdAndTrip_Id(UUID id, UUID tripId);
 
-    /** 내보낸 사람까지 센다. 내보낸 사람도 색을 차지한다. */
-    long countByTrip_Id(UUID tripId);
+    /** 지금 여행에 있는 사람 수. 나간 사람과 내보낸 사람은 색을 차지하지 않아 세지 않는다(결정 0091). */
+    long countByTrip_IdAndRemovedAtIsNull(UUID tripId);
 
-    boolean existsByTrip_IdAndColor(UUID tripId, String color);
+    /** 지금 여행에 있는 사람이 이 색을 쓰는지. 나간 사람의 색은 다시 고를 수 있다(결정 0091). */
+    boolean existsByTrip_IdAndColorAndRemovedAtIsNull(UUID tripId, String color);
 }

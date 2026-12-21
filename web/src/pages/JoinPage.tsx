@@ -144,8 +144,9 @@ function JoinForm({
   const navigate = useNavigate();
   const { trip, role, participants, pinCount } = invite;
   /**
-   * 서버가 이미 쓰는 색이라고 거절한 색. 내보낸 사람의 색은 그대로 차지하는데(결정 0036)
-   * 초대의 참여자 목록에는 그 사람이 없다. 다시 받아도 빈 색으로 보이니 여기에 적어 둔다.
+   * 서버가 이미 쓰는 색이라고 거절한 색. 참여자 목록을 다시 받을 때까지만 쓰는 색으로 본다.
+   * 지금 있는 사람만 색을 차지하므로(결정 0091) 다시 받은 목록이 맞다. 그사이 주인이 나갔으면 다시 고를 수 있다.
+   * 목록을 받지 못하면 그대로 두어 같은 색을 또 보내지 않는다.
    */
   const [refusedColors, setRefusedColors] = useState<readonly string[]>([]);
   const freeColors = availableColors([
@@ -201,8 +202,14 @@ function JoinForm({
       setSending(false);
       setServerError(errorMessage(error, "join"));
       if (isApiError(error, 409)) {
-        // 색이 바뀌었다. 최신 참여자와 색을 다시 받는다.
-        getInvite(code).then(onInviteChanged, () => undefined);
+        // 색이 바뀌었다. 최신 참여자와 색을 다시 받는다. 받으면 그 목록을 따른다.
+        getInvite(code).then(
+          (next) => {
+            setRefusedColors([]);
+            onInviteChanged(next);
+          },
+          () => undefined,
+        );
         if (error.code === "COLOR_TAKEN" && "color" in request) {
           setRefusedColors((colors) => [...colors, request.color]);
         }

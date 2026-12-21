@@ -42,9 +42,10 @@ import {
 import {
   createRealtimeServer,
   DEFAULT_TIMING,
+  handleAccessNotice,
+  PARTICIPANTS_CHANGED,
   REALTIME_PATH,
   type RealtimeContext,
-  recheckConnections,
   REJECT_REASON,
   type StoreTiming,
 } from "./server.js";
@@ -292,6 +293,11 @@ function connect(
       resolve(reason);
     });
   });
+  /** 서버가 보낸 상태 없는 메시지. 받은 차례대로 쌓는다 */
+  const statelessMessages: string[] = [];
+  provider.on("stateless", ({ payload }: { payload: string }) => {
+    statelessMessages.push(payload);
+  });
   /** 서버가 이 문서 연결을 닫았을 때 받은 이유 */
   const closed = new Promise<string>((resolve) => {
     provider.on("close", ({ event }: { event: { reason: string } }) => {
@@ -307,6 +313,7 @@ function connect(
     authenticated,
     authenticationFailed,
     closed,
+    statelessMessages,
   };
 }
 
@@ -1128,7 +1135,7 @@ async function startWatchedServer(
     beforeClose: () => watcher.close(),
   });
   recheck = (tripId) => {
-    void recheckConnections(
+    void handleAccessNotice(
       started.server.hocuspocus,
       access,
       tripId,
@@ -1308,6 +1315,96 @@ describe("내보내기와 여행 지우기 (결정 0036)", () => {
     );
   });
 
+  it("내보내거나 나가고 알리면 남은 사람의 여행 문서에만 참여자 목록이 바뀌었다고 알린다 (결정 0091)", async () => {
+    const { url } = await startWatchedServer();
+    const tripId = randomUUID();
+    const otherTripId = randomUUID();
+    await insertTrip(tripId);
+    await insertTrip(otherTripId);
+    const leaving = await insertParticipant(tripId, { color: "#DB2777" });
+    const staying = await insertParticipant(tripId, { color: "#047857" });
+    const watching = await insertParticipant(tripId, { color: "#B45309" });
+    const elsewhere = await insertParticipant(otherTripId, {
+      color: "#DB2777",
+    });
+    const stayingToken = await token({ tripId, participantId: staying });
+    const leavingTrip = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId, participantId: leaving }),
+    );
+    const stayingTrip = connect(url, tripDocumentName(tripId), stayingToken);
+    // 보기 권한 연결도 참여자 목록을 보여 준다. 같이 받는다.
+    const watchingTrip = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId, participantId: watching, role: "VIEW" }),
+    );
+    const stayingPage = connect(
+      url,
+      pageDocumentName(tripId, randomUUID()),
+      stayingToken,
+    );
+    const otherTrip = connect(
+      url,
+      tripDocumentName(otherTripId),
+      await token({ tripId: otherTripId, participantId: elsewhere }),
+    );
+    await Promise.all([
+      leavingTrip.synced,
+      stayingTrip.synced,
+      watchingTrip.synced,
+      stayingPage.synced,
+      otherTrip.synced,
+    ]);
+
+    await removeParticipant(leaving);
+    await notifyAccess(`${tripId}:${leaving}`);
+
+    expect(await leavingTrip.closed).toBe(REJECT_REASON.permissionDenied);
+    await eventually(() => {
+      expect(stayingTrip.statelessMessages).toEqual([PARTICIPANTS_CHANGED]);
+      expect(watchingTrip.statelessMessages).toEqual([PARTICIPANTS_CHANGED]);
+    });
+    // 닫은 연결, 핀 페이지, 다른 여행에는 보내지 않는다. 보냈다면 닿았을 만큼 기다린다.
+    await sleep(300);
+    expect(leavingTrip.statelessMessages).toEqual([]);
+    expect(stayingPage.statelessMessages).toEqual([]);
+    expect(otherTrip.statelessMessages).toEqual([]);
+  });
+
+  it("누가 탭을 닫거나 연결이 끊기기만 하면 알리지 않는다 (결정 0091)", async () => {
+    const { server, url } = await startWatchedServer();
+    const tripId = randomUUID();
+    await insertTrip(tripId);
+    const a = await insertParticipant(tripId, { color: "#DB2777" });
+    const b = await insertParticipant(tripId, { color: "#047857" });
+    const name = tripDocumentName(tripId);
+    const staying = connect(
+      url,
+      name,
+      await token({ tripId, participantId: a }),
+    );
+    const closing = connect(
+      url,
+      name,
+      await token({ tripId, participantId: b }),
+    );
+    await Promise.all([staying.synced, closing.synced]);
+
+    closing.provider.destroy();
+    await eventually(() => {
+      expect(server.hocuspocus.documents.get(name)?.getConnectionsCount()).toBe(
+        1,
+      );
+    });
+    // 끊긴 것으로는 보내지 않는다. 그 뒤에 온 알림이 처음이자 하나뿐인 메시지다.
+    await notifyAccess(`${tripId}:${b}`);
+    await eventually(() => {
+      expect(staying.statelessMessages).toEqual([PARTICIPANTS_CHANGED]);
+    });
+  });
+
   it("여행을 지우고 알리면 모든 연결을 닫고 저장본을 남기지 않는다", async () => {
     const { server, url } = await startWatchedServer();
     const tripId = randomUUID();
@@ -1350,20 +1447,40 @@ describe("내보내기와 여행 지우기 (결정 0036)", () => {
     expect(await storedDocument(pageName)).toBeNull();
   });
 
-  it("알림 연결이 끊겼다 다시 붙으면 놓친 내보내기를 찾아 닫는다", async () => {
+  it("알림 연결이 끊겼다 다시 붙으면 놓친 내보내기를 찾아 닫고, 남은 여행 문서마다 알린다", async () => {
     const { url, watcher } = await startWatchedServer({
       retryInitialMs: 50,
       retryMaxMs: 100,
     });
     const tripId = randomUUID();
+    const otherTripId = randomUUID();
     await insertTrip(tripId);
+    await insertTrip(otherTripId);
     const kicked = await insertParticipant(tripId, { color: "#DB2777" });
+    const staying = await insertParticipant(tripId, { color: "#047857" });
+    const elsewhere = await insertParticipant(otherTripId, {
+      color: "#047857",
+    });
     const client = connect(
       url,
       tripDocumentName(tripId),
       await token({ tripId, participantId: kicked }),
     );
-    await client.synced;
+    const stayingClient = connect(
+      url,
+      tripDocumentName(tripId),
+      await token({ tripId, participantId: staying }),
+    );
+    const otherClient = connect(
+      url,
+      tripDocumentName(otherTripId),
+      await token({ tripId: otherTripId, participantId: elsewhere }),
+    );
+    await Promise.all([
+      client.synced,
+      stayingClient.synced,
+      otherClient.synced,
+    ]);
 
     // 알림 없이 내보내고(끊긴 사이 놓친 알림) LISTEN 연결을 끊는다.
     await removeParticipant(kicked);
@@ -1376,6 +1493,12 @@ describe("내보내기와 여행 지우기 (결정 0036)", () => {
       expect(watcher.backendPid).not.toBeNull();
       expect(watcher.backendPid).not.toBe(pid);
     });
+    // 어느 여행에서 놓쳤는지 모르니 열린 여행 문서마다 알린다.
+    await eventually(() => {
+      expect(stayingClient.statelessMessages).toEqual([PARTICIPANTS_CHANGED]);
+      expect(otherClient.statelessMessages).toEqual([PARTICIPANTS_CHANGED]);
+    });
+    expect(client.statelessMessages).toEqual([]);
   });
 });
 

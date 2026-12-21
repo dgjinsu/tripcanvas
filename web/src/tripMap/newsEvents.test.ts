@@ -54,7 +54,7 @@ function device(me: string) {
     addToDay: (id: string, at: number) =>
       addPlaceToDay(
         doc,
-        { placeId: `k-${id}`, query: `${id} 검색어` },
+        { kakao: { placeId: `k-${id}`, query: `${id} 검색어` } },
         1,
         ctx(at, id),
       ),

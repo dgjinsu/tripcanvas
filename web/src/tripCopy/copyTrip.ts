@@ -3,6 +3,7 @@ import type { CreatedTrip, NewTrip, Trip } from "../api/endpoints";
 import { decodeParticipantToken } from "../auth/participantToken";
 import { saveToken, type KeyValueStorage } from "../auth/tokenStorage";
 import { buildTripCopy, summarizeTripCopy } from "../collab/tripCopy";
+import { tripCountry } from "../trip/countries";
 import { dayCount } from "../trip/days";
 import { TITLE_MAX, type TripFormValues } from "../trip/tripForm";
 import { savePendingCopy } from "./pendingCopy";
@@ -31,13 +32,14 @@ export function copyTitle(title: string): string {
   return (base.length > room ? base.slice(0, room).trimEnd() : base) + SUFFIX;
 }
 
-/** 다이얼로그의 처음 값. 기간과 지역은 지금 여행 그대로다 */
+/** 다이얼로그의 처음 값. 기간, 나라, 지역은 지금 여행 그대로다 */
 export function copyFormValues(trip: Trip): TripFormValues {
   return {
     title: copyTitle(trip.title),
     startDate: trip.startDate,
     endDate: trip.endDate,
     region: trip.region,
+    country: tripCountry(trip),
   };
 }
 

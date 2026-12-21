@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { errorMessage } from "../api/errorMessages";
 import {
   listMyTrips,
@@ -7,10 +7,11 @@ import {
   type Me,
   type TripSummary,
 } from "../api/endpoints";
-import { removeToken, saveToken } from "../auth/tokenStorage";
+import { saveToken } from "../auth/tokenStorage";
 import { SiteFooter } from "../components/SiteFooter";
-import { Loading, Notice, TopBar } from "../components/ui";
-import { forgetTripOnDevice } from "../offline/forgetTrip";
+import { Avatar, Loading, Notice, TopBar } from "../components/ui";
+import { forgetOwnTripsOnLogout } from "../offline/forgetJoinedTrip";
+import { OWNER_COLOR } from "../trip/colors";
 import { ListCopyDialog } from "../tripCopy/ListCopyDialog";
 import { splitTrips, todayDate } from "../trip/tripList";
 import { JoinedTrips } from "./JoinedTrips";
@@ -60,13 +61,8 @@ export function MyTrips({
       setLoggingOut(false);
       return;
     }
-    // 같은 기기를 다른 사람이 써도 내 여행에 들어가지 못하게 만든 사람의 토큰을 지운다.
-    // 끊겼을 때 보려고 둔 여행 정보와 문서 저장본도 지운다(결정 0077).
     if (trips.status === "ok") {
-      for (const trip of trips.trips) {
-        removeToken(localStorage, trip.id);
-        void forgetTripOnDevice(trip.id);
-      }
+      forgetOwnTripsOnLogout(trips.trips.map((trip) => trip.id));
     }
     onLoggedOut();
   };
@@ -86,7 +82,14 @@ export function MyTrips({
       <TopBar
         end={
           <>
-            <span className="sub">{me.nickname}님</span>
+            <Link
+              to="/account"
+              className="account-link"
+              aria-label={`${me.nickname}님 계정`}
+            >
+              <Avatar nickname={me.nickname} color={OWNER_COLOR} />
+              <span>{me.nickname}님</span>
+            </Link>
             <button
               type="button"
               className="btn"

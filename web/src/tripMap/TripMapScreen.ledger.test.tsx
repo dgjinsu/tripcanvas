@@ -375,10 +375,13 @@ describe("가계부 패널", () => {
     expect(write).toHaveBeenCalledWith(
       "부산 2박 3일 정산\n쓴 돈 24,000원\n준호 → 지민 12,000원",
     );
-    expect(within(panel()).getByText("정산 글을 복사했어요.")).toBeTruthy();
+    // 알림은 클립보드 약속이 끝난 뒤에 그린다.
+    expect(
+      await within(panel()).findByText("정산 글을 복사했어요."),
+    ).toBeTruthy();
     write.mockRejectedValueOnce(new Error("막힘"));
     await user.click(button("정산 복사"));
-    expect(within(panel()).getByText(/복사하지 못했어요/)).toBeTruthy();
+    expect(await within(panel()).findByText(/복사하지 못했어요/)).toBeTruthy();
   });
 
   it("꽉 차면 적기 단추 대신 알린다", async () => {

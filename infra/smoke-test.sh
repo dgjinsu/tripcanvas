@@ -53,7 +53,7 @@ c -D "$tmp/h" -o /dev/null "$ORIGIN/"
 check "보안 머리글을 붙이고 다른 사이트의 틀 안에 들어가지 않는다" 'grep -qi "^x-content-type-options: nosniff" "$tmp/h" && grep -qi "^content-security-policy: frame-ancestors .none." "$tmp/h"'
 csp_rules="script-src 'self' dapi.kakao.com t1.kakaocdn.net;"
 check "스크립트 CSP는 처음에 콘솔에 적기만 한다(결정 0054)" 'grep -i "^content-security-policy-report-only: " "$tmp/h" | grep -qF "$csp_rules" && ! grep -i "^content-security-policy: " "$tmp/h" | grep -q "script-src"'
-check "실시간 연결과 서비스 워커가 받는 글꼴 주소가 CSP에 들어 있다" 'grep -i "^content-security-policy-report-only: " "$tmp/h" | grep -qF "connect-src '"'self'"' wss://${ORIGIN#https://} fonts.googleapis.com fonts.gstatic.com;"'
+check "실시간 연결, 서비스 워커가 받는 글꼴 주소, 해외 지도 주소가 CSP에 들어 있다" 'grep -i "^content-security-policy-report-only: " "$tmp/h" | grep -qF "connect-src '"'self'"' wss://${ORIGIN#https://} fonts.googleapis.com fonts.gstatic.com tiles.openfreemap.org;"'
 check "서비스 워커는 우리 주소의 것만 받는다(결정 0077)" 'grep -i "^content-security-policy-report-only: " "$tmp/h" | grep -qF "worker-src '"'self'"';"'
 CSP_MODE=enforce $COMPOSE up -d --no-deps --wait nginx > /dev/null 2>&1 || true
 c -D "$tmp/h" -o /dev/null "$ORIGIN/" || true

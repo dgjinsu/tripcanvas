@@ -87,7 +87,8 @@ class TripApiTest {
                 "title", "부산 2박 3일",
                 "startDate", "2027-03-14",
                 "endDate", "2027-03-16",
-                "region", "부산"));
+                "region", "부산",
+                "country", "KR"));
 
         Map<String, Object> owner = jdbc.queryForMap(
                 "select p.id, p.nickname, p.color, p.kakao_account_id from trip t join participant p on p.id = t.created_by"
@@ -166,6 +167,36 @@ class TripApiTest {
         assertValidationError(createTrip(kakaoId, "31일", start.toString(), start.plusDays(30).toString(), "제주"));
     }
 
+    @Test
+    @DisplayName("나라: 보내지 않으면 국내(KR)다. ISO 3166-1 alpha-2 대문자 코드만 받는다(결정 0088)")
+    void country() {
+        long kakaoId = newKakaoId();
+        MvcTestResult overseas = createTripIn(kakaoId, "JP");
+
+        assertThat(overseas).hasStatus(HttpStatus.CREATED)
+                .bodyJson().extractingPath("$.trip.country").isEqualTo("JP");
+        assertThat(jdbc.queryForObject("select country from trip where id = ?", String.class,
+                readUuid(overseas, "$.trip.id"))).isEqualTo("JP");
+        assertThat(createTrip(kakaoId, "국내", "2027-03-14", "2027-03-16", "부산"))
+                .bodyJson().extractingPath("$.trip.country").isEqualTo("KR");
+        assertValidationError(createTripIn(kakaoId, "jp"));
+        assertValidationError(createTripIn(kakaoId, "JPN"));
+        assertValidationError(createTripIn(kakaoId, "ZZ"));
+        assertValidationError(createTripIn(kakaoId, ""));
+    }
+
+    private MvcTestResult createTripIn(long kakaoId, String country) {
+        return mvc.post().uri("/api/trips")
+                .with(kakaoLogin(kakaoId, "진수"))
+                .with(xsrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"title": "도쿄", "startDate": "2027-03-14", "endDate": "2027-03-16", "region": "도쿄",
+                         "country": "%s"}
+                        """.formatted(country))
+                .exchange();
+    }
+
     // --- 내 여행 목록 ---
 
     @Test
@@ -189,6 +220,7 @@ class TripApiTest {
                 .containsEntry("startDate", "2027-04-01")
                 .containsEntry("endDate", "2027-04-02")
                 .containsEntry("region", "강릉")
+                .containsEntry("country", "KR")
                 .containsEntry("pinCount", 0);
         assertThat(trips.get(1)).containsEntry("pinCount", 15);
         // 참여자는 들어온 순서대로, 만든 사람에게 owner가 붙는다.
@@ -285,7 +317,8 @@ class TripApiTest {
                     .exchange();
 
             assertThat(result).hasStatusOk().bodyJson().isStrictlyEqualTo("""
-                    {"id": "%s", "title": "제주 여행", "startDate": "2027-05-01", "endDate": "2027-05-03", "region": "제주"}
+                    {"id": "%s", "title": "제주 여행", "startDate": "2027-05-01", "endDate": "2027-05-03", "region": "제주",
+                     "country": "KR"}
                     """.formatted(tripId));
         }
 
@@ -379,7 +412,8 @@ class TripApiTest {
                     """);
 
             assertThat(result).hasStatusOk().bodyJson().isStrictlyEqualTo("""
-                    {"id": "%s", "title": "부산·경주 여행", "startDate": "2027-05-02", "endDate": "2027-05-05", "region": "부산"}
+                    {"id": "%s", "title": "부산·경주 여행", "startDate": "2027-05-02", "endDate": "2027-05-05", "region": "부산",
+                     "country": "KR"}
                     """.formatted(tripId));
             assertThat(get(tripId, token)).bodyJson().extractingPath("$.endDate").isEqualTo("2027-05-05");
         }
@@ -417,6 +451,26 @@ class TripApiTest {
                     .contentType(MediaType.APPLICATION_JSON).content(body).exchange());
             assertThat(jdbc.queryForObject("select title from trip where id = ?", String.class, tripId))
                     .isEqualTo("권한");
+        }
+
+        @Test
+        @DisplayName("PUT /api/trips/{id}: 나라를 보내면 바꾸고, 빼면 그대로 둔다(결정 0088)")
+        void updateCountry() {
+            MvcTestResult created = createTrip(newKakaoId(), "여행", "2027-05-01", "2027-05-03", "부산");
+            UUID tripId = readUuid(created, "$.trip.id");
+            String token = read(created, "$.participantToken");
+
+            assertThat(put(tripId, token, """
+                    {"title": "여행", "startDate": "2027-05-01", "endDate": "2027-05-03", "region": "오사카",
+                     "country": "JP"}
+                    """)).hasStatusOk().bodyJson().extractingPath("$.country").isEqualTo("JP");
+            assertThat(put(tripId, token, tripJson("나라 없이", "2027-05-01", "2027-05-03")))
+                    .hasStatusOk().bodyJson().extractingPath("$.country").isEqualTo("JP");
+            assertValidationError(put(tripId, token, """
+                    {"title": "여행", "startDate": "2027-05-01", "endDate": "2027-05-03", "region": "부산",
+                     "country": "XX"}
+                    """));
+            assertThat(get(tripId, token)).bodyJson().extractingPath("$.country").isEqualTo("JP");
         }
 
         private MvcTestResult put(UUID tripId, String token, String json) {

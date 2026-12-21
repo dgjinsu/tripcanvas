@@ -415,3 +415,13 @@ describe("숙소 반경", () => {
     expect(props.onFocusRow).toHaveBeenLastCalledWith(null);
   });
 });
+
+describe("해외 여행(결정 0088)", () => {
+  it("가까운 역을 찾지 않고 칸에 그렇게 적는다", () => {
+    show({
+      rows: [row("Hotel Osaka", { position: { lat: 34.69, lng: 135.5 } })],
+      findStation: null,
+    });
+    expect(screen.getByText("해외 여행은 찾지 않아요")).toBeTruthy();
+  });
+});

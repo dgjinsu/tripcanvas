@@ -8,7 +8,13 @@ import { TripSections } from "./TripCard";
  */
 export function SavedTrips({ saved }: { saved: readonly SavedTrip[] }) {
   const today = todayDate();
-  const byId = new Map(saved.map((s) => [s.trip.id, s.participants]));
+  // 나간 사람과 내보낸 사람은 카드에 그리지 않는다. 그 색을 새 사람이 쓸 수 있다(결정 0091).
+  const byId = new Map(
+    saved.map((s) => [
+      s.trip.id,
+      s.participants.filter((p) => p.removed !== true),
+    ]),
+  );
   const title = "이 기기에 저장된 여행";
   return (
     <section className="joined-trips" aria-label={title}>

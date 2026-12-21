@@ -265,4 +265,20 @@ describe("넣지 못한 사진 알림", () => {
       "위치를 읽을 수 없는 파일 1장은 넣지 않았어요.",
     ]);
   });
+
+  it("공유받은 사진은 고른 적이 없으니 바꿔 고르라고 하지 않는다 (결정 0091)", async () => {
+    const review = createPhotoReview({ read: fakeRead });
+    await review.pick([
+      photo({ type: "heif-unread" }),
+      photo({ type: "heif-unread" }),
+      photo({ type: "unknown" }),
+    ]);
+    expect(photoNotes(review.getState(), "share")).toEqual([
+      "HEIC 사진 2장은 위치를 읽지 못했어요. 그 장소는 여행 화면에서 검색해 넣어 주세요.",
+      "위치를 읽을 수 없는 파일 1장은 넣지 않았어요.",
+    ]);
+    expect(photoNotes(review.getState(), "pick")[0]).toBe(
+      "HEIC 사진 2장은 위치를 읽지 못했어요. JPEG로 바꿔 골라 주세요.",
+    );
+  });
 });

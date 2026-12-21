@@ -143,6 +143,7 @@ export function SharePhotosFlow({ id }: { id: string }) {
                   pinIds={docPins ?? NO_PINS}
                   summary={null}
                   findAddress={findAddress}
+                  source="share"
                 />
               </fieldset>
             )}

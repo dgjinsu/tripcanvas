@@ -1,6 +1,8 @@
 import type { PastedCandidate } from "../api/endpoints";
 import type { PlaceSearch } from "../places/placeSearch";
-import { createTripArea } from "../places/tripArea";
+import { createTripArea, type TripArea } from "../places/tripArea";
+import { createWorldArea } from "../places/worldArea";
+import { DOMESTIC } from "../trip/countries";
 import {
   createPasteReview,
   type PasteReview,
@@ -17,6 +19,8 @@ export interface ShareAccess {
   token: string;
   /** 여행 지역. 이 지역에서 가까운 장소를 먼저 찾는다(결정 0040) */
   region: string;
+  /** 여행 나라. KR이 아니면 해외 장소 검색으로 찾는다(결정 0088) */
+  country: string;
 }
 
 export interface ShareReview {
@@ -29,8 +33,11 @@ export interface ShareReview {
 
 export interface ShareReviewDeps {
   preview: (access: ShareAccess, text: string) => Promise<PastedCandidate[]>;
-  /** 토큰은 부를 때마다 읽는다 */
-  createSearch: (getToken: () => string) => Pick<PlaceSearch, "searchPlaces">;
+  /** 토큰과 나라는 부를 때마다 읽는다. 나라가 KR이 아니면 해외 장소 검색이다 */
+  createSearch: (
+    getToken: () => string,
+    getCountry: () => string,
+  ) => Pick<PlaceSearch, "searchPlaces">;
 }
 
 /**
@@ -66,25 +73,43 @@ export function createShareReview(
     }
     return access;
   };
-  const search = deps.createSearch(() => current().token);
+  const country = () => access?.country ?? DOMESTIC;
+  const search = deps.createSearch(() => current().token, country);
   // 여행을 고르면 그 지역으로 바꾼다. 지역의 좌표는 메모리에만 있다(결정 0007).
-  const area = createTripArea(search, "");
+  // 나라마다 지역 하나를 둔다. 해외는 핀에 검색어를 남기지 않는 지역이다(결정 0088).
+  const areas = new Map<string, TripArea>();
+  const areaOf = (code: string): TripArea => {
+    let area = areas.get(code);
+    if (area === undefined) {
+      area =
+        code === DOMESTIC
+          ? createTripArea(search, "")
+          : createWorldArea(search, "", code);
+      areas.set(code, area);
+    }
+    return area;
+  };
   const review = createPasteReview({
     preview: (text) => deps.preview(current(), text),
     search,
-    nearby: area,
+    nearby: {
+      searchPlaces: (query, page, started) =>
+        areaOf(country()).searchPlaces(query, page, started),
+    },
+    kakaoLinks: () => country() === DOMESTIC,
   });
 
   /**
    * 여행을 바꿔 지역이 달라지면 다시 찾는다. 앞 여행의 지역에서 고른 같은 이름의 장소가 남지 않게 한다.
-   * 사람이 고른 장소와 하나뿐인 결과는 지킨다.
+   * 사람이 고른 장소와 하나뿐인 결과는 지킨다. 나라가 바뀌면 검색이 달라서 모두 다시 찾는다.
    */
-  function searchAgain(): void {
+  function searchAgain(countryChanged: boolean): void {
     const row = review.getState().rows[0];
+    // 나라가 바뀌면 고른 장소도 버린다. 카카오 장소는 해외 지도에 둘 수 없다(결정 0088).
     if (
       row !== undefined &&
       row.find.type !== "needsQuery" &&
-      (row.chosen === null || row.byName)
+      (countryChanged || row.chosen === null || row.byName)
     ) {
       review.search(row.key);
     }
@@ -116,15 +141,17 @@ export function createShareReview(
     review,
     use(next) {
       const changed = access?.token !== next.token;
-      const moved = access !== null && access.region !== next.region;
+      const countryChanged = access !== null && access.country !== next.country;
+      const moved =
+        countryChanged || (access !== null && access.region !== next.region);
       access = next;
-      area.setRegion(next.region);
+      areaOf(next.country).setRegion(next.region);
       const { phase, error } = review.getState();
       // 실패한 뒤에는 토큰이 바뀌었을 때만 스스로 다시 읽는다.
       if (phase === "input" && (error === null || changed)) {
         review.submit(previewText(shared));
       } else if (moved && phase === "review") {
-        searchAgain();
+        searchAgain(countryChanged);
       }
     },
     retry() {
