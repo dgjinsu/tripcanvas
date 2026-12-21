@@ -187,8 +187,10 @@ perf/
   - 항목마다 맵을 두지 않는다. 글과 순서 키는 한 값이고 맡은 사람과 체크는 다른 맵이다.
   - 100개가 있으면 `addPackingItem`이 `null`이다. 동시에 넣어 넘은 것은 모두 읽는다.
 - 가계부는 `collab/expenses.ts`가 쓴다(결정 0064).
-  - `updateExpense`에는 사람이 바꾼 칸만 넘긴다. 폼의 값을 통째로 넘기면 고치는 동안 남이 바꾼 칸을 덮는다. 화면은 `ledgerViews.ts`의 `changedFields`로 고른다.
+  - `updateExpense`에는 사람이 바꾼 칸만 넘긴다. 폼의 값을 통째로 넘기면 고치는 동안 남이 바꾼 칸을 덮는다. 화면은 `ledgerViews.ts`의 `changedFields`로 고른다. 기준값은 `openExpense`가 연 때의 줄에서 바로 만든다. 초안 글을 다시 읽어 만들지 않는다. 소수 자리 표가 브라우저마다 달라 읽기가 실패할 수 있다(결정 0094).
   - 몫과 정산은 `trip/settlement.ts`가 계산한다. 참여자 id의 코드 순서만 본다. 문서에 쓰지 않는다.
+  - 금액 칸은 `money`(`collab/money.ts`의 `Money`: 통화, 금액, 환율)다([결정 0094](../docs/decisions/0094-ledger-currency-row-rate-krw-settlement.md)). 원은 정수로, 다른 통화는 셋을 묶은 한 값으로 쓴다(`moneyValue`). 셋을 나눠 쓰지 않는다.
+  - 원화 값(`Expense.won`)은 `wonOf`가 글자 자리로 곱해 반올림한다. 부동소수점 곱으로 다시 셈하지 않는다. 정산은 `won`만 본다.
 - 댓글은 `collab/comments.ts`가 쓴다(결정 0059).
   - `addComment`만 출처를 받지 않는다. 되돌리기에 담기지 않는 출처로 쓴다. 지우기(`deleteComment`)는 다른 쓰기처럼 `undo.origin`을 받는다.
   - 고치기 함수를 만들지 않는다. 남이 동시에 지운 댓글이 되살아난다.
@@ -438,7 +440,10 @@ perf/
   - 지운 뒤의 `되돌리기`는 여행 문서의 되돌리기 한 단계다. `observeLocalChanges`로 이 기기의 다른 변경을 보면 치우고, 누를 때 `undo.lastStep()`이 그 지우기인지 다시 본다. 다른 것을 되돌리지 않게 한다.
 - 공동 가계부(결정 0064)는 툴바의 `가계부`로 `LedgerPanel`을 연다. 보여 줄 글, 정산 글, 입력칸 규칙은 `ledgerViews.ts`에 있다.
   - 줄은 적은 순서의 거꾸로다. 남이 무엇을 바꿔도 줄이 옮겨지지 않아서 초안을 줄 안에 둔다.
-  - 금액 칸은 숫자와 쉼표만 있을 때 쉼표를 다시 넣는다. `-`나 `.`은 말없이 빼지 않고 오류로 알린다.
+  - 금액 칸은 숫자와 쉼표만 있을 때 쉼표를 다시 넣는다. `-`나 `.`은 말없이 빼지 않고 오류로 알린다. 소수 단위가 있는 통화만 `.` 하나를 받는다.
+  - 통화(결정 0094)는 금액 칸 옆에서 고른다. 처음 값은 `trip/currencies.ts`의 `countryCurrency(여행 나라)`다. 목록은 `currencyOptions`, 글은 `trip/moneyText.ts`(`moneyText`, `rateText`, `parseRate`)가 만든다. 화면 글의 금액은 `Intl.NumberFormat("ko-KR")`의 기호를 쓴다(`JP¥4,800`).
+  - 환율은 `TripServices.exchangeRate`로 받고 `rateBook.ts`가 화면 메모리에 한 시간 둔다. 견본은 지어낸 고정 값(`demoExchangeRate`)이다. 폼을 열 때와 통화를 바꿀 때만 부른다. 사람이 환율 칸을 고친 뒤에 늦게 온 값은 버린다. 못 받으면 `lastRate`로 이 여행에서 마지막에 쓴 환율을 넣는다.
+  - 엔, 동, 루피아의 환율 칸은 100단위다(`rateUnit`). 문서에는 1단위 값을 쓴다.
 - 키보드 초점은 이렇게 옮긴다.
   - 지도 위에 여는 패널은 `FocusPanel`로 감싼다. 열면 패널이 초점을 받고, 닫으면 연 단추로 돌아간다. 카드에서 페이지로 넘어가도 처음 연 단추를 기억한다. 연 단추가 없으면 여행 카드로 간다(`panelFocus.ts`).
   - 초점이 패널 안에 있었을 때만 돌려준다. 남이 핀을 지워 카드가 닫혀도 쓰던 칸에서 초점을 뺏지 않는다.

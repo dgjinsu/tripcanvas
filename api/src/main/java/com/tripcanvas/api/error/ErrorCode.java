@@ -15,6 +15,8 @@ public enum ErrorCode {
     KAKAO_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
     /** 해외 장소 검색(Photon)이 꺼져 있거나, 실패했거나, 3초 안에 답하지 않았다(결정 0087). */
     WORLD_SEARCH_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
+    /** 가계부의 환율(Frankfurter)이 꺼져 있거나, 실패했거나, 3초 안에 답하지 않았다(결정 0094). */
+    EXCHANGE_RATE_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
     /** 한국어 해외 장소 검색(Nominatim)을 부를 차례가 많이 밀렸다. 서버 전체에서 1초에 한 번까지만 부른다(결정 0096). */
     WORLD_SEARCH_BUSY(HttpStatus.SERVICE_UNAVAILABLE),
     /** 사진 한 장이 상한(기본 5MB)을 넘었다. */

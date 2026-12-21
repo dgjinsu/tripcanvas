@@ -48,6 +48,7 @@ class SecurityConfig {
             pathPattern(HttpMethod.GET, "/api/places/world/search"),
             pathPattern(HttpMethod.GET, "/api/places/world/korean-search"),
             pathPattern(HttpMethod.GET, "/api/places/world/address"),
+            pathPattern(HttpMethod.GET, "/api/exchange-rates/{currency}"),
             pathPattern(HttpMethod.POST, "/api/trips/{id}/candidates/preview"),
             pathPattern(HttpMethod.POST, "/api/trips/{id}/photos"),
             pathPattern(HttpMethod.GET, "/api/trips/{id}/photos/{photoId}"),

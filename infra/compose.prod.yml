@@ -83,6 +83,8 @@ services:
       KAKAO_ADMIN_KEY: ${KAKAO_ADMIN_KEY:-}
       # 해외 장소 검색(결정 0087). .env에 없으면 공개 서버, 빈 값이면 끈다.
       PHOTON_URL: ${PHOTON_URL-https://photon.komoot.io}
+      # 가계부 환율(결정 0094). .env에 없으면 공개 서버, 빈 값이면 끈다.
+      EXCHANGE_RATE_URL: ${EXCHANGE_RATE_URL-https://api.frankfurter.dev}
       # 한국어로 찾는 해외 장소 검색(결정 0096). .env에 없으면 공개 서버, 빈 값이면 끈다. 연락 메일은 비워도 된다.
       NOMINATIM_URL: ${NOMINATIM_URL-https://nominatim.openstreetmap.org}
       NOMINATIM_EMAIL: ${NOMINATIM_EMAIL:-}

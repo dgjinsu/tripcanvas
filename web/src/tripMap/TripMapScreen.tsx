@@ -100,6 +100,7 @@ import { createWorldArea } from "../places/worldArea";
 import { hasHangul, NO_KAKAO_SEARCH } from "../places/worldPlaceSearch";
 import { placePinInput } from "../places/placePin";
 import { DOMESTIC, overseasView, tripCountry } from "../trip/countries";
+import { countryCurrency } from "../trip/currencies";
 import {
   createPlaceSearchBox,
   type PlaceSearchState,
@@ -256,6 +257,7 @@ import { tidyLine } from "./tidyViews";
 import { TodayPanel, TodaySwitch } from "./TodayPanel";
 import { createVisitedStore } from "./todayVisited";
 import { createTravelTimeStore } from "./travelTimeStore";
+import { createRateBook } from "./rateBook";
 import { createApiServices, type TripServices } from "./tripServices";
 import { OverseasContext } from "./overseasContext";
 import { todayDayNumber, type SheetMode } from "./todayViews";
@@ -418,6 +420,8 @@ export function TripMapScreen({
     () => givenServices ?? createApiServices(trip.id, token, country),
   );
   const { search } = services;
+  // 가계부의 오늘 기준 환율은 이 화면의 메모리에 한 시간 둔다(결정 0094).
+  const [rates] = useState(() => createRateBook(services.exchangeRate));
   // 이 기기에서 켜 둔 댓글 알림을 서버에 다시 적는다(결정 0092). 브라우저가 구독을 바꿨어도 따라간다.
   useEffect(() => {
     const push = services.push;
@@ -2560,6 +2564,8 @@ export function TripMapScreen({
               participants={participants}
               meId={meId}
               canEdit={canEdit}
+              currency={countryCurrency(country)}
+              rates={rates}
               actions={ledgerActions}
               onClose={() => setPanel(null)}
             />

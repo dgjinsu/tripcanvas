@@ -20,16 +20,17 @@ import {
   updateExpense,
   type ExpenseFields,
 } from "../collab/expenses";
+import { won } from "../collab/money";
 import type {
   ConnectionState,
   TripConnection,
 } from "../realtime/tripConnection";
 import { fakeMapLoader } from "../test/fakeMapView";
-import { fakeFetch } from "../test/helpers";
+import { fakeFetch, problem, type FakeReply } from "../test/helpers";
 import { MOBILE_QUERY } from "./mobileSheet";
 import { TripMapScreen } from "./TripMapScreen";
 
-// 공동 가계부(결정 0064)를 여행 화면에서 쓰는 흐름. 동시 편집은 collab/expenses.test.ts가 본다.
+// 공동 가계부(결정 0064, 0094)를 여행 화면에서 쓰는 흐름. 동시 편집은 collab/expenses.test.ts가 본다.
 
 const trip: Trip = {
   id: "t-1",
@@ -62,14 +63,20 @@ function setup({
   mobile = false,
   status = "synced",
   onUnknown = vi.fn(() => Promise.resolve()),
+  country,
+  routes = {},
 }: {
   doc?: Y.Doc;
   role?: "EDIT" | "VIEW";
   mobile?: boolean;
   status?: ConnectionState["status"];
   onUnknown?: () => Promise<void>;
+  /** 해외 여행이면 그 나라 */
+  country?: string;
+  routes?: Record<string, FakeReply>;
 } = {}) {
-  vi.stubGlobal("fetch", fakeFetch({}).fetch);
+  const api = fakeFetch(routes);
+  vi.stubGlobal("fetch", api.fetch);
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: mobile && query === MOBILE_QUERY,
     media: query,
@@ -94,7 +101,7 @@ function setup({
   const view = (people: Participant[]) => (
     <MemoryRouter>
       <TripMapScreen
-        trip={trip}
+        trip={country === undefined ? trip : { ...trip, country }}
         participants={people}
         meId="p-junho"
         token="token-a"
@@ -112,6 +119,9 @@ function setup({
     doc,
     user,
     onUnknown,
+    /** 환율을 부른 횟수 */
+    rateCalls: () =>
+      api.calls.filter((c) => c.url.startsWith("/api/exchange-rates/")).length,
     /** 준호만 남기고 모두 내보낸다 */
     removeOthers: () =>
       rerender(
@@ -125,7 +135,7 @@ const add = (doc: Y.Doc, id: string, patch: Partial<ExpenseFields> = {}) =>
     doc,
     {
       text: id,
-      amount: 24_000,
+      money: won(24_000),
       payer: "p-owner",
       sharers: ["p-owner", "p-junho"],
       day: null,
@@ -159,6 +169,9 @@ describe("가계부 패널", () => {
     await user.type(amount(), "24000");
     expect(amount().value).toBe("24,000");
     expect(amount().inputMode).toBe("numeric");
+    // 국내 여행은 원이 처음 값이고 환율 칸이 없다.
+    expect(pick("통화").value).toBe("KRW");
+    expect(within(panel()).queryByRole("textbox", { name: "환율" })).toBeNull();
     await user.selectOptions(pick("낸 사람"), "지민");
     await user.selectOptions(pick("Day"), "Day 2");
     expect(within(panel()).getByText("한 사람에 12,000원이에요.")).toBeTruthy();
@@ -166,7 +179,7 @@ describe("가계부 패널", () => {
     expect(readExpenses(doc)).toMatchObject([
       {
         text: "저녁 회",
-        amount: 24_000,
+        money: won(24_000),
         payer: "p-owner",
         sharers: ["p-junho", "p-owner"],
         day: 2,
@@ -217,7 +230,7 @@ describe("가계부 패널", () => {
     await user.type(amount(), "900");
     await user.click(button("넣기"));
     expect(readExpenses(doc)).toMatchObject([
-      { amount: 900, sharers: ["p-junho"] },
+      { money: won(900), sharers: ["p-junho"] },
     ]);
   });
 
@@ -242,14 +255,19 @@ describe("가계부 패널", () => {
     expect(document.activeElement).toBe(what());
     await user.type(what(), " 회");
     act(() => {
-      updateExpense(doc, "저녁", { amount: 30_000, payer: "p-junho" }, PEER);
+      updateExpense(
+        doc,
+        "저녁",
+        { money: won(30_000), payer: "p-junho" },
+        PEER,
+      );
       add(doc, "커피");
     });
     expect(what().value).toBe("저녁 회");
     await user.keyboard("{Enter}");
     expect(readExpenses(doc)[0]).toMatchObject({
       text: "저녁 회",
-      amount: 30_000,
+      money: won(30_000),
       payer: "p-junho",
     });
     expect(document.activeElement).toBe(row("저녁 회"));
@@ -294,7 +312,7 @@ describe("가계부 패널", () => {
     await user.click(row("커피"));
     await user.type(amount(), "0");
     await user.click(button("저장"));
-    expect(readExpenses(doc)[0]?.amount).toBe(240_000);
+    expect(readExpenses(doc)[0]?.won).toBe(240_000);
     noButton("되돌리기");
   });
 
@@ -449,5 +467,188 @@ describe("가계부 패널", () => {
     expect(layer()).toBe("screen");
     await user.click(button("닫기"));
     expect(layer()).toBe("sheet");
+  });
+});
+
+describe("원이 아닌 통화 (결정 0094)", () => {
+  const YEN = "GET /api/exchange-rates/JPY";
+  const yenRate = { currency: "JPY", rate: 8.3145, date: "2026-12-21" };
+  const rate = () => field("환율");
+  const note = (text: string | RegExp) =>
+    within(panel()).findByText(text, { selector: "[role=status]" });
+
+  it("해외 여행은 그 나라 통화로 적고, 오늘 환율을 넣고, 원화로 정산한다", async () => {
+    const { doc, user, rateCalls } = setup({
+      country: "JP",
+      routes: { [YEN]: { status: 200, body: yenRate } },
+    });
+    await user.click(openButton());
+    await user.click(button("쓴 돈 적기"));
+    expect(pick("통화").value).toBe("JPY");
+    expect(
+      await note("12월 21일 기준 환율이에요. 출처는 Frankfurter예요."),
+    ).toBeTruthy();
+    // 엔은 100엔에 몇 원인지로 보인다. 문서에는 1엔의 값을 쓴다.
+    expect(rate().value).toBe("831.45");
+    await user.type(what(), "라멘");
+    await user.type(amount(), "4800");
+    expect(amount().value).toBe("4,800");
+    expect(within(panel()).getByText("원화로 39,910원이에요.")).toBeTruthy();
+    expect(within(panel()).getByText("한 사람에 JP¥2,400이에요.")).toBeTruthy();
+    await user.click(button("넣기"));
+    expect(readExpenses(doc)).toMatchObject([
+      {
+        text: "라멘",
+        money: { currency: "JPY", amount: 4_800, rate: 8.3145 },
+        won: 39_910,
+      },
+    ]);
+    expect(within(panel()).getByText("라멘 JP¥4,800 넣었어요.")).toBeTruthy();
+    // 이어서 적을 때 통화와 환율이 남는다. 한 시간 안이라 다시 부르지 않는다.
+    expect(pick("통화").value).toBe("JPY");
+    expect(rate().value).toBe("831.45");
+    expect(rateCalls()).toBe(1);
+    expect(within(panel()).getByText("JP¥4,800")).toBeTruthy();
+    expect(
+      within(panel()).getByText("39,910원", { selector: ".ledger-won" }),
+    ).toBeTruthy();
+    expect(within(panel()).getByText("쓴 돈").nextSibling?.textContent).toBe(
+      "39,910원",
+    );
+    expect(within(panel()).getByText("원래 통화로 JP¥4,800")).toBeTruthy();
+    // 정산은 원화로 나눈다. 남는 1원은 낸 사람이 맡는다.
+    expect(within(panel()).getByText("내 몫").nextSibling?.textContent).toBe(
+      "19,955원",
+    );
+  });
+
+  it("환율을 못 받으면 이 여행에서 마지막에 쓴 환율을 넣고, 그것도 없으면 직접 적게 한다", async () => {
+    const doc = new Y.Doc();
+    const { user } = setup({
+      doc,
+      country: "JP",
+      routes: { [YEN]: problem(502, "EXCHANGE_RATE_UNAVAILABLE") },
+    });
+    await user.click(openButton());
+    await user.click(button("쓴 돈 적기"));
+    expect(
+      await note("환율을 불러오지 못했어요. 직접 적어 주세요."),
+    ).toBeTruthy();
+    expect(rate().value).toBe("");
+    await user.type(what(), "라멘");
+    await user.type(amount(), "1000");
+    await user.click(button("넣기"));
+    expect(readExpenses(doc)).toEqual([]);
+    expect(document.activeElement).toBe(rate());
+    expect(within(panel()).getByText("환율을 적어요.")).toBeTruthy();
+    await user.type(rate(), "900");
+    expect(within(panel()).getByText("원화로 9,000원이에요.")).toBeTruthy();
+    await user.click(button("넣기"));
+    expect(readExpenses(doc)[0]?.money).toEqual({
+      currency: "JPY",
+      amount: 1_000,
+      rate: 9,
+    });
+    await user.click(
+      within(
+        within(panel()).getByRole("form", { name: "쓴 돈 적기" }),
+      ).getByRole("button", { name: "닫기" }),
+    );
+    // 다시 열면 실패를 두지 않고 다시 부른다. 또 실패하면 방금 쓴 환율을 넣는다.
+    await user.click(button("쓴 돈 적기"));
+    expect(
+      await note(
+        "환율을 불러오지 못해 이 여행에서 마지막에 쓴 환율을 넣었어요.",
+      ),
+    ).toBeTruthy();
+    expect(rate().value).toBe("900");
+  });
+
+  it("사람이 환율을 고친 뒤 늦게 온 환율은 덮지 않는다", async () => {
+    let answer: (reply: { status: number; body: unknown }) => void = () =>
+      undefined;
+    const { user } = setup({
+      country: "JP",
+      routes: {
+        [YEN]: () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      },
+    });
+    await user.click(openButton());
+    await user.click(button("쓴 돈 적기"));
+    expect(await note("환율을 불러오는 중이에요.")).toBeTruthy();
+    await user.type(rate(), "850");
+    await act(async () => {
+      answer({ status: 200, body: yenRate });
+      await Promise.resolve();
+    });
+    expect(rate().value).toBe("850");
+  });
+
+  it("줄을 고칠 때는 다시 부르지 않는다. 통화를 바꾸면 부르고, 돌아오면 그 줄의 환율이다", async () => {
+    const doc = new Y.Doc();
+    add(doc, "라멘", {
+      money: { currency: "JPY", amount: 4_800, rate: 9 },
+    });
+    const { user, rateCalls } = setup({
+      doc,
+      routes: {
+        "GET /api/exchange-rates/USD": {
+          status: 200,
+          body: { currency: "USD", rate: 1_400, date: "2026-12-21" },
+        },
+      },
+    });
+    await user.click(openButton());
+    // 국내 여행이어도 원이 아닌 줄을 읽는다.
+    expect(within(panel()).getByText("원래 통화로 JP¥4,800")).toBeTruthy();
+    await user.click(row("라멘"));
+    expect(pick("통화").value).toBe("JPY");
+    expect(rate().value).toBe("900");
+    expect(amount().value).toBe("4,800");
+    expect(rateCalls()).toBe(0);
+    await user.selectOptions(pick("통화"), "USD");
+    expect(await note(/기준 환율이에요/)).toBeTruthy();
+    expect(rate().value).toBe("1,400");
+    expect(amount().inputMode).toBe("decimal");
+    await user.selectOptions(pick("통화"), "JPY");
+    expect(rate().value).toBe("900");
+    await user.selectOptions(pick("통화"), "KRW");
+    expect(within(panel()).queryByRole("textbox", { name: "환율" })).toBeNull();
+    await user.click(button("저장"));
+    expect(readExpenses(doc)[0]?.money).toEqual(won(4_800));
+  });
+
+  it("브라우저가 아는 소수 자리보다 긴 금액도 그대로 두고, 남이 바꾼 칸을 덮지 않는다", async () => {
+    // 엔은 어느 브라우저나 소수 0자리다. 다른 기기는 소수 3자리까지 적을 수 있다.
+    const yen = { currency: "JPY", amount: 4_800.5, rate: 9 };
+    const doc = new Y.Doc();
+    add(doc, "기념품", { money: yen });
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    await user.click(row("기념품"));
+    expect(amount().value).toBe("4,800.5");
+    expect(
+      within(panel()).getByText("원화로 43,205원이에요.", { exact: false }),
+    ).toBeTruthy();
+    await user.type(what(), " 세트");
+    act(
+      () =>
+        void updateExpense(
+          doc,
+          "기념품",
+          { payer: "p-junho", sharers: ["p-junho"] },
+          PEER,
+        ),
+    );
+    await user.click(button("저장"));
+    expect(readExpenses(doc)[0]).toMatchObject({
+      text: "기념품 세트",
+      money: yen,
+      payer: "p-junho",
+      sharers: ["p-junho"],
+    });
   });
 });

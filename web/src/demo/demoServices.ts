@@ -1,5 +1,5 @@
 // 견본 여행이 API 서버 대신 쓰는 것(결정 0068). 모두 이 파일 안의 값으로 답한다. 아무것도 부르거나 저장하지 않는다.
-import type { NearestStation, Place } from "../api/endpoints";
+import type { ExchangeRate, NearestStation, Place } from "../api/endpoints";
 import type { KeyValueStorage } from "../auth/tokenStorage";
 import { distanceMeters } from "../geo/distance";
 import type { LatLng } from "../geo/latLng";
@@ -89,6 +89,28 @@ export function demoNearestStation(latlng: LatLng): NearestStation {
   };
 }
 
+/** 견본의 환율. 서버를 부르지 않는다. 지어낸 값이라 이 통화들만 있다 */
+const DEMO_RATES: Readonly<Record<string, number>> = {
+  JPY: 9.3,
+  USD: 1_400,
+  EUR: 1_500,
+  CNY: 195,
+  VND: 0.055,
+  THB: 40,
+  TWD: 44,
+};
+
+export function demoExchangeRate(currency: string): Promise<ExchangeRate> {
+  const rate = DEMO_RATES[currency];
+  return rate === undefined
+    ? Promise.reject(new Error("견본에 없는 통화"))
+    : Promise.resolve({
+        currency,
+        rate,
+        date: new Date().toISOString().slice(0, 10),
+      });
+}
+
 /** localStorage 대신 쓰는 메모리. 새로 고치면 사라진다 */
 export function createMemoryStorage(): KeyValueStorage {
   const items = new Map<string, string>();
@@ -125,6 +147,7 @@ export function createDemoServices(
     recapLink: null,
     // 견본은 나갈 여행이 없다. 첫 화면으로 가는 꺾쇠가 있다(결정 0085).
     leaveTrip: null,
+    exchangeRate: demoExchangeRate,
     // 견본에는 알릴 친구가 없다. `이 기기 알림`을 그리지 않는다(결정 0092).
     push: null,
   };

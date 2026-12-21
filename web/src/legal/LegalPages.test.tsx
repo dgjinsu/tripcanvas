@@ -84,6 +84,9 @@ describe("약관과 정책 (W09)", () => {
       within(vendors).getByRole("rowheader", { name: /^Photon/ }),
     ).toBeTruthy();
     expect(
+      within(vendors).getByRole("rowheader", { name: /^Frankfurter/ }),
+    ).toBeTruthy();
+    expect(
       within(vendors).getByRole("rowheader", { name: /^Nominatim/ }),
     ).toBeTruthy();
     expect(

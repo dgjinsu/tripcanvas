@@ -95,6 +95,25 @@ button.ledger-row {
   font-variant-numeric: tabular-nums;
 }
 
+/* 원이 아닌 줄은 원래 금액 아래에 원화 값을 적는다(결정 0094) */
+.ledger-money {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.ledger-won {
+  color: var(--text-sub);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-currencies {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .ledger-form {
   display: flex;
   flex-direction: column;
@@ -119,6 +138,23 @@ button.ledger-row {
   min-width: 0;
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+/* 통화 고르기는 고른 통화의 글만큼 차지한다. 못 하는 브라우저는 코드와 이름 앞부분이 보이는 폭이다 */
+.ledger-amount-line .input.ledger-currency {
+  flex: none;
+  width: 10em;
+  max-width: 55%;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+@supports (field-sizing: content) {
+  .ledger-amount-line .input.ledger-currency {
+    width: auto;
+    min-width: 7em;
+    field-sizing: content;
+  }
 }
 
 .ledger-pair {

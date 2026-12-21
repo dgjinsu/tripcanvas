@@ -22,7 +22,7 @@ Nginx가 맨 앞에서 화면 빌드 결과를 내주고, API와 WebSocket 요�
 | 핀, 동선, 투표, 숙소 확정, 핀 페이지 | 브라우저가 Yjs 문서에 바로 쓴다. 실시간 서버가 퍼뜨리고 저장한다 |
 | 커서, 커서 옆의 글, 보는 영역, 드래그 중 위치 | 접속 상태(awareness)로만 주고받는다. 저장하지 않는다 |
 | 로그인, 여행·참여자·초대 관리 | API 서버 |
-| 카카오 장소 검색, 이동 시간, 링크 미리보기 | API 서버가 대신 부른다. 키를 브라우저에 두지 않는다 |
+| 카카오 장소 검색, 이동 시간, 링크 미리보기, 가계부 환율 | API 서버가 대신 부른다. 키를 브라우저에 두지 않는다 |
 | 사진 | 브라우저가 줄여서 API 서버에 올리고, API 서버가 파일 저장소에 넣는다. 볼 때도 API 서버를 거친다([결정 0034](decisions/0034-photo-upload-through-api-rustfs.md)) |
 | 댓글 알림 | 브라우저가 댓글을 문서에 쓴 뒤 받을 사람을 계산해 API 서버에 부탁하고, API 서버가 웹 푸시로 보낸다([결정 0092](decisions/0092-comment-push-asked-by-web-sent-by-api.md)) |
 
@@ -126,6 +126,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `invite` | `GET /api/invites/{code}`, `POST /api/invites/{code}/join` | 세지 않는다 | 120번, 1분에 60번씩 |
 | `recap` | `GET /api/recaps/{token}` | 세지 않는다 | 120번, 1분에 60번씩 |
 | `recap-photo` | `GET /api/recaps/{token}/photos/{photoId}` | 세지 않는다 | 600번, 1분에 240번씩 |
+| `exchange-rates` | `GET /api/exchange-rates/{currency}` | 60번, 1분에 1번씩 | 300번, 1분에 5번씩 |
 | `push` | `POST /api/trips/{id}/comment-notifications` | 60번, 1분에 20번씩 | 300번, 1분에 60번씩 |
 
 - 앞의 수는 한꺼번에 부를 수 있는 횟수다. 쓰면 줄고, 시간이 지나면 다시 찬다.
@@ -445,6 +446,32 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 429 | `ROUTE_QUOTA_EXCEEDED` | 그 종류의 하루 상한을 다 썼을 때. `Retry-After`는 없다. 내일 다시 부른다 |
 | 429 | `TOO_MANY_REQUESTS` | 한 사람이나 한 주소가 많이 불렀을 때('호출 제한') |
 | 502 | `KAKAO_UNAVAILABLE` | 카카오가 실패하거나 3초 안에 답하지 않을 때, 카카오의 한도에 먼저 닿았을 때 |
+
+### 2단계: 가계부 환율
+
+가계부에 원이 아닌 돈을 적을 때 넣을 오늘 기준 환율이다. Frankfurter를 대신 부른다. 정한 내용은 [결정 0094](decisions/0094-ledger-currency-row-rate-krw-settlement.md)에 있다.
+
+| 요청 | 인증 | 하는 일 |
+| --- | --- | --- |
+| `GET /api/exchange-rates/{currency}` | 참여자 토큰 | 그 통화 1단위가 몇 원인지. Frankfurter의 `GET /v2/rate/{currency}/KRW`를 부른다 |
+
+| 이름 | 모양 |
+| --- | --- |
+| 환율 | `{ "currency", "rate", "date" }`. `rate`는 1단위(1엔, 1달러)가 몇 원인지이고 0.000001부터 100,000까지다. 지수 표기 없이 준다. `date`는 기준 날짜(`2026-12-21`)다 |
+
+- **입력 규칙:** `currency`는 ISO 4217 세 글자 대문자다. `KRW`는 받지 않는다.
+- 편집과 보기 권한 모두 부를 수 있다. 토큰의 여행은 보지 않는다. Frankfurter에는 통화 코드만 보낸다.
+- 서버는 받은 값을 통화마다 메모리에 한 시간 둔다(`tripcanvas.exchange-rate.cache-ttl`). 실패와 모르는 통화는 두지 않는다. 환율은 카카오 값이 아니라서 둘 수 있다.
+- `EXCHANGE_RATE_URL`이 비어 있으면 Frankfurter를 부르지 않고 502 `EXCHANGE_RATE_UNAVAILABLE`이다.
+- 화면은 받은 환율을 문서의 그 줄에 쓴다. 사람이 고칠 수 있다.
+
+| 상태 | `code` | 언제 |
+| --- | --- | --- |
+| 400 | `VALIDATION` | 통화가 세 글자 대문자가 아니거나 `KRW`일 때 |
+| 401 | `UNAUTHORIZED` | 토큰이 없거나 틀릴 때 |
+| 404 | `NOT_FOUND` | Frankfurter가 모르는 통화일 때 |
+| 429 | `TOO_MANY_REQUESTS` | 한 사람이나 한 주소가 많이 불렀을 때('호출 제한') |
+| 502 | `EXCHANGE_RATE_UNAVAILABLE` | 환율 불러오기가 꺼져 있을 때, Frankfurter가 실패하거나 3초 안에 답하지 않을 때, 약속과 다른 응답일 때 |
 
 ## 로그인과 권한
 
