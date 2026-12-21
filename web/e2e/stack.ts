@@ -163,6 +163,8 @@ async function startServers(
       S3_ENDPOINT: "",
       S3_ACCESS_KEY_ID: "",
       S3_SECRET_ACCESS_KEY: "",
+      // 해외 장소 검색(Photon)도 부르지 않는다. 비어 있으면 해외 검색만 502다(결정 0087).
+      PHOTON_URL: "",
     },
     url: `http://${LOOPBACK}:${ports.api}/actuator/health`,
   });
