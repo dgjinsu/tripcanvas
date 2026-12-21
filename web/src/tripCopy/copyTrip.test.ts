@@ -19,6 +19,7 @@ const trip = {
   startDate: "2026-03-14",
   endDate: "2026-03-16",
   region: "부산",
+  country: "KR",
 };
 
 function memoryStorage(): KeyValueStorage & { data: Map<string, string> } {

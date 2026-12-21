@@ -9,6 +9,7 @@ import {
   type PlaceSearch,
 } from "../places/placeSearch";
 import { pasteProblem } from "../places/pastedText";
+import { placePinInput } from "../places/placePin";
 import {
   placeByName,
   type Area,
@@ -109,6 +110,11 @@ export interface PasteReviewDeps {
   search: Pick<PlaceSearch, "searchPlaces">;
   /** 여행 지역에서 가까운 결과를 먼저 주는 검색. 없으면 `search`로 찾는다 */
   nearby?: NearbySearch;
+  /**
+   * 카카오맵 링크를 장소 id로 맞춰 고를지. 찾을 때마다 본다. 없으면 늘 맞춘다.
+   * 해외 여행은 카카오로 찾지 않으니 적은 이름으로만 찾는다(결정 0088).
+   */
+  kakaoLinks?: () => boolean;
 }
 
 /** 줄 하나를 찾은 결과 */
@@ -190,11 +196,12 @@ export function rowToPin(row: PasteRow): NewPin | null {
   if (row.chosen === null || row.searched === null) {
     return null;
   }
-  return {
-    kakao: { placeId: row.chosen.placeId, query: row.searched },
-    category: row.category,
-    ...links,
-  };
+  // 해외 장소는 위치와 이름을 담은 직접 핀이다(결정 0088).
+  const input = placePinInput(row.chosen, row.searched);
+  if (input === null) {
+    return null;
+  }
+  return { ...input, category: row.category, ...links };
 }
 
 const SEARCH_CONCURRENCY = 4;
@@ -263,7 +270,10 @@ export function createPasteReview(deps: PasteReviewDeps): PasteReview {
       include: r.spot !== null && r.include,
     }));
     const { kakaoPlaceId } = row.candidate;
-    const kakaoLink = row.candidate.kind === "KAKAO_MAP" && kakaoPlaceId;
+    const kakaoLink =
+      row.candidate.kind === "KAKAO_MAP" &&
+      (deps.kakaoLinks?.() ?? true) &&
+      kakaoPlaceId;
     const pending = kakaoLink
       ? findById(kakaoPlaceId, query)
       : findByName(query);

@@ -9,6 +9,11 @@ export interface Trip {
   startDate: string;
   endDate: string;
   region: string;
+  /**
+   * 여행하는 나라(ISO 3166-1 alpha-2, 결정 0088). KR이면 국내 여행이다.
+   * 나라를 모르던 때 이 기기에 저장한 여행 정보에는 없다. 읽을 때는 `trip/countries.ts`의 `tripCountry`를 쓴다
+   */
+  country?: string;
 }
 
 export interface TripSummary extends Trip {
@@ -39,6 +44,7 @@ export interface NewTrip {
   startDate: string;
   endDate: string;
   region: string;
+  country: string;
 }
 
 export interface CreatedTrip {
@@ -218,6 +224,7 @@ export type { LatLng };
 
 /** 카카오 키워드 검색 결과 하나. 빈 값은 null이다. */
 export interface Place {
+  /** 카카오 장소 id. 해외 장소 검색 결과면 `osm`과 같은 값이다 */
   placeId: string;
   name: string | null;
   category: string | null;
@@ -227,6 +234,13 @@ export interface Place {
   lat: number;
   lng: number;
   placeUrl: string | null;
+  /**
+   * 해외 장소 검색(OpenStreetMap)의 결과면 그 장소 id. `node/123` 꼴이다(결정 0087).
+   * 이 장소로는 카카오 핀이 아니라 위치와 이름을 담은 직접 핀을 만든다.
+   */
+  osm?: string;
+  /** 해외 장소 검색 결과의 나라. ISO 3166-1 alpha-2다. 모르면 없다 */
+  countryCode?: string;
 }
 
 export interface PlaceSearchResult {
@@ -270,6 +284,59 @@ export function addressAt(token: string, latlng: LatLng): Promise<Address> {
   return apiRequest<Address>("GET", `/api/places/address?${params}`, {
     auth: participant(token),
   });
+}
+
+// --- 해외 장소 검색(결정 0087) ---
+// API 서버가 OpenStreetMap 자료를 찾는 Photon을 대신 부른다. 쪽이 없고 한 번에 15개까지다.
+
+/** 해외 장소 하나. 이름과 좌표를 핀에 저장해도 된다(ODbL) */
+export interface WorldPlace {
+  /** `node/123`, `way/123`, `relation/123` */
+  osmId: string;
+  name: string;
+  category: string | null;
+  address: string | null;
+  lat: number;
+  lng: number;
+  countryCode: string | null;
+}
+
+export interface WorldSearchResult {
+  places: WorldPlace[];
+}
+
+/** 해외 장소를 이름으로 찾는다. `near`가 있으면 그 자리에서 가까운 결과가 먼저 온다 */
+export function searchWorldPlaces(
+  token: string,
+  query: string,
+  near?: LatLng,
+): Promise<WorldSearchResult> {
+  const params = new URLSearchParams({ query });
+  if (near) {
+    params.set("lat", String(near.lat));
+    params.set("lng", String(near.lng));
+  }
+  return apiRequest<WorldSearchResult>(
+    "GET",
+    `/api/places/world/search?${params}`,
+    { auth: participant(token) },
+  );
+}
+
+/** 해외 좌표의 주소. 주소가 없는 좌표면 null이다 */
+export function worldAddressAt(
+  token: string,
+  latlng: LatLng,
+): Promise<{ address: string | null }> {
+  const params = new URLSearchParams({
+    lat: String(latlng.lat),
+    lng: String(latlng.lng),
+  });
+  return apiRequest<{ address: string | null }>(
+    "GET",
+    `/api/places/world/address?${params}`,
+    { auth: participant(token) },
+  );
 }
 
 // --- M4: 붙여넣기로 후보 모으기(F-11, 결정 0022) ---
@@ -451,6 +518,8 @@ export interface PublicRecap extends RecapContent {
   startDate: string;
   endDate: string;
   region: string;
+  /** 여행 나라. ISO 3166-1 alpha-2다(결정 0088). 이 값이 없던 서버의 응답에는 없다 */
+  country?: string;
   updatedAt: string;
 }
 

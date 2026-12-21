@@ -268,6 +268,26 @@ describe("buildTripCopy", () => {
     expect(map.has("name")).toBe(false);
   });
 
+  it("해외 장소 핀은 위치, 이름, OpenStreetMap id를 옮긴다(결정 0088)", () => {
+    const source = new Y.Doc();
+    createDroppedPin(
+      source,
+      {
+        position: { lat: 34.6873, lng: 135.5259 },
+        osm: "way/1",
+        name: "Osaka Castle",
+      },
+      { participantId: ME, origin, newId: counter("src"), now: () => 1000 },
+    );
+    const copied = byName(fresh(copyOf(source, 3))).get("Osaka Castle");
+    expect(copied).toMatchObject({
+      kind: "dropped",
+      position: { lat: 34.6873, lng: 135.5259 },
+      osm: "way/1",
+      createdBy: NEW_ME,
+    });
+  });
+
   it("기간이 짧으면 넘치는 Day의 장소는 Day 없는 확정 장소가 되고 넘치는 밤과 시작 시각은 빠진다", () => {
     const { doc: source } = sourceTrip();
     const copy = fresh(copyOf(source, 2));

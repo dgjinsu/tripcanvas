@@ -5,6 +5,7 @@ import { Dialog } from "../components/Dialog";
 import { Loading, Notice } from "../components/ui";
 import { buildItinerary, type ItineraryInput } from "../export/itinerary";
 import { formatMoment } from "../trip/days";
+import { tripCountry } from "../trip/countries";
 import { recapLink } from "../trip/links";
 import type { RecapLinkApi, RecapPhotoSource } from "../tripMap/tripServices";
 import {
@@ -190,6 +191,7 @@ export function RecapDialog({
       buildRecap({ itinerary, pins, photos: found, picked: pickedSet, people }),
     [itinerary, pins, found, pickedSet, people],
   );
+  const country = tripCountry(trip);
   const preview = useMemo(
     () => ({
       ...content,
@@ -197,8 +199,16 @@ export function RecapDialog({
       startDate: trip.startDate,
       endDate: trip.endDate,
       region: trip.region,
+      country,
     }),
-    [content, itinerary.title, trip.startDate, trip.endDate, trip.region],
+    [
+      content,
+      itinerary.title,
+      trip.startDate,
+      trip.endDate,
+      trip.region,
+      country,
+    ],
   );
 
   const [busy, setBusy] = useState(false);

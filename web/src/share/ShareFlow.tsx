@@ -5,6 +5,12 @@ import type { CandidateResult } from "../collab/candidates";
 import { isWebUrl } from "../collab/pins";
 import { Notice } from "../components/ui";
 import { createApiPlaceSearch } from "../places/placeSearch";
+import {
+  apiWorldSearch,
+  createCountrySearch,
+  WORLD_SEARCH_ATTRIBUTION,
+} from "../places/worldPlaceSearch";
+import { DOMESTIC, tripCountry } from "../trip/countries";
 import { rowTitle, type PasteRow } from "../tripMap/pasteReview";
 import type { SharedContent } from "./sharedText";
 import { ShareFooter } from "./ShareFooter";
@@ -26,7 +32,12 @@ export function ShareFlow({ shared }: { shared: SharedContent }) {
     createShareReview(shared, {
       preview: ({ tripId, token }, text) =>
         previewCandidates(tripId, token, text),
-      createSearch: createApiPlaceSearch,
+      createSearch: (getToken, getCountry) =>
+        createCountrySearch(
+          createApiPlaceSearch(getToken),
+          apiWorldSearch(getToken),
+          getCountry,
+        ),
     }),
   );
   const { review } = session;
@@ -52,12 +63,13 @@ export function ShareFlow({ shared }: { shared: SharedContent }) {
   const { option, token } = choice;
   const tripId = option?.trip.id ?? null;
   const region = option?.trip.region ?? "";
+  const country = option ? tripCountry(option.trip) : DOMESTIC;
 
   useEffect(() => {
     if (tripId !== null && token !== null) {
-      session.use({ tripId, token, region });
+      session.use({ tripId, token, region, country });
     }
-  }, [session, tripId, token, region]);
+  }, [session, tripId, token, region, country]);
 
   return (
     <div className="share-screen">
@@ -108,7 +120,14 @@ export function ShareFlow({ shared }: { shared: SharedContent }) {
           <Notice tone="warn">읽을 수 있는 링크나 장소 이름이 없어요.</Notice>
         )}
         {row !== null && !added && (
-          <SharePlace key={row.key} row={row} review={review} />
+          <SharePlace
+            key={row.key}
+            row={row}
+            review={review}
+            {...(country !== DOMESTIC
+              ? { attribution: WORLD_SEARCH_ATTRIBUTION }
+              : {})}
+          />
         )}
       </main>
 

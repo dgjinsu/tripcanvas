@@ -15,6 +15,14 @@
   -webkit-touch-callout: none;
 }
 
+/*
+ * 해외 지도(MapLibre)는 상자에 .maplibregl-map을 붙이고 position: relative를 준다(결정 0087).
+ * 그 CSS가 나중에 불러와져 위를 덮으면 상자 높이가 0이 되어 지도가 보이지 않는다.
+ */
+.map-box.maplibregl-map {
+  position: absolute;
+}
+
 .map-status {
   position: absolute;
   inset: 0;
