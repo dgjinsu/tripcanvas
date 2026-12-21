@@ -4,6 +4,7 @@ import type { Place } from "../api/endpoints";
 import { PIN_TEXT_MAX } from "../collab/pins";
 import { PLACE_SEARCH_ATTRIBUTION } from "../places/placeSearch";
 import type { PlaceSearchState } from "../places/placeSearchBox";
+import { useOverseas } from "./overseasContext";
 
 /**
  * 장소 검색(F-03). 입력하는 대로 결과 목록이 뜨고, 지도에는 점선 미리보기 핀이 뜬다.
@@ -48,6 +49,8 @@ export function SearchBox({
   source?: string;
 }) {
   const id = useId();
+  // 해외 장소 검색은 한국어 이름을 모르는 곳이 많다(결정 0087).
+  const overseas = useOverseas();
   const showResults = state.status !== "idle";
 
   return (
@@ -62,7 +65,9 @@ export function SearchBox({
         placeholder={
           dayFirst && day !== null
             ? `Day ${day}에 넣을 장소 이름`
-            : "장소 이름으로 찾기 (예: 해운대 시장)"
+            : overseas
+              ? "영어나 현지 이름으로 찾기 (예: Dotonbori)"
+              : "장소 이름으로 찾기 (예: 해운대 시장)"
         }
         maxLength={PIN_TEXT_MAX}
         autoComplete="off"
@@ -90,7 +95,9 @@ export function SearchBox({
           )}
           {state.status === "done" && state.places.length === 0 && (
             <p className="faint">
-              찾은 장소가 없어요. 동네 이름을 함께 적어 보세요.
+              {overseas
+                ? "찾은 장소가 없어요. 영어나 현지 이름으로 적어 보세요."
+                : "찾은 장소가 없어요. 동네 이름을 함께 적어 보세요."}
             </p>
           )}
           {state.places.length > 0 && (

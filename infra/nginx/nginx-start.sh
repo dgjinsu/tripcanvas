@@ -40,8 +40,9 @@ csp="$csp; font-src 'self' data: fonts.gstatic.com"
 csp="$csp; img-src * data: blob:"
 # 실시간 연결. 옛 Safari는 'self'에 wss를 넣어 주지 않아 따로 적는다.
 # 글꼴 주소는 서비스 워커가 글꼴을 받아 둘 때 fetch로 부른다(결정 0077). 서비스 워커의 요청은 connect-src를 따른다.
-csp="$csp; connect-src 'self' wss://${PUBLIC_ORIGIN#https://} fonts.googleapis.com fonts.gstatic.com"
-# 서비스 워커는 우리 주소의 /sw.js 하나다(결정 0077).
+# 해외 여행의 지도(MapLibre)는 OpenFreeMap에서 스타일, 타일, 글자 모양, 아이콘을 fetch로 받는다(결정 0087).
+csp="$csp; connect-src 'self' wss://${PUBLIC_ORIGIN#https://} fonts.googleapis.com fonts.gstatic.com tiles.openfreemap.org"
+# 서비스 워커는 우리 주소의 /sw.js 하나다(결정 0077). MapLibre의 워커도 우리 주소에서 내준다(결정 0087).
 csp="$csp; worker-src 'self'"
 csp="$csp; object-src 'none'; base-uri 'none'; form-action 'self'"
 

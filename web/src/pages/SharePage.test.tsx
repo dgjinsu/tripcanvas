@@ -579,6 +579,32 @@ describe("공유받은 사진으로 후보 넣기", () => {
     expect(await screen.findByText("서울 중구 태평로1가 31")).toBeTruthy();
   });
 
+  it("위치를 읽지 못한 HEIC는 바꿔 고르라고 하지 않고 여행 화면에서 넣으라고 한다 (결정 0091)", async () => {
+    join("t-1");
+    const id = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b";
+    // 옛 서비스 워커가 앞 256KB만 받아 두었다. 삼성 HEIC의 Exif 자리는 그 밖이다.
+    const heic = heifWithExif(seoulTiff(), {
+      layout: "mdat-first",
+      imageBytes: PHOTO_HEAD_BYTES * 3,
+    });
+    stubInbox({
+      [`/share-inbox/${id}/meta`]: {
+        count: 1,
+        total: 1,
+        photos: [{ size: heic.length, ranges: [[0, PHOTO_HEAD_BYTES]] }],
+      },
+      [`/share-inbox/${id}/0`]: heic.slice(0, PHOTO_HEAD_BYTES),
+    });
+    openPhotos(id, tripRoutes("t-1", "서울 나들이"));
+
+    expect(
+      await screen.findByText(
+        "HEIC 사진 1장은 위치를 읽지 못했어요. 그 장소는 여행 화면에서 검색해 넣어 주세요.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/JPEG로 바꿔 골라/)).toBeNull();
+  });
+
   it("받아 둔 사진이 없으면 다시 공유하라고 한다", async () => {
     join("t-1");
     stubInbox({});

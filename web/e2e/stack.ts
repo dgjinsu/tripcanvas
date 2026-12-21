@@ -157,12 +157,16 @@ async function startServers(
       KAKAO_REST_API_KEY,
       KAKAO_CLIENT_SECRET,
       TRIPCANVAS_KAKAO_LOCAL_BASEURL: fakeKakao,
+      // 탈퇴해도 진짜 카카오 연결 끊기를 부르지 않는다(결정 0089).
+      KAKAO_ADMIN_KEY: "",
       // 가짜 로그인 주소는 SERVER_ADDRESS가 loopback일 때만 받아 준다(결정 0052).
       ...kakaoLoginEnv(fakeKakao),
       // 사진 저장소는 쓰지 않는다. 비어 있으면 사진 API만 502다.
       S3_ENDPOINT: "",
       S3_ACCESS_KEY_ID: "",
       S3_SECRET_ACCESS_KEY: "",
+      // 해외 장소 검색(Photon)도 부르지 않는다. 비어 있으면 해외 검색만 502다(결정 0087).
+      PHOTON_URL: "",
     },
     url: `http://${LOOPBACK}:${ports.api}/actuator/health`,
   });

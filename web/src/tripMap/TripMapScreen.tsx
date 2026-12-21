@@ -34,13 +34,14 @@ import {
 import { readPackingChecks } from "../collab/packingChecks";
 import {
   createDroppedPin,
-  createKakaoPin,
+  createPin,
   deletePin,
   movePin,
   renamePin,
   setPinCategory,
   setPinMemo,
   setPinPrice,
+  pinPlaceKey,
   type Category,
   type Pin,
   type PinWriteContext,
@@ -63,7 +64,7 @@ import {
 import { restorePin } from "../collab/deletedPins";
 import { setDayStart, setPinArriveAt, setPinStay } from "../collab/schedule";
 import { reorderDay } from "../collab/tidy";
-import { createTripUndo } from "../collab/undo";
+import { createTripUndo, type TripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
 import type { TripFormValues } from "../trip/tripForm";
 import { periodImpact } from "./periodEdit";
@@ -78,6 +79,7 @@ import { MapCanvas } from "../map/MapCanvas";
 import { PinLayer } from "../map/PinLayer";
 import type { PinCluster } from "../map/pinClusters";
 import { loadKakaoMap } from "../map/kakaoMapView";
+import { loadWorldMap } from "../map/loadWorldMap";
 import {
   sameView,
   type FitPadding,
@@ -93,6 +95,10 @@ import { pinDragHandlers } from "../presence/senders";
 import { useMapPresence, useOnlineIds } from "../presence/usePresence";
 import { createPlaceResolver } from "../places/placeResolver";
 import { createTripArea } from "../places/tripArea";
+import { createWorldArea } from "../places/worldArea";
+import { NO_KAKAO_SEARCH } from "../places/worldPlaceSearch";
+import { placePinInput } from "../places/placePin";
+import { DOMESTIC, overseasView, tripCountry } from "../trip/countries";
 import {
   createPlaceSearchBox,
   type PlaceSearchState,
@@ -248,6 +254,7 @@ import { TodayPanel, TodaySwitch } from "./TodayPanel";
 import { createVisitedStore } from "./todayVisited";
 import { createTravelTimeStore } from "./travelTimeStore";
 import { createApiServices, type TripServices } from "./tripServices";
+import { OverseasContext } from "./overseasContext";
 import { todayDayNumber, type SheetMode } from "./todayViews";
 import "./tripMap.css";
 import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
@@ -338,7 +345,8 @@ export function TripMapScreen({
   onSaveTrip,
   leave,
   services: givenServices,
-  loadMap = loadKakaoMap,
+  loadMap: givenLoadMap,
+  undo: givenUndo,
   now = Date.now,
 }: {
   trip: Trip;
@@ -369,8 +377,13 @@ export function TripMapScreen({
   leave?: LeaveFlow | undefined;
   /** 바깥에 맡기는 일을 바꿔 끼운다(결정 0068). 처음 것만 쓴다. 없으면 API 서버를 부른다 */
   services?: TripServices;
-  /** 테스트는 가짜 지도를 넘긴다 */
+  /** 테스트는 가짜 지도를 넘긴다. 없으면 국내는 카카오 지도, 해외는 MapLibre 지도다(결정 0087) */
   loadMap?: MapLoader;
+  /**
+   * 이 문서의 되돌리기. 나라가 바뀌어 화면을 새로 만들어도 되돌리기 단계를 잇도록 TripView가 넘긴다.
+   * 없으면 화면이 만든다
+   */
+  undo?: TripUndo;
   /** 오늘이 며칠째인지 보는 시계. 테스트가 바꿔 끼운다. 렌더마다 같은 함수여야 한다 */
   now?: () => number;
 }) {
@@ -379,18 +392,33 @@ export function TripMapScreen({
   // 장소 검색과 붙여넣기는 API 서버를 거친다. 저장본으로 열었으면 감춘다(결정 0077).
   const canSearch = canEdit && !offline;
 
-  // 화면 하나에 하나씩. 토큰이 바뀌면 TripPage가 key로 TripView째 새로 만들어 연결도 새것이 된다.
+  // 문서 하나에 하나씩. 토큰이 바뀌면 TripPage가 key로 TripView째 새로 만들어 연결도 새것이 된다.
   // 되돌리기는 따로 치우지 않는다. 연결을 닫으면 문서가 없어지고 그때 함께 없어진다.
-  const [undo] = useState(() => createTripUndo(doc));
+  const [undo] = useState(() => givenUndo ?? createTripUndo(doc));
+  // 해외 여행은 지도, 검색, 핀이 해외 공급자로 바뀐다(결정 0087, 0088).
+  // 나라가 바뀌면 TripView가 key로 이 화면을 새로 만든다. 그래서 처음 값만 쓴다.
+  const [country] = useState(() => tripCountry(trip));
+  const overseas = country !== DOMESTIC;
+  const [loadMap] = useState<MapLoader>(
+    () => givenLoadMap ?? (overseas ? loadWorldMap : loadKakaoMap),
+  );
+  const [initialView] = useState(() => overseasView(country) ?? undefined);
   const [services] = useState(
-    () => givenServices ?? createApiServices(trip.id, token),
+    () => givenServices ?? createApiServices(trip.id, token, country),
   );
   const { search } = services;
   // 여행 지역에서 가까운 장소를 먼저 찾는다(결정 0040). 지역의 좌표는 이 객체의 메모리에만 있다.
-  const [area] = useState(() => createTripArea(search, trip.region));
+  const [area] = useState(() =>
+    overseas
+      ? createWorldArea(search, trip.region, country)
+      : createTripArea(search, trip.region),
+  );
   useEffect(() => area.setRegion(trip.region), [area, trip.region]);
+  // 해외 지도에는 카카오에서 찾은 위치를 그리지 않는다. 카카오 핀은 '위치를 찾지 못함'에 둔다(결정 0088).
   const [resolver] = useState(() =>
-    createPlaceResolver(search, { centers: area }),
+    overseas
+      ? createPlaceResolver(NO_KAKAO_SEARCH)
+      : createPlaceResolver(search, { centers: area }),
   );
   const [searchBox] = useState(() => createPlaceSearchBox(area));
   const [lookupStore] = useState(() => createPlaceLookupStore(resolver));
@@ -413,11 +441,12 @@ export function TripMapScreen({
       preview: services.preview ?? (() => Promise.resolve([])),
       search,
       nearby: area,
+      kakaoLinks: () => !overseas,
     }),
   );
   // 사진으로 후보 넣기(결정 0076). 읽은 위치와 찍은 시각은 이 화면의 메모리에만 있다.
   const [photoReview] = useState(() =>
-    createPhotoReview({ read: readPhotoFile }),
+    createPhotoReview({ read: readPhotoFile, anywhere: overseas }),
   );
   // 구간 이동 시간(결정 0050). 받은 값은 이 화면의 메모리에만 있다. 구독은 그리는 쪽이 한다.
   const [travelTimes] = useState(() =>
@@ -860,11 +889,17 @@ export function TripMapScreen({
       return;
     }
     // 찾은 위치는 지도를 옮기는 데만 쓰고 어디에도 두지 않는다.
-    search.searchPlaces(trip.region, 1).then(
-      ({ places: found }) => {
-        const first = found[0];
-        if (first) {
-          moveMap.showRegion({ lat: first.lat, lng: first.lng }, REGION_LEVEL);
+    // 해외는 여행 나라 안의 결과만 본다. 못 찾으면 처음 보여 준 나라 그대로 둔다.
+    const regionCenter = overseas
+      ? area.centerOf(trip.region)
+      : search.searchPlaces(trip.region, 1).then(({ places: found }) => {
+          const first = found[0];
+          return first ? { lat: first.lat, lng: first.lng } : null;
+        });
+    regionCenter.then(
+      (center) => {
+        if (center) {
+          moveMap.showRegion(center, REGION_LEVEL);
         }
       },
       () => undefined,
@@ -876,6 +911,8 @@ export function TripMapScreen({
     tabPositions,
     focusDay,
     search,
+    area,
+    overseas,
     trip.region,
     mobile,
     sheet,
@@ -1152,13 +1189,10 @@ export function TripMapScreen({
   const pinnedByPlace = useMemo(() => {
     const byPlace = new Map<string, string>();
     for (const pin of pins) {
-      // 자리가 아니라 장소의 카드를 연다.
-      if (
-        pin.kind === "kakao" &&
-        !pin.slot &&
-        !byPlace.has(pin.kakao.placeId)
-      ) {
-        byPlace.set(pin.kakao.placeId, pin.id);
+      // 자리가 아니라 장소의 카드를 연다. 해외 장소로 넣은 핀은 OpenStreetMap 장소 id로 견준다.
+      const key = pin.slot ? null : pinPlaceKey(pin);
+      if (key !== null && !byPlace.has(key)) {
+        byPlace.set(key, pin.id);
       }
     }
     return byPlace;
@@ -1275,17 +1309,19 @@ export function TripMapScreen({
 
   /** `day`가 있으면 후보를 거치지 않고 그 Day 동선에 바로 넣는다 */
   const addPlace = (place: Place, day: number | null = null) => {
-    // 핀의 검색어는 입력칸 글이 아니라 이 결과를 찾은 검색어다. 다시 찾을 때 같은 결과가 나와야 한다.
-    const query = searchState.pinQuery;
-    if (!query) {
+    // 카카오 핀의 검색어는 입력칸 글이 아니라 이 결과를 찾은 검색어다. 다시 찾을 때 같은 결과가 나와야 한다.
+    // 해외 장소는 위치와 이름을 담은 직접 핀이다(결정 0088).
+    const input = placePinInput(place, searchState.pinQuery);
+    if (input === null) {
       return;
     }
-    resolver.remember(place);
-    const found = { placeId: place.placeId, query };
+    if (input.kakao) {
+      resolver.remember(place);
+    }
     const id =
       day === null
-        ? createKakaoPin(doc, found, ctx)
-        : addPlaceToDay(doc, found, day, ctx);
+        ? createPin(doc, input, ctx)
+        : addPlaceToDay(doc, input, day, ctx);
     setPanel({ type: "pin", id });
     focusPlace(place, id);
   };
@@ -1906,833 +1942,846 @@ export function TripMapScreen({
   );
 
   return (
-    <div
-      className="trip-screen"
-      data-layer={mobile ? layer : undefined}
-      data-view={board ? "board" : undefined}
-      style={
-        {
-          ...(mobile ? { "--status-bottom": `${statusBottom}px` } : {}),
-          ...(sheetDrag.height !== null
-            ? { "--sheet-h": `${sheetDrag.height}px` }
-            : {}),
-        } as CSSProperties
-      }
-    >
-      <div className="trip-map">
-        <MapCanvas
-          loadMap={loadMap}
-          onReady={setMap}
-          {...(offline ? { failedNote: null, onFailed: showListInstead } : {})}
-        >
-          {(view) => (
-            <>
-              <CircleLayer map={view} circles={circles} />
-              <LineLayer map={view} lines={lines} />
-              <PinLayer
-                map={view}
-                pins={views}
-                onOpenCluster={focusDay === null ? openCluster : undefined}
-                linked={pinLink}
-                onSelect={(id) => {
-                  if (!isPreviewPinId(id) && id !== CENTER_PIN_ID) {
-                    revealing.current = id;
-                    openPin(id);
-                  }
-                }}
-                onHover={(id, on) => {
-                  if (on) {
-                    pinLink.enter(id);
-                  } else {
-                    pinLink.leave(id);
-                  }
-                }}
-                {...dragHandlers}
-              />
-              {awareness && (
-                <CursorLayer
+    // 핀 카드, 핀 페이지, 오늘 모드가 해외 여행의 지도 링크를 고른다(결정 0088).
+    <OverseasContext value={overseas}>
+      <div
+        className="trip-screen"
+        data-layer={mobile ? layer : undefined}
+        data-view={board ? "board" : undefined}
+        style={
+          {
+            ...(mobile ? { "--status-bottom": `${statusBottom}px` } : {}),
+            ...(sheetDrag.height !== null
+              ? { "--sheet-h": `${sheetDrag.height}px` }
+              : {}),
+          } as CSSProperties
+        }
+      >
+        <div className="trip-map">
+          <MapCanvas
+            loadMap={loadMap}
+            {...(initialView ? { initialView } : {})}
+            onReady={setMap}
+            {...(offline
+              ? { failedNote: null, onFailed: showListInstead }
+              : {})}
+          >
+            {(view) => (
+              <>
+                <CircleLayer map={view} circles={circles} />
+                <LineLayer map={view} lines={lines} />
+                <PinLayer
                   map={view}
-                  awareness={awareness}
-                  onGoTo={moveMap.toCursor}
-                  insets={mobile ? cursorInsets : undefined}
-                />
-              )}
-              <CursorChat
-                map={view}
-                session={chat.session}
-                at={dragPresence.at}
-                color={me?.color ?? "var(--accent)"}
-              />
-            </>
-          )}
-        </MapCanvas>
-      </div>
-
-      <aside
-        ref={cardRef}
-        className="trip-card card"
-        {...{ [SCROLL_COLUMN]: "" }}
-        tabIndex={-1}
-        data-sheet={mobile ? sheet : undefined}
-        aria-label={mobile ? "일정 시트" : undefined}
-      >
-        {mobile && (
-          <SheetHandle
-            size={sheet}
-            onSize={setSheet}
-            handlers={sheetDrag.handlers}
-          />
-        )}
-        {tripHeader}
-        {mobile && <ConnectionBadge state={state} offline={offline} />}
-        {!mobile && searchView}
-        {mobile && todayNumber !== null && (
-          <TodaySwitch mode={sheetMode} onMode={setSheetMode} />
-        )}
-        <PinLinkContext value={pinLink}>
-          <TripTabs
-            days={days}
-            today={showToday ? renderToday : null}
-            selected={tab}
-            onSelect={chooseTab}
-            dropTarget={routeDrag?.target ?? null}
-            candidates={
-              <CandidatesTab
-                candidates={candidateRows}
-                unscheduled={unscheduledRows}
-                selectedId={selectedId}
-                participants={participants}
-                meId={meId}
-                canEdit={canEdit}
-                onSelect={showPin}
-                onRetry={retryRow}
-                onVote={(row, on) => voteRow(row.id, on)}
-                {...(canEdit && !mobile
-                  ? {
-                      unscheduledGrip: (row: PinRow) => (
-                        <span
-                          className={
-                            routeDrag?.pinId === row.id
-                              ? "route-grip dragging"
-                              : "route-grip"
-                          }
-                          aria-hidden="true"
-                          {...grip(row.id, row.label)}
-                        >
-                          <GripIcon />
-                        </span>
-                      ),
+                  pins={views}
+                  onOpenCluster={focusDay === null ? openCluster : undefined}
+                  linked={pinLink}
+                  onSelect={(id) => {
+                    if (!isPreviewPinId(id) && id !== CENTER_PIN_ID) {
+                      revealing.current = id;
+                      openPin(id);
                     }
-                  : {})}
-              />
-            }
-            candidateCount={candidateRows.length}
-            renderAll={() => (
-              <TripOverview
-                days={days.map(dayData)}
-                travelTimes={travelTimes}
-                onDay={chooseTab}
-                onStep={stepStop}
-                renderAdd={renderAdd}
-                {...routeProps}
-              />
+                  }}
+                  onHover={(id, on) => {
+                    if (on) {
+                      pinLink.enter(id);
+                    } else {
+                      pinLink.leave(id);
+                    }
+                  }}
+                  {...dragHandlers}
+                />
+                {awareness && (
+                  <CursorLayer
+                    map={view}
+                    awareness={awareness}
+                    onGoTo={moveMap.toCursor}
+                    insets={mobile ? cursorInsets : undefined}
+                  />
+                )}
+                <CursorChat
+                  map={view}
+                  session={chat.session}
+                  at={dragPresence.at}
+                  color={me?.color ?? "var(--accent)"}
+                />
+              </>
             )}
-            renderDay={(day) => {
-              const { rows, start, end, legs, segments, schedule } =
-                dayData(day);
-              return (
-                <>
-                  {mobile && (
-                    <p className="sheet-summary">
-                      {daySummary({
-                        day: day.number,
-                        date: formatDate(day.date),
-                        places: rows.length,
-                        meters: knownMeters(legs),
-                      })}
-                    </p>
-                  )}
-                  <DayTravel store={travelTimes} segments={segments}>
-                    {(travel) => (
-                      <DaySchedule
-                        key={day.number}
-                        input={schedule}
-                        timeOf={travel.timeOf}
-                        canEdit={canEdit}
-                        onStart={(minutes) =>
-                          setDayStart(doc, day.number, minutes, undo.origin)
-                        }
-                      >
-                        {(times) => (
-                          <DayRoute
-                            {...routeProps}
-                            times={times}
-                            day={day.number}
-                            rows={rows}
-                            start={start}
-                            end={end}
-                            legs={legs}
-                            travel={travel}
-                            color={dayColor(day.number)}
-                            onStep={(pinId, delta) =>
-                              stepStop(day.number, pinId, delta)
-                            }
-                          />
-                        )}
-                      </DaySchedule>
-                    )}
-                  </DayTravel>
-                  {canEdit && (
-                    <DayTidy
-                      key={`tidy-${day.number}`}
-                      day={day.number}
-                      dayCount={totalDays}
-                      pins={pins}
-                      route={route}
-                      lodging={lodging}
-                      dayStarts={dayStarts}
-                      places={places}
-                      onPreview={setTidyPath}
-                      onApply={(tidy) => reorderDay(doc, tidy, undo.origin)}
-                    />
-                  )}
-                  {renderAdd(day.number)}
-                  {mobile && canEdit && rows.length > 1 && (
-                    <p className="faint">
-                      휴대폰에서는 줄을 끌어 옮길 수 없어요. 순서는 넓은
-                      화면에서 바꿔요.
-                    </p>
-                  )}
-                </>
-              );
-            }}
-          />
-        </PinLinkContext>
-      </aside>
-
-      {board && (
-        <TripBoard
-          header={tripHeader}
-          days={days}
-          candidates={candidateRows}
-          unscheduled={unscheduledRows}
-          route={route}
-          lodging={lodging}
-          lodgingStates={stayStates}
-          dayStarts={dayStarts}
-          pins={pins}
-          places={places}
-          votes={votes}
-          comments={commentCounts}
-          participants={participants}
-          selections={remote.selections}
-          selectedId={selectedId}
-          canEdit={canEdit}
-          onMove={(pinId, day, at) =>
-            moveStop(doc, pinId, day, at.before, at.after, undo.origin)
-          }
-          onConfirm={(pinId, day, at) =>
-            placePin(doc, pinId, day, at.before, at.after, ctx)
-          }
-          onClearDay={(pinId) => setPinDay(doc, pinId, null, undo.origin)}
-          onSelect={showPin}
-          onRetry={retryRow}
-        />
-      )}
-
-      <TripStatus
-        state={state}
-        canEdit={canEdit}
-        offline={offline}
-        onReconnect={() => connection.reconnect()}
-        onBottom={setStatusBottom}
-      >
-        {noMap && (
-          <p className="follow-note" role="status" aria-label="지도">
-            {OFFLINE_MAP_NOTE}
-          </p>
-        )}
-        {chat.note !== null && (
-          <p className="follow-note" role="status" aria-label="커서 채팅">
-            {chat.note}
-          </p>
-        )}
-        {mobile && (
-          <p className="map-hint" role="status">
-            {hint}
-          </p>
-        )}
-        <FollowStatus state={follow.state} onStop={follow.stop} />
-      </TripStatus>
-      <FollowFrame leader={follow.state.leader} />
-      {shouldShowStartGuide({
-        pinCount: pins.length,
-        everSynced,
-        canEdit,
-        panelOpen: panel !== null || board,
-        searching: searchState.status !== "idle",
-        dismissed: guideClosed,
-      }) && (
-        <StartGuide
-          mobile={mobile}
-          onSearch={focusSearch}
-          onPaste={() => openPaste()}
-          {...(owner !== null
-            ? { onInvite: () => setPanel({ type: "people" }) }
-            : {})}
-          onClose={() => setGuideClosed(true)}
-        />
-      )}
-
-      {routeDrag && (
-        <div
-          className="route-drag-ghost"
-          style={{ left: routeDrag.x, top: routeDrag.y }}
-          aria-hidden="true"
-        >
-          {routeDrag.label}
+          </MapCanvas>
         </div>
-      )}
 
-      <div className="trip-top-right">
-        {awareness && (
-          <PresenceAvatars
-            awareness={awareness}
-            followingId={follow.state.leader?.id ?? null}
-            onFollow={follow.toggle}
-          />
-        )}
-        {!mobile && newsBell}
-        <button
-          type="button"
-          className="btn"
-          aria-expanded={panel?.type === "people"}
-          onClick={() =>
-            setPanel((current) =>
-              current?.type === "people" ? null : { type: "people" },
-            )
-          }
-        >
-          {owner !== null ? "초대" : "참여자"}
-        </button>
-      </div>
-
-      {mobile && (
-        <MobileTopBar
-          trip={trip}
-          awareness={awareness}
-          bell={newsBell}
-          peopleLabel={owner !== null ? "초대" : "참여자"}
-          peopleOpen={panel?.type === "people"}
-          onPeople={() =>
-            setPanel((current) =>
-              current?.type === "people" ? null : { type: "people" },
-            )
-          }
-        />
-      )}
-      {mobile && canSearch && (
-        <MobileAddButton onClick={() => setSearchOpen(true)} />
-      )}
-      {mobile && searchOpen && (
-        <FocusPanel
-          focus={panelFocus}
-          label="장소 검색"
-          className="screen mobile-search"
-          initial='input[type="search"]'
-          onKeyDown={(event) => {
-            // 입력칸에 글이 있으면 Esc는 글만 지운다. 한 번 더 누르면 닫는다.
-            if (
-              event.key === "Escape" &&
-              !(isTextTarget(event.target) && searchText !== "")
-            ) {
-              closeSearch();
-            }
-          }}
-        >
-          <MobileScreenHead title="장소 검색" onBack={closeSearch} />
-          {panelStatus}
-          {searchView}
-          <p className="faint">
-            찾는 곳이 없으면 지도를 길게 눌러 직접 찍어요.
-          </p>
-        </FocusPanel>
-      )}
-
-      {panel?.type === "people" && (
-        <InviteDialog
-          tripTitle={trip.title}
-          participants={participants}
-          meId={meId}
-          onlineIds={onlineIds}
-          owner={owner}
-          follow={{
-            leaderId: follow.state.leader?.id ?? null,
-            onToggle: follow.toggle,
-          }}
-          {...(leaveTool ? { leave: leaveTool } : {})}
-          onClose={() => setPanel(null)}
-        />
-      )}
-      {panel?.type === "settings" && (
-        <TripSettingsDialog
-          trip={trip}
-          participants={participants}
-          meId={meId}
-          onlineIds={onlineIds}
-          owner={owner}
-          copySource={
-            everSynced
-              ? { status: "ready", doc: connection.doc }
-              : { status: "loading" }
-          }
-          onClose={() => setPanel(null)}
-          {...(canEdit && onSaveTrip
-            ? {
-                onSave: onSaveTrip,
-                impactOf: (values: TripFormValues) =>
-                  periodImpact(
-                    route,
-                    lodging,
-                    values.startDate,
-                    values.endDate,
-                  ),
-              }
-            : {})}
-        />
-      )}
-      {panel?.type === "export" && (
-        <ExportDialog
-          ready={docReady}
-          trip={trip}
-          pins={pins}
-          route={route}
-          lodging={lodging}
-          dayStarts={dayStarts}
-          onClose={() => setPanel(null)}
-        />
-      )}
-      {panel?.type === "recap" && (
-        <RecapDialog
-          ready={docReady}
-          trip={trip}
-          pins={pins}
-          route={route}
-          lodging={lodging}
-          dayStarts={dayStarts}
-          participants={participants}
-          owner={owner !== null}
-          photosSource={services.recapPhotos}
-          linkApi={services.recapLink}
-          onClose={() => setPanel(null)}
-        />
-      )}
-      {panel?.type === "paste" && canEdit && (
-        <FocusPanel focus={panelFocus} label="붙여넣기" className="wide">
-          {panelStatus}
-          <PastePanel
-            state={pasteState}
-            textAvailable={services.preview !== null}
-            photo={{
-              state: photoState,
-              review: photoReview,
-              summary: photoSummary,
-              onPick: (files) => pickPhotos(files, panel.category),
-              onAdd: addPhotos,
-              onFocusSpot: viewPasteSpot,
-              findAddress,
-            }}
-            review={pasteReview}
-            pinnedByPlace={pinnedByPlace}
-            pinIds={pinIds}
-            summary={pasteSummary}
-            onAdd={addPasted}
-            onStartPlacing={(key) => {
-              if (key !== null) {
-                clearSearch();
-                setView("map");
-              }
-              pasteReview.startPlacing(key);
-            }}
-            onFocusPlace={focusPlace}
-            onViewPlace={(place) =>
-              viewPasteSpot({ lat: place.lat, lng: place.lng })
-            }
-            onShowPin={showPin}
-            onClose={() => setPanel(null)}
-            {...(panel.category ? { category: panel.category } : {})}
-          />
-        </FocusPanel>
-      )}
-      {panel?.type === "lodging" && (
-        <FocusPanel
-          focus={panelFocus}
-          label="숙소 비교"
-          className="lodging-wide"
-        >
-          {panelStatus}
-          <LodgingPanel
-            rows={lodgingRows}
-            lodging={lodging}
-            days={days}
-            startDate={trip.startDate}
-            endDate={trip.endDate}
-            participants={participants}
-            meId={meId}
-            canEdit={canEdit}
-            hasCenter={center !== null}
-            onlyLodging={onlyLodging}
-            radius={lodgingRadius}
-            findStation={services.nearestStation}
-            onOnlyLodging={setOnlyLodging}
-            onRadius={setLodgingRadius}
-            onFocusRow={setRadiusFocus}
-            onPaste={() => openPaste("lodging")}
-            onSelect={showPin}
-            onRetry={(row) => {
-              const pin = pins.find((p) => p.id === row.id);
-              if (pin?.kind === "kakao") {
-                lookupStore.retry(pin.kakao);
-              }
-            }}
-            onVote={voteRow}
-            onPrice={(pinId, price) =>
-              setPinPrice(doc, pinId, price, undo.origin)
-            }
-            onMemo={(pinId, memo) => setPinMemo(doc, pinId, memo, undo.origin)}
-            onConfirm={(pinId, nights) =>
-              confirmLodging(doc, pinId, nights, {
-                participantId: meId,
-                origin: undo.origin,
-              })
-            }
-            onUnconfirm={(pinId, nights) =>
-              unconfirmLodging(doc, pinId, nights, undo.origin)
-            }
-            onClose={() => setPanel(null)}
-          />
-        </FocusPanel>
-      )}
-      {panel?.type === "packing" && (
-        <FocusPanel focus={panelFocus} label="준비물 목록" className="wide">
-          {panelStatus}
-          <PackingPanel
-            items={packing}
-            ready={docReady}
-            participants={participants}
-            meId={meId}
-            canEdit={canEdit}
-            actions={packingActions}
-            onClose={() => setPanel(null)}
-          />
-        </FocusPanel>
-      )}
-      {panel?.type === "ledger" && (
-        <FocusPanel focus={panelFocus} label="공동 가계부" className="wide">
-          {panelStatus}
-          <LedgerPanel
-            expenses={expenses}
-            ready={docReady}
-            title={trip.title}
-            days={days}
-            participants={participants}
-            meId={meId}
-            canEdit={canEdit}
-            actions={ledgerActions}
-            onClose={() => setPanel(null)}
-          />
-        </FocusPanel>
-      )}
-      {panel?.type === "news" && (
-        <FocusPanel focus={panelFocus} label="새 소식" className="wide">
-          {panelStatus}
-          <NewsPanel
-            news={news}
-            names={{
-              pinName: (pinId) => {
-                const pin = pins.find((p) => p.id === pinId);
-                return pin ? pinLabel(pin, places) : "지운 장소";
-              },
-              slotTitle: (pinId) => {
-                const pin = pins.find((p) => p.id === pinId);
-                return pin ? slotTitle(pin) : "";
-              },
-              participants,
-            }}
-            ready={docReady}
-            onPin={(pinId) => {
-              news.onVisit();
-              showPin(pinId);
-            }}
-            onPacking={() => {
-              news.onVisit();
-              setPanel({ type: "packing" });
-            }}
-            onDeleted={() => {
-              news.onVisit();
-              setPanel({ type: "deleted" });
-            }}
-            onClose={() => setPanel(null)}
-          />
-        </FocusPanel>
-      )}
-      {panel?.type === "deleted" && (
-        <FocusPanel focus={panelFocus} label="지운 장소" className="wide">
-          {panelStatus}
-          <DeletedPanel
-            pins={deletedPins}
-            ready={docReady}
-            participants={participants}
-            canEdit={canEdit}
-            synced={state.status === "synced"}
-            onRestore={(pinId) =>
-              restorePin(doc, pinId, {
-                origin: undo.origin,
-                dayCount: totalDays,
-              })
-            }
-            onShow={showPin}
-            onClose={() => setPanel(null)}
-          />
-        </FocusPanel>
-      )}
-      {panel?.type === "decisions" && (
-        <FocusPanel focus={panelFocus} label="정할 것 목록" className="wide">
-          {panelStatus}
-          <DecisionPanel
-            decisions={decisions}
-            ready={docReady}
-            canEdit={canEdit}
-            openId={openSlotId}
-            nightText={(night) => nightText(days, night)}
-            onToggle={(slotId) => {
-              const opening = openSlotId !== slotId;
-              setOpenSlotId(opening ? slotId : null);
-              // 그 자리가 있는 Day의 동선을 함께 보여 준다. 전체 탭에는 이미 보인다.
-              const day = route.dayOf.get(slotId);
-              if (
-                opening &&
-                day !== undefined &&
-                day !== tab &&
-                tab !== ALL_TAB
-              ) {
-                chooseTab(day);
-              }
-            }}
-            onLodging={toggleLodging}
-            onClose={() => setPanel(null)}
-            renderSlot={(slotId) => {
-              const slot = pins.find((p) => p.id === slotId);
-              return slot ? renderSlot(slot) : null;
-            }}
-          />
-        </FocusPanel>
-      )}
-      {selectedPin && panel?.type === "page" && (
-        <FocusPanel
-          key={`page:${selectedPin.id}`}
-          focus={panelFocus}
-          label="핀 페이지"
-          className="pin-page-panel"
+        <aside
+          ref={cardRef}
+          className="trip-card card"
+          {...{ [SCROLL_COLUMN]: "" }}
+          tabIndex={-1}
+          data-sheet={mobile ? sheet : undefined}
+          aria-label={mobile ? "일정 시트" : undefined}
         >
           {mobile && (
-            <PanelStatus
-              viewOnly
-              state={state}
-              canEdit={canEdit}
-              onReconnect={() => connection.reconnect()}
+            <SheetHandle
+              size={sheet}
+              onSize={setSheet}
+              handlers={sheetDrag.handlers}
             />
           )}
-          <PinPageLoader
-            tripId={trip.id}
-            documentName={pageDocumentName(trip.id, selectedPin.id) ?? ""}
-            token={token}
-            pin={selectedPin}
-            label={pinLabel(selectedPin, places)}
-            place={foundPlace(selectedPin, places)}
-            located={pinLocated(selectedPin, places)}
+          {tripHeader}
+          {mobile && <ConnectionBadge state={state} offline={offline} />}
+          {!mobile && searchView}
+          {mobile && todayNumber !== null && (
+            <TodaySwitch mode={sheetMode} onMode={setSheetMode} />
+          )}
+          <PinLinkContext value={pinLink}>
+            <TripTabs
+              days={days}
+              today={showToday ? renderToday : null}
+              selected={tab}
+              onSelect={chooseTab}
+              dropTarget={routeDrag?.target ?? null}
+              candidates={
+                <CandidatesTab
+                  candidates={candidateRows}
+                  unscheduled={unscheduledRows}
+                  selectedId={selectedId}
+                  participants={participants}
+                  meId={meId}
+                  canEdit={canEdit}
+                  onSelect={showPin}
+                  onRetry={retryRow}
+                  onVote={(row, on) => voteRow(row.id, on)}
+                  {...(canEdit && !mobile
+                    ? {
+                        unscheduledGrip: (row: PinRow) => (
+                          <span
+                            className={
+                              routeDrag?.pinId === row.id
+                                ? "route-grip dragging"
+                                : "route-grip"
+                            }
+                            aria-hidden="true"
+                            {...grip(row.id, row.label)}
+                          >
+                            <GripIcon />
+                          </span>
+                        ),
+                      }
+                    : {})}
+                />
+              }
+              candidateCount={candidateRows.length}
+              renderAll={() => (
+                <TripOverview
+                  days={days.map(dayData)}
+                  travelTimes={travelTimes}
+                  onDay={chooseTab}
+                  onStep={stepStop}
+                  renderAdd={renderAdd}
+                  {...routeProps}
+                />
+              )}
+              renderDay={(day) => {
+                const { rows, start, end, legs, segments, schedule } =
+                  dayData(day);
+                return (
+                  <>
+                    {mobile && (
+                      <p className="sheet-summary">
+                        {daySummary({
+                          day: day.number,
+                          date: formatDate(day.date),
+                          places: rows.length,
+                          meters: knownMeters(legs),
+                        })}
+                      </p>
+                    )}
+                    <DayTravel store={travelTimes} segments={segments}>
+                      {(travel) => (
+                        <DaySchedule
+                          key={day.number}
+                          input={schedule}
+                          timeOf={travel.timeOf}
+                          canEdit={canEdit}
+                          onStart={(minutes) =>
+                            setDayStart(doc, day.number, minutes, undo.origin)
+                          }
+                        >
+                          {(times) => (
+                            <DayRoute
+                              {...routeProps}
+                              times={times}
+                              day={day.number}
+                              rows={rows}
+                              start={start}
+                              end={end}
+                              legs={legs}
+                              travel={travel}
+                              color={dayColor(day.number)}
+                              onStep={(pinId, delta) =>
+                                stepStop(day.number, pinId, delta)
+                              }
+                            />
+                          )}
+                        </DaySchedule>
+                      )}
+                    </DayTravel>
+                    {canEdit && (
+                      <DayTidy
+                        key={`tidy-${day.number}`}
+                        day={day.number}
+                        dayCount={totalDays}
+                        pins={pins}
+                        route={route}
+                        lodging={lodging}
+                        dayStarts={dayStarts}
+                        places={places}
+                        onPreview={setTidyPath}
+                        onApply={(tidy) => reorderDay(doc, tidy, undo.origin)}
+                      />
+                    )}
+                    {renderAdd(day.number)}
+                    {mobile && canEdit && rows.length > 1 && (
+                      <p className="faint">
+                        휴대폰에서는 줄을 끌어 옮길 수 없어요. 순서는 넓은
+                        화면에서 바꿔요.
+                      </p>
+                    )}
+                  </>
+                );
+              }}
+            />
+          </PinLinkContext>
+        </aside>
+
+        {board && (
+          <TripBoard
+            header={tripHeader}
+            days={days}
+            candidates={candidateRows}
+            unscheduled={unscheduledRows}
+            route={route}
+            lodging={lodging}
+            lodgingStates={stayStates}
+            dayStarts={dayStarts}
+            pins={pins}
+            places={places}
+            votes={votes}
+            comments={commentCounts}
+            participants={participants}
+            selections={remote.selections}
+            selectedId={selectedId}
             canEdit={canEdit}
-            me={me}
-            findAddress={findAddress}
-            onBack={() => setPanel({ type: "pin", id: selectedPin.id })}
-            onClose={() => setPanel(null)}
+            onMove={(pinId, day, at) =>
+              moveStop(doc, pinId, day, at.before, at.after, undo.origin)
+            }
+            onConfirm={(pinId, day, at) =>
+              placePin(doc, pinId, day, at.before, at.after, ctx)
+            }
+            onClearDay={(pinId) => setPinDay(doc, pinId, null, undo.origin)}
+            onSelect={showPin}
+            onRetry={retryRow}
           />
-        </FocusPanel>
-      )}
-      {selectedPin && panel?.type === "pin" && (
-        <FocusPanel
-          key={`pin:${selectedPin.id}`}
-          focus={panelFocus}
-          label="핀 카드"
+        )}
+
+        <TripStatus
+          state={state}
+          canEdit={canEdit}
+          offline={offline}
+          onReconnect={() => connection.reconnect()}
+          onBottom={setStatusBottom}
         >
-          <PinCard
-            pin={selectedPin}
-            label={pinLabel(selectedPin, places)}
-            place={foundPlace(selectedPin, places)}
-            located={pinLocated(selectedPin, places)}
+          {noMap && (
+            <p className="follow-note" role="status" aria-label="지도">
+              {OFFLINE_MAP_NOTE}
+            </p>
+          )}
+          {chat.note !== null && (
+            <p className="follow-note" role="status" aria-label="커서 채팅">
+              {chat.note}
+            </p>
+          )}
+          {mobile && (
+            <p className="map-hint" role="status">
+              {hint}
+            </p>
+          )}
+          <FollowStatus state={follow.state} onStop={follow.stop} />
+        </TripStatus>
+        <FollowFrame leader={follow.state.leader} />
+        {shouldShowStartGuide({
+          pinCount: pins.length,
+          everSynced,
+          canEdit,
+          panelOpen: panel !== null || board,
+          searching: searchState.status !== "idle",
+          dismissed: guideClosed,
+        }) && (
+          <StartGuide
+            mobile={mobile}
+            onSearch={focusSearch}
+            onPaste={() => openPaste()}
+            {...(owner !== null
+              ? { onInvite: () => setPanel({ type: "people" }) }
+              : {})}
+            onClose={() => setGuideClosed(true)}
+          />
+        )}
+
+        {routeDrag && (
+          <div
+            className="route-drag-ghost"
+            style={{ left: routeDrag.x, top: routeDrag.y }}
+            aria-hidden="true"
+          >
+            {routeDrag.label}
+          </div>
+        )}
+
+        <div className="trip-top-right">
+          {awareness && (
+            <PresenceAvatars
+              awareness={awareness}
+              followingId={follow.state.leader?.id ?? null}
+              onFollow={follow.toggle}
+            />
+          )}
+          {!mobile && newsBell}
+          <button
+            type="button"
+            className="btn"
+            aria-expanded={panel?.type === "people"}
+            onClick={() =>
+              setPanel((current) =>
+                current?.type === "people" ? null : { type: "people" },
+              )
+            }
+          >
+            {owner !== null ? "초대" : "참여자"}
+          </button>
+        </div>
+
+        {mobile && (
+          <MobileTopBar
+            trip={trip}
+            awareness={awareness}
+            bell={newsBell}
+            peopleLabel={owner !== null ? "초대" : "참여자"}
+            peopleOpen={panel?.type === "people"}
+            onPeople={() =>
+              setPanel((current) =>
+                current?.type === "people" ? null : { type: "people" },
+              )
+            }
+          />
+        )}
+        {mobile && canSearch && (
+          <MobileAddButton onClick={() => setSearchOpen(true)} />
+        )}
+        {mobile && searchOpen && (
+          <FocusPanel
+            focus={panelFocus}
+            label="장소 검색"
+            className="screen mobile-search"
+            initial='input[type="search"]'
+            onKeyDown={(event) => {
+              // 입력칸에 글이 있으면 Esc는 글만 지운다. 한 번 더 누르면 닫는다.
+              if (
+                event.key === "Escape" &&
+                !(isTextTarget(event.target) && searchText !== "")
+              ) {
+                closeSearch();
+              }
+            }}
+          >
+            <MobileScreenHead title="장소 검색" onBack={closeSearch} />
+            {panelStatus}
+            {searchView}
+            <p className="faint">
+              찾는 곳이 없으면 지도를 길게 눌러 직접 찍어요.
+            </p>
+          </FocusPanel>
+        )}
+
+        {panel?.type === "people" && (
+          <InviteDialog
+            tripTitle={trip.title}
             participants={participants}
             meId={meId}
-            voters={(votes.get(selectedPin.id) ?? []).map(
-              (v) => v.participantId,
-            )}
-            day={route.dayOf.get(selectedPin.id) ?? null}
-            days={days}
-            canEdit={canEdit}
-            findAddress={findAddress}
-            onRename={(name) =>
-              renamePin(doc, selectedPin.id, name, undo.origin)
-            }
-            onMemo={(memo) =>
-              setPinMemo(doc, selectedPin.id, memo, undo.origin)
-            }
-            onCategory={(category) =>
-              setPinCategory(doc, selectedPin.id, category, undo.origin)
-            }
-            onVote={(on) => voteRow(selectedPin.id, on)}
-            voteHint={shortcuts.hint("vote")}
-            onConfirm={(day) =>
-              confirmPin(doc, selectedPin.id, day, {
-                participantId: meId,
-                origin: undo.origin,
-              })
-            }
-            onSetDay={(day) => setPinDay(doc, selectedPin.id, day, undo.origin)}
-            onUnconfirm={() => unconfirmPin(doc, selectedPin.id, undo.origin)}
-            onStay={(minutes) =>
-              setPinStay(doc, selectedPin.id, minutes, undo.origin)
-            }
-            onArriveAt={(at) =>
-              setPinArriveAt(doc, selectedPin.id, at, undo.origin)
-            }
-            focusTime={panel.time}
-            onDelete={() => {
-              deletePin(doc, selectedPin.id, ctx);
-              setPanel(null);
+            onlineIds={onlineIds}
+            owner={owner}
+            follow={{
+              leaderId: follow.state.leader?.id ?? null,
+              onToggle: follow.toggle,
             }}
+            {...(leaveTool ? { leave: leaveTool } : {})}
             onClose={() => setPanel(null)}
-            lodging={
-              <LodgingNote
-                state={stayStates.get(selectedPin.id) ?? null}
-                onOpen={() => setPanel({ type: "lodging" })}
-              />
+          />
+        )}
+        {panel?.type === "settings" && (
+          <TripSettingsDialog
+            trip={trip}
+            participants={participants}
+            meId={meId}
+            onlineIds={onlineIds}
+            owner={owner}
+            copySource={
+              everSynced
+                ? { status: "ready", doc: connection.doc }
+                : { status: "loading" }
             }
-            slotSection={
-              selectedPin.slot
-                ? renderSlot(selectedPin)
-                : renderPlaceSlots(selectedPin)
-            }
-            commentCount={pinComments.length}
-            comments={
-              <PinComments
-                comments={pinComments}
-                isUnread={(comment) => isUnread(comment, seenComments, meId)}
-                participants={participants}
-                meId={meId}
-                canEdit={canEdit}
-                canDelete={(comment) =>
-                  canEdit && canDeleteComment(comment, meId, me?.owner === true)
-                }
-                draft={commentDrafts.get(selectedPin.id)}
-                onDraft={(text) => commentDrafts.set(selectedPin.id, text)}
-                onAdd={(text) =>
-                  addComment(doc, selectedPin.id, text, { participantId: meId })
-                }
-                onDelete={(comment) =>
-                  deleteComment(doc, comment.pinId, comment.id, undo.origin)
-                }
-                onSeen={commentsSeen.mark}
-              />
-            }
-            {...(canOpenPage(selectedPin.id)
+            onClose={() => setPanel(null)}
+            {...(canEdit && onSaveTrip
               ? {
-                  onOpenPage: () =>
-                    setPanel({ type: "page", id: selectedPin.id }),
+                  onSave: onSaveTrip,
+                  impactOf: (values: TripFormValues) =>
+                    periodImpact(
+                      route,
+                      lodging,
+                      values.startDate,
+                      values.endDate,
+                    ),
                 }
               : {})}
           />
-        </FocusPanel>
-      )}
-
-      {!canEdit && !mobile && (
-        <div className="trip-toolbar" role="toolbar" aria-label="보기">
-          {!board && (
-            <button
-              type="button"
-              className="btn"
-              aria-pressed={tab === CANDIDATES_TAB}
-              onClick={() => chooseTab(CANDIDATES_TAB)}
-            >
-              후보 보기
-            </button>
-          )}
-          {lodgingButton}
-          {decisionsButton}
-          {packingButton}
-          {ledgerButton}
-          {viewToggle}
-          <ShortcutHelpButton shortcuts={shortcuts} />
-        </div>
-      )}
-      {(canEdit || mobile) && (
-        <div className="trip-toolbar" role="toolbar" aria-label="편집">
-          {/* 휴대폰은 단추 줄이 넘쳐 옆으로 민다. 짐을 쌀 때 바로 보이게 준비물을 맨 앞에, 되돌리기를 맨 뒤에 둔다 */}
-          {mobile ? (
-            <>
-              <div className="toolbar-group">
-                {packingButton}
-                {ledgerButton}
-                {decisionsButton}
-                {lodgingButton}
-                {pasteButton}
-              </div>
-              {undoButtons}
-            </>
-          ) : (
-            <>
-              {undoButtons}
-              {pasteButton && (
-                <div className="toolbar-group">{pasteButton}</div>
+        )}
+        {panel?.type === "export" && (
+          <ExportDialog
+            ready={docReady}
+            trip={trip}
+            pins={pins}
+            route={route}
+            lodging={lodging}
+            dayStarts={dayStarts}
+            onClose={() => setPanel(null)}
+          />
+        )}
+        {panel?.type === "recap" && (
+          <RecapDialog
+            ready={docReady}
+            trip={trip}
+            pins={pins}
+            route={route}
+            lodging={lodging}
+            dayStarts={dayStarts}
+            participants={participants}
+            owner={owner !== null}
+            photosSource={services.recapPhotos}
+            linkApi={services.recapLink}
+            onClose={() => setPanel(null)}
+          />
+        )}
+        {panel?.type === "paste" && canEdit && (
+          <FocusPanel focus={panelFocus} label="붙여넣기" className="wide">
+            {panelStatus}
+            <PastePanel
+              state={pasteState}
+              textAvailable={services.preview !== null}
+              photo={{
+                state: photoState,
+                review: photoReview,
+                summary: photoSummary,
+                onPick: (files) => pickPhotos(files, panel.category),
+                onAdd: addPhotos,
+                onFocusSpot: viewPasteSpot,
+                findAddress,
+              }}
+              review={pasteReview}
+              pinnedByPlace={pinnedByPlace}
+              pinIds={pinIds}
+              summary={pasteSummary}
+              onAdd={addPasted}
+              onStartPlacing={(key) => {
+                if (key !== null) {
+                  clearSearch();
+                  setView("map");
+                }
+                pasteReview.startPlacing(key);
+              }}
+              onFocusPlace={focusPlace}
+              onViewPlace={(place) =>
+                viewPasteSpot({ lat: place.lat, lng: place.lng })
+              }
+              onShowPin={showPin}
+              onClose={() => setPanel(null)}
+              {...(panel.category ? { category: panel.category } : {})}
+            />
+          </FocusPanel>
+        )}
+        {panel?.type === "lodging" && (
+          <FocusPanel
+            focus={panelFocus}
+            label="숙소 비교"
+            className="lodging-wide"
+          >
+            {panelStatus}
+            <LodgingPanel
+              rows={lodgingRows}
+              lodging={lodging}
+              days={days}
+              startDate={trip.startDate}
+              endDate={trip.endDate}
+              participants={participants}
+              meId={meId}
+              canEdit={canEdit}
+              hasCenter={center !== null}
+              onlyLodging={onlyLodging}
+              radius={lodgingRadius}
+              findStation={services.nearestStation}
+              onOnlyLodging={setOnlyLodging}
+              onRadius={setLodgingRadius}
+              onFocusRow={setRadiusFocus}
+              onPaste={() => openPaste("lodging")}
+              onSelect={showPin}
+              onRetry={(row) => {
+                const pin = pins.find((p) => p.id === row.id);
+                if (pin?.kind === "kakao") {
+                  lookupStore.retry(pin.kakao);
+                }
+              }}
+              onVote={voteRow}
+              onPrice={(pinId, price) =>
+                setPinPrice(doc, pinId, price, undo.origin)
+              }
+              onMemo={(pinId, memo) =>
+                setPinMemo(doc, pinId, memo, undo.origin)
+              }
+              onConfirm={(pinId, nights) =>
+                confirmLodging(doc, pinId, nights, {
+                  participantId: meId,
+                  origin: undo.origin,
+                })
+              }
+              onUnconfirm={(pinId, nights) =>
+                unconfirmLodging(doc, pinId, nights, undo.origin)
+              }
+              onClose={() => setPanel(null)}
+            />
+          </FocusPanel>
+        )}
+        {panel?.type === "packing" && (
+          <FocusPanel focus={panelFocus} label="준비물 목록" className="wide">
+            {panelStatus}
+            <PackingPanel
+              items={packing}
+              ready={docReady}
+              participants={participants}
+              meId={meId}
+              canEdit={canEdit}
+              actions={packingActions}
+              onClose={() => setPanel(null)}
+            />
+          </FocusPanel>
+        )}
+        {panel?.type === "ledger" && (
+          <FocusPanel focus={panelFocus} label="공동 가계부" className="wide">
+            {panelStatus}
+            <LedgerPanel
+              expenses={expenses}
+              ready={docReady}
+              title={trip.title}
+              days={days}
+              participants={participants}
+              meId={meId}
+              canEdit={canEdit}
+              actions={ledgerActions}
+              onClose={() => setPanel(null)}
+            />
+          </FocusPanel>
+        )}
+        {panel?.type === "news" && (
+          <FocusPanel focus={panelFocus} label="새 소식" className="wide">
+            {panelStatus}
+            <NewsPanel
+              news={news}
+              names={{
+                pinName: (pinId) => {
+                  const pin = pins.find((p) => p.id === pinId);
+                  return pin ? pinLabel(pin, places) : "지운 장소";
+                },
+                slotTitle: (pinId) => {
+                  const pin = pins.find((p) => p.id === pinId);
+                  return pin ? slotTitle(pin) : "";
+                },
+                participants,
+              }}
+              ready={docReady}
+              onPin={(pinId) => {
+                news.onVisit();
+                showPin(pinId);
+              }}
+              onPacking={() => {
+                news.onVisit();
+                setPanel({ type: "packing" });
+              }}
+              onDeleted={() => {
+                news.onVisit();
+                setPanel({ type: "deleted" });
+              }}
+              onClose={() => setPanel(null)}
+            />
+          </FocusPanel>
+        )}
+        {panel?.type === "deleted" && (
+          <FocusPanel focus={panelFocus} label="지운 장소" className="wide">
+            {panelStatus}
+            <DeletedPanel
+              pins={deletedPins}
+              ready={docReady}
+              participants={participants}
+              canEdit={canEdit}
+              synced={state.status === "synced"}
+              onRestore={(pinId) =>
+                restorePin(doc, pinId, {
+                  origin: undo.origin,
+                  dayCount: totalDays,
+                })
+              }
+              onShow={showPin}
+              onClose={() => setPanel(null)}
+            />
+          </FocusPanel>
+        )}
+        {panel?.type === "decisions" && (
+          <FocusPanel focus={panelFocus} label="정할 것 목록" className="wide">
+            {panelStatus}
+            <DecisionPanel
+              decisions={decisions}
+              ready={docReady}
+              canEdit={canEdit}
+              openId={openSlotId}
+              nightText={(night) => nightText(days, night)}
+              onToggle={(slotId) => {
+                const opening = openSlotId !== slotId;
+                setOpenSlotId(opening ? slotId : null);
+                // 그 자리가 있는 Day의 동선을 함께 보여 준다. 전체 탭에는 이미 보인다.
+                const day = route.dayOf.get(slotId);
+                if (
+                  opening &&
+                  day !== undefined &&
+                  day !== tab &&
+                  tab !== ALL_TAB
+                ) {
+                  chooseTab(day);
+                }
+              }}
+              onLodging={toggleLodging}
+              onClose={() => setPanel(null)}
+              renderSlot={(slotId) => {
+                const slot = pins.find((p) => p.id === slotId);
+                return slot ? renderSlot(slot) : null;
+              }}
+            />
+          </FocusPanel>
+        )}
+        {selectedPin && panel?.type === "page" && (
+          <FocusPanel
+            key={`page:${selectedPin.id}`}
+            focus={panelFocus}
+            label="핀 페이지"
+            className="pin-page-panel"
+          >
+            {mobile && (
+              <PanelStatus
+                viewOnly
+                state={state}
+                canEdit={canEdit}
+                onReconnect={() => connection.reconnect()}
+              />
+            )}
+            <PinPageLoader
+              tripId={trip.id}
+              documentName={pageDocumentName(trip.id, selectedPin.id) ?? ""}
+              token={token}
+              pin={selectedPin}
+              label={pinLabel(selectedPin, places)}
+              place={foundPlace(selectedPin, places)}
+              located={pinLocated(selectedPin, places)}
+              canEdit={canEdit}
+              me={me}
+              findAddress={findAddress}
+              onBack={() => setPanel({ type: "pin", id: selectedPin.id })}
+              onClose={() => setPanel(null)}
+            />
+          </FocusPanel>
+        )}
+        {selectedPin && panel?.type === "pin" && (
+          <FocusPanel
+            key={`pin:${selectedPin.id}`}
+            focus={panelFocus}
+            label="핀 카드"
+          >
+            <PinCard
+              pin={selectedPin}
+              label={pinLabel(selectedPin, places)}
+              place={foundPlace(selectedPin, places)}
+              located={pinLocated(selectedPin, places)}
+              participants={participants}
+              meId={meId}
+              voters={(votes.get(selectedPin.id) ?? []).map(
+                (v) => v.participantId,
               )}
-              <div className="toolbar-group">
-                {lodgingButton}
-                {decisionsButton}
-                {packingButton}
-                {ledgerButton}
-              </div>
-              <div className="toolbar-group">
-                {viewToggle}
-                <ShortcutHelpButton shortcuts={shortcuts} />
-              </div>
-            </>
-          )}
-          {!mobile && (
-            <span className="faint" role="status">
-              {hint}
-            </span>
-          )}
-          {mobile && pastePlacing && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => pasteReview.startPlacing(null)}
-            >
-              찍기 취소
-            </button>
-          )}
-          {pastePeek && (
-            <button
-              ref={peekBack}
-              type="button"
-              className="btn"
-              onClick={leavePastePeek}
-            >
-              붙여넣기로 돌아가기
-            </button>
-          )}
-        </div>
-      )}
-      <ShortcutHelp shortcuts={shortcuts} canEdit={canEdit} />
-    </div>
+              day={route.dayOf.get(selectedPin.id) ?? null}
+              days={days}
+              canEdit={canEdit}
+              findAddress={findAddress}
+              onRename={(name) =>
+                renamePin(doc, selectedPin.id, name, undo.origin)
+              }
+              onMemo={(memo) =>
+                setPinMemo(doc, selectedPin.id, memo, undo.origin)
+              }
+              onCategory={(category) =>
+                setPinCategory(doc, selectedPin.id, category, undo.origin)
+              }
+              onVote={(on) => voteRow(selectedPin.id, on)}
+              voteHint={shortcuts.hint("vote")}
+              onConfirm={(day) =>
+                confirmPin(doc, selectedPin.id, day, {
+                  participantId: meId,
+                  origin: undo.origin,
+                })
+              }
+              onSetDay={(day) =>
+                setPinDay(doc, selectedPin.id, day, undo.origin)
+              }
+              onUnconfirm={() => unconfirmPin(doc, selectedPin.id, undo.origin)}
+              onStay={(minutes) =>
+                setPinStay(doc, selectedPin.id, minutes, undo.origin)
+              }
+              onArriveAt={(at) =>
+                setPinArriveAt(doc, selectedPin.id, at, undo.origin)
+              }
+              focusTime={panel.time}
+              onDelete={() => {
+                deletePin(doc, selectedPin.id, ctx);
+                setPanel(null);
+              }}
+              onClose={() => setPanel(null)}
+              lodging={
+                <LodgingNote
+                  state={stayStates.get(selectedPin.id) ?? null}
+                  onOpen={() => setPanel({ type: "lodging" })}
+                />
+              }
+              slotSection={
+                selectedPin.slot
+                  ? renderSlot(selectedPin)
+                  : renderPlaceSlots(selectedPin)
+              }
+              commentCount={pinComments.length}
+              comments={
+                <PinComments
+                  comments={pinComments}
+                  isUnread={(comment) => isUnread(comment, seenComments, meId)}
+                  participants={participants}
+                  meId={meId}
+                  canEdit={canEdit}
+                  canDelete={(comment) =>
+                    canEdit &&
+                    canDeleteComment(comment, meId, me?.owner === true)
+                  }
+                  draft={commentDrafts.get(selectedPin.id)}
+                  onDraft={(text) => commentDrafts.set(selectedPin.id, text)}
+                  onAdd={(text) =>
+                    addComment(doc, selectedPin.id, text, {
+                      participantId: meId,
+                    })
+                  }
+                  onDelete={(comment) =>
+                    deleteComment(doc, comment.pinId, comment.id, undo.origin)
+                  }
+                  onSeen={commentsSeen.mark}
+                />
+              }
+              {...(canOpenPage(selectedPin.id)
+                ? {
+                    onOpenPage: () =>
+                      setPanel({ type: "page", id: selectedPin.id }),
+                  }
+                : {})}
+            />
+          </FocusPanel>
+        )}
+
+        {!canEdit && !mobile && (
+          <div className="trip-toolbar" role="toolbar" aria-label="보기">
+            {!board && (
+              <button
+                type="button"
+                className="btn"
+                aria-pressed={tab === CANDIDATES_TAB}
+                onClick={() => chooseTab(CANDIDATES_TAB)}
+              >
+                후보 보기
+              </button>
+            )}
+            {lodgingButton}
+            {decisionsButton}
+            {packingButton}
+            {ledgerButton}
+            {viewToggle}
+            <ShortcutHelpButton shortcuts={shortcuts} />
+          </div>
+        )}
+        {(canEdit || mobile) && (
+          <div className="trip-toolbar" role="toolbar" aria-label="편집">
+            {/* 휴대폰은 단추 줄이 넘쳐 옆으로 민다. 짐을 쌀 때 바로 보이게 준비물을 맨 앞에, 되돌리기를 맨 뒤에 둔다 */}
+            {mobile ? (
+              <>
+                <div className="toolbar-group">
+                  {packingButton}
+                  {ledgerButton}
+                  {decisionsButton}
+                  {lodgingButton}
+                  {pasteButton}
+                </div>
+                {undoButtons}
+              </>
+            ) : (
+              <>
+                {undoButtons}
+                {pasteButton && (
+                  <div className="toolbar-group">{pasteButton}</div>
+                )}
+                <div className="toolbar-group">
+                  {lodgingButton}
+                  {decisionsButton}
+                  {packingButton}
+                  {ledgerButton}
+                </div>
+                <div className="toolbar-group">
+                  {viewToggle}
+                  <ShortcutHelpButton shortcuts={shortcuts} />
+                </div>
+              </>
+            )}
+            {!mobile && (
+              <span className="faint" role="status">
+                {hint}
+              </span>
+            )}
+            {mobile && pastePlacing && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => pasteReview.startPlacing(null)}
+              >
+                찍기 취소
+              </button>
+            )}
+            {pastePeek && (
+              <button
+                ref={peekBack}
+                type="button"
+                className="btn"
+                onClick={leavePastePeek}
+              >
+                붙여넣기로 돌아가기
+              </button>
+            )}
+          </div>
+        )}
+        <ShortcutHelp shortcuts={shortcuts} canEdit={canEdit} />
+      </div>
+    </OverseasContext>
   );
 }
 

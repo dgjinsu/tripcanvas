@@ -3,6 +3,7 @@ import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import type { AwarenessLike } from "../presence/awareness";
 import { tripDocumentName } from "../trip/links";
+import { parseServerNotice, type ServerNotice } from "./serverNotice";
 
 // 여행 문서 `trip:{여행 id}`와 핀 페이지 `page:{여행 id}:{핀 id}`를 실시간 서버와 이 기기의 IndexedDB에 함께 잇는다
 // (결정 0014, 0028, docs/realtime.md).
@@ -76,6 +77,11 @@ export interface TrackedConnection extends TripConnection {
    */
   hasUnsent: () => boolean;
   subscribeUnsent: (listener: () => void) => () => void;
+  /**
+   * 서버가 이 문서 연결에 알린 일을 듣는다(결정 0091). 여행 문서만 받는다.
+   * 누가 나갔거나 내보내지면 `participants`가 온다. 탭을 닫거나 끊긴 것으로는 오지 않는다.
+   */
+  subscribeNotices: (listener: (notice: ServerNotice) => void) => () => void;
 }
 
 /** 공급자에게서 받는 알림. 테스트에서 공급자를 바꿔 끼울 수 있게 필요한 것만 둔다. */
@@ -88,6 +94,8 @@ export interface ProviderEvents {
   onUnsyncedChanges: (data: { number: number }) => void;
   /** 소켓이 닫혔거나, 서버가 이 문서의 연결만 닫았다. */
   onClose: () => void;
+  /** 서버가 보낸 상태 없는 메시지. 문서와 접속 상태에 들지 않는다(결정 0091) */
+  onStateless: (data: { payload: string }) => void;
 }
 
 export interface ProviderLike {
@@ -189,6 +197,7 @@ export function connectDocument({
   prepare?.(doc);
   const listeners = new Set<(state: ConnectionState) => void>();
   const unsentListeners = new Set<() => void>();
+  const noticeListeners = new Set<(notice: ServerNotice) => void>();
   // 아직 한 번도 맞추지 않았다. 기기 저장본에 안 보낸 변경이 있을 수 있다.
   let unsent = true;
   let state = INITIAL_CONNECTION_STATE;
@@ -306,6 +315,15 @@ export function connectDocument({
         update({ status: "disconnected" });
         scheduleRetry();
       },
+      onStateless: ({ payload }) => {
+        const notice = parseServerNotice(payload);
+        if (notice === null || destroyed) {
+          return;
+        }
+        for (const listener of noticeListeners) {
+          listener(notice);
+        }
+      },
     });
   };
 
@@ -331,6 +349,10 @@ export function connectDocument({
       unsentListeners.add(listener);
       return () => unsentListeners.delete(listener);
     },
+    subscribeNotices: (listener) => {
+      noticeListeners.add(listener);
+      return () => noticeListeners.delete(listener);
+    },
     reconnect() {
       if (destroyed || state.status === "rejected") {
         return;
@@ -348,6 +370,7 @@ export function connectDocument({
       destroyed = true;
       listeners.clear();
       unsentListeners.clear();
+      noticeListeners.clear();
       if (retryTimer !== null) {
         clearTimeout(retryTimer);
         retryTimer = null;

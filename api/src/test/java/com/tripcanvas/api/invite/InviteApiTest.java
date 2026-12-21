@@ -72,7 +72,7 @@ class InviteApiTest {
         assertThat(result).hasStatusOk().bodyJson().isStrictlyEqualTo("""
                 {
                   "trip": {"id": "%s", "title": "부산 2박 3일", "startDate": "2027-03-14", "endDate": "2027-03-16",
-                           "region": "부산"},
+                           "region": "부산", "country": "KR"},
                   "role": "VIEW",
                   "participants": [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true,
                                     "removed": false}],
@@ -203,6 +203,12 @@ class InviteApiTest {
                         "insert into participant (id, trip_id, nickname, color) values (?, ?, ?, ?)",
                         UUID.randomUUID(), tripId, "몰래", "#DB2777"))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+
+        // 나간 사람과 내보낸 사람의 색은 막지 않는다(결정 0091).
+        jdbc.update("update participant set removed_at = now() where trip_id = ? and color = '#DB2777'", tripId);
+        jdbc.update("insert into participant (id, trip_id, nickname, color) values (?, ?, ?, ?)",
+                UUID.randomUUID(), tripId, "새 사람", "#DB2777");
+        assertThat(participantCount()).isEqualTo(3);
     }
 
     @Test

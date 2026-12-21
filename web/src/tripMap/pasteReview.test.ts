@@ -417,3 +417,56 @@ describe("링크 제목에서 찾을 말", () => {
     expect(titleQuery("| 사이트")).toBe("| 사이트");
   });
 });
+
+describe("해외 여행의 붙여넣기(결정 0088)", () => {
+  const osmPlace: Place = {
+    ...place("node/42", "Dotonbori"),
+    osm: "node/42",
+    lat: 34.6687,
+    lng: 135.5013,
+    countryCode: "JP",
+  };
+
+  it("카카오맵 링크도 장소 id로 맞추지 않고 적은 이름으로 찾는다", async () => {
+    const searchPlaces = vi.fn((query: string) =>
+      Promise.resolve({
+        places: query === "Dotonbori" ? [osmPlace] : [],
+        isEnd: true,
+      }),
+    );
+    const { review } = setup([KAKAO], {
+      search: { searchPlaces },
+      kakaoLinks: () => false,
+    });
+    review.submit(KAKAO.line);
+    await settle();
+    review.setQuery(row(review, 0).key, "Dotonbori");
+    review.search(row(review, 0).key);
+    await settle();
+
+    // 한 쪽만 찾고 결과 하나를 바로 고른다. 카카오 장소 id 999는 보지 않는다.
+    expect(searchPlaces).toHaveBeenCalledTimes(1);
+    expect(row(review, 0).chosen?.osm).toBe("node/42");
+  });
+
+  it("해외 장소를 고른 줄은 위치와 이름, OpenStreetMap id를 담은 직접 핀이 된다", async () => {
+    const searchPlaces = vi.fn(() =>
+      Promise.resolve({ places: [osmPlace], isEnd: true }),
+    );
+    const { review } = setup([LINK_OK], {
+      search: { searchPlaces },
+      kakaoLinks: () => false,
+    });
+    review.submit(LINK_OK.line);
+    await settle();
+
+    expect(rowToPin(row(review, 0))).toEqual({
+      position: { lat: 34.6687, lng: 135.5013 },
+      osm: "node/42",
+      name: "Dotonbori",
+      category: "other",
+      sourceUrl: LINK_OK.url,
+      imageUrl: LINK_OK.imageUrl,
+    });
+  });
+});

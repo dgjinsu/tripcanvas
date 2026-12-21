@@ -112,3 +112,14 @@ describe("사진 자리의 글", () => {
     });
   });
 });
+
+describe("해외 여행의 사진(결정 0088)", () => {
+  it("anywhere면 한국 밖 사진도 묶는다", () => {
+    const sort = sortPhotos(
+      [at(35.6812, 139.7671), at(35.6813, 139.7672), at(37.5665, 126.978)],
+      { anywhere: true },
+    );
+    expect(sort.abroad).toBe(0);
+    expect(sort.spots.map((spot) => spot.count)).toEqual([2, 1]);
+  });
+});

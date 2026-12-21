@@ -26,6 +26,12 @@ import {
   findPagePhotos,
   type PagePhotoResult,
 } from "../realtime/pagePhotoFinder";
+import {
+  apiWorldSearch,
+  createWorldPlaceSearch,
+  WORLD_SEARCH_ATTRIBUTION,
+} from "../places/worldPlaceSearch";
+import { DOMESTIC } from "../trip/countries";
 import type { FetchTravelTime } from "./travelTimeStore";
 
 /** 여행 기록에 고를 사진(결정 0082). 핀 페이지에서 찾고, 고르는 동안 작게 보여 줄 사진을 받는다 */
@@ -50,7 +56,8 @@ export interface TripServices {
   search: PlaceSearch;
   /** 검색 결과 아래에 적는 글. 어디서 찾은 장소인지 알린다 */
   searchSource: string;
-  nearestStation: (latlng: LatLng) => Promise<NearestStation>;
+  /** 숙소에서 가까운 역. null이면 숙소 비교표에 역 칸을 그리지 않는다(해외 여행, 결정 0088) */
+  nearestStation: ((latlng: LatLng) => Promise<NearestStation>) | null;
   /** 붙여 넣은 글을 후보로 나눈다. null이면 붙여넣기 자리에 쓸 수 없다고 알린다 */
   preview: ((text: string) => Promise<PastedCandidate[]>) | null;
   /** 구간 이동 시간. null이면 `이동 시간 보기`를 그리지 않는다 */
@@ -67,14 +74,31 @@ export interface TripServices {
   leaveTrip: (() => Promise<void>) | null;
 }
 
-/** 진짜 여행이 쓰는 것. 참여자 토큰으로 API 서버를 부른다 */
-export function createApiServices(tripId: string, token: string): TripServices {
+/**
+ * 진짜 여행이 쓰는 것. 참여자 토큰으로 API 서버를 부른다.
+ * 해외 여행(`country`가 KR이 아님)은 해외 장소 검색을 쓰고, 카카오에만 있는 가까운 역과 이동 시간을 끈다(결정 0088).
+ */
+export function createApiServices(
+  tripId: string,
+  token: string,
+  country: string = DOMESTIC,
+): TripServices {
+  const overseas = country !== DOMESTIC;
   return {
-    search: createApiPlaceSearch(() => token),
-    searchSource: PLACE_SEARCH_ATTRIBUTION,
-    nearestStation: (latlng) => nearestStation(token, latlng),
+    search: overseas
+      ? createWorldPlaceSearch(
+          apiWorldSearch(() => token),
+          country,
+        )
+      : createApiPlaceSearch(() => token),
+    searchSource: overseas
+      ? WORLD_SEARCH_ATTRIBUTION
+      : PLACE_SEARCH_ATTRIBUTION,
+    nearestStation: overseas ? null : (latlng) => nearestStation(token, latlng),
     preview: (text) => previewCandidates(tripId, token, text),
-    travelTime: (mode, from, to) => travelTime(token, mode, from, to),
+    travelTime: overseas
+      ? null
+      : (mode, from, to) => travelTime(token, mode, from, to),
     pages: true,
     openStorage: () => localStorage,
     recapPhotos: {

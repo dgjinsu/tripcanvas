@@ -13,6 +13,8 @@ public enum ErrorCode {
     INVITE_EXPIRED(HttpStatus.GONE),
     /** 카카오 로컬 API나 길찾기가 실패했거나, 3초 안에 답하지 않았거나, 한도를 넘었다. */
     KAKAO_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
+    /** 해외 장소 검색(Photon)이 꺼져 있거나, 실패했거나, 3초 안에 답하지 않았다(결정 0087). */
+    WORLD_SEARCH_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
     /** 사진 한 장이 상한(기본 5MB)을 넘었다. */
     PHOTO_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
     /** JPEG, PNG, WebP가 아니다. 파일 앞 바이트로 판단한다. */

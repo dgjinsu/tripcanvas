@@ -14,7 +14,9 @@ export type ErrorContext =
   /** 만든 사람의 여행 관리: 초대 링크, 참여자 내보내기, 여행 지우기(결정 0036) */
   | "manage"
   /** 참여자가 스스로 여행에서 나가기(결정 0085) */
-  | "leave";
+  | "leave"
+  /** 로그인한 사람의 탈퇴(결정 0089) */
+  | "account";
 
 const SERVER_DOWN = "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
 const UNKNOWN = "문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.";
@@ -29,7 +31,11 @@ export function errorMessage(
     return UNKNOWN;
   }
   // 502지만 API 서버는 살아 있다. 카카오가 답하지 않거나 한도를 넘었다.
-  if (error.code === "KAKAO_UNAVAILABLE") {
+  // 해외 장소 검색(Photon)도 같다. 꺼져 있을 때도 같은 글이다(결정 0087).
+  if (
+    error.code === "KAKAO_UNAVAILABLE" ||
+    error.code === "WORLD_SEARCH_UNAVAILABLE"
+  ) {
     return KAKAO_UNAVAILABLE;
   }
   // 502지만 API 서버는 살아 있다. 파일 저장소가 답하지 않는다.
@@ -60,6 +66,9 @@ export function errorMessage(
       }
       if (context === "manage") {
         return "여행을 만든 사람만 할 수 있어요.";
+      }
+      if (context === "account") {
+        return "확인하지 못했어요. 페이지를 새로 고친 뒤 다시 시도해 주세요.";
       }
       if (context === "leave") {
         return "만든 사람은 여행에서 나갈 수 없어요. 여행 설정에서 지울 수 있어요.";
