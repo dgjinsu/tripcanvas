@@ -611,6 +611,13 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 
 - 순수 함수 테스트는 Node 환경에서 돈다(`vite.config.ts`의 `test.environment`).
 - 화면 테스트는 파일 첫 줄에 `// @vitest-environment jsdom`을 쓰고 Testing Library로 띄운다. `afterEach`에서 `cleanup()`을 부른다.
+- `src/test/setup.ts`가 모든 테스트 파일보다 먼저 돈다(`vite.config.ts`의 `test.setupFiles`). 화면 테스트에만 건다.
+  - `findBy`, `waitFor`, `userEvent`가 끝나면 React Scheduler에 한 차례를 넘긴다. 방금 그린 것의 `useEffect`까지 돈 뒤에 테스트가 나아간다.
+  - 테스트마다 문서 제목, `localStorage`, `sessionStorage`, 가짜 시계를 되돌린다.
+- 부하가 걸려도 같은 결과가 나오게 쓴다.
+  - 비동기로 바뀌는 것(서버 응답 뒤의 이동, 약속 뒤의 알림, 효과가 바꾸는 값)은 `findBy`나 `waitFor`로 기다린다. 처음부터 있는 요소를 `findBy`로 찾으면 글이 바뀌기를 기다리지 않는다.
+  - 만든 시각 순으로 보이는 것(핀 등)을 잇따라 만들고 순서를 보면 `now`를 넘겨 시각을 띄운다. 같은 밀리초면 무작위 id 순이다.
+  - 정말 오래 걸리는 계산 테스트만 시간 제한을 늘리고, 이유를 주석으로 남긴다.
 - API는 `src/test/helpers.ts`의 `fakeFetch`로 흉내 낸다. `"GET /api/me"` 꼴의 키로 응답을 정하고, 정하지 않은 요청은 서버가 꺼진 것처럼 실패한다.
 - 앱 전체는 `src/test/renderApp.tsx`의 `renderApp(주소)`로 띄운다. 지금 주소는 `data-testid="location"`에 보인다.
 - jsdom에는 카카오 SDK가 없다. 지도는 `src/test/fakeMapView.ts`의 `fakeMapLoader()`로 바꿔 끼운다.
