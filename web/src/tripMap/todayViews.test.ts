@@ -2,33 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { Pin } from "../collab/pins";
 import {
   kakaoRouteLink,
-  msUntilNextSeoulDay,
   naverSearchLink,
   nextStopId,
-  seoulDate,
   todayDayNumber,
 } from "./todayViews";
-
-const at = (iso: string) => Date.parse(iso);
-
-describe("한국 날짜", () => {
-  it("자정 직전과 직후를 한국 시각으로 나눈다", () => {
-    expect(seoulDate(at("2027-03-14T23:59:59.999+09:00"))).toBe("2027-03-14");
-    expect(seoulDate(at("2027-03-15T00:00:00+09:00"))).toBe("2027-03-15");
-  });
-
-  it("기기가 다른 시간대여도 한국 날짜다. UTC로는 아직 전날이다", () => {
-    expect(seoulDate(at("2027-03-14T15:00:00Z"))).toBe("2027-03-15");
-    expect(seoulDate(at("2026-12-31T15:00:00Z"))).toBe("2027-01-01");
-  });
-
-  it("다음 자정까지 남은 시간은 늘 0보다 크다", () => {
-    expect(msUntilNextSeoulDay(at("2027-03-14T23:59:59+09:00"))).toBe(1000);
-    expect(msUntilNextSeoulDay(at("2027-03-15T00:00:00+09:00"))).toBe(
-      86_400_000,
-    );
-  });
-});
 
 describe("todayDayNumber", () => {
   const day = (today: string) =>

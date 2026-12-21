@@ -7,6 +7,7 @@ import {
   formatTiming,
   formatTripDates,
   tripTiming,
+  tripToday,
 } from "../trip/tripList";
 
 /** 카드에 그리는 아바타 수. 나머지는 사람 수로만 알린다 */
@@ -15,17 +16,18 @@ const SHOWN_PEOPLE = 5;
 /** 내 여행 목록의 카드 한 장. 제목, 기간, 지역, 장소 수, 참여자(시안 규칙 W02-Trips) */
 export function TripCard({
   trip,
-  today,
+  now,
   pinCount,
   participants,
 }: {
   trip: Trip;
-  /** `2027-01-10` 꼴 오늘 날짜 */
-  today: string;
+  /** 지금(밀리초). 오늘은 여행지의 시간대로 센다(결정 0095) */
+  now: number;
   /** 모르면 넘기지 않는다. 초대받은 여행은 장소 수를 받지 않는다 */
   pinCount?: number;
   participants: readonly Participant[];
 }) {
+  const today = tripToday(trip, now);
   const timing = tripTiming(trip.startDate, trip.endDate, today);
   const names = participants.map((p) => p.nickname).join(", ");
   return (
@@ -72,14 +74,15 @@ export function TripCard({
 /** 다가오는 여행과 지난 여행을 나눠 카드로 보여 준다 */
 export function TripSections<T extends Trip>({
   trips,
-  today,
+  now,
   label,
   card,
   action,
   nested = false,
 }: {
   trips: { upcoming: T[]; past: T[] };
-  today: string;
+  /** 지금(밀리초). 나누는 쪽과 같은 값을 넘긴다 */
+  now: number;
   /** 목록 이름 앞에 붙인다. 예: "내가 만든 여행" */
   label: string;
   card: (trip: T) => { pinCount?: number; participants: Participant[] };
@@ -104,7 +107,7 @@ export function TripSections<T extends Trip>({
               <ul className="trip-list" aria-label={`${label}: ${title}`}>
                 {list.map((trip) => (
                   <li key={trip.id}>
-                    <TripCard trip={trip} today={today} {...card(trip)} />
+                    <TripCard trip={trip} now={now} {...card(trip)} />
                     {action && (
                       <div className="trip-actions">{action(trip)}</div>
                     )}

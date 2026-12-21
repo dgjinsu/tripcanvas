@@ -24,6 +24,7 @@ export function NewTripForm({
         endDate: "",
         region: "",
         country: DOMESTIC,
+        timeZone: "",
       }}
       submitLabel="여행 만들기"
       sendingLabel="만드는 중이에요"

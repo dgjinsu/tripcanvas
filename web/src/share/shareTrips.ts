@@ -41,9 +41,8 @@ export interface ShareTrips {
 
 export interface ShareTripsDeps {
   storage: KeyValueStorage;
+  /** 지금(밀리초). 토큰 만료와 여행 순서(여행지의 오늘)에 쓴다 */
   now: () => number;
-  /** `2027-01-10` 꼴 오늘 날짜 */
-  today: string;
   /** 내가 만든 여행. 로그인하지 않았으면 401을 던진다 */
   listMyTrips: () => Promise<TripSummary[]>;
   getTrip: (tripId: string, token: string) => Promise<Trip>;
@@ -120,9 +119,12 @@ export async function loadShareTrips(
     all.map((option) => ({
       startDate: option.trip.startDate,
       endDate: option.trip.endDate,
+      country: option.trip.country,
+      region: option.trip.region,
+      timeZone: option.trip.timeZone,
       option,
     })),
-    deps.today,
+    deps.now(),
   );
   return {
     trips: [...upcoming, ...past].map((dated) => dated.option),

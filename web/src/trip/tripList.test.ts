@@ -4,13 +4,29 @@ import {
   formatTiming,
   formatTripDates,
   splitTrips,
-  todayDate,
   tripTiming,
+  tripToday,
 } from "./tripList";
 
 describe("내 여행 목록 계산", () => {
-  it("오늘을 이 기기의 날짜로 쓴다", () => {
-    expect(todayDate(new Date(2027, 2, 5, 23, 59))).toBe("2027-03-05");
+  it("오늘은 여행지의 날짜다. 기기 시간대를 보지 않는다", () => {
+    // 한국 3월 15일 오전 10시는 뉴욕 3월 14일 밤 9시, 시드니 3월 15일 낮 12시다.
+    const now = Date.parse("2027-03-15T10:00:00+09:00");
+    expect(tripToday({ country: "KR", region: "부산" }, now)).toBe(
+      "2027-03-15",
+    );
+    expect(tripToday({ region: "부산" }, now)).toBe("2027-03-15");
+    expect(tripToday({ country: "US", region: "New York" }, now)).toBe(
+      "2027-03-14",
+    );
+    expect(tripToday({ country: "AU", region: "Sydney" }, now)).toBe(
+      "2027-03-15",
+    );
+    // 한국 3월 15일 오전 7시는 파리 3월 14일 밤 11시다.
+    const early = Date.parse("2027-03-15T07:00:00+09:00");
+    expect(tripToday({ country: "FR", region: "Paris" }, early)).toBe(
+      "2027-03-14",
+    );
   });
 
   it("다가오는 여행, 하는 중인 여행, 지난 여행을 나눈다", () => {
@@ -70,8 +86,29 @@ describe("내 여행 목록 계산", () => {
       { id: "d", startDate: "2027-02-01", endDate: "2027-02-02" },
       { id: "e", startDate: "2027-04-01", endDate: "2027-04-01" },
     ];
-    const { upcoming, past } = splitTrips(trips, "2027-03-10");
+    const { upcoming, past } = splitTrips(
+      trips,
+      Date.parse("2027-03-10T12:00:00+09:00"),
+    );
     expect(upcoming.map((t) => t.id)).toEqual(["c", "e", "a"]);
     expect(past.map((t) => t.id)).toEqual(["d", "b"]);
+  });
+
+  it("지난 여행인지는 그 여행지의 오늘로 본다", () => {
+    // 한국은 이미 3월 17일이지만 뉴욕은 아직 3월 16일, 여행의 마지막 날이다.
+    const now = Date.parse("2027-03-17T09:00:00+09:00");
+    const trips = [
+      { id: "seoul", startDate: "2027-03-14", endDate: "2027-03-16" },
+      {
+        id: "ny",
+        startDate: "2027-03-14",
+        endDate: "2027-03-16",
+        country: "US",
+        region: "New York",
+      },
+    ];
+    const { upcoming, past } = splitTrips(trips, now);
+    expect(upcoming.map((t) => t.id)).toEqual(["ny"]);
+    expect(past.map((t) => t.id)).toEqual(["seoul"]);
   });
 });

@@ -222,6 +222,57 @@ describe("오늘 모드: 언제 보이나", () => {
   });
 });
 
+describe("오늘 모드: 해외 여행(결정 0095)", () => {
+  it("뉴욕 여행은 뉴욕의 날짜로 오늘 Day를 고른다", async () => {
+    // 한국 3월 15일 오전 10시는 뉴욕 3월 14일 밤 9시다. 국내 여행이면 Day 2다.
+    await setup({
+      now: Date.parse("2027-03-15T10:00:00+09:00"),
+      dates: { country: "US", region: "New York" },
+    });
+    expect(
+      within(panel()).getByRole("heading", { name: "Day 1 · 3월 14일(일)" }),
+    ).toBeTruthy();
+  });
+
+  it("여행 설정에서 고른 시간대를 지역보다 먼저 쓴다", async () => {
+    // 같은 때 하와이는 3월 14일 오후 3시, 지역 글의 뉴욕은 3월 14일 밤 9시, 한국은 3월 15일이다.
+    await setup({
+      now: Date.parse("2027-03-15T10:00:00+09:00"),
+      dates: {
+        country: "US",
+        region: "New York",
+        timeZone: "Pacific/Honolulu",
+        startDate: "2027-03-15",
+        endDate: "2027-03-16",
+      },
+    });
+    expect(noPanel()).toBeNull();
+    expect(selectedTab().textContent).toBe("Day 1");
+  });
+
+  it("여행지의 자정이 지나면 다음 Day로 넘어간다", async () => {
+    const { clock } = await setup({
+      now: Date.parse("2027-03-14T23:00:00+01:00"),
+      dates: { country: "FR", region: "Paris" },
+    });
+    expect(within(panel()).getByText(/^Day 1/)).toBeTruthy();
+    clock.now = Date.parse("2027-03-15T00:00:00+01:00");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(within(panel()).getByText(/^Day 2/)).toBeTruthy();
+  });
+
+  it("기기와 여행지의 시계가 다르면 현지 시각을 적는다", async () => {
+    // 네팔은 UTC+5:45라 이 시험을 돌리는 기기와 시계가 다르다.
+    await setup({
+      now: Date.parse("2027-03-15T09:30:00+05:45"),
+      dates: { country: "NP", region: "Kathmandu" },
+    });
+    expect(within(panel()).getByText("현지 09:30")).toBeTruthy();
+  });
+});
+
 describe("오늘 모드: 다음 장소와 다녀왔어요", () => {
   it("동선 순서대로 다음 장소를 보여 주고, 표시는 이 기기에 핀 id로만 남는다", async () => {
     const doc = new Y.Doc();

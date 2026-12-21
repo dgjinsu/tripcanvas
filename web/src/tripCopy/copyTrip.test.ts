@@ -20,6 +20,7 @@ const trip = {
   endDate: "2026-03-16",
   region: "부산",
   country: "KR",
+  timeZone: "",
 };
 
 function memoryStorage(): KeyValueStorage & { data: Map<string, string> } {

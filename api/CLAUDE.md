@@ -76,6 +76,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
   - 사진 파일은 DB 밖에 있다. 아래 '지운 여행의 사진 정리'가 나중에 지운다.
   - `yjs_document.trip_id`는 문서 이름에서 꺼낸 생성 열이다(V4). API 서버는 이 열도 읽거나 쓰지 않는다.
 - 여행의 나라는 `trip.country`다(V10). ISO 3166-1 alpha-2이고 `KR`이 국내 여행이다. 받을 수 있는 코드는 `Countries.isKnown`이 JDK의 나라 목록으로 본다([결정 0088](../docs/decisions/0088-trip-country-and-osm-pins.md)).
+- 여행 설정에서 고른 시간대는 `trip.time_zone`이다(V15). 고르지 않았으면 null이다. 받을 수 있는 이름은 `TimeZones.isKnown`이 JDK의 시간대 목록으로 본다. 고칠 때 빼면 그대로 두고, 나라가 바뀌면 지운다(`Trip.update`). 그 나라의 시간대인지는 화면이 본다([결정 0095](../docs/decisions/0095-trip-time-zone-from-country.md)).
 - 한 사람이 가진 여행은 50개까지다(`tripcanvas.trips.max-per-owner`, [결정 0053](../docs/decisions/0053-photo-streaming-and-total-limits.md)). 넘으면 409 `TRIP_LIMIT_EXCEEDED`다. `TripService.create`가 카카오 회원번호로 advisory lock을 잡고 센다.
 - advisory lock의 키는 `hashtextextended('이름', 0)`으로 만든다. 지금 쓰는 이름은 `photo-total`과 `trip-owner:{카카오 회원번호}`다. `trip-owner`는 여행 만들기와 탈퇴가 함께 잡는다.
 - `trip_summary`는 실시간 서버가 쓴다. API 서버의 `TripSummary`는 읽기 전용(`@Immutable`)이고 저장 메서드를 두지 않는다.

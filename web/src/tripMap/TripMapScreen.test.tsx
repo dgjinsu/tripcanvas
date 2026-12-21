@@ -1755,6 +1755,7 @@ describe("여행 설정의 기본 정보 고치기 (결정 0033, 0036)", () => {
       endDate: "2026-03-15",
       region: "busan",
       country: "KR",
+      timeZone: "",
     });
     await waitFor(() =>
       expect(screen.queryByRole("form", { name: "기본" })).toBeNull(),
@@ -1781,6 +1782,7 @@ describe("여행 설정의 기본 정보 고치기 (결정 0033, 0036)", () => {
       endDate: "2026-03-16",
       region: "해운대",
       country: "KR",
+      timeZone: "",
     });
   });
 

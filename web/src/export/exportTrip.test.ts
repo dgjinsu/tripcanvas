@@ -12,6 +12,7 @@ import {
 } from "../collab/schedule";
 import { chooseForSlot, createSlot, readTripPins } from "../collab/slots";
 import { dayCount } from "../trip/days";
+import { tripTimeZone } from "../trip/timeZones";
 import {
   calendarEvents,
   calendarFile,
@@ -95,7 +96,7 @@ function exported(
     itinerary,
     events,
     text: itineraryText(itinerary),
-    file: calendarFile(itinerary.title, events, NOW),
+    file: calendarFile(itinerary.title, events, NOW, tripTimeZone(of)),
     event: (uid: string) =>
       events.find((e) => e.uid === `${uid}@t-1.tripcanvas`),
   };
@@ -309,11 +310,98 @@ describe("캘린더 일정", () => {
             "가",
             exported((w) => w.dropped("a", "가", 1)).events,
             now,
+            "Asia/Seoul",
           ),
         )?.[1],
       );
     expect(sequence(NOW + 60_000)).toBeGreaterThan(sequence(NOW));
     expect(sequence(Date.UTC(2100, 0))).toBeLessThan(2 ** 31);
+  });
+
+  it("국내 여행의 시간대는 서울이다. 시계가 바뀌지 않아 정의가 한 줄이다", () => {
+    const { file } = exported((w) => {
+      w.dropped("a", "등대", 1);
+      w.at("a", 600);
+    });
+    expect(file).toContain(
+      [
+        "BEGIN:VTIMEZONE",
+        "TZID:Asia/Seoul",
+        "BEGIN:STANDARD",
+        "DTSTART:19700101T000000",
+        "TZOFFSETFROM:+0900",
+        "TZOFFSETTO:+0900",
+        "END:STANDARD",
+        "END:VTIMEZONE",
+      ].join("\r\n"),
+    );
+  });
+
+  it("해외 여행은 그 여행지의 시간대로 적고, 여름 시간이 바뀌는 때를 넣는다(결정 0095)", () => {
+    // 파리는 2027-03-28 02:00에 03:00으로 당긴다. 여행은 그 앞뒤에 걸친다.
+    const paris: Trip = {
+      ...trip,
+      startDate: "2027-03-27",
+      endDate: "2027-03-29",
+      region: "Paris",
+      country: "FR",
+    };
+    const { file, event } = exported((w) => {
+      w.dropped("a", "루브르", 1);
+      w.at("a", 9 * 60);
+      w.dropped("b", "오르세", 3);
+      w.at("b", 10 * 60);
+    }, paris);
+    expect(event("place-a")?.start).toBe("20270327T090000");
+    expect(file).toContain("DTSTART;TZID=Europe/Paris:20270327T090000\r\n");
+    expect(file).toContain("DTSTART;TZID=Europe/Paris:20270329T100000\r\n");
+    expect(file).not.toContain("Asia/Seoul");
+    expect(file).toContain(
+      [
+        "TZID:Europe/Paris",
+        "BEGIN:STANDARD",
+        "DTSTART:19700101T000000",
+        "TZOFFSETFROM:+0100",
+        "TZOFFSETTO:+0100",
+        "END:STANDARD",
+        "BEGIN:DAYLIGHT",
+        "DTSTART:20270328T020000",
+        "TZOFFSETFROM:+0100",
+        "TZOFFSETTO:+0200",
+        "END:DAYLIGHT",
+        "END:VTIMEZONE",
+      ].join("\r\n"),
+    );
+  });
+
+  it("남반구 여행은 1월이 여름 시간이다", () => {
+    const sydney: Trip = {
+      ...trip,
+      startDate: "2027-04-03",
+      endDate: "2027-04-05",
+      region: "Sydney",
+      country: "AU",
+    };
+    const { file } = exported((w) => {
+      w.dropped("a", "오페라 하우스", 1);
+      w.at("a", 9 * 60);
+    }, sydney);
+    // 2027-04-04 03:00(UTC+11)에 02:00(UTC+10)으로 돌린다.
+    expect(file).toContain(
+      [
+        "TZID:Australia/Sydney",
+        "BEGIN:DAYLIGHT",
+        "DTSTART:19700101T000000",
+        "TZOFFSETFROM:+1100",
+        "TZOFFSETTO:+1100",
+        "END:DAYLIGHT",
+        "BEGIN:STANDARD",
+        "DTSTART:20270404T030000",
+        "TZOFFSETFROM:+1100",
+        "TZOFFSETTO:+1000",
+        "END:STANDARD",
+      ].join("\r\n"),
+    );
   });
 
   it("정할 자리는 아직 정하지 않은 일정으로 표시한다", () => {

@@ -17,6 +17,9 @@ vi.mock("../map/kakaoRecapMap", () => ({
       : Promise.resolve(() => undefined);
   },
 }));
+vi.mock("../map/loadWorldRecapMap", () => ({
+  drawWorldRecap: () => Promise.resolve(() => undefined),
+}));
 vi.mock("../realtime/tripConnection", () => ({
   connectTrip: () => {
     throw new Error("기록 페이지는 실시간 서버에 잇지 않는다");
@@ -87,6 +90,7 @@ describe("RecapPage", () => {
     ).toBeTruthy();
     expect(screen.getByText("함께 간 사람: 진수, 민지")).toBeTruthy();
     expect(screen.getByText("10:30")).toBeTruthy();
+    expect(screen.queryByText(/현지 시각/)).toBeNull();
     // 메모는 글로만 그린다
     expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeTruthy();
     expect(document.querySelector("img[src=x]")).toBeNull();
@@ -125,6 +129,24 @@ describe("RecapPage", () => {
         },
       ],
     ]);
+  });
+
+  it("해외 여행의 시각은 현지 시각이라고 적는다(결정 0095)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      fakeFetch({
+        [`GET /api/recaps/${TOKEN}`]: {
+          status: 200,
+          body: { ...recap, region: "Paris", country: "FR" },
+        },
+      }).fetch,
+    );
+    renderApp(`/recap/${TOKEN}`);
+
+    expect(await screen.findByText("10:30")).toBeTruthy();
+    expect(
+      screen.getByText("시각은 모두 여행지의 현지 시각이에요."),
+    ).toBeTruthy();
   });
 
   it("지도를 받지 못하면 지도 설명도 숨기고 목록만 보여 준다", async () => {

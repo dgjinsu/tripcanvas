@@ -1,5 +1,6 @@
 import type { SavedTrip } from "../offline/savedTrips";
-import { splitTrips, todayDate } from "../trip/tripList";
+import { useState } from "react";
+import { splitTrips } from "../trip/tripList";
 import { TripSections } from "./TripCard";
 
 /**
@@ -7,7 +8,8 @@ import { TripSections } from "./TripCard";
  * 부르는 쪽이 `listOpenableSavedTrips`로 열 수 있는 것만 골라 넘긴다.
  */
 export function SavedTrips({ saved }: { saved: readonly SavedTrip[] }) {
-  const today = todayDate();
+  // 오늘은 여행마다 그 여행지의 시간대로 센다(결정 0095). 화면을 연 때로 센다.
+  const [now] = useState(() => Date.now());
   // 나간 사람과 내보낸 사람은 카드에 그리지 않는다. 그 색을 새 사람이 쓸 수 있다(결정 0091).
   const byId = new Map(
     saved.map((s) => [
@@ -25,9 +27,9 @@ export function SavedTrips({ saved }: { saved: readonly SavedTrip[] }) {
       <TripSections
         trips={splitTrips(
           saved.map((s) => s.trip),
-          today,
+          now,
         )}
-        today={today}
+        now={now}
         label={title}
         card={(trip) => ({ participants: byId.get(trip.id) ?? [] })}
       />

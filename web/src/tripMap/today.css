@@ -48,6 +48,14 @@
   font-weight: 700;
 }
 
+/* 여행지의 지금 시각(결정 0095). 제목 바로 옆에 붙이고 남은 곳 수는 오른쪽 끝에 둔다 */
+.chip.today-local {
+  margin-right: auto;
+  padding: 2px 8px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .today-next {
   display: flex;
   flex-direction: column;

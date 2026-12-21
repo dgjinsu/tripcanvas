@@ -1,6 +1,12 @@
 // 내보낼 일정을 캘린더 파일(.ics)로 만든다(결정 0065, RFC 5545). React 없이 글만 만든다.
 import type { LatLng } from "../geo/latLng";
-import { addDays } from "../trip/days";
+import { addDays, parseDate } from "../trip/days";
+import {
+  offsetText,
+  zoneChanges,
+  zoneOffset,
+  type ZoneChange,
+} from "../trip/timeZones";
 import type {
   ExportDay,
   ExportPlace,
@@ -9,8 +15,8 @@ import type {
 } from "./itinerary";
 import { AT_LEAST_NOTE, dayLines, placeTitle } from "./itineraryText";
 
-const TIME_ZONE = "Asia/Seoul";
 const DAY_MINUTES = 24 * 60;
+const DAY_MS = 86_400_000;
 /** 한 줄의 바이트 수. 줄 끝의 CRLF는 세지 않는다 */
 const LINE_BYTES = 75;
 
@@ -167,8 +173,9 @@ function eventLines(
   event: CalendarEvent,
   stamp: string,
   sequence: number,
+  timeZone: string,
 ): string[] {
-  const zone = event.allDay ? ";VALUE=DATE" : `;TZID=${TIME_ZONE}`;
+  const zone = event.allDay ? ";VALUE=DATE" : `;TZID=${timeZone}`;
   return [
     "BEGIN:VEVENT",
     `UID:${escapeText(event.uid)}`,
@@ -192,11 +199,74 @@ function eventLines(
   ];
 }
 
-/** 캘린더 파일의 글. `now`는 내려받는 때(밀리초)다 */
+/** `20270314` 꼴 날짜를 그날 UTC 자정의 밀리초로 */
+function dayMs(moment: string): number | null {
+  const date = moment.slice(0, 8);
+  return parseDate(
+    `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`,
+  );
+}
+
+/** 바뀐 때를 그 전 시계의 벽시계로. VTIMEZONE의 DTSTART는 이렇게 쓴다 */
+function localStamp(at: number, offset: number): string {
+  return new Date(at + offset * 60_000)
+    .toISOString()
+    .replace(/[-:]|\.\d{3}Z$/g, "");
+}
+
+/**
+ * 여행지 시간대의 정의(결정 0095). 시각 있는 일정의 앞뒤 이틀 사이에 시계가 바뀐 때를 모두 적는다.
+ * 1970년부터 첫 일정 앞의 시계를 쓰고, 여름 시간이 시작하고 끝나는 때를 하나씩 더한다. 되풀이 규칙(RRULE)은 쓰지 않는다.
+ * 여름 시간인지는 그해 1월과 7월 가운데 시계가 늦은 쪽을 표준으로 보고 가른다.
+ */
+function timeZoneLines(
+  timeZone: string,
+  events: readonly CalendarEvent[],
+  now: number,
+): string[] {
+  const days = events
+    .filter((event) => !event.allDay)
+    .flatMap((event) => [event.start, event.end ?? event.start])
+    .map(dayMs)
+    .filter((ms) => ms !== null);
+  const from = (days.length > 0 ? Math.min(...days) : now) - 2 * DAY_MS;
+  const to = (days.length > 0 ? Math.max(...days) : now) + 2 * DAY_MS;
+  const year = new Date(from).getUTCFullYear();
+  const standard = Math.min(
+    zoneOffset(Date.UTC(year, 0, 15), timeZone),
+    zoneOffset(Date.UTC(year, 6, 15), timeZone),
+  );
+  const first = zoneOffset(from, timeZone);
+  const observance = (start: string, change: ZoneChange) => {
+    const kind = change.to > standard ? "DAYLIGHT" : "STANDARD";
+    return [
+      `BEGIN:${kind}`,
+      `DTSTART:${start}`,
+      `TZOFFSETFROM:${offsetText(change.from)}`,
+      `TZOFFSETTO:${offsetText(change.to)}`,
+      `END:${kind}`,
+    ];
+  };
+  return [
+    "BEGIN:VTIMEZONE",
+    `TZID:${timeZone}`,
+    ...observance("19700101T000000", { at: 0, from: first, to: first }),
+    ...zoneChanges(timeZone, from, to).flatMap((change) =>
+      observance(localStamp(change.at, change.from), change),
+    ),
+    "END:VTIMEZONE",
+  ];
+}
+
+/**
+ * 캘린더 파일의 글. `now`는 내려받는 때(밀리초)다.
+ * 시각 있는 일정은 여행지 시간대(`timeZone`)의 벽시계로 적는다(결정 0095). 국내는 `Asia/Seoul`이다.
+ */
 export function calendarFile(
   title: string,
   events: readonly CalendarEvent[],
   now: number,
+  timeZone: string,
 ): string {
   const stamp = new Date(now).toISOString().replace(/[-:]|\.\d{3}/g, "");
   // 나중에 받은 파일이 늘 더 새것이어야 캘린더가 덮어쓴다. 문서에 번호를 두지 않고 시각(분)으로 센다.
@@ -207,17 +277,8 @@ export function calendarFile(
     "PRODID:-//tripcanvas//trip export//KO",
     "CALSCALE:GREGORIAN",
     `X-WR-CALNAME:${escapeText(title)}`,
-    // 한국은 서머타임이 없어 한 줄로 끝난다.
-    "BEGIN:VTIMEZONE",
-    `TZID:${TIME_ZONE}`,
-    "BEGIN:STANDARD",
-    "DTSTART:19700101T000000",
-    "TZOFFSETFROM:+0900",
-    "TZOFFSETTO:+0900",
-    "TZNAME:KST",
-    "END:STANDARD",
-    "END:VTIMEZONE",
-    ...events.flatMap((event) => eventLines(event, stamp, sequence)),
+    ...timeZoneLines(timeZone, events, now),
+    ...events.flatMap((event) => eventLines(event, stamp, sequence, timeZone)),
     "END:VCALENDAR",
   ]
     .map((line) => `${foldLine(line)}\r\n`)

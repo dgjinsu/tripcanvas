@@ -31,11 +31,20 @@ public final class TripDtos {
             @NotNull(message = "끝 날짜가 없다.") LocalDate endDate,
             @NotBlank(message = "1~50자로 쓴다.") @Size(max = 50, message = "1~50자로 쓴다.")
             @Pattern(regexp = NO_NUL, message = "쓸 수 없는 글자가 있다.") String region,
-            String country) {
+            String country,
+            String timeZone) {
 
         public TripRequest {
             title = title == null ? null : title.strip();
             region = region == null ? null : region.strip();
+            // 빈 글은 고르지 않은 것이다. 보내지 않은 것과 같다.
+            timeZone = timeZone == null || timeZone.isBlank() ? null : timeZone;
+        }
+
+        /** 시간대는 선택이다. 보내면 IANA 시간대 이름이다(결정 0095). */
+        @AssertTrue(message = "시간대는 IANA 시간대 이름이다.")
+        public boolean isTimeZoneKnown() {
+            return timeZone == null || TimeZones.isKnown(timeZone);
         }
 
         /** 나라는 선택이다. 보내면 ISO 3166-1 alpha-2 대문자 두 글자다(결정 0088). */
@@ -62,11 +71,11 @@ public final class TripDtos {
 
     /** {@code GET /api/trips}의 한 줄. 여행의 필드, 장소 수, 참여자(들어온 순서). */
     public record MyTrip(UUID id, String title, LocalDate startDate, LocalDate endDate, String region,
-            String country, int pinCount, List<ParticipantResponse> participants) {
+            String country, String timeZone, int pinCount, List<ParticipantResponse> participants) {
 
         static MyTrip of(Trip trip, int pinCount, List<ParticipantResponse> participants) {
             return new MyTrip(trip.getId(), trip.getTitle(), trip.getStartDate(), trip.getEndDate(),
-                    trip.getRegion(), trip.getCountry(), pinCount, participants);
+                    trip.getRegion(), trip.getCountry(), trip.getTimeZone(), pinCount, participants);
         }
     }
 

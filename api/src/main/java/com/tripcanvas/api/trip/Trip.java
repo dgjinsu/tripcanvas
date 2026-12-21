@@ -37,6 +37,10 @@ public class Trip {
     @Column(nullable = false, length = 2)
     private String country;
 
+    /** 여행 설정에서 고른 IANA 시간대. 고르지 않았으면 {@code null}이다(결정 0095). */
+    @Column(name = "time_zone", length = TimeZones.MAX_LENGTH)
+    private String timeZone;
+
     /** 만든 사람. 여행과 참여자를 저장한 뒤 채운다. */
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")
@@ -46,11 +50,17 @@ public class Trip {
     }
 
     public Trip(String title, LocalDate startDate, LocalDate endDate, String region, String country) {
+        this(title, startDate, endDate, region, country, null);
+    }
+
+    public Trip(String title, LocalDate startDate, LocalDate endDate, String region, String country,
+            String timeZone) {
         this.title = title;
         this.startDate = startDate;
         this.endDate = endDate;
         this.region = region;
         this.country = country;
+        this.timeZone = timeZone;
     }
 
     public UUID getId() {
@@ -77,17 +87,29 @@ public class Trip {
         return country;
     }
 
+    public String getTimeZone() {
+        return timeZone;
+    }
+
     /**
-     * 제목, 기간, 지역, 나라를 바꾼다. 핀과 동선은 Day 번호로 붙어 있어서 날짜만 함께 밀린다(결정 0033).
+     * 제목, 기간, 지역, 나라, 시간대를 바꾼다. 핀과 동선은 Day 번호로 붙어 있어서 날짜만 함께 밀린다(결정 0033).
      * 나라가 {@code null}이면 그대로 둔다. 나라를 모르는 옛 화면이 고쳐도 해외 여행이 국내로 돌아가지 않는다(결정 0088).
+     * 시간대가 {@code null}이면 그대로 둔다. 다만 나라가 바뀌면 지운다. 고른 시간대는 그 나라의 것이다(결정 0095).
      */
-    public void update(String title, LocalDate startDate, LocalDate endDate, String region, String country) {
+    public void update(String title, LocalDate startDate, LocalDate endDate, String region, String country,
+            String timeZone) {
+        boolean countryChanged = country != null && !country.equals(this.country);
         this.title = title;
         this.startDate = startDate;
         this.endDate = endDate;
         this.region = region;
         if (country != null) {
             this.country = country;
+        }
+        if (timeZone != null) {
+            this.timeZone = timeZone;
+        } else if (countryChanged) {
+            this.timeZone = null;
         }
     }
 
