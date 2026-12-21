@@ -65,10 +65,10 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 
 | 데이터 | 주요 필드 | 저장 위치 | 실시간 |
 | --- | --- | --- | --- |
-| 여행 | id, 제목, 시작·끝 날짜, 지역, 만든 사람 | PostgreSQL | 아니오 |
+| 여행 | id, 제목, 시작·끝 날짜, 나라(ISO 3166-1 alpha-2, 처음은 `KR`), 지역, 만든 사람 | PostgreSQL | 아니오 |
 | 초대 | 토큰, 권한(편집·보기), 만료일 | PostgreSQL | 아니오 |
 | 참여자 | id, 닉네임, 색, 마지막 접속, 카카오 계정 id(로그인한 사람만), 내보낸 시각 | PostgreSQL | 접속 상태만 |
-| 핀 | id, 이름, 카카오 연결(장소 id·검색어) 또는 위도·경도, 카테고리, 만든 사람, 원본 링크, 미리보기 사진 주소, 1박 가격, 한 줄 메모, 확정(한 사람·시각) | 여행 문서의 `pins` | 예 |
+| 핀 | id, 이름, 카카오 연결(장소 id·검색어) 또는 위도·경도(해외 장소면 OpenStreetMap id도), 카테고리, 만든 사람, 원본 링크, 미리보기 사진 주소, 1박 가격, 한 줄 메모, 확정(한 사람·시각) | 여행 문서의 `pins` | 예 |
 | 동선 항목 | id, 핀 id, Day 번호, 순서 키, 머무는 시간 | 여행 문서의 `stops` | 예 |
 | 투표 | 핀 id, 참여자 id, 투표 시각 | 여행 문서의 `votes` | 예 |
 | 숙소 확정 | 밤 번호, 핀 id, 확정한 사람·시각 | 여행 문서의 `lodging` | 예 |
@@ -114,6 +114,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 묶음 | 요청 | 사람마다 | 주소마다 |
 | --- | --- | --- | --- |
 | `places` | `GET /api/places/search`, `/address`, `/nearest-station` | 8,000번, 1분에 5번씩 다시 참 | 30,000번, 1분에 10번씩 |
+| `world-places` | `GET /api/places/world/search`, `/world/address` | 300번, 1분에 2번씩 | 600번, 1분에 5번씩 |
 | `routes` | `GET /api/places/travel-time` | 120번, 1분에 1번씩 | 300번, 1분에 2번씩 |
 | `preview` | `POST /api/trips/{id}/candidates/preview` | 40번, 1분에 4번씩 | 150번, 1분에 12번씩 |
 | `photo-upload` | `POST /api/trips/{id}/photos` | 120번, 1분에 30번씩 | 600번, 1분에 60번씩 |
@@ -158,11 +159,11 @@ API 서버는 바깥과 통하는 일만 맡는다.
 
 | 이름 | 모양 |
 | --- | --- |
-| 여행 | `{ "id", "title", "startDate", "endDate", "region" }` |
+| 여행 | `{ "id", "title", "startDate", "endDate", "region", "country" }` |
 | 참여자 | `{ "id", "nickname", "color", "owner", "removed" }`. `owner`는 만든 사람만 `true`다. `removed`는 내보냈거나 스스로 나간 사람만 `true`다 |
 | `GET /api/me` | `{ "nickname" }` |
 | `DELETE /api/me` | 본문 없음. 204 |
-| `POST /api/trips`, `PUT /api/trips/{id}` 요청 | `{ "title", "startDate", "endDate", "region" }` |
+| `POST /api/trips`, `PUT /api/trips/{id}` 요청 | `{ "title", "startDate", "endDate", "region", "country" }`. `country`는 빼도 된다. 만들 때 빼면 `"KR"`, 고칠 때 빼면 그대로다 |
 | `PUT /api/trips/{id}` 응답 | 여행 |
 | `POST /api/trips` 응답 | `{ "trip": 여행, "participantToken" }` |
 | `GET /api/trips` | `[ { 여행의 필드, "pinCount", "participants": [ 참여자 ] } ]`. 참여자는 들어온 순서다 |
@@ -174,7 +175,8 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `POST /api/invites/{code}/join` 요청 | 새로 들어오면 `{ "nickname", "color" }`, 다시 들어오면 `{ "participantId" }` |
 | `POST /api/invites/{code}/join` 응답 | `{ "tripId", "participantId", "role", "participantToken" }` |
 
-- **입력 규칙:** 제목 1~100자, 지역 1~50자, 닉네임 1~30자다. 앞뒤 공백은 지운다. 기간은 `endDate >= startDate`이고 최대 30일이다.
+- **입력 규칙:** 제목 1~100자, 지역 1~50자, 닉네임 1~30자다. 앞뒤 공백은 지운다. 기간은 `endDate >= startDate`이고 최대 30일이다. 나라는 JDK가 아는 ISO 3166-1 alpha-2 대문자 코드다.
+- **나라:** `KR`이면 국내 여행, 나머지는 해외 여행이다. 해외 여행은 지도와 장소 검색이 다르다([결정 0088](decisions/0088-trip-country-and-osm-pins.md)).
 - **색:** 참여자 색 6개 중 하나다(`#2563EB`, `#DB2777`, `#047857`, `#B45309`, `#7048E8`, `#0E7490`). 만든 사람은 `#2563EB`이고 닉네임은 카카오 닉네임이다.
 - **만든 사람 알아보기:** 화면은 `owner`로 만든 사람을 알아본다. 색으로 알아보지 않는다.
 - **내보낸 사람:** 내 여행 목록과 초대 화면의 참여자에서는 뺀다. 그래서 이름을 골라 다시 들어오지 못한다. 여행의 참여자 목록에는 남아 표와 핀의 이름을 찾는다.
@@ -218,6 +220,32 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 400 | `VALIDATION` | 입력 규칙에 어긋날 때 |
 | 401 | `UNAUTHORIZED` | 토큰이 없거나 틀릴 때 |
 | 502 | `KAKAO_UNAVAILABLE` | 카카오가 실패하거나 3초 안에 답하지 않을 때, 한도를 넘었을 때 |
+
+### 해외 장소
+
+해외 여행의 장소 검색이다. Photon(OpenStreetMap 데이터)을 대신 부른다. 응답을 저장하지 않는다. 정한 내용은 [결정 0087](decisions/0087-overseas-maplibre-openfreemap-photon.md)에 있다.
+
+| 요청 | 인증 | 하는 일 |
+| --- | --- | --- |
+| `GET /api/places/world/search?query={검색어}&lat={위도}&lng={경도}&zoom={1~18}` | 참여자 토큰 | Photon 검색. 15개까지 한 쪽이다. `lat`과 `lng`은 선택이고, 있으면 그 자리에서 가까운 결과가 먼저 온다. `zoom`은 `lat`·`lng`과 함께만 받고 없으면 10이다 |
+| `GET /api/places/world/address?lat={위도}&lng={경도}` | 참여자 토큰 | Photon 좌표→주소 변환 |
+
+| 응답 | 모양 |
+| --- | --- |
+| 해외 장소 검색 | `{ "places": [ 해외 장소 ] }` |
+| 해외 장소 | `{ "osmId", "name", "category", "address", "lat", "lng", "countryCode" }`. `osmId`는 `node/123`, `way/123`, `relation/123` 꼴이다. `category`는 OSM 태그를 옮긴 한국어 이름이고 모르면 `null`이다 |
+| 해외 주소 찾기 | `{ "address" }`. 주소가 없으면 그 자리의 이름, 그것도 없으면 `null`이다 |
+
+- **입력 규칙:** 장소 검색과 같다. `query`는 앞뒤 공백을 지우고 1~100자다.
+- 결과는 영어 이름(`lang=en`)으로 받는다. 없으면 현지 이름이다. OSM id, 좌표, 이름이 없는 결과는 뺀다.
+- 편집과 보기 권한 모두 부를 수 있다. 토큰의 여행은 보지 않는다.
+- `PHOTON_URL`이 비어 있으면 Photon을 부르지 않고 502 `WORLD_SEARCH_UNAVAILABLE`이다.
+
+| 상태 | `code` | 언제 |
+| --- | --- | --- |
+| 400 | `VALIDATION` | 입력 규칙에 어긋날 때 |
+| 401 | `UNAUTHORIZED` | 토큰이 없거나 틀릴 때 |
+| 502 | `WORLD_SEARCH_UNAVAILABLE` | 해외 검색이 꺼져 있을 때, Photon이 실패하거나 3초 안에 답하지 않을 때, 약속과 다른 응답일 때 |
 
 ### M4: 후보 모으기, 가까운 역
 
@@ -321,7 +349,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | Day | `{ "number", "stops": [간 곳], "night": 묵은 곳 또는 null }`. 번호는 여행 기간 안이고 겹치지 않는다. 간 곳은 Day마다 60곳, 모두 300곳까지 |
 | 간 곳 | `{ "name", "visit", "memo", "kakaoPlaceId", "lat", "lng", "photoIds" }`. 이름 100자, 방문 시각 20자, 메모 500자까지. `kakaoPlaceId`는 숫자만이다. 위치는 둘 다 있거나 둘 다 없다 |
 | 묵은 곳 | `{ "name", "kakaoPlaceId", "lat", "lng" }` |
-| 기록 한 장 | `{ "title", "startDate", "endDate", "region", "days", "people", "updatedAt" }`. 제목, 기간, 지역은 지금 여행의 값이다 |
+| 기록 한 장 | `{ "title", "startDate", "endDate", "region", "country", "days", "people", "updatedAt" }`. 제목, 기간, 나라, 지역은 지금 여행의 값이다 |
 
 - **사진:** `photoIds`는 이 여행에 올린 사진이어야 한다. 기록 전체에서 서로 다른 사진 12장까지다. 공개 사진 주소는 고른 사진만 내준다.
 - **모르는 필드:** 저장하지 않고 버린다.

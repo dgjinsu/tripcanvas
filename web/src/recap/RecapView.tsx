@@ -1,4 +1,6 @@
 import { useMemo, type CSSProperties } from "react";
+import { drawWorldRecap } from "../map/loadWorldRecapMap";
+import { DOMESTIC } from "../trip/countries";
 import { dayColor } from "../trip/dayColors";
 import { formatDateRange } from "../trip/days";
 import {
@@ -31,6 +33,9 @@ export function RecapView({
     () => recapMapLines(recap.days),
     [recap.days],
   );
+  // 해외 여행은 MapLibre 지도와 구글 지도 링크를 쓴다(결정 0088).
+  const overseas = (recap.country ?? DOMESTIC) !== DOMESTIC;
+  const draw = drawMap ?? (overseas ? drawWorldRecap : undefined);
   const Title = embedded ? "h3" : "h1";
   const DayTitle = embedded ? "h4" : "h2";
   const period = [formatDateRange(recap.startDate, recap.endDate), recap.region]
@@ -54,9 +59,11 @@ export function RecapView({
         lines={lines}
         caption={
           missing > 0 &&
-          `지도에는 직접 찍은 곳만 보여요. 나머지 ${missing}곳은 이름을 눌러 카카오맵에서 봐요.`
+          (overseas
+            ? `지도에는 위치를 아는 곳만 보여요. 나머지 ${missing}곳은 이름을 눌러 카카오맵에서 봐요.`
+            : `지도에는 직접 찍은 곳만 보여요. 나머지 ${missing}곳은 이름을 눌러 카카오맵에서 봐요.`)
         }
-        {...(drawMap ? { draw: drawMap } : {})}
+        {...(draw ? { draw } : {})}
       />
 
       {recap.days.map((day) => (
@@ -72,7 +79,7 @@ export function RecapView({
           {day.stops.length > 0 && (
             <ol className="recap-stops">
               {day.stops.map((stop, index) => {
-                const link = recapPlaceLink(stop);
+                const link = recapPlaceLink(stop, overseas);
                 const photos = stop.photoIds
                   .map((id) => ({ id, src: photoSrc(id) }))
                   .filter(
@@ -124,9 +131,9 @@ export function RecapView({
           {day.night && (
             <p className="recap-night">
               묵은 곳:{" "}
-              {recapPlaceLink(day.night) ? (
+              {recapPlaceLink(day.night, overseas) ? (
                 <a
-                  href={recapPlaceLink(day.night)!}
+                  href={recapPlaceLink(day.night, overseas)!}
                   target="_blank"
                   rel="noopener noreferrer"
                 >

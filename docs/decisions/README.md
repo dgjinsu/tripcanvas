@@ -89,6 +89,8 @@
 | [0084](0084-heic-location-follow-boxes.md) | HEIC 사진의 위치는 상자를 따라가 메타 상자와 Exif 자리만 읽는다 | 2026-12-21 |
 | [0085](0085-leave-trip-same-as-remove.md) | 참여자가 스스로 여행에서 나가면 내보낸 것과 같은 상태가 된다 | 2026-12-21 |
 | [0086](0086-mobile-paste-map-peek.md) | 휴대폰에서 붙여넣기의 `지도`는 패널을 숨기고 그 자리를 보여 주며, 돌아가면 같은 줄이 보인다 | 2026-12-21 |
+| [0087](0087-overseas-maplibre-openfreemap-photon.md) | 해외 여행의 지도는 MapLibre와 OpenFreeMap, 장소 검색은 API 서버가 부르는 Photon(OpenStreetMap)이다 | 2026-12-21 |
+| [0088](0088-trip-country-and-osm-pins.md) | 여행마다 나라를 두고, 해외 장소는 OpenStreetMap id를 단 직접 핀으로 넣으며, 카카오에만 있는 기능은 해외 여행에서 바꾸거나 감춘다 | 2026-12-21 |
 | [0089](0089-account-delete-owned-trips-then-unlink.md) | 탈퇴하면 내가 만든 여행을 모두 지우고, 카카오 연결은 지운 뒤에 끊는다 | 2026-12-21 |
 
 ## 쓰는 방법

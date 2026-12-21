@@ -64,8 +64,8 @@ src/
   text/           한국어 조사 맞추기
   collab/         Yjs 문서를 읽고 쓰는 순수 함수. 화면 코드는 여기 넣지 않는다
   geo/            위도·경도 타입과 검사. 모든 폴더가 같이 쓴다
-  places/         장소 검색과 카카오 핀 다시 찾기. API 서버를 거친다
-  map/            지도 어댑터(MapView)와 카카오 구현, 핀 그리기
+  places/         장소 검색과 카카오 핀 다시 찾기, 해외 장소 검색(Photon). API 서버를 거친다
+  map/            지도 어댑터(MapView)와 카카오 구현, 해외 구현(MapLibre), 핀 그리기
   presence/       접속 상태(awareness) 보내기, 남의 커서와 아바타 그리기
   tripMap/        여행 지도 화면. 위 폴더들을 잇는다
   pinPage/        핀 페이지(F-06). BlockNote 편집기, 스키마, 페이지 머리, 남의 글 커서, 틀
@@ -227,12 +227,12 @@ perf/
   - 호출 제한(429)으로 실패했으면 `Retry-After`만큼 기다렸다가 저절로 하나씩 다시 찾는다(`tripMap/lookupRetry.ts`). 핀마다 세 번까지다. 다른 실패는 사람이 `다시 찾기`를 눌러야 한다.
   - 동시에 6개까지 찾는다. 찾은 값은 바로 바꾸고 화면에는 100ms마다 모아서 알린다. 알릴 때마다 지도 화면 전체를 다시 그려서다(결정 0046).
 - 찾은 값은 메모리에만 둔다. localStorage, IndexedDB, 접속 상태, 문서에 넣지 않는다(결정 0007).
-- 검색 결과 목록 아래에 `PLACE_SEARCH_ATTRIBUTION`("장소 검색: 카카오맵 오픈 API")을 적는다.
+- 검색 결과 목록 아래에 `PLACE_SEARCH_ATTRIBUTION`("장소 검색: 카카오맵 오픈 API")을 적는다. 해외 여행은 `WORLD_SEARCH_ATTRIBUTION`이다. 화면은 `services.searchSource`를 적는다.
 - `normalizePlaceQuery`는 앞뒤 공백을 지우고 100자에서 자른다. `kakao.query`의 길이 제한(`PIN_TEXT_MAX`)과 같다.
 
 ## 지도와 접속 상태 (`src/map/`, `src/presence/`)
 
-- 화면은 카카오 SDK를 직접 부르지 않고 `MapView`만 쓴다. 카카오는 `src/map/kakao*.ts`와 `loadKakaoSdk.ts`에만 있다.
+- 화면은 카카오 SDK를 직접 부르지 않고 `MapView`만 쓴다. 카카오는 `src/map/kakao*.ts`와 `loadKakaoSdk.ts`에만 있다. MapLibre는 `src/map/world*.ts`에만 있다(아래 '해외 여행').
 - `addMarker`는 요소의 왼쪽 위를 그 점에 둔다. 기준점은 요소가 CSS `transform`으로 맞춘다.
 - 카카오 지도는 화면 밖 핀의 요소를 페이지에서 뺀다. `[data-pin-id]` 요소가 없다고 핀이 없는 것이 아니다.
 - 핀 층은 문서도 접속 상태도 쓰지 않는다. 끄는 동안은 접속 상태로만 보낸다. 손을 떼면 문서에 한 번 쓴 뒤 `drag`를 `null`로 보낸다(결정 0018).
@@ -446,6 +446,28 @@ perf/
 - 투표 단추는 `VoteButton` 하나를 쓴다. 후보 목록, 핀 카드, 숙소 비교가 같은 모양이다.
 - 사람이 쓴 이름과 단추가 한 줄에 서면 `row spread head-row`를 쓴다. 띄어쓰기 없는 긴 이름은 줄을 바꾸고 단추를 밀어내지 않는다.
 - 지도 위에 뜬 것은 서로 덮지 않는다. 띠가 떠 있는 동안 오른쪽 패널이 내려가고(`--push-banner`, `--push-bar`), 여행 카드와 패널은 아래 툴바 위에서 끝난다.
+
+## 해외 여행 (결정 0087, 0088)
+
+- 여행의 나라는 `trip/countries.ts`의 `tripCountry(trip)`로 읽는다. 값이 없거나 `KR`이면 국내 여행이다. 해외인지는 `isOverseas`다.
+- `TripMapScreen`이 처음 그릴 때 나라로 고른다. 지도(`loadWorldMap`, `loadKakaoMap`), 서비스(`createApiServices(…, country)`), 지역(`createWorldArea`, `createTripArea`), 카카오 핀 다시 찾기(해외면 `NO_KAKAO_SEARCH`)다. 나라가 바뀌면 `TripView`가 `key`로 화면을 새로 만든다.
+  - 되돌리기는 `TripView`가 연결마다 만들어 `undo`로 넘긴다. 화면을 새로 만들어도 되돌리기 단계가 이어진다. 화면에 새로 두는 상태는 나라가 바뀌면 사라진다.
+- 해외 지도는 `map/worldMapView.ts`다. 레벨은 `20 - 확대`다. MapLibre의 워커는 `setWorkerUrl`로 우리 주소에서 내준다. 해외 여행을 열 때만 `loadWorldMap.ts`가 불러온다.
+- MapLibre CSS는 지도 상자에 `position: relative`를 준다. 나중에 불러와져 `.map-box`의 `absolute`를 덮으면 상자 높이가 0이 되어 지도가 빈 화면이다. `map.css`의 `.map-box.maplibregl-map`이 막는다. jsdom과 헤드리스 시험은 이것을 잡지 못한다. 지도 CSS를 고치면 브라우저로 해외 여행을 열어 본다.
+- 지도 스타일 주소(`WORLD_MAP_STYLE`)를 바꾸면 `infra/nginx/nginx-start.sh`의 `connect-src`도 바꾼다.
+- 해외 검색은 `places/worldPlaceSearch.ts`다. 결과의 `Place`는 `osm`(OSM id)과 `countryCode`가 있고 `placeId`가 OSM id다. 한 쪽뿐이다.
+- 검색 결과로 핀을 만들 때는 `places/placePin.ts`의 `placePinInput`을 쓴다. 해외 장소는 위치, 이름, `osm`을 단 직접 핀이고 검색어를 남기지 않는다. 카카오 장소는 카카오 핀이다.
+- 같은 장소인지는 `collab/pins.ts`의 `pinPlaceKey`(핀)와 `newPinPlaceKey`(넣을 입력)로 본다. 카카오 장소 id와 OSM id는 겹치지 않는다.
+- 핀 카드, 핀 페이지, 오늘 모드는 `tripMap/overseasContext.ts`의 `useOverseas()`로 해외 여행인지 안다. 링크는 `pinPage/pageFacts.ts`의 `pinMapLink`와 `trip/mapLinks.ts`가 고른다. 직접 핀은 구글 지도, 카카오 핀은 카카오맵이다.
+- 카카오에만 있는 기능은 해외 여행에서 이렇게 한다.
+  - `TripServices`의 `nearestStation`과 `travelTime`이 `null`이다. 숙소 비교는 가까운 역 칸에 "해외 여행은 찾지 않아요"를 적고, 이동 시간 단추는 그리지 않는다.
+  - 붙여넣기는 `kakaoLinks: () => false`로 카카오맵 링크도 적은 이름으로 찾는다.
+  - 사진으로 넣기는 `anywhere`로 한국 밖 사진도 받는다.
+  - 오늘 모드는 네이버 지도 링크를 감춘다.
+- 공유받기는 고른 여행의 나라로 검색을 고른다(`createCountrySearch`). 나라가 바뀌면 고른 장소도 버리고 다시 찾는다.
+- 여행 기록 공개 페이지는 `recap.country`가 국내가 아니면 `map/worldRecapMap.ts`로 그린다.
+- 공개 Photon 서버는 한국어 이름을 모른다. 해외 여행의 입력칸 안내와 빈 결과 안내는 "영어나 현지 이름"으로 찾으라고 적는다.
+- 해외 지도 시험은 `vi.mock("maplibre-gl")`로 가짜 지도를 넣는다(`map/worldMapView.test.ts`). 여행 화면 시험은 국내와 같이 `fakeMapLoader()`를 넘긴다(`TripMapScreen.overseas.test.tsx`).
 
 ## 여행 복사 (`src/tripCopy/`)
 

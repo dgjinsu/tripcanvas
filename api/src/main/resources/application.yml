@@ -74,6 +74,12 @@ tripcanvas:
       timeout: 3s
       # 끊지 못한 일을 다시 하는 주기.
       retry-interval: 10m
+  photon:
+    # 해외 장소 검색과 좌표로 주소 찾기(결정 0087). OpenStreetMap 자료를 찾는 Photon이다. 키가 없다.
+    # 공용 서버는 가끔 찾는 서비스만 쓰라고 한다. 많이 쓰게 되면 직접 띄운 Photon 주소로 바꾼다. 비우면 해외 검색을 끈다.
+    base-url: ${PHOTON_URL:https://photon.komoot.io}
+    # 이 안에 연결하고 답을 받지 못하면 502 WORLD_SEARCH_UNAVAILABLE이다.
+    timeout: 3s
   routes:
     # 이동 시간(결정 0050). 카카오 길찾기를 종류(걷기, 대중교통)마다 하루에 부르는 횟수다. 넘으면 429 ROUTE_QUOTA_EXCEEDED다.
     # 무료는 종류마다 하루 1,000건이다. 유료 설정을 켠 앱이면 그 뒤로 건당 10원이 든다.
@@ -118,6 +124,11 @@ tripcanvas:
       person: { capacity: 8000, refill-per-minute: 5 }
       # 한 주소는 하루 44,400번까지다. 여행을 여럿 만들어 사람을 늘려도 여기서 막힌다.
       address: { capacity: 30000, refill-per-minute: 10 }
+    world-places:
+      # 해외 장소 검색(결정 0087). 공용 Photon 서버를 나눠 쓰므로 적게 둔다. 검색 한 번에 글자를 치며 몇 번 부른다.
+      # 한 사람은 하루 3,180번, 한 주소는 하루 7,800번까지다.
+      person: { capacity: 300, refill-per-minute: 2 }
+      address: { capacity: 600, refill-per-minute: 5 }
     routes:
       # 카카오 길찾기는 하루 상한(tripcanvas.routes.daily-limit)이 따로 있다. 여기서는 한 사람이 한꺼번에 다 쓰지 못하게 한다.
       # 10일 여행의 구간 100개를 한 번에 볼 수 있다.

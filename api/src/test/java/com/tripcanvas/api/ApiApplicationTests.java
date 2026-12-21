@@ -73,7 +73,7 @@ class ApiApplicationTests {
     @Transactional
     @DisplayName("여행, 만든 사람, 초대를 저장하고 다시 읽는다")
     void savesTripWithOwnerAndInvite() {
-        Trip trip = new Trip("부산 2박 3일", LocalDate.of(2027, 3, 14), LocalDate.of(2027, 3, 16), "부산");
+        Trip trip = new Trip("부산 2박 3일", LocalDate.of(2027, 3, 14), LocalDate.of(2027, 3, 16), "부산", "KR");
         em.persist(trip);
         Participant owner = new Participant(trip, "나", "#2563EB", 1234567890L);
         em.persist(owner);

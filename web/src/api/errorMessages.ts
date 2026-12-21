@@ -31,7 +31,11 @@ export function errorMessage(
     return UNKNOWN;
   }
   // 502지만 API 서버는 살아 있다. 카카오가 답하지 않거나 한도를 넘었다.
-  if (error.code === "KAKAO_UNAVAILABLE") {
+  // 해외 장소 검색(Photon)도 같다. 꺼져 있을 때도 같은 글이다(결정 0087).
+  if (
+    error.code === "KAKAO_UNAVAILABLE" ||
+    error.code === "WORLD_SEARCH_UNAVAILABLE"
+  ) {
     return KAKAO_UNAVAILABLE;
   }
   // 502지만 API 서버는 살아 있다. 파일 저장소가 답하지 않는다.

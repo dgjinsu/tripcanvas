@@ -3,6 +3,7 @@ import { Dialog } from "../components/Dialog";
 import { Loading, Notice } from "../components/ui";
 import { calendarEvents, calendarFile, calendarFileName } from "./calendarFile";
 import { downloadText } from "./downloadText";
+import { isOverseas } from "../trip/countries";
 import { buildItinerary, type ItineraryInput } from "./itinerary";
 import { itineraryText } from "./itineraryText";
 import { PrintSheet } from "./PrintSheet";
@@ -158,10 +159,17 @@ export function ExportDialog({
                 Day를 정하지 않은 장소 {itinerary.unscheduled}곳은 넣지 않아요.
               </span>
             )}
-            <span>
-              카카오맵에서 받은 이름과 이동 시간은 넣지 않아요. 직접 적은
-              이름이나 찾은 말을 쓰고 카카오맵 링크를 붙여요.
-            </span>
+            {isOverseas(trip) ? (
+              <span>
+                카카오맵에서 받은 이름은 넣지 않아요. 직접 적은 이름이나 찾은
+                장소 이름을 쓰고 구글 지도 링크를 붙여요.
+              </span>
+            ) : (
+              <span>
+                카카오맵에서 받은 이름과 이동 시간은 넣지 않아요. 직접 적은
+                이름이나 찾은 말을 쓰고 카카오맵 링크를 붙여요.
+              </span>
+            )}
           </div>
           <PrintSheet itinerary={itinerary} />
         </>

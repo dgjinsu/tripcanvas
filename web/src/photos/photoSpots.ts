@@ -51,8 +51,12 @@ export interface PhotoSort {
  * 사진들을 나누고, 위치가 있는 국내 사진은 100m 안끼리 묶는다.
  * 찍은 순서(모르면 고른 순서 뒤)로 보며, 지금까지의 묶음 가운데 가운데가 100m 안인 첫 묶음에 넣는다.
  * 같은 사진들이면 늘 같은 결과다.
+ * `anywhere`면 한국 밖 사진도 묶는다. 해외 여행의 지도는 온 세계를 그린다(결정 0088).
  */
-export function sortPhotos(photos: readonly PhotoMeta[]): PhotoSort {
+export function sortPhotos(
+  photos: readonly PhotoMeta[],
+  { anywhere = false }: { anywhere?: boolean } = {},
+): PhotoSort {
   const result: PhotoSort = {
     spots: [],
     noLocation: 0,
@@ -69,7 +73,7 @@ export function sortPhotos(photos: readonly PhotoMeta[]): PhotoSort {
       result.unknown++;
     } else if (meta.position === null) {
       result.noLocation++;
-    } else if (!isInKorea(meta.position)) {
+    } else if (!anywhere && !isInKorea(meta.position)) {
       result.abroad++;
     } else {
       located.push({ index, position: meta.position, takenAt: meta.takenAt });

@@ -43,6 +43,7 @@ import org.springframework.context.annotation.Import;
                 "tripcanvas.rate-limit.places.person.refill-per-minute=60",
                 // 테스트는 모두 같은 주소(127.0.0.1)로 부른다. 주소 제한은 다른 테스트가 걸리지 않게 넉넉히 둔다.
                 "tripcanvas.rate-limit.routes.address.capacity=10000",
+                "tripcanvas.rate-limit.world-places.address.capacity=10000",
                 "tripcanvas.rate-limit.preview.address.capacity=10000",
                 "tripcanvas.rate-limit.invite.address.capacity=" + ApiIntegrationTest.INVITES_PER_ADDRESS,
         })

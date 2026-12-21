@@ -33,6 +33,10 @@ public class Trip {
     @Column(nullable = false, length = 50)
     private String region;
 
+    /** 여행하는 나라(ISO 3166-1 alpha-2). {@link Countries#DOMESTIC}이면 국내 여행이다(결정 0088). */
+    @Column(nullable = false, length = 2)
+    private String country;
+
     /** 만든 사람. 여행과 참여자를 저장한 뒤 채운다. */
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")
@@ -41,11 +45,12 @@ public class Trip {
     protected Trip() {
     }
 
-    public Trip(String title, LocalDate startDate, LocalDate endDate, String region) {
+    public Trip(String title, LocalDate startDate, LocalDate endDate, String region, String country) {
         this.title = title;
         this.startDate = startDate;
         this.endDate = endDate;
         this.region = region;
+        this.country = country;
     }
 
     public UUID getId() {
@@ -68,12 +73,22 @@ public class Trip {
         return region;
     }
 
-    /** 제목, 기간, 지역을 바꾼다. 핀과 동선은 Day 번호로 붙어 있어서 날짜만 함께 밀린다(결정 0033). */
-    public void update(String title, LocalDate startDate, LocalDate endDate, String region) {
+    public String getCountry() {
+        return country;
+    }
+
+    /**
+     * 제목, 기간, 지역, 나라를 바꾼다. 핀과 동선은 Day 번호로 붙어 있어서 날짜만 함께 밀린다(결정 0033).
+     * 나라가 {@code null}이면 그대로 둔다. 나라를 모르는 옛 화면이 고쳐도 해외 여행이 국내로 돌아가지 않는다(결정 0088).
+     */
+    public void update(String title, LocalDate startDate, LocalDate endDate, String region, String country) {
         this.title = title;
         this.startDate = startDate;
         this.endDate = endDate;
         this.region = region;
+        if (country != null) {
+            this.country = country;
+        }
     }
 
     public Participant getCreatedBy() {

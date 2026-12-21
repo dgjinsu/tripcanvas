@@ -375,6 +375,7 @@ describe("여행 만들기", () => {
       startDate: "2026-03-14",
       endDate: "2026-03-16",
       region: "부산",
+      country: "KR",
     });
     expect(create?.headers["X-XSRF-TOKEN"]).toBe("csrf-1");
     expect(localStorage.getItem("tripcanvas.token.t-1")).toBe(token);
@@ -473,6 +474,7 @@ describe("여행 복사 (결정 0079)", () => {
       startDate: "2026-03-14",
       endDate: "2026-03-17",
       region: "부산",
+      country: "KR",
     });
     await waitFor(() =>
       expect(fakeConnection.connectTrip).toHaveBeenLastCalledWith(

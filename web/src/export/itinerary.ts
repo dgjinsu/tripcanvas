@@ -6,7 +6,8 @@ import type { Lodging } from "../collab/lodging";
 import type { Pin } from "../collab/pins";
 import type { Route } from "../collab/route";
 import type { LatLng } from "../geo/latLng";
-import { kakaoMapLink } from "../pinPage/pageFacts";
+import { pinMapLink } from "../pinPage/pageFacts";
+import { isOverseas } from "../trip/countries";
 import { formatDate, formatDateRange, tripDays } from "../trip/days";
 import { buildSchedule } from "../trip/schedule";
 import type { LegTime } from "../trip/travelTime";
@@ -25,7 +26,7 @@ export interface ExportPlace {
   /** 아직 정하지 않은 자리(결정 0062) */
   open: boolean;
   memo: string | null;
-  /** 카카오맵 주소. 장소 id나 사람이 찍은 좌표로 만든다 */
+  /** 카카오맵 주소. 장소 id나 사람이 찍은 좌표로 만든다. 해외 여행의 직접 핀은 구글 지도 주소다(결정 0088) */
   link: string | null;
   /** 캘린더의 장소 칸. 카카오 핀은 사람이 찾은 말 그대로다. 지역이 붙어 있어 지도에서 찾기 좋다 */
   where: string | null;
@@ -108,7 +109,7 @@ function placeName(pin: Pin, region: string): string {
     : "이름 없는 장소";
 }
 
-function toPlace(pin: Pin, region: string): ExportPlace {
+function toPlace(pin: Pin, region: string, overseas: boolean): ExportPlace {
   const name = placeName(pin, region);
   const position = pin.kind === "dropped" ? pin.position : null;
   return {
@@ -116,7 +117,7 @@ function toPlace(pin: Pin, region: string): ExportPlace {
     name,
     open: isOpenSlot(pin),
     memo: pin.memo ? oneLine(pin.memo) : null,
-    link: kakaoMapLink(pin, null, name),
+    link: pinMapLink(pin, null, name, overseas)?.href ?? null,
     where:
       pin.kind === "kakao" ? oneLine(pin.kakao.query) : position ? name : null,
     position,
@@ -134,9 +135,10 @@ export function buildItinerary({
   dayStarts,
 }: ItineraryInput): Itinerary {
   const byId = new Map(pins.map((pin) => [pin.id, pin]));
+  const overseas = isOverseas(trip);
   const placeOf = (id: string | null): ExportPlace | null => {
     const pin = id === null ? undefined : byId.get(id);
-    return pin ? toPlace(pin, trip.region) : null;
+    return pin ? toPlace(pin, trip.region, overseas) : null;
   };
 
   const days = tripDays(trip.startDate, trip.endDate).map(
@@ -155,7 +157,7 @@ export function buildItinerary({
       const stops = plan.stops.map((id, index): ExportStop => {
         const clock = texts.clocks[index] ?? null;
         return {
-          ...toPlace(byId.get(id)!, trip.region),
+          ...toPlace(byId.get(id)!, trip.region, overseas),
           visit: clock?.fixed ? visitText(clock) : null,
           visitAt: times[index]?.fixed ?? null,
           arrive: clock && !clock.fixed ? clock.full : null,

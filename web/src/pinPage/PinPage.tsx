@@ -29,7 +29,9 @@ import {
   pageEditorOptions,
   type PageCursorExtension,
 } from "./pageEditorOptions";
-import { kakaoMapLink, phoneHref } from "./pageFacts";
+import { osmPlaceUrl } from "../places/worldPlaceSearch";
+import { useOverseas } from "../tripMap/overseasContext";
+import { pinMapLink, phoneHref } from "./pageFacts";
 import { PageTemplatePicker } from "./PageTemplatePicker";
 import "./pinPage.css";
 
@@ -343,7 +345,8 @@ function PageFacts({
   }
   const phone = pin.kind === "kakao" ? (place?.phone ?? null) : null;
   const tel = phoneHref(phone);
-  const link = kakaoMapLink(pin, place, label);
+  const link = pinMapLink(pin, place, label, useOverseas());
+  const osm = pin.kind === "dropped" ? pin.osm : undefined;
 
   return (
     <dl className="pin-facts pin-page-facts">
@@ -357,10 +360,24 @@ function PageFacts({
       )}
       {link && (
         <>
-          <dt>카카오맵</dt>
+          <dt>{link.site}</dt>
           <dd>
-            <a href={link} target="_blank" rel="noreferrer noopener">
-              카카오맵에서 보기
+            <a href={link.href} target="_blank" rel="noreferrer noopener">
+              {link.site}에서 보기
+            </a>
+          </dd>
+        </>
+      )}
+      {osm && (
+        <>
+          <dt>OpenStreetMap</dt>
+          <dd>
+            <a
+              href={osmPlaceUrl(osm)}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              OpenStreetMap에서 보기
             </a>
           </dd>
         </>
