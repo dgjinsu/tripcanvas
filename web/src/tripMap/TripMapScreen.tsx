@@ -244,6 +244,7 @@ import {
   createLodgingStore,
   createDeletedPinsStore,
   createExpensesStore,
+  createSavedTemplatesStore,
   createPackingStore,
   createPinsStore,
   createPlaceLookupStore,
@@ -490,6 +491,8 @@ export function TripMapScreen({
   const [commentDrafts] = useState(createCommentDrafts);
   const [packingStore] = useState(() => createPackingStore(doc));
   const [expensesStore] = useState(() => createExpensesStore(doc));
+  // 저장한 틀(결정 0101). 여기서는 저장한 사람을 참여자 목록에서 찾는 데만 쓴다.
+  const [templatesStore] = useState(() => createSavedTemplatesStore(doc));
   const [budgetStore] = useState(() => createBudgetStore(doc));
   // 지운 장소(결정 0078). 누가 지웠든 모아 보고 되살린다.
   const [deletedStore] = useState(() => createDeletedPinsStore(doc));
@@ -544,6 +547,10 @@ export function TripMapScreen({
   const comments = useSyncExternalStore(
     commentsStore.subscribe,
     commentsStore.getSnapshot,
+  );
+  const savedTemplates = useSyncExternalStore(
+    templatesStore.subscribe,
+    templatesStore.getSnapshot,
   );
   const seenComments = useSyncExternalStore(
     commentsSeen.subscribe,
@@ -861,6 +868,7 @@ export function TripMapScreen({
       ...deletedPins.map((pin) => pin.by),
       ...packingPeople(packing),
       ...ledgerPeople(expenses),
+      ...savedTemplates.map((template) => template.by),
       ...remote.participantIds,
     ].filter(
       (id): id is string =>
@@ -880,6 +888,7 @@ export function TripMapScreen({
     lodging,
     packing,
     expenses,
+    savedTemplates,
     remote.participantIds,
     participants,
   ]);
@@ -2886,6 +2895,8 @@ export function TripMapScreen({
               located={pinLocated(selectedPin, places)}
               canEdit={canEdit}
               me={me}
+              tripDoc={doc}
+              participants={participants}
               findAddress={findAddress}
               onBack={() => setPanel({ type: "pin", id: selectedPin.id })}
               onClose={() => setPanel(null)}

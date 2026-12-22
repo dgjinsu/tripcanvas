@@ -75,6 +75,7 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 | 투표 | 핀 id, 참여자 id, 투표 시각 | 여행 문서의 `votes` | 예 |
 | 숙소 확정 | 밤 번호, 핀 id, 확정한 사람·시각 | 여행 문서의 `lodging` | 예 |
 | 핀 페이지 | BlockNote 블록 | 핀마다 Yjs 문서 `page:{여행 id}:{핀 id}` | 예 |
+| 저장한 틀 | 이름, 카테고리, BlockNote 블록 JSON, 저장한 사람·시각 | 여행 문서의 `pageTemplates`([결정 0101](decisions/0101-saved-page-templates-in-trip-document.md)) | 예 |
 | 사진 | 여행, 파일 이름, 형식, 크기, 올린 사람, 올린 시각 | 파일 저장소 + PostgreSQL `photo` | 페이지엔 사진 주소만 |
 | Yjs 저장본 | 문서 이름, 바이너리, 저장 시각, 여행 id(이름에서 꺼낸 생성 열) | PostgreSQL | — |
 | 여행 요약 | 여행 id, 핀 수, 갱신 시각 | PostgreSQL. 실시간 서버가 저장할 때 쓰고 API 서버는 읽기만 한다 | 아니오 |

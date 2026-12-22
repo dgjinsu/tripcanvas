@@ -22,6 +22,7 @@ import {
   setPinPrice,
 } from "./pins";
 import { confirmPin, moveStop, readRoute } from "./route";
+import { readSavedTemplates, saveTemplate } from "./savedTemplates";
 import {
   readDayStarts,
   setDayStart,
@@ -134,6 +135,20 @@ function sourceTrip() {
   setPackingAssignee(doc, passport, FRIEND, origin);
   setPacked(doc, sunscreen, true, { participantId: ME, origin });
   setPacked(doc, charger, true, { participantId: ME, origin });
+  saveTemplate(
+    doc,
+    {
+      name: "맛집 메뉴",
+      category: "food",
+      blocks: [{ type: "heading", content: "먹을 것" }],
+    },
+    { participantId: FRIEND, newId, now: at(8000) },
+  );
+  saveTemplate(
+    doc,
+    { name: "숙소", category: "lodging", blocks: [{ type: "paragraph" }] },
+    { participantId: ME, newId, now: at(8500) },
+  );
   return { doc, market, cafe, tower, candidate, hotel, slot };
 }
 
@@ -257,6 +272,39 @@ describe("buildTripCopy", () => {
         packedBy: [],
       },
     ]);
+  });
+
+  it("저장한 틀을 새 id로 옮기고, 저장한 사람은 복사한 사람이 된다", () => {
+    const { doc: source } = sourceTrip();
+    const copy = fresh(copyOf(source, 3));
+    const before = readSavedTemplates(source);
+    const after = readSavedTemplates(copy);
+    expect(
+      after.map(({ name, category, blocks, by, at }) => ({
+        name,
+        category,
+        blocks,
+        by,
+        at,
+      })),
+    ).toEqual([
+      {
+        name: "숙소",
+        category: "lodging",
+        blocks: [{ type: "paragraph" }],
+        by: NEW_ME,
+        at: 8500,
+      },
+      {
+        name: "맛집 메뉴",
+        category: "food",
+        blocks: [{ type: "heading", content: "먹을 것" }],
+        by: NEW_ME,
+        at: 8000,
+      },
+    ]);
+    const oldIds = new Set(before.map((t) => t.id));
+    expect(after.some((t) => oldIds.has(t.id))).toBe(false);
   });
 
   it("표, 댓글, 가계부, 체크, 맡은 사람, 옛 핀 id를 옮기지 않는다", () => {
@@ -509,6 +557,7 @@ describe("summarizeTripCopy", () => {
     expect(summarizeTripCopy(source, 3, 3)).toEqual({
       pins: 6,
       packing: 3,
+      templates: 2,
       overflowDays: [],
       overflowStops: 0,
       overflowNights: [],
@@ -516,6 +565,7 @@ describe("summarizeTripCopy", () => {
     expect(summarizeTripCopy(source, 3, 1)).toEqual({
       pins: 6,
       packing: 3,
+      templates: 2,
       overflowDays: [2, 3],
       overflowStops: 2,
       overflowNights: [1, 2],
