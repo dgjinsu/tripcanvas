@@ -199,3 +199,122 @@
   flex-wrap: nowrap;
   gap: 12px;
 }
+
+/* 링크 보내기(결정 0107). 데스크톱은 왼쪽에 고르기와 카카오톡, 오른쪽에 QR 코드다 */
+.invite-share {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.invite-share-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.invite-share-title {
+  font-size: 13px;
+}
+
+.invite-share .segment {
+  background: var(--field);
+}
+
+.invite-share .segment button {
+  height: 36px;
+}
+
+.invite-share .segment button:disabled {
+  cursor: not-allowed;
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+
+.invite-share-main .btn.kakao {
+  height: 40px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+
+.invite-qr {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  width: 136px;
+}
+
+.invite-qr figcaption {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-sub);
+  text-align: center;
+}
+
+.qr-code {
+  display: block;
+  border-radius: 8px;
+}
+
+/* 휴대폰은 단추를 위아래로 쌓는다. QR 코드는 눌러서 편다 */
+.invite-share.mobile {
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  background: none;
+}
+
+.invite-share-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.invite-share-actions .btn {
+  width: 100%;
+  height: 48px;
+  border-radius: 10px;
+}
+
+.invite-share.mobile .segment button {
+  height: 44px;
+}
+
+.invite-share.mobile .invite-qr {
+  width: auto;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+@media (max-width: 767px) {
+  /* 초대 다이얼로그는 아래에서 올라온 시트로 붙인다(시안 M19) */
+  .scrim:has(> .dialog.invite-dialog) {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .dialog.invite-dialog {
+    width: 100%;
+    max-height: calc(100% - 24px);
+    border-radius: 16px 16px 0 0;
+    padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
+    gap: 14px;
+  }
+
+  .invite-dialog .invite-link-line .btn {
+    height: 44px;
+  }
+
+  .invite-dialog .invite-link-line .input {
+    height: 44px;
+  }
+}
