@@ -1,5 +1,6 @@
 // 여행 지도 화면이 useSyncExternalStore로 구독하는 저장소들. React 없이 쓰고 테스트한다.
 import type * as Y from "yjs";
+import { observeBudget, readBudget, type Budget } from "../collab/budget";
 import {
   observeComments,
   readComments,
@@ -161,6 +162,15 @@ export function createExpensesStore(doc: Y.Doc): Store<Expense[]> {
     (listener) => observeExpenses(doc, listener),
     () => readExpenses(doc),
     (expenses) => JSON.stringify(expenses),
+  );
+}
+
+/** 가계부 예산(결정 0099). 없으면 null이다 */
+export function createBudgetStore(doc: Y.Doc): Store<Budget | null> {
+  return createDocStore(
+    (listener) => observeBudget(doc, listener),
+    () => readBudget(doc),
+    (budget) => JSON.stringify(budget),
   );
 }
 

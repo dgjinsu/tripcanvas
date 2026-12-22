@@ -23,6 +23,7 @@ import {
   unconfirmLodging,
   type LodgingState,
 } from "../collab/lodging";
+import { setBudget } from "../collab/budget";
 import { addExpense, deleteExpense, updateExpense } from "../collab/expenses";
 import {
   addPackingItem,
@@ -232,6 +233,7 @@ import {
 } from "./pinViews";
 import { scheduleInput } from "./scheduleViews";
 import {
+  createBudgetStore,
   createDayStartsStore,
   createLodgingStore,
   createDeletedPinsStore,
@@ -471,6 +473,7 @@ export function TripMapScreen({
   const [commentDrafts] = useState(createCommentDrafts);
   const [packingStore] = useState(() => createPackingStore(doc));
   const [expensesStore] = useState(() => createExpensesStore(doc));
+  const [budgetStore] = useState(() => createBudgetStore(doc));
   // 지운 장소(결정 0078). 누가 지웠든 모아 보고 되살린다.
   const [deletedStore] = useState(() => createDeletedPinsStore(doc));
   // 붙여넣기(F-11). 패널을 닫아도 확인 중인 줄을 지킨다.
@@ -525,6 +528,10 @@ export function TripMapScreen({
   const expenses = useSyncExternalStore(
     expensesStore.subscribe,
     expensesStore.getSnapshot,
+  );
+  const budget = useSyncExternalStore(
+    budgetStore.subscribe,
+    budgetStore.getSnapshot,
   );
   const deletedPins = useSyncExternalStore(
     deletedStore.subscribe,
@@ -1515,6 +1522,7 @@ export function TripMapScreen({
         deleteExpense(doc, id, ctx.origin) ? undo.lastStep() : null,
       undoRemove: packingActions.undoRemove,
       onLocalChange: packingActions.onLocalChange,
+      setBudget: (next) => void setBudget(doc, next, ctx.origin),
     }),
     [doc, ctx, undo, packingActions],
   );
@@ -2563,6 +2571,7 @@ export function TripMapScreen({
             {panelStatus}
             <LedgerPanel
               expenses={expenses}
+              budget={budget}
               ready={docReady}
               title={trip.title}
               days={days}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
+import { setBudget } from "./budget";
 import { addComment } from "./comments";
 import { addExpense, readExpenses } from "./expenses";
 import { confirmLodging, readLodging } from "./lodging";
@@ -109,9 +110,11 @@ function sourceTrip() {
       payer: ME,
       sharers: [ME, FRIEND],
       day: 1,
+      category: "transport",
     },
     { origin },
   );
+  setBudget(doc, { amount: 500_000, per: "person" }, origin);
   const sunscreen = addPackingItem(
     doc,
     { text: "선크림", each: false },
@@ -257,6 +260,8 @@ describe("buildTripCopy", () => {
     expect(maps.packingChecks.size).toBe(0);
     expect(readExpenses(copy)).toEqual([]);
     expect(maps.expenseAmounts.size).toBe(0);
+    expect(maps.expenseCategories.size).toBe(0);
+    expect(maps.ledger.size).toBe(0);
     expect([...maps.packingAssignees.values()]).toEqual([EACH]);
     expect(maps.pins.has(market)).toBe(false);
     // 옛 사람 id는 어디에도 남지 않는다.
