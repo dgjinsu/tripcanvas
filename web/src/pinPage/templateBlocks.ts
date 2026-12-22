@@ -47,7 +47,7 @@ function specOf(type: string): {
   const spec = pageSchema.blockSpecs[type as keyof Schema["blockSpecs"]];
   return {
     content: spec.config.content,
-    props: spec.config.propSchema as Record<string, PropSpec>,
+    props: spec.config.propSchema,
   };
 }
 
@@ -340,5 +340,5 @@ export function templateBlocksToInsert(
   return cleanBlocks(blocks, 0, {
     compact: false,
     budget: { left: TEMPLATE_BLOCKS_MAX },
-  }) as PageBlockInput[];
+  });
 }
