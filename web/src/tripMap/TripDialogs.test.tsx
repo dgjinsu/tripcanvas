@@ -49,6 +49,7 @@ function ownerTools(
     closeInvite: vi.fn(() => Promise.resolve()),
     removeParticipant: vi.fn(() => Promise.resolve()),
     deleteTrip: vi.fn(() => Promise.resolve()),
+    setArchived: vi.fn(() => Promise.resolve()),
     copyTrip: vi.fn(() => Promise.resolve()),
     ...overrides,
   };
@@ -456,6 +457,81 @@ describe("여행 설정 (W43)", () => {
     ).toBeNull();
   });
 
+  it("보관은 묻지 않고 바로 하고, 보관한 여행은 되돌리기를 보여 준다 (결정 0108)", async () => {
+    const user = userEvent.setup();
+    const owner = ownerTools();
+    const { rerender } = render(
+      <TripSettingsDialog
+        trip={trip}
+        participants={participants}
+        meId="p-owner"
+        onlineIds={new Set()}
+        owner={owner}
+        onClose={() => undefined}
+      />,
+    );
+    const section = screen.getByRole("region", { name: "보관" });
+    expect(section.textContent).toContain("모두의 목록에서 접혀요");
+    await user.click(
+      within(section).getByRole("button", { name: "여행 보관하기" }),
+    );
+    expect(owner.setArchived).toHaveBeenCalledWith(true);
+
+    rerender(
+      <TripSettingsDialog
+        trip={{ ...trip, archivedAt: "2026-12-22T01:00:00Z" }}
+        participants={participants}
+        meId="p-owner"
+        onlineIds={new Set()}
+        owner={owner}
+        onClose={() => undefined}
+      />,
+    );
+    expect(section.textContent).toContain("보관한 여행이에요.");
+    await user.click(
+      within(section).getByRole("button", { name: "보관 되돌리기" }),
+    );
+    expect(owner.setArchived).toHaveBeenLastCalledWith(false);
+  });
+
+  it("보관이 실패하면 안내한다", async () => {
+    const user = userEvent.setup();
+    const owner = ownerTools(undefined, {
+      setArchived: vi.fn(() =>
+        Promise.reject(new ApiError(0, null, "network")),
+      ),
+    });
+    render(
+      <TripSettingsDialog
+        trip={trip}
+        participants={participants}
+        meId="p-owner"
+        onlineIds={new Set()}
+        owner={owner}
+        onClose={() => undefined}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "여행 보관하기" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "서버에 연결하지 못했어요",
+    );
+  });
+
+  it("만든 사람이 아니면 보관 단추가 없다", () => {
+    render(
+      <TripSettingsDialog
+        trip={trip}
+        participants={participants}
+        meId="p-minji"
+        onlineIds={new Set()}
+        onSave={() => Promise.resolve()}
+        owner={null}
+        onClose={() => undefined}
+      />,
+    );
+    expect(screen.queryByRole("region", { name: "보관" })).toBeNull();
+  });
+
   it("여행 삭제는 한 번 더 묻고 지운다", async () => {
     const user = userEvent.setup();
     const owner = ownerTools();
@@ -527,5 +603,33 @@ describe("여행 설정 (W43)", () => {
     expect(screen.queryByRole("region", { name: "링크 관리" })).toBeNull();
     expect(screen.queryByRole("region", { name: "위험 구역" })).toBeNull();
     expect(screen.queryByRole("button", { name: /내보내기/ })).toBeNull();
+  });
+});
+
+describe("참여자 줄의 보기 전용 (결정 0103)", () => {
+  it("보기 링크로만 들어온 사람에게 보기 전용을 적는다. role이 없으면 적지 않는다", () => {
+    render(
+      <InviteDialog
+        tripTitle={trip.title}
+        participants={[
+          ...participants,
+          {
+            id: "p-mom",
+            nickname: "엄마",
+            color: "#7048E8",
+            owner: false,
+            role: "VIEW",
+          },
+        ]}
+        meId="p-minji"
+        onlineIds={new Set()}
+        owner={null}
+        onClose={vi.fn()}
+      />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "참여자" });
+    const row = (name: string) => within(dialog).getByText(name).closest("li")!;
+    expect(row("엄마").textContent).toContain("보기 전용");
+    expect(row("준호").textContent).not.toContain("보기 전용");
   });
 });
