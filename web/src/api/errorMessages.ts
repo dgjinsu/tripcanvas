@@ -113,7 +113,7 @@ export function errorMessage(
     case "PHOTO_STORAGE_FULL":
       return "서버의 사진 자리가 다 찼어요. 지금은 사진을 더 올릴 수 없어요.";
     case "TRIP_LIMIT_EXCEEDED":
-      return "가질 수 있는 여행 수를 다 채웠어요. 쓰지 않는 여행을 지우면 다시 만들 수 있어요.";
+      return "가질 수 있는 여행 수를 다 채웠어요. 보관한 여행도 세요. 쓰지 않는 여행을 지우면 다시 만들 수 있어요.";
     // 호출 제한에 걸렸다(결정 0045). 얼마나 기다릴지는 Retry-After에 있지만 화면은 초를 보여 주지 않는다.
     case "TOO_MANY_REQUESTS":
       return "요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.";

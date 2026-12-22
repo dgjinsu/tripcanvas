@@ -16,6 +16,11 @@ export interface OwnerTools {
   removeParticipant: (participantId: string) => Promise<void>;
   /** 여행을 지우고 첫 화면으로 간다 */
   deleteTrip: () => Promise<void>;
+  /**
+   * 여행을 보관하거나(true) 되돌린다(false)(결정 0108). 끝나면 여행 정보를 바꾸고 다른 기기에 알린다.
+   * 실패하면 던진다
+   */
+  setArchived: (archived: boolean) => Promise<void>;
   /** 이 문서를 복사해 새 여행을 만들고 그리로 간다(결정 0079). 실패하면 던진다 */
   copyTrip: (doc: Y.Doc, values: TripFormValues) => Promise<void>;
 }

@@ -55,6 +55,7 @@
 | 나가거나 내보내져도 닉네임이 남는다 | `participant.removed_at`([결정 0036](0036-invite-settings-remove-and-delete.md), [0085](0085-leave-trip-same-as-remove.md)) |
 | 여행 내용 | `yjs_document`(여행 문서와 핀 페이지) |
 | 여행의 나라 | `trip.country`(`V10__trip_country.sql`, [결정 0088](0088-trip-country-and-osm-pins.md)) |
+| 여행을 보관한 시각. 초대 링크로 들어오기 전에도 보인다 | `trip.archived_at`(`V17__trip_archive.sql`, [결정 0108](0108-trip-archive-folds-list-stays-editable.md)). `TripResponse`의 `archivedAt` |
 | 해외 장소는 OpenStreetMap 장소 번호, 이름, 위치로 남는다 | 직접 핀의 `osm`, `name`, `position`(결정 0088). OSM 자료는 출처를 적으면 저장해도 된다(ODbL, [결정 0087](0087-overseas-maplibre-openfreemap-photon.md)) |
 | 사진, 올린 사람과 시각 | `photo`, RustFS. 올릴 때 다시 만들어 EXIF가 빠진다(`photos/resizePhoto`) |
 | 사진으로 넣기는 서버로 보내지 않는다 | [결정 0076](0076-photo-location-candidates-in-browser.md), [0083](0083-share-photos-post-share-target.md) |
