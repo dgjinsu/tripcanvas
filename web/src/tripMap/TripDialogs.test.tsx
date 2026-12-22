@@ -529,3 +529,31 @@ describe("여행 설정 (W43)", () => {
     expect(screen.queryByRole("button", { name: /내보내기/ })).toBeNull();
   });
 });
+
+describe("참여자 줄의 보기 전용 (결정 0103)", () => {
+  it("보기 링크로만 들어온 사람에게 보기 전용을 적는다. role이 없으면 적지 않는다", () => {
+    render(
+      <InviteDialog
+        tripTitle={trip.title}
+        participants={[
+          ...participants,
+          {
+            id: "p-mom",
+            nickname: "엄마",
+            color: "#7048E8",
+            owner: false,
+            role: "VIEW",
+          },
+        ]}
+        meId="p-minji"
+        onlineIds={new Set()}
+        owner={null}
+        onClose={vi.fn()}
+      />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "참여자" });
+    const row = (name: string) => within(dialog).getByText(name).closest("li")!;
+    expect(row("엄마").textContent).toContain("보기 전용");
+    expect(row("준호").textContent).not.toContain("보기 전용");
+  });
+});

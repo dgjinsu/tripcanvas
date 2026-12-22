@@ -115,3 +115,40 @@ describe("준비물 묶음", () => {
     ).toEqual(["u1", "u2", "u3"]);
   });
 });
+
+describe("보기 권한인 사람 (결정 0103)", () => {
+  const withViewer = [
+    ...people,
+    { id: "u5", nickname: "엄마", role: "VIEW" as const },
+    { id: "u6", nickname: "아빠", role: "EDIT" as const },
+  ];
+  const eachRow = (meId: string) =>
+    buildPackingGroups(
+      [item("여권", { assignee: EACH, packedBy: ["u1", "u2", "u3"] })],
+      withViewer,
+      meId,
+    ).mine[0];
+
+  it("각자 챙길 것의 인원과 아직인 사람에서 뺀다. role이 없으면 편집으로 센다", () => {
+    expect(eachRow("u2")?.note).toBe("4명 중 3명 · 아직: 아빠");
+  });
+
+  it("보는 사람이 보기 권한이어도 같은 수다", () => {
+    expect(eachRow("u5")?.note).toBe("4명 중 3명 · 아직: 아빠");
+  });
+
+  it("맡은 사람 고르기에서 빼고, 이미 맡긴 것은 그 이름으로 남긴다", () => {
+    expect(assigneeOptions(withViewer, "u2").map((o) => o.label)).toEqual([
+      "정하지 않음",
+      "각자 챙기기",
+      "민지 (나)",
+      "진수",
+      "준호",
+      "아빠",
+    ]);
+    expect(
+      buildPackingGroups([item("버너", { assignee: "u5" })], withViewer, "u2")
+        .others[0],
+    ).toMatchObject({ assignee: "u5", assigneeLabel: "엄마" });
+  });
+});

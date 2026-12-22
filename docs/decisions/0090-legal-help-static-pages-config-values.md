@@ -52,6 +52,7 @@
 | 카카오에서 회원번호와 닉네임만 받는다 | `api/.../application.yml`의 `scope: profile_nickname`, `KakaoAccount` |
 | 만든 사람의 회원번호와 닉네임을 저장한다 | `participant.kakao_account_id`, `TripService`가 카카오 닉네임으로 만든 참여자 행 |
 | 초대받은 사람의 닉네임과 색 | `participant.nickname`, `color` |
+| 들어온 링크의 권한(편집·보기) | `participant.role`(`V16__participant_role.sql`, [결정 0103](0103-participant-role-stored-raise-only.md)). 참여자 응답과 초대 화면에 나간다 |
 | 나가거나 내보내져도 닉네임이 남는다 | `participant.removed_at`([결정 0036](0036-invite-settings-remove-and-delete.md), [0085](0085-leave-trip-same-as-remove.md)) |
 | 여행 내용 | `yjs_document`(여행 문서와 핀 페이지) |
 | 여행의 나라 | `trip.country`(`V10__trip_country.sql`, [결정 0088](0088-trip-country-and-osm-pins.md)) |

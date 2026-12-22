@@ -307,6 +307,9 @@ perf/
   - 나간 사람과 내보낸 사람의 색은 새 참여자가 고를 수 있다(결정 0091). 입장 화면은 `COLOR_TAKEN`을 받은 색을 참여자 목록을 다시 받을 때까지만 쓰는 색으로 적어 둔다(`refusedColors`).
   - `TripView`는 참여자 목록을 받자마자 `trip/participants.ts`의 `grayOutGone`으로 `removed`인 사람의 색을 회색(`GONE_COLOR`)으로 바꾼다. 같은 색의 새 사람과 헷갈리지 않게 한다. 지난 사람의 색을 따로 그리는 곳을 만들지 않는다.
   - 참여자의 `removed`는 이름을 찾는 데만 쓴다. 참여자 목록과 아바타에서는 뺀다. 첫 화면의 초대받은 여행 카드와 저장된 여행 카드(`SavedTrips`)에서도 뺀다.
+  - 참여자의 `role`은 편집 링크로 들어온 적이 있는지다([결정 0103](../docs/decisions/0103-participant-role-stored-raise-only.md)). 토큰의 권한이 아니다. 쓰기 막기는 그대로 내 토큰의 `role`로 한다.
+  - 같이 가는 사람은 `trip/participants.ts`의 `isTraveler`로 가린다. 내보낸 사람과 `role`이 `VIEW`인 사람을 뺀다. `role`이 없으면(옛 API 서버, 이 기기의 저장본) 편집으로 본다. 사람 수를 세거나 고를 사람을 보여 주는 곳을 새로 만들면 이것을 쓴다.
+  - 참여자 창은 `role`이 `VIEW`인 사람에게 `보기 전용`을 적는다.
 - `TripMapScreen`이 문서, 접속 상태, 검색, 지도를 잇는다. 계산은 `pinViews.ts`, 구독은 `stores.ts`에 두고 테스트한다.
 - 상태 표시는 이렇게 한다(결정 0037).
   - 연결 표시는 `connectionNotice.ts`가 정한다. 이어져 있거나 잇는 중이면 여행 카드의 딱지(`ConnectionBadge`. 이어져 있으면 낭독기만 읽는다), 끊기거나 문서를 못 열거나 거절되면 지도 위 가운데의 띠(`TripStatus`)다. 둘을 함께 보이지 않는다.
@@ -442,10 +445,12 @@ perf/
   - 정하지 않은 자리는 `isOpenSlot(pin)`으로 가린다. 위치가 없는 것이 맞으므로 "위치를 찾지 못함"을 적지 않는다.
 - 준비물 목록(결정 0060)은 툴바의 `준비물`로 `PackingPanel`을 연다. 묶음과 안내 글은 `packingViews.ts`가 만든다.
   - 내보낸 사람이 맡은 것은 `buildPackingGroups`가 맡은 사람 없음으로 계산한다. 문서는 고치지 않는다.
+  - 각자 챙길 것의 인원과 맡은 사람 고르기는 `isTraveler`로 센다. 보기 권한인 사람에게 이미 맡긴 것은 고르기 칸이 지금 값을 따로 보여 준다.
   - 초안은 줄이 아니라 패널에 둔다. 맡은 사람이 바뀌면 줄이 다른 묶음으로 옮겨 가며 새로 그려진다.
   - 지운 뒤의 `되돌리기`는 여행 문서의 되돌리기 한 단계다. `observeLocalChanges`로 이 기기의 다른 변경을 보면 치우고, 누를 때 `undo.lastStep()`이 그 지우기인지 다시 본다. 다른 것을 되돌리지 않게 한다.
 - 공동 가계부(결정 0064)는 툴바의 `가계부`로 `LedgerPanel`을 연다. 보여 줄 글, 정산 글, 입력칸 규칙은 `ledgerViews.ts`에 있다.
   - 줄은 적은 순서의 거꾸로다. 남이 무엇을 바꿔도 줄이 옮겨지지 않아서 초안을 줄 안에 둔다.
+  - `모두`와 고를 사람은 `activePeople`(`isTraveler`)이다. 내보낸 사람과 보기 권한인 사람은 그 줄에 이미 적혀 있을 때만 `personOptions`의 맨 뒤에 나온다.
   - 금액 칸은 숫자와 쉼표만 있을 때 쉼표를 다시 넣는다. `-`나 `.`은 말없이 빼지 않고 오류로 알린다. 소수 단위가 있는 통화만 `.` 하나를 받는다.
   - 통화(결정 0094)는 금액 칸 옆에서 고른다. 처음 값은 `trip/currencies.ts`의 `countryCurrency(여행 나라)`다. 목록은 `currencyOptions`, 글은 `trip/moneyText.ts`(`moneyText`, `rateText`, `parseRate`)가 만든다. 화면 글의 금액은 `Intl.NumberFormat("ko-KR")`의 기호를 쓴다(`JP¥4,800`).
   - 환율은 `TripServices.exchangeRate`로 받고 `rateBook.ts`가 화면 메모리에 한 시간 둔다. 견본은 지어낸 고정 값(`demoExchangeRate`)이다. 폼을 열 때와 통화를 바꿀 때만 부른다. 사람이 환율 칸을 고친 뒤에 늦게 온 값은 버린다. 못 받으면 `lastRate`로 이 여행에서 마지막에 쓴 환율을 넣는다.

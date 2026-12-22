@@ -212,6 +212,10 @@ export function MemberList({
               </span>
             </div>
             {participant.owner && <span className="sub small">만든 사람</span>}
+            {/* 준비물과 가계부의 인원에 들지 않는 까닭을 알린다(결정 0103) */}
+            {participant.role === "VIEW" && (
+              <span className="sub small">보기 전용</span>
+            )}
             {follow && online && !isMe && (
               <button
                 type="button"
