@@ -1,5 +1,6 @@
 // 준비물 목록을 그릴 모양으로 바꾸는 계산(결정 0060, 0098). React를 가져오지 않는다.
 
+import type { Role } from "../auth/participantToken";
 import {
   EACH,
   PACKING_COUNT_MAX,
@@ -8,11 +9,13 @@ import {
   type PackingItem,
 } from "../collab/packing";
 import { withSubject } from "../text/korean";
+import { isTraveler } from "../trip/participants";
 
 interface PersonLike {
   id: string;
   nickname: string;
   removed?: boolean;
+  role?: Role;
 }
 
 export interface PackingRow {
@@ -70,12 +73,15 @@ export function packingIdeas(
   return IDEAS[each ? "each" : "shared"].filter((text) => !listed.has(text));
 }
 
-/** 맡은 사람 고르기. 나를 앞에 두고, 내보낸 사람은 뺀다 */
+/**
+ * 맡은 사람 고르기. 나를 앞에 두고, 내보낸 사람과 보기 권한인 사람은 뺀다(결정 0103).
+ * 이미 보기 권한인 사람에게 맡긴 것은 화면이 지금 값으로 따로 보여 준다.
+ */
 export function assigneeOptions(
   participants: readonly PersonLike[],
   meId: string,
 ): AssigneeOption[] {
-  const people = participants.filter((p) => p.removed !== true);
+  const people = participants.filter(isTraveler);
   const me = people.filter((p) => p.id === meId);
   const rest = people.filter((p) => p.id !== meId);
   return [
@@ -174,13 +180,16 @@ function toRow(
   };
 }
 
-/** 지금 여행에 있는 사람만 센다. 나중에 들어온 사람도 저절로 들어간다 */
+/**
+ * 지금 여행에 있고 같이 가는 사람만 센다. 나중에 들어온 사람도 저절로 들어간다.
+ * 보기 권한인 사람은 체크하지 못하므로 세지 않는다(결정 0103).
+ */
 function eachNote(
   packedBy: readonly string[],
   participants: readonly PersonLike[],
   meId: string,
 ): string | null {
-  const people = participants.filter((p) => p.removed !== true);
+  const people = participants.filter(isTraveler);
   if (people.length === 0) {
     return null;
   }

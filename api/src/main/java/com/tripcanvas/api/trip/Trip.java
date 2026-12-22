@@ -8,7 +8,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.hibernate.annotations.UuidGenerator;
 
@@ -40,6 +42,10 @@ public class Trip {
     /** 여행 설정에서 고른 IANA 시간대. 고르지 않았으면 {@code null}이다(결정 0095). */
     @Column(name = "time_zone", length = TimeZones.MAX_LENGTH)
     private String timeZone;
+
+    /** 만든 사람이 보관한 시각. 보관하지 않았으면 {@code null}이다(결정 0108). */
+    @Column(name = "archived_at")
+    private Instant archivedAt;
 
     /** 만든 사람. 여행과 참여자를 저장한 뒤 채운다. */
     @OneToOne(fetch = FetchType.LAZY)
@@ -89,6 +95,25 @@ public class Trip {
 
     public String getTimeZone() {
         return timeZone;
+    }
+
+    public Instant getArchivedAt() {
+        return archivedAt;
+    }
+
+    /**
+     * 보관한다(결정 0108). 이미 보관했으면 처음 보관한 시각을 그대로 둔다.
+     * DB가 마이크로초까지 담으므로 거기서 자른다. 응답과 다시 읽은 값이 같다.
+     */
+    public void archive(Instant now) {
+        if (archivedAt == null) {
+            archivedAt = now.truncatedTo(ChronoUnit.MICROS);
+        }
+    }
+
+    /** 보관을 되돌린다. 보관하지 않은 여행이면 그대로다. */
+    public void unarchive() {
+        archivedAt = null;
     }
 
     /**

@@ -8,6 +8,8 @@ public enum RateLimitGroup {
     WORLD_PLACES("world-places"),
     /** 한국어로 찾는 해외 장소 검색(결정 0096). 공개 Nominatim 서버는 1초에 한 번까지라 한 사람이 다 쓰지 못하게 한다. */
     WORLD_KOREAN_SEARCH("world-korean-search"),
+    /** 해외 숙소의 가까운 역(결정 0106). 숙소 비교를 열 때 숙소 수만큼 저절로 불러 검색과 따로 센다. */
+    WORLD_STATION("world-station"),
     /** 카카오 길찾기를 부르는 이동 시간. 하루 무료 건수가 장소 API의 100분의 1이라 따로 센다(결정 0050). */
     ROUTES("routes"),
     /** 바깥 페이지를 읽는 후보 미리보기. 한 번에 링크 20개까지 읽는다. */
@@ -23,7 +25,9 @@ public enum RateLimitGroup {
     /** 가계부의 오늘 기준 환율(결정 0094). 서버가 한 시간 두지만, 바깥을 부를 수 있어 따로 센다. */
     EXCHANGE_RATES("exchange-rates"),
     /** 댓글 알림 부탁(결정 0092). 댓글을 하나 쓸 때 한 번 부르고, 푸시 서비스로 알림을 보낸다. */
-    PUSH("push");
+    PUSH("push"),
+    /** 해외 장소의 영업시간·전화·웹사이트(결정 0105). 한국어 검색과 같은 Nominatim 서버를 1초에 한 번까지 나눠 쓴다. */
+    WORLD_PLACE_DETAILS("world-place-details");
 
     private final String label;
 

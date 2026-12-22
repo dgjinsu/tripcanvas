@@ -6,6 +6,7 @@ import { canFillSlot } from "../collab/slots";
 import type { Voter } from "../collab/votes";
 import { formatClock } from "../trip/schedule";
 import type { PinRow } from "./pinViews";
+import { isPast } from "./voteEndViews";
 
 type Votes = ReadonlyMap<string, readonly Voter[]>;
 
@@ -21,8 +22,10 @@ export type Decision =
       title: string;
       /** 정했으면 true */
       done: boolean;
-      /** "후보 3곳 · 최다 2표" */
+      /** "후보 3곳 · 최다 2표". 투표 마감이 있으면 마감 시각이나 마감됐다는 것을 붙인다(결정 0097) */
       note: string;
+      /** 정하지 않았고 투표가 마감됐으면 true다. 아니면 없다 */
+      ended?: true;
     }
   | { kind: "lodging"; night: number; note: string };
 
@@ -66,12 +69,15 @@ export function buildDecisions({
   lodging,
   votes,
   dayCount,
+  ends,
 }: {
   pins: readonly Pin[];
   route: Route;
   lodging: Lodging;
   votes: Votes;
   dayCount: number;
+  /** 투표 마감을 적을 때 준다. `cut`은 지난 마감 가운데 가장 늦은 때(`passedCut`), `text`는 마감 시각 글이다 */
+  ends?: { cut: number; text: (endsAt: number) => string };
 }): Decision[] {
   const slots = new Map(pins.flatMap((p) => (p.slot ? [[p.id, p]] : [])));
   const row = (id: string): Decision[] => {
@@ -80,6 +86,15 @@ export function buildDecisions({
       return [];
     }
     const { arriveAt, slot } = pin;
+    const open = slot.choice === null;
+    const endsAt = open && ends ? slot.ends?.endsAt : undefined;
+    const ended = endsAt !== undefined && ends && isPast(endsAt, ends.cut);
+    const endNote =
+      endsAt === undefined || !ends
+        ? null
+        : ended
+          ? "투표 마감"
+          : `${ends.text(endsAt)} 마감`;
     return [
       {
         kind: "slot",
@@ -92,8 +107,11 @@ export function buildDecisions({
           .filter(Boolean)
           .join(" · "),
         title: slotTitle(pin),
-        done: slot.choice !== null,
-        note: candidatesText(slot.picks, votes),
+        done: !open,
+        note: [candidatesText(slot.picks, votes), endNote]
+          .filter(Boolean)
+          .join(" · "),
+        ...(ended ? { ended: true as const } : {}),
       },
     ];
   };

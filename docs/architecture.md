@@ -67,9 +67,9 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 
 | 데이터 | 주요 필드 | 저장 위치 | 실시간 |
 | --- | --- | --- | --- |
-| 여행 | id, 제목, 시작·끝 날짜, 나라(ISO 3166-1 alpha-2, 처음은 `KR`), 지역, 만든 사람 | PostgreSQL | 아니오 |
+| 여행 | id, 제목, 시작·끝 날짜, 나라(ISO 3166-1 alpha-2, 처음은 `KR`), 지역, 만든 사람, 보관한 시각 | PostgreSQL | 아니오 |
 | 초대 | 토큰, 권한(편집·보기), 만료일 | PostgreSQL | 아니오 |
-| 참여자 | id, 닉네임, 색, 마지막 접속, 카카오 계정 id(로그인한 사람만), 내보낸 시각 | PostgreSQL | 접속 상태만 |
+| 참여자 | id, 닉네임, 색, 마지막 접속, 카카오 계정 id(로그인한 사람만), 내보낸 시각, 권한(편집 링크로 들어온 적이 있나) | PostgreSQL | 접속 상태만 |
 | 핀 | id, 이름, 카카오 연결(장소 id·검색어) 또는 위도·경도(해외 장소면 OpenStreetMap id도), 카테고리, 만든 사람, 원본 링크, 미리보기 사진 주소, 1박 가격, 한 줄 메모, 확정(한 사람·시각) | 여행 문서의 `pins` | 예 |
 | 동선 항목 | id, 핀 id, Day 번호, 순서 키, 머무는 시간 | 여행 문서의 `stops` | 예 |
 | 투표 | 핀 id, 참여자 id, 투표 시각 | 여행 문서의 `votes` | 예 |
@@ -95,6 +95,7 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 - **카카오 장소 정보는 장소 id만 저장한다.** 이름·위치·주소·전화는 화면이 볼 때마다 검색해 메모리에만 둔다. API 서버도 카카오 응답을 캐시하지 않는다([결정 0007](decisions/0007-kakao-place-store-id-only.md)).
 - **참여자 목록은 API 서버가 준다.** 화면은 접속하지 않은 사람의 이름과 색을 이 목록에서 찾는다. 참여자는 지우지 않는다([결정 0008](decisions/0008-participant-list-from-api.md)).
 - **내보낸 참여자는 `removed_at`만 채운다.** 행은 남는다. 두 서버가 이 열을 보고 그 사람의 토큰을 막는다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)).
+- **참여자의 권한은 올리기만 한다.** 편집 링크로 들어온 적이 있으면 `EDIT`, 보기 링크로만 들어왔으면 `VIEW`다. 토큰의 권한과 따로다. 화면은 `VIEW`인 사람을 준비물과 가계부의 인원에서 뺀다([결정 0103](decisions/0103-participant-role-stored-raise-only.md)).
 - **색은 지금 있는 참여자만 차지한다.** 나간 사람과 내보낸 사람의 색은 새 참여자가 고른다. 화면은 지난 사람을 회색으로 그린다([결정 0091](decisions/0091-color-only-while-in-trip-and-participants-notice.md)).
 - **탈퇴는 내가 만든 여행을 모두 지운다.** 여행 지우기를 여행마다 한 번에 하는 것과 같다. 약관 동의 줄도 지운다. 사람 테이블은 없다. 초대받아 들어간 여행의 참여자 행은 카카오 회원번호가 없어 남는다([결정 0089](decisions/0089-account-delete-owned-trips-then-unlink.md), [0093](decisions/0093-kakao-login-terms-consent-and-welcome.md)).
 - **여행을 지우면 DB가 나머지를 지운다.** 참여자, 초대, 여행 요약, 푸시 구독, Yjs 저장본이 `trip`에 `on delete cascade`로 걸려 있다. Yjs 저장본은 이름에서 꺼낸 `trip_id` 생성 열로 건다(결정 0036). 사진 파일은 DB 밖에 있어 API 서버가 나중에 지운다(아래 '사진').
@@ -121,6 +122,8 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `places` | `GET /api/places/search`, `/address`, `/nearest-station` | 8,000번, 1분에 5번씩 다시 참 | 30,000번, 1분에 10번씩 |
 | `world-places` | `GET /api/places/world/search`, `/world/address` | 300번, 1분에 2번씩 | 600번, 1분에 5번씩 |
 | `world-korean-search` | `GET /api/places/world/korean-search` | 60번, 1분에 1번씩 | 120번, 1분에 2번씩 |
+| `world-place-details` | `GET /api/places/world/details` | 120번, 1분에 2번씩 | 300번, 1분에 5번씩 |
+| `world-station` | `GET /api/places/world/nearest-station` | 100번, 1분에 2번씩 | 300번, 1분에 5번씩 |
 | `routes` | `GET /api/places/travel-time` | 120번, 1분에 1번씩 | 300번, 1분에 2번씩 |
 | `preview` | `POST /api/trips/{id}/candidates/preview` | 40번, 1분에 4번씩 | 150번, 1분에 12번씩 |
 | `photo-upload` | `POST /api/trips/{id}/photos` | 120번, 1분에 30번씩 | 600번, 1분에 60번씩 |
@@ -156,20 +159,22 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `POST /api/trips/{id}/invites` | 세션 | 그 권한의 링크를 새로 만든다. 이전 링크는 만료한다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)) |
 | `DELETE /api/trips/{id}/invites/{role}` | 세션 | 그 권한(`EDIT`, `VIEW`)의 링크를 닫는다. 다시 열 때는 새로 만든다 |
 | `DELETE /api/trips/{id}/participants/{participantId}` | 세션 | 참여자를 내보낸다. 그 사람의 토큰과 실시간 연결이 끊긴다. 204 |
+| `PUT /api/trips/{id}/archive` | 세션 | 여행을 보관한다. 이미 보관했으면 처음 시각을 둔다. 200, 여행. 내 여행이 아니면 403([결정 0108](decisions/0108-trip-archive-folds-list-stays-editable.md)) |
+| `DELETE /api/trips/{id}/archive` | 세션 | 보관을 되돌린다. 보관하지 않은 여행도 200, 여행 |
 | `DELETE /api/trips/{id}` | 세션 | 여행을 지운다. 참여자, 초대, 여행 문서가 함께 지워진다. 사진 파일은 한 시간쯤 뒤에 지운다([결정 0042](decisions/0042-trip-photo-cleanup-and-backup.md)). 204 |
 | `GET /api/trips/{id}` | 참여자 토큰 | 여행 정보. 토큰의 여행이 아니면 403 |
 | `PUT /api/trips/{id}` | 참여자 토큰 | 제목, 기간, 지역을 고친다. 편집 권한이어야 한다. 토큰의 여행이 아니거나 보기 권한이면 403([결정 0033](decisions/0033-trip-period-edit-keeps-day-numbers.md)) |
 | `GET /api/trips/{id}/participants` | 참여자 토큰 | 참여자 목록([결정 0008](decisions/0008-participant-list-from-api.md)). 내보낸 사람도 들어 있다. 토큰의 여행이 아니면 403 |
 | `POST /api/trips/{id}/leave` | 참여자 토큰 | 이 참여자가 여행에서 나간다. 내보낸 것과 같은 상태가 된다. 이미 나간 토큰도 204다. 만든 사람이거나 토큰의 여행이 아니면 403, 지운 여행이면 401([결정 0085](decisions/0085-leave-trip-same-as-remove.md)) |
 | `GET /api/invites/{code}` | 없음 | 초대 화면 정보 |
-| `POST /api/invites/{code}/join` | 없음 | 새 참여자로 들어오거나, 고른 기존 참여자로 다시 들어온다. 권한은 이번 링크를 따른다([결정 0009](decisions/0009-guest-rejoin-by-picking-name.md)) |
+| `POST /api/invites/{code}/join` | 없음 | 새 참여자로 들어오거나, 고른 기존 참여자로 다시 들어온다. 토큰의 권한은 이번 링크를 따른다([결정 0009](decisions/0009-guest-rejoin-by-picking-name.md)). 편집 링크면 참여자 행의 권한을 `EDIT`으로 올린다([결정 0103](decisions/0103-participant-role-stored-raise-only.md)) |
 
 응답과 요청의 모양은 아래와 같다.
 
 | 이름 | 모양 |
 | --- | --- |
-| 여행 | `{ "id", "title", "startDate", "endDate", "region", "country", "timeZone" }`. `timeZone`은 여행 설정에서 고른 시간대이고 고르지 않았으면 null이다 |
-| 참여자 | `{ "id", "nickname", "color", "owner", "removed" }`. `owner`는 만든 사람만 `true`다. `removed`는 내보냈거나 스스로 나간 사람만 `true`다 |
+| 여행 | `{ "id", "title", "startDate", "endDate", "region", "country", "timeZone", "archivedAt" }`. `timeZone`은 여행 설정에서 고른 시간대이고 고르지 않았으면 null이다. `archivedAt`은 만든 사람이 보관한 시각(ISO 8601)이고 보관하지 않았으면 필드가 없다 |
+| 참여자 | `{ "id", "nickname", "color", "owner", "removed", "role" }`. `owner`는 만든 사람만 `true`다. `removed`는 내보냈거나 스스로 나간 사람만 `true`다. `role`은 편집 링크로 들어온 적이 있으면 `"EDIT"`, 보기 링크로만 들어왔으면 `"VIEW"`다. 만든 사람은 `"EDIT"`이다 |
 | `GET /api/me`, `POST /api/me/consent` 응답 | `{ "nickname", "consent", "consentRequired" }`. `consent`는 `{ "termsVersion", "privacyVersion", "agreedAt" }`이고 동의한 적이 없으면 `null`이다. 지금 판에 동의하지 않았으면 `consentRequired`가 `true`다 |
 | `POST /api/me/consent` 요청 | `{ "termsVersion", "privacyVersion" }`. 화면이 보여 준 판(시행일, `2026-12-21` 꼴)이다 |
 | `DELETE /api/me` | 본문 없음. 204 |
@@ -192,6 +197,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 - **색과 인원:** 지금 있는 참여자끼리 색이 겹치지 않는다. 그래서 지금 있는 사람은 6명까지다. 나간 사람과 내보낸 사람은 세지 않고, 그 색은 다시 고른다([결정 0091](decisions/0091-color-only-while-in-trip-and-participants-notice.md)). 여행의 참여자 목록에서는 지난 사람과 새 사람의 색이 같을 수 있다.
 - **만든 사람 알아보기:** 화면은 `owner`로 만든 사람을 알아본다. 색으로 알아보지 않는다.
 - **내보낸 사람:** 내 여행 목록과 초대 화면의 참여자에서는 뺀다. 그래서 이름을 골라 다시 들어오지 못한다. 여행의 참여자 목록에는 남아 표와 핀의 이름을 찾는다.
+- **참여자의 권한:** 새로 들어오면 연 링크의 권한을 적는다. 편집 링크로 이름을 골라 들어오면 `EDIT`으로 올리고, 보기 링크로 들어와도 내리지 않는다. 이 결정 전의 참여자는 `EDIT`이다. 만든 사람이 바꾸는 API는 없다([결정 0103](decisions/0103-participant-role-stored-raise-only.md)).
 - **다시 들어오기:** 초대 화면의 참여자 목록에는 만든 사람도 있다. 화면은 "전에 들어왔어요" 목록에서 만든 사람을 뺀다. 만든 사람의 id로 들어오려 하면 403이다([결정 0009](decisions/0009-guest-rejoin-by-picking-name.md)).
 - **초대 코드:** 무작위 43자다. 화면은 `{주소}/join/{코드}`로 링크를 만든다.
 - **장소 수(`pinCount`):** `trip_summary`에서 읽는다. 행이 없으면 0이다.
@@ -238,27 +244,34 @@ API 서버는 바깥과 통하는 일만 맡는다.
 
 ### 해외 장소
 
-해외 여행의 장소 검색이다. Photon(OpenStreetMap 데이터)을 대신 부른다. 응답을 저장하지 않는다. 정한 내용은 [결정 0087](decisions/0087-overseas-maplibre-openfreemap-photon.md)에 있다. 한글이 든 검색어는 Nominatim(OpenStreetMap 데이터)으로 찾는다. 정한 내용은 [결정 0096](decisions/0096-korean-overseas-search-nominatim.md)에 있다.
+해외 여행의 장소 검색이다. Photon(OpenStreetMap 데이터)을 대신 부른다. 응답을 저장하지 않는다. 정한 내용은 [결정 0087](decisions/0087-overseas-maplibre-openfreemap-photon.md)에 있다. 한글이 든 검색어는 Nominatim(OpenStreetMap 데이터)으로 찾는다. 정한 내용은 [결정 0096](decisions/0096-korean-overseas-search-nominatim.md)에 있다. 해외 장소의 영업시간, 전화, 웹사이트도 Nominatim에서 받는다. 정한 내용은 [결정 0105](decisions/0105-osm-place-details-nominatim-lookup.md)에 있다. 해외 숙소의 가까운 역도 Photon으로 찾는다. 정한 내용은 [결정 0106](decisions/0106-overseas-nearest-station-photon-railway.md)에 있다.
 
 | 요청 | 인증 | 하는 일 |
 | --- | --- | --- |
 | `GET /api/places/world/search?query={검색어}&lat={위도}&lng={경도}&zoom={1~18}` | 참여자 토큰 | Photon 검색. 15개까지 한 쪽이다. `lat`과 `lng`은 선택이고, 있으면 그 자리에서 가까운 결과가 먼저 온다. `zoom`은 `lat`·`lng`과 함께만 받고 없으면 10이다 |
 | `GET /api/places/world/korean-search?query={한글이 든 검색어}&lat={위도}&lng={경도}&zoom={1~18}` | 참여자 토큰 | Nominatim 검색. 받는 값과 응답은 `/world/search`와 같다. 이름이 한국어로 온다. 화면은 사람이 검색을 누를 때만 부른다 |
 | `GET /api/places/world/address?lat={위도}&lng={경도}` | 참여자 토큰 | Photon 좌표→주소 변환 |
+| `GET /api/places/world/details?osm={OSM id}&osm={OSM id}` | 참여자 토큰 | Nominatim `/lookup`으로 OpenStreetMap 태그를 받는다. 1~50곳이고, 같은 id는 하나로 묻는다 |
+| `GET /api/places/world/nearest-station?lat={위도}&lng={경도}` | 참여자 토큰 | 해외 숙소에서 가장 가까운 철도역, 직선 거리, 걷는 시간 (Photon `/reverse`의 `railway=station`·`halt`). 응답은 국내의 가까운 역과 같다 |
 
 | 응답 | 모양 |
 | --- | --- |
 | 해외 장소 검색 | `{ "places": [ 해외 장소 ] }` |
 | 해외 장소 | `{ "osmId", "name", "category", "address", "lat", "lng", "countryCode" }`. `osmId`는 `node/123`, `way/123`, `relation/123` 꼴이다. `category`는 OSM 태그를 옮긴 한국어 이름이고 모르면 `null`이다 |
 | 해외 주소 찾기 | `{ "address" }`. 주소가 없으면 그 자리의 이름, 그것도 없으면 `null`이다 |
+| 해외 장소 정보 | `{ "places": [ { "osmId", "openingHours", "phone", "website" } ] }`. 보낸 차례대로 온다. `openingHours`는 OSM `opening_hours` 태그 그대로다. `phone`은 `phone`이나 `contact:phone`, `website`는 `website`나 `contact:website`이고 http(s) 주소만 준다. 없는 장소와 태그는 `null`이다 |
 
 - **입력 규칙:** 장소 검색과 같다. `query`는 앞뒤 공백을 지우고 1~100자다.
 - 결과는 영어 이름(`lang=en`)으로 받는다. 없으면 현지 이름이다. OSM id, 좌표, 이름이 없는 결과는 뺀다.
 - 한국어 검색은 `query`에 한글이 없으면 400 `VALIDATION`이다. Nominatim에 `accept-language=ko`로 묻고, 가까운 자리가 있으면 그 둘레를 `viewbox`로 보낸다.
 - 한국어 검색은 공개 서버 정책 때문에 서버 전체에서 1초에 한 번까지만 Nominatim을 부른다. 차례를 4초보다 오래 기다려야 하면 503 `WORLD_SEARCH_BUSY`다.
 - 같은 한국어 검색은 하루 동안 서버 메모리의 결과로 답한다. 옮긴 결과만 1,000개까지 두고, DB와 로그에는 두지 않는다.
+- 장소 정보는 한국어 검색과 같은 차례를 나눠 쓴다. 서버 전체에서 1초에 한 번이다. 차례를 4초보다 오래 기다려야 하면 503 `PLACE_DETAILS_BUSY`다.
+- 장소 정보는 OSM id마다 하루 동안 서버 메모리에 둔다. 5,000곳까지이고 없는 장소도 둔다. 실패는 두지 않는다. 화면은 여행 문서에 쓰지 않는다.
 - 편집과 보기 권한 모두 부를 수 있다. 토큰의 여행은 보지 않는다.
-- `PHOTON_URL`이 비어 있으면 Photon을 부르지 않고 502 `WORLD_SEARCH_UNAVAILABLE`이다. `NOMINATIM_URL`이 비어 있으면 한국어 검색만 같다.
+- `PHOTON_URL`이 비어 있으면 Photon을 부르지 않고 502 `WORLD_SEARCH_UNAVAILABLE`이다. 가까운 역도 같다. `NOMINATIM_URL`이 비어 있으면 한국어 검색만 같고, 장소 정보는 502 `PLACE_DETAILS_UNAVAILABLE`이다.
+- 해외 가까운 역은 숙소 좌표를 소수 넷째 자리(약 11m)로 반올림해 Photon에 묻는다. 반경 5km 안의 역 가운데 직선 거리가 가장 짧은 곳이다. 이름은 영어나 현지 이름이다. 거리와 걷는 시간은 국내와 같은 식이다.
+- 해외 가까운 역은 서버 전체에서 0.5초에 한 번까지 Photon을 부른다. 차례를 3초보다 오래 기다려야 하면 503 `WORLD_STATION_BUSY`다. 같은 자리는 일주일 동안 서버 메모리의 결과로 답한다. 역 이름과 좌표만 2,000개까지 둔다.
 
 | 상태 | `code` | 언제 |
 | --- | --- | --- |
@@ -266,13 +279,16 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 401 | `UNAUTHORIZED` | 토큰이 없거나 틀릴 때 |
 | 502 | `WORLD_SEARCH_UNAVAILABLE` | 해외 검색이 꺼져 있을 때, Photon이 실패하거나 3초 안에 답하지 않을 때, 약속과 다른 응답일 때. 한국어 검색은 Nominatim이 실패하거나 5초 안에 답하지 않을 때 |
 | 503 | `WORLD_SEARCH_BUSY` | 한국어 검색의 차례가 4초보다 많이 밀렸을 때. Nominatim을 부르지 않았다 |
+| 502 | `PLACE_DETAILS_UNAVAILABLE` | 장소 정보가 꺼져 있을 때, Nominatim이 실패하거나 5초 안에 답하지 않을 때, 약속과 다른 응답일 때 |
+| 503 | `PLACE_DETAILS_BUSY` | 장소 정보의 차례가 4초보다 많이 밀렸을 때. Nominatim을 부르지 않았다 |
+| 503 | `WORLD_STATION_BUSY` | 해외 가까운 역의 차례가 3초보다 많이 밀렸을 때. Photon을 부르지 않았다 |
 
 ### M4: 후보 모으기, 가까운 역
 
 | 요청 | 인증 | 하는 일 |
 | --- | --- | --- |
 | `POST /api/trips/{id}/candidates/preview` | 참여자 토큰(편집) | 붙여 넣은 글을 줄마다 나눠 후보 카드로 돌려준다. 링크는 제목·설명·사진을 읽는다. 저장하지 않는다 |
-| `GET /api/places/nearest-station?lat={위도}&lng={경도}` | 참여자 토큰 | 좌표에서 가장 가까운 지하철역, 직선 거리, 걷는 시간 (카카오 카테고리 검색) |
+| `GET /api/places/nearest-station?lat={위도}&lng={경도}` | 참여자 토큰 | 좌표에서 가장 가까운 지하철역, 직선 거리, 걷는 시간 (카카오 카테고리 검색). 해외 여행은 '해외 장소'의 `/world/nearest-station`이다 |
 
 | 이름 | 모양 |
 | --- | --- |
@@ -491,7 +507,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 
 4. 만든 사람이 참여자를 내보내거나 여행을 지우면 두 서버가 DB로 그 토큰을 막는다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)). 참여자가 스스로 나가도 내보낸 것과 같다([결정 0085](decisions/0085-leave-trip-same-as-remove.md)). 만든 사람이 탈퇴하면 그 사람의 여행을 모두 지운 것과 같다([결정 0089](decisions/0089-account-delete-owned-trips-then-unlink.md)).
    - API 서버는 참여자 토큰 요청마다 내보내지 않은 참여자 행이 있는지 본다. 없으면 401이다.
-   - API 서버는 같은 트랜잭션에서 PostgreSQL `NOTIFY tripcanvas_access`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기, 나가기)나 `{여행 id}`(지우기, 탈퇴)다.
+   - API 서버는 같은 트랜잭션에서 PostgreSQL `NOTIFY tripcanvas_access`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기, 나가기, 권한 올리기)나 `{여행 id}`(지우기, 탈퇴)다. 권한 올리기는 보기로만 들어왔던 사람이 편집 링크로 들어온 때다([결정 0103](decisions/0103-participant-role-stored-raise-only.md)).
    - 실시간 서버는 `LISTEN`으로 받아 그 여행의 열린 연결을 다시 보고, 빠진 사람의 문서 연결을 `permission-denied`로 닫는다.
    - 그다음 그 여행 문서의 남은 연결에 상태 없는 메시지 `{"type":"participants"}`를 보낸다. 화면은 받으면 참여자 목록을 다시 받는다. 탭을 닫거나 끊긴 것으로는 보내지 않는다([결정 0091](decisions/0091-color-only-while-in-trip-and-participants-notice.md)).
 

@@ -68,6 +68,31 @@ export interface SlotChoice {
   at: number | null;
 }
 
+/**
+ * 투표 마감(결정 0097). 자리 핀의 필드 `voteEnds`와 최상위 맵 `voteEnds`의 값이다.
+ * `endsAt`이 틀리면 마감이 없는 것으로 읽는다. 정한 사람과 시각은 모양이 틀리면 null이다
+ */
+export interface VoteEnd {
+  /** 마감하는 때(UTC 밀리초) */
+  endsAt: number;
+  by: string | null;
+  /** 정한 때(밀리초) */
+  at: number | null;
+}
+
+/** Date가 나타낼 수 있는 가장 늦은 때(밀리초) */
+const LATEST_MS = 8.64e15;
+
+/** 마감 시각으로 읽을 수 있는 값. 1부터 `Date`의 끝(`LATEST_MS`)까지의 정수 밀리초다 */
+export function isVoteEndTime(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 1 &&
+    value <= LATEST_MS
+  );
+}
+
 /** 투표로 정할 자리(결정 0062) */
 export interface PinSlot {
   /** 사람이 쓴 제목. 정한 뒤에는 핀 이름이 장소 이름이 되므로 따로 둔다 */
@@ -76,6 +101,8 @@ export interface PinSlot {
   choice: SlotChoice | null;
   /** 후보 핀 id. `readTripPins`만 채운다. 핀만 읽는 함수에서는 비어 있다 */
   picks: readonly string[];
+  /** 투표 마감. 없으면 키가 없다(결정 0097) */
+  ends?: VoteEnd;
 }
 
 /** 카카오 연결. 장소 id와 사람이 친 검색어만 둔다(결정 0007). */
@@ -325,6 +352,7 @@ function toPin(id: string, value: unknown): Pin | null {
   }
   if (map.get("slot") === true) {
     // 자리는 만들 때부터 동선에 있다. 확정을 따로 쓰지 않고 늘 확정으로 읽는다. 숙소는 밤마다 정하므로 자리가 될 수 없다.
+    const ends = readVoteEnd(map.get("voteEnds"));
     return {
       ...base,
       category: base.category === "lodging" ? "other" : base.category,
@@ -333,6 +361,7 @@ function toPin(id: string, value: unknown): Pin | null {
         title: base.name ?? "",
         choice: readSlotChoice(map.get("choice")),
         picks: [],
+        ...(ends ? { ends } : {}),
       },
       kind: "dropped",
       position: null,
@@ -390,6 +419,15 @@ function readSlotChoice(value: unknown): SlotChoice | null {
   }
   const { by = null, at = null } = readConfirmation(value) ?? {};
   return { pinId: value.pinId, by, at };
+}
+
+/** 투표 마감 값. `endsAt`이 틀리면 null이다(결정 0097) */
+export function readVoteEnd(value: unknown): VoteEnd | null {
+  if (!isRecord(value) || !isVoteEndTime(value.endsAt)) {
+    return null;
+  }
+  const { by = null, at = null } = readConfirmation(value) ?? {};
+  return { endsAt: value.endsAt, by, at };
 }
 
 function comparePins(a: Pin, b: Pin): number {
