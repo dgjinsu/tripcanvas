@@ -7,6 +7,7 @@ import * as Y from "yjs";
 import type { Participant, Trip } from "../api/endpoints";
 import { addComment } from "../collab/comments";
 import { addPackingItem, setPacked } from "../collab/packing";
+import { recordPayment } from "../collab/payments";
 import { confirmPin } from "../collab/route";
 import { createDroppedPin, deletePin, readPin } from "../collab/pins";
 import { vote } from "../collab/votes";
@@ -397,6 +398,26 @@ describe("새 소식", () => {
     await user.click(panel().getByRole("button", { name: /‘우산’을 챙겼/ }));
     expect(screen.getByRole("group", { name: "준비물 목록" })).toBeTruthy();
     expect(Y.encodeStateAsUpdate(doc)).toEqual(before);
+  });
+
+  it("남이 보낸 돈을 적으면 소식이고, 누르면 가계부를 연다(결정 0100)", async () => {
+    const doc = new Y.Doc();
+    visitOnce(doc);
+    act(
+      () =>
+        void recordPayment(
+          doc,
+          { from: "p-owner", to: "p-minji", won: 12_000 },
+          { origin: PEER, participantId: "p-owner" },
+        ),
+    );
+    const { user } = setup(doc);
+    expect(bellName()).toBe("새 소식 1개");
+    await user.click(bell());
+    await user.click(
+      panel().getByRole("button", { name: /나에게 12,000원 보냈어요/ }),
+    );
+    expect(screen.getByRole("group", { name: "공동 가계부" })).toBeTruthy();
   });
 
   it("남의 커서나 선택이 바뀌어도 다시 계산하지 않는다", () => {

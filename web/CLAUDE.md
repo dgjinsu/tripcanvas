@@ -212,6 +212,11 @@ perf/
   - 원화 값(`Expense.won`)은 `wonOf`가 글자 자리로 곱해 반올림한다. 부동소수점 곱으로 다시 셈하지 않는다. 정산은 `won`만 본다.
   - 분류(`Expense.category`)는 Day처럼 없어도 되는 칸이다([결정 0099](../docs/decisions/0099-ledger-budget-categories-stats.md)). 코드는 `EXPENSE_CATEGORIES`다. 모르는 코드는 null로 읽고, 사람이 분류를 바꾸지 않으면 덮지 않는다.
   - 예산은 `collab/budget.ts`가 `ledger` 맵의 `budget` 한 값(`{ amount, per }`)으로 쓴다. 금액과 기준을 나눠 쓰지 않는다. 남은 돈과 통계는 `trip/ledgerStats.ts`가 계산하고 문서에 쓰지 않는다.
+- 정산대로 보낸 돈은 `collab/payments.ts`가 쓴다([결정 0100](../docs/decisions/0100-ledger-payments-recorded-apart.md)).
+  - 키는 `{보낸 사람}:{받은 사람}:{차례}`다. `recordPayment`가 차례를 센다. 같은 정산 줄을 두 화면이 동시에 누르면 같은 키라서 한 기록만 남는다. 키를 UUID로 바꾸지 않는다.
+  - 고치기 함수는 없다. 받았다는 확인(`confirmPayment`)만 값을 통째로 다시 쓴다. 받은 사람만 쓸 수 있다.
+  - 확인은 출처를 받지 않고 되돌리기에 담기지 않는 출처로 쓴다. 되돌리면 그사이 남이 지운 기록이 되살아난다.
+  - 보낸 돈은 `settle(사람들, 보낸 돈)`에만 넘긴다. `balances`(낸 돈과 몫)에 넣지 않는다. 예산과 통계(`trip/ledgerStats.ts`)도 `balances`만 본다.
 - 사람이 적은 구간 이동 시간은 `collab/legTimes.ts`가 쓴다([결정 0104](../docs/decisions/0104-manual-leg-travel-time.md)).
   - 키는 `legTimeKey(앞 핀 id, 뒤 핀 id)`, 값은 `{ minutes, mode }` 한 값이다. 시간과 수단을 나눠 쓰지 않는다.
   - 순서를 바꾸거나 핀을 지워도 값을 지우지 않는다. 화면은 지금 동선에서 이웃한 두 핀의 키로만 찾는다(`tripMap/legTimeViews.ts`의 `manualOf`).
@@ -406,6 +411,7 @@ perf/
   - 처음의 기준, 보는 동안 들어온 것, 패널을 연 동안의 새것 표시는 `useNews.ts`가 맡는다.
   - `readNews`는 저장소의 값이 바뀔 때만 부른다. 접속 상태로 바뀌는 값을 넘기지 않는다.
   - 나를 부른 댓글은 `mention` 소식이다. 패널은 `partitionMentions`로 새것 가운데 맨 위에 따로 모은다.
+  - 보낸 돈(결정 0100)은 `payment`(적음)와 `received`(받았다고 함) 소식이다. 받은 사람이 직접 적은 기록은 `payment` 하나다. 누르면 `onLedger`로 가계부를 연다. 글의 "나"는 `NewsNames.meId`로 가린다.
 - 지운 장소(결정 0078)는 새 소식 패널의 `지운 장소 보기`나 "지웠어요" 줄로 `DeletedPanel`을 연다. 글은 `deletedViews.ts`가 만든다. 되살리기는 `synced`일 때만 누른다. 이름은 사람이 쓴 이름이나 검색어다. `pinLabel`을 쓰지 않는다.
 - 붙여넣기(F-11)는 툴바의 `붙여넣기`로 오른쪽 패널을 연다(결정 0024).
   - 상태는 `pasteReview.ts`에 있다. 패널을 닫아도 확인 중인 줄을 지킨다. 할 일이 남지 않은 결과(`isPasteDone`)면 다시 열 때 입력칸부터 보여 준다. 여는 자리는 모두 `openPaste`를 부른다.
@@ -500,6 +506,9 @@ perf/
   - 예산(결정 0099)은 `LedgerBudget.tsx`, `목록 · 통계`의 통계는 `LedgerStats.tsx`가 그린다. 글과 막대 길이는 `ledgerStatsViews.ts`가 만든다. 금액 칸은 `AmountInput.tsx`를 같이 쓴다.
   - 예산 폼은 연 때의 예산을 같이 둔다. 저장할 값은 `budgetToSave(연 때, 폼 값)`이 고른다. 같으면 쓰지 않는다.
   - `목록 · 통계`는 화면 상태다. 문서와 접속 상태에 쓰지 않는다.
+  - 정산 줄의 `보냈어요`(받는 사람이 나면 `받았어요`)는 `LedgerActions.pay`로 그 줄의 금액 그대로 적는다(결정 0100). 묻지 않고 적고 `되돌리기`를 보여 준다. 되돌리기는 지우기와 같은 `undoRemove`다.
+  - 보낸 돈 목록은 정산 아래다. 받은 사람이 나이고 확인 전이면 `받았어요`와 `안 받았어요`(지우기)를, 아니면 `지우기`를 둔다. 줄 글은 `ledgerViews.ts`의 `buildLedger`가 만든다.
+  - 쓴 돈이 없어도 보낸 돈이 있으면 정산을 보여 준다. 돌려받을 줄이 있을 수 있다.
 - 키보드 초점은 이렇게 옮긴다.
   - 지도 위에 여는 패널은 `FocusPanel`로 감싼다. 열면 패널이 초점을 받고, 닫으면 연 단추로 돌아간다. 카드에서 페이지로 넘어가도 처음 연 단추를 기억한다. 연 단추가 없으면 여행 카드로 간다(`panelFocus.ts`).
   - 초점이 패널 안에 있었을 때만 돌려준다. 남이 핀을 지워 카드가 닫혀도 쓰던 칸에서 초점을 뺏지 않는다.

@@ -22,6 +22,12 @@ import {
 } from "../collab/expenses";
 import { readBudget, setBudget } from "../collab/budget";
 import { won } from "../collab/money";
+import {
+  deletePayment,
+  PAYMENTS_MAX,
+  readPayments,
+  recordPayment,
+} from "../collab/payments";
 import type {
   ConnectionState,
   TripConnection,
@@ -888,5 +894,228 @@ describe("보기 권한인 사람 (결정 0103)", () => {
       payer: "p-mom",
       sharers: ["p-junho", "p-mom", "p-owner"],
     });
+  });
+});
+
+describe("정산대로 보낸 돈 (결정 0100)", () => {
+  // 이 기기의 시간대와 상관없이 같은 날짜가 되게 낮 시각으로 짓는다.
+  const noon = new Date(2026, 11, 22, 12).getTime();
+  /** 남이 적은 보낸 돈 */
+  const peerPays = (
+    doc: Y.Doc,
+    from: string,
+    to: string,
+    amount: number,
+    by = from,
+  ) =>
+    recordPayment(
+      doc,
+      { from, to, won: amount },
+      { origin: PEER, participantId: by, now: () => noon },
+    );
+  const settlement = () =>
+    within(panel()).getByRole("region", { name: "정산" });
+  const sent = () => within(panel()).getByRole("list", { name: "보낸 돈" });
+
+  it("정산 줄의 보냈어요로 적으면 정산에서 빠지고 쓴 돈과 몫은 그대로다. 되돌릴 수 있다", async () => {
+    const doc = new Y.Doc();
+    add(doc, "저녁");
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    await user.click(button("준호가 지민에게 12,000원 보냈어요"));
+    expect(readPayments(doc)).toMatchObject([
+      { from: "p-junho", to: "p-owner", won: 12_000, by: "p-junho" },
+    ]);
+    expect(readPayments(doc)[0]?.received).toBeNull();
+    expect(within(settlement()).getByText("정산을 다 마쳤어요.")).toBeTruthy();
+    expect(
+      within(panel()).getByText("준호 → 지민 12,000원 보냈다고 적었어요."),
+    ).toBeTruthy();
+    expect(within(sent()).getByText(/내가 적었어요 · 확인 전$/)).toBeTruthy();
+    expect(within(panel()).getByText("쓴 돈").nextSibling?.textContent).toBe(
+      "24,000원",
+    );
+    expect(within(panel()).getByText("내 몫").nextSibling?.textContent).toBe(
+      "12,000원",
+    );
+    expect(document.activeElement).toBe(button("되돌리기"));
+    await user.click(button("되돌리기"));
+    expect(readPayments(doc)).toEqual([]);
+    expect(document.activeElement).toBe(
+      button("준호가 지민에게 12,000원 보냈어요"),
+    );
+    noButton("되돌리기");
+  });
+
+  it("받는 사람이 나면 받았어요다. 받았다고 적은 것으로 쓴다", async () => {
+    const doc = new Y.Doc();
+    add(doc, "저녁", { payer: "p-junho" });
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    await user.click(button("지민에게서 12,000원 받았어요"));
+    expect(readPayments(doc)).toMatchObject([
+      { from: "p-owner", to: "p-junho", by: "p-junho" },
+    ]);
+    expect(readPayments(doc)[0]?.received).not.toBeNull();
+    expect(within(sent()).getByText(/내가 받았어요$/)).toBeTruthy();
+    expect(
+      within(panel()).getByText("지민 → 준호 12,000원 받았다고 적었어요."),
+    ).toBeTruthy();
+  });
+
+  it("남이 보냈다고 적으면 받은 내가 받았어요나 안 받았어요를 누른다", async () => {
+    const doc = new Y.Doc();
+    add(doc, "저녁", { payer: "p-junho" });
+    peerPays(doc, "p-owner", "p-junho", 12_000);
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    expect(within(settlement()).getByText("정산을 다 마쳤어요.")).toBeTruthy();
+    expect(
+      within(sent()).getByText("12월 22일 · 지민이 적었어요 · 확인 전"),
+    ).toBeTruthy();
+
+    // 안 받았으면 지운다. 정산 줄이 돌아오고 되돌릴 수 있다.
+    await user.click(button("지민에게서 12,000원 안 받았어요"));
+    expect(readPayments(doc)).toEqual([]);
+    expect(
+      within(panel()).getByText("“지민 → 준호 12,000원” 지웠어요."),
+    ).toBeTruthy();
+    expect(button("지민에게서 12,000원 받았어요")).toBeTruthy();
+    expect(document.activeElement).toBe(button("되돌리기"));
+    await user.click(button("되돌리기"));
+    expect(readPayments(doc)).toHaveLength(1);
+
+    await user.click(button("지민에게서 12,000원 받았어요"));
+    expect(readPayments(doc)[0]?.received).not.toBeNull();
+    expect(
+      within(sent()).getByText("12월 22일 · 지민이 적었어요 · 받았어요"),
+    ).toBeTruthy();
+    expect(document.activeElement?.getAttribute("data-payment-row")).toBe(
+      readPayments(doc)[0]?.id,
+    );
+    noButton("지민에게서 12,000원 받았어요");
+    expect(button("지민이 준호에게 12,000원 보낸 기록 지우기")).toBeTruthy();
+  });
+
+  it("보낸 뒤 남이 쓴 돈을 더하면 남은 돈만 정산에 나오고 보낸 돈은 그대로다", async () => {
+    const doc = new Y.Doc();
+    add(doc, "저녁");
+    peerPays(doc, "p-junho", "p-owner", 12_000, "p-owner");
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    expect(within(sent()).getByText(/지민이 받았어요$/)).toBeTruthy();
+    act(() => void add(doc, "커피", { money: won(10_000) }));
+    expect(
+      button("준호가 지민에게 5,000원 보냈어요").closest("li")?.textContent,
+    ).toContain("5,000원");
+    expect(within(sent()).getByText("12,000원")).toBeTruthy();
+  });
+
+  it("보낸 돈은 예산의 몫과 통계에 넣지 않는다. 정산에서만 빠진다(결정 0099, 0100)", async () => {
+    const doc = new Y.Doc();
+    add(doc, "저녁");
+    setBudget(doc, { amount: 10_000, per: "person" }, PEER);
+    peerPays(doc, "p-junho", "p-owner", 12_000);
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    const budgetBox = within(panel()).getByRole("region", { name: /^예산/ });
+    expect(
+      within(budgetBox).getByText(
+        "한 사람 예산 10,000원 중 내 몫은 12,000원이에요.",
+      ),
+    ).toBeTruthy();
+    expect(within(budgetBox).getByText("2,000원 넘었어요.")).toBeTruthy();
+    expect(within(settlement()).getByText("정산을 다 마쳤어요.")).toBeTruthy();
+
+    await user.click(button("통계"));
+    expect(
+      within(within(panel()).getByRole("region", { name: "사람별" }))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "준호 (나)12,000원낸 돈 0원2,000원 넘었어요.",
+      "지민12,000원낸 돈 24,000원2,000원 넘었어요.",
+    ]);
+    // 통계를 보는 동안은 정산과 보낸 돈을 감춘다.
+    expect(within(panel()).queryByRole("region", { name: "정산" })).toBeNull();
+  });
+
+  it("남이 지운 기록의 되돌리기는 치운다", async () => {
+    const doc = new Y.Doc();
+    add(doc, "저녁");
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    await user.click(button("준호가 지민에게 12,000원 보냈어요"));
+    expect(button("되돌리기")).toBeTruthy();
+    act(() => void deletePayment(doc, readPayments(doc)[0]!.id, PEER));
+    noButton("되돌리기");
+  });
+
+  it("쓴 돈을 모두 지워도 보낸 돈이 있으면 돌려줄 돈을 보여 준다", async () => {
+    const doc = new Y.Doc();
+    peerPays(doc, "p-junho", "p-owner", 12_000, "p-owner");
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    expect(within(panel()).getByText(/아직 적은 돈이 없어요/)).toBeTruthy();
+    expect(button("지민에게서 12,000원 받았어요")).toBeTruthy();
+
+    // 마지막 보낸 돈을 지워도 되돌리기가 남는다.
+    await user.click(button("준호가 지민에게 12,000원 보낸 기록 지우기"));
+    expect(readPayments(doc)).toEqual([]);
+    expect(
+      within(panel()).getByText("“준호 → 지민 12,000원” 지웠어요."),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(button("되돌리기"));
+    await user.click(button("되돌리기"));
+    expect(readPayments(doc)).toHaveLength(1);
+    noButton("되돌리기");
+  });
+
+  it("보기 권한이면 보낸 돈을 보기만 하고, 정산 글에 보낸 돈을 붙인다", async () => {
+    const doc = new Y.Doc();
+    add(doc, "저녁");
+    add(doc, "커피", { money: won(10_000) });
+    peerPays(doc, "p-junho", "p-owner", 12_000);
+    const { user } = setup({ doc, role: "VIEW" });
+    const write = vi.fn<(text: string) => Promise<void>>(() =>
+      Promise.resolve(),
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: write },
+    });
+    await user.click(openButton());
+    expect(
+      within(panel())
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label") ?? b.textContent),
+    ).toEqual(["닫기", "목록", "통계", "정산 복사"]);
+    await user.click(button("정산 복사"));
+    expect(write).toHaveBeenCalledWith(
+      "부산 2박 3일 정산\n쓴 돈 34,000원\n준호 → 지민 5,000원\n보낸 돈\n준호 → 지민 12,000원",
+    );
+  });
+
+  it(`보낸 돈이 ${PAYMENTS_MAX}개면 보냈어요 대신 알린다`, async () => {
+    const doc = new Y.Doc();
+    add(doc, "저녁");
+    for (let i = 0; i < PAYMENTS_MAX / 2; i += 1) {
+      peerPays(doc, "p-x", "p-y", 1_000);
+      peerPays(doc, "p-y", "p-x", 1_000);
+    }
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    expect(
+      within(panel()).getByText(
+        `보낸 돈은 ${PAYMENTS_MAX}개까지 적을 수 있어요.`,
+      ),
+    ).toBeTruthy();
+    noButton("준호가 지민에게 12,000원 보냈어요");
+  });
+
+  it("보낸 돈에 목록에 없는 사람이 있으면 참여자를 다시 받는다", () => {
+    const { doc, onUnknown } = setup();
+    act(() => void peerPays(doc, "p-new", "p-owner", 1_000));
+    expect(onUnknown).toHaveBeenCalledTimes(1);
   });
 });

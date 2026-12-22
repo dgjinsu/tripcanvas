@@ -5,6 +5,7 @@ import type { PinComment } from "../collab/comments";
 import type { DeletedPin } from "../collab/deletedPins";
 import type { Lodging, LodgingStay } from "../collab/lodging";
 import type { PackingCheck } from "../collab/packingChecks";
+import type { Payment } from "../collab/payments";
 import type { Pin } from "../collab/pins";
 import type { Voter } from "../collab/votes";
 
@@ -36,6 +37,10 @@ export type NewsKind =
   | "mention"
   | "vote"
   | "packing"
+  /** 정산대로 보낸 돈을 적음(결정 0100). 누르면 가계부를 연다 */
+  | "payment"
+  /** 받은 사람이 보낸 돈을 받았다고 함. 받은 사람이 직접 적은 기록은 `payment` 하나로만 센다 */
+  | "received"
   /** 장소를 지움. `pinId`는 지운 핀이라 카드가 없다. 누르면 지운 장소를 연다 */
   | "delete";
 
@@ -47,13 +52,15 @@ export interface NewsEvent {
   by: string;
   /** 없거나 터무니없으면 null이다 */
   at: number | null;
-  /** 누르면 카드를 열 핀. 준비물이면 null이다 */
+  /** 누르면 카드를 열 핀. 준비물과 보낸 돈이면 null이다 */
   pinId: string | null;
   /** 댓글 글, 준비물 이름, 지운 장소 이름 */
   text?: string;
   commentId?: string;
   /** 숙소로 정한 밤 */
   nights?: number[];
+  /** 보낸 돈의 보낸 사람, 받은 사람, 원 */
+  payment?: { from: string; to: string; won: number };
 }
 
 /**
@@ -104,6 +111,7 @@ export function readNews({
   comments,
   lodging,
   packing,
+  payments = [],
   deleted,
   meId,
 }: {
@@ -112,6 +120,8 @@ export function readNews({
   comments: ReadonlyMap<string, readonly PinComment[]>;
   lodging: Lodging;
   packing: readonly PackingCheck[];
+  /** 정산대로 보낸 돈(결정 0100) */
+  payments?: readonly Payment[];
   /** 지운 장소. 이름은 사람이 쓴 이름이나 검색어다(결정 0007) */
   deleted: readonly { pin: DeletedPin; label: string }[];
   meId: string;
@@ -123,7 +133,7 @@ export function readNews({
     at: number | null,
     pinId: string | null,
     id: string,
-    more: Pick<NewsEvent, "text" | "commentId" | "nights"> = {},
+    more: Pick<NewsEvent, "text" | "commentId" | "nights" | "payment"> = {},
   ) => {
     if (by !== null && by !== meId) {
       const key = newsKey(id);
@@ -184,6 +194,16 @@ export function readNews({
   }
   for (const { itemId, text, by, at } of packing) {
     add("packing", by, at, null, `packing:${itemId}:${by}`, { text });
+  }
+  // 지우고 같은 차례로 다시 적으면 새 소식이다. 그래서 표시에 적은 시각을 넣는다.
+  for (const { id, from, to, won, by, at, received } of payments) {
+    const payment = { from, to, won };
+    add("payment", by, at, null, `payment:${id}:${at}`, { payment });
+    if (received !== null && by !== to) {
+      add("received", to, received, null, `received:${id}:${at}`, {
+        payment,
+      });
+    }
   }
   // 지웠다 되살린 뒤 다시 지우면 새 소식이다. 그래서 표시에 시각을 넣는다.
   for (const { pin, label } of deleted) {

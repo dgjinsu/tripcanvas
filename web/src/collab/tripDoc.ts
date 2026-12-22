@@ -42,6 +42,8 @@ export interface TripMaps {
   expenseCategories: Y.Map<unknown>;
   /** 가계부에 하나인 값. `budget` → `{ amount, per }` 한 값(결정 0099) */
   ledger: Y.Map<unknown>;
+  /** `{보낸 참여자 id}:{받은 참여자 id}:{차례}` → `{ won, by, at, received? }` 한 값. 정산대로 보낸 돈(결정 0100) */
+  payments: Y.Map<unknown>;
   /** 지운 핀 id → `{ by, at, pin, stop, votes, ... }` 한 값. 되살릴 때 쓴다(결정 0078) */
   deletedPins: Y.Map<unknown>;
   /** 틀 id → `{ name, category, blocks, by, at }` 한 값. 핀 페이지를 틀로 저장한 것(결정 0101) */
@@ -74,6 +76,7 @@ export function tripMaps(doc: Y.Doc): TripMaps {
     expenseDays: doc.getMap<unknown>("expenseDays"),
     expenseCategories: doc.getMap<unknown>("expenseCategories"),
     ledger: doc.getMap<unknown>("ledger"),
+    payments: doc.getMap<unknown>("payments"),
     deletedPins: doc.getMap<unknown>("deletedPins"),
     pageTemplates: doc.getMap<unknown>("pageTemplates"),
     legTimes: doc.getMap<unknown>("legTimes"),

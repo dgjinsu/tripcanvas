@@ -116,6 +116,48 @@ describe("소식 글", () => {
   });
 });
 
+describe("보낸 돈 소식 글 (결정 0100)", () => {
+  const at = NOW - 2 * HOUR;
+  const paid = (by: string, from: string, to: string) =>
+    event(by === "received" ? "received" : "payment", at, {
+      by: by === "received" ? to : by,
+      pinId: null,
+      payment: { from, to, won: 12_000 },
+    });
+  const me = { ...names, meId: "p-me" };
+  const linesFor = (...events: NewsEvent[]) =>
+    buildNewsDays(groupNews(events), me, NOW).flatMap((day) =>
+      day.rows.map((row) => row.name + row.rest),
+    );
+
+  it("누가 적었는지에 따라 보냈어요, 받았어요, 보낸 돈으로 적었어요다", () => {
+    expect(linesFor(paid("p-junho", "p-junho", "p-me"))).toEqual([
+      "준호가 나에게 12,000원 보냈어요",
+    ]);
+    expect(linesFor(paid("p-junho", "p-seoyeon", "p-junho"))).toEqual([
+      "준호가 서연에게서 12,000원 받았어요",
+    ]);
+    expect(linesFor(paid("p-junho", "p-seoyeon", "p-me"))).toEqual([
+      "준호가 서연 → 나 12,000원을 보낸 돈으로 적었어요",
+    ]);
+    expect(linesFor(paid("received", "p-me", "p-junho"))).toEqual([
+      "준호가 내가 보낸 12,000원을 받았어요",
+    ]);
+    expect(linesFor(paid("received", "p-seoyeon", "p-junho"))).toEqual([
+      "준호가 서연이 보낸 12,000원을 받았어요",
+    ]);
+  });
+
+  it("보낸 돈 소식은 묶지 않고 카드도 열지 않는다", () => {
+    const rows = build(
+      paid("p-junho", "p-junho", "p-me"),
+      paid("p-junho", "p-junho", "p-seoyeon"),
+    ).flatMap((day) => day.rows);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.pinId === null)).toBe(true);
+  });
+});
+
 describe("날짜 묶음과 시계", () => {
   it("날짜별로 최근 것부터, 시각을 모르는 것은 맨 뒤다", () => {
     const days = build(

@@ -22,6 +22,7 @@ export function NewsPanel({
   ready,
   onPin,
   onPacking,
+  onLedger = onPacking,
   onDeleted,
   onClose,
   footer = null,
@@ -32,6 +33,8 @@ export function NewsPanel({
   ready: boolean;
   onPin: (pinId: string) => void;
   onPacking: () => void;
+  /** 가계부를 연다. 보낸 돈(결정 0100)의 소식을 누를 때다 */
+  onLedger?: () => void;
   /** 지운 장소(결정 0078)를 연다 */
   onDeleted: () => void;
   onClose: () => void;
@@ -68,6 +71,8 @@ export function NewsPanel({
     if (row.targets.length === 0) {
       if (row.kind === "delete") {
         onDeleted();
+      } else if (row.kind === "payment" || row.kind === "received") {
+        onLedger();
       } else if (row.pinId === null) {
         onPacking();
       } else {

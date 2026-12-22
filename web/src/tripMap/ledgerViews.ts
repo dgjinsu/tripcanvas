@@ -1,4 +1,4 @@
-// 공동 가계부를 그릴 모양으로 바꾸는 계산과 입력칸 규칙(결정 0064, 0094). React를 가져오지 않는다.
+// 공동 가계부를 그릴 모양으로 바꾸는 계산과 입력칸 규칙(결정 0064, 0094, 0100). React를 가져오지 않는다.
 
 import type { Role } from "../auth/participantToken";
 import {
@@ -9,6 +9,7 @@ import {
   type ExpenseFields,
 } from "../collab/expenses";
 import { isMoney, KRW, moneyWon, sameMoney, type Money } from "../collab/money";
+import type { Payment } from "../collab/payments";
 import { withSubject } from "../text/korean";
 import { rateUnit } from "../trip/currencies";
 import {
@@ -400,6 +401,22 @@ export interface LedgerTransfer {
   amount: string;
   /** 내가 보내거나 받는다 */
   mine: boolean;
+  /** `보냈어요`를 누르면 적을 값. 참여자 id와 원이다(결정 0100) */
+  payment: { from: string; to: string; won: number };
+  /** 받는 사람이 나다. 단추가 `받았어요`다 */
+  toMe: boolean;
+}
+
+/** 정산대로 보낸 돈 한 줄(결정 0100) */
+export interface LedgerPaymentRow {
+  payment: Payment;
+  from: string;
+  to: string;
+  amount: string;
+  /** `12월 22일 · 준호가 적었어요 · 확인 전` */
+  note: string;
+  /** 받은 사람이 나이고 아직 받았다고 하지 않았다 */
+  awaitingMe: boolean;
 }
 
 export interface Ledger {
@@ -410,7 +427,12 @@ export interface Ledger {
   /** 원이 아닌 줄이 있으면 통화마다 원래 금액의 합(`JP¥48,000 · 35,000원`). 없으면 null이다 */
   currencies: string | null;
   myShare: string;
+  /** 이미 보낸 돈을 뺀 남은 정산 */
   transfers: LedgerTransfer[];
+  /** 정산대로 보낸 돈. 최근에 적은 것부터 */
+  payments: LedgerPaymentRow[];
+  /** 보낸 돈이 있고 남은 정산이 없다 */
+  settled: boolean;
   /** 단톡방에 붙일 정산 글. 보는 사람에 따라 달라지지 않는다 */
   text: string;
 }
@@ -420,6 +442,8 @@ export function buildLedger(
   participants: readonly PersonLike[],
   meId: string,
   trip: { title: string; dayCount: number },
+  /** 정산대로 보낸 돈. 정산에만 넣고 쓴 돈의 합과 몫에는 넣지 않는다(결정 0100) */
+  payments: readonly Payment[] = [],
 ): Ledger {
   const name = namer(participants);
   const active = activePeople(participants);
@@ -439,12 +463,18 @@ export function buildLedger(
         .map((t) => moneyText(t.currency, t.amount))
         .join(" · ")
     : null;
-  const transfers = settle(people).map(({ from, to, amount }) => ({
+  const transfers = settle(
+    people,
+    payments.map(({ from, to, won }) => ({ from, to, amount: won })),
+  ).map(({ from, to, amount }) => ({
     from: name(from),
     to: name(to),
     amount: formatAmount(amount),
     mine: from === meId || to === meId,
+    payment: { from, to, won: amount },
+    toMe: to === meId,
   }));
+  const settled = payments.length > 0 && transfers.length === 0;
   return {
     rows: expenses
       .map((expense) => ({
@@ -458,14 +488,57 @@ export function buildLedger(
     currencies,
     myShare: formatAmount(people.get(meId)?.share ?? 0),
     transfers,
+    payments: payments
+      .map((payment) => ({
+        payment,
+        from: name(payment.from),
+        to: name(payment.to),
+        amount: formatAmount(payment.won),
+        note: paymentNote(payment, name, meId),
+        awaitingMe: payment.to === meId && payment.received === null,
+      }))
+      .reverse(),
+    settled,
     text: [
       `${trip.title} 정산`,
       currencies === null ? `쓴 돈 ${total}` : `쓴 돈 ${total} (${currencies})`,
-      ...(transfers.length === 0
-        ? ["서로 보낼 돈이 없어요."]
-        : transfers.map((t) => `${t.from} → ${t.to} ${t.amount}`)),
+      ...(settled
+        ? ["정산을 다 마쳤어요."]
+        : transfers.length === 0
+          ? ["서로 보낼 돈이 없어요."]
+          : transfers.map((t) => `${t.from} → ${t.to} ${t.amount}`)),
+      // 보낸 돈은 적은 순서로 붙인다.
+      ...(payments.length === 0
+        ? []
+        : [
+            "보낸 돈",
+            ...payments.map(
+              (p) => `${name(p.from)} → ${name(p.to)} ${formatAmount(p.won)}`,
+            ),
+          ]),
     ].join("\n"),
   };
+}
+
+/** 이 기기의 시간대로 본 날짜. `12월 22일` */
+export function paymentDate(at: number): string {
+  const date = new Date(at);
+  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+}
+
+/** 보낸 돈 아래의 한 줄. 날짜, 적은 사람, 받았는지 */
+function paymentNote(
+  { to, by, at, received }: Payment,
+  name: (id: string) => string,
+  meId: string,
+): string {
+  const who = by === meId ? "내가" : withSubject(name(by));
+  return [
+    paymentDate(at),
+    ...(by === to
+      ? [`${who} 받았어요`]
+      : [`${who} 적었어요`, received === null ? "확인 전" : "받았어요"]),
+  ].join(" · ");
 }
 
 function expenseNote(
@@ -495,6 +568,12 @@ function expenseNote(
 }
 
 /** 가계부에 나오는 참여자 id. 목록에 없는 사람이 있으면 참여자를 다시 받는다(결정 0008) */
-export function ledgerPeople(expenses: readonly Expense[]): string[] {
-  return expenses.flatMap((expense) => [expense.payer, ...expense.sharers]);
+export function ledgerPeople(
+  expenses: readonly Expense[],
+  payments: readonly Payment[] = [],
+): string[] {
+  return [
+    ...expenses.flatMap((expense) => [expense.payer, ...expense.sharers]),
+    ...payments.flatMap(({ from, to, by }) => [from, to, by]),
+  ];
 }
