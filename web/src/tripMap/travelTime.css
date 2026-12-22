@@ -52,15 +52,72 @@
   color: var(--warn-text);
 }
 
+/* 사람이 적은 구간 시간(결정 0104). 문서에 있어 모두에게 같은 값이라 카카오 값보다 진하게 쓴다. */
+.travel-manual {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* 구간 줄 안에서 펼치는 고치기 칸. 줄의 작은 글자를 이어받지 않는다. */
+.leg-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.leg-editor .segment {
+  align-self: flex-start;
+  padding: 3px;
+}
+
+.leg-editor .segment button {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.leg-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.leg-editor-row .input {
+  width: 9em;
+  min-width: 0;
+}
+
+/* 오늘 모드의 다음 장소 카드 안 한 줄 */
+.travel-manual-line {
+  font-size: 13px;
+}
+
 /* 휴대폰에서는 누르는 자리가 44px 이상이다(design-rules.md). */
 @media (max-width: 767px) {
   .travel-bar .segment button,
-  .travel-bar .btn {
+  .travel-bar .btn,
+  .leg-editor .segment button,
+  .leg-editor .btn,
+  .leg-editor .input {
     height: 44px;
   }
 
   .travel-leg-button {
     min-height: 44px;
     padding: 0 8px 0 0;
+  }
+
+  /* 휴대폰 글자 칸은 16px보다 작으면 iOS가 화면을 키운다. */
+  .leg-editor .input {
+    font-size: 16px;
   }
 }

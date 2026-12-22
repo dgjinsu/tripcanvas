@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { Participant } from "../api/endpoints";
 import type { Pin } from "../collab/pins";
 import { useFocusHandoff } from "../components/useFocusHandoff";
@@ -6,9 +6,11 @@ import { CategoryIcon } from "../map/CategoryIcon";
 import { formatMoment } from "../trip/days";
 import { withSubject } from "../text/korean";
 import { findTie, type PinRow } from "./pinViews";
+import { voteResult, withCopula } from "./voteEndViews";
 import { VoteButton } from "./VoteButton";
 import { VoterAvatars } from "./VoterAvatars";
 import "./slots.css";
+import "./voteEnd.css";
 
 /** 자리의 후보가 될 수 있는 장소 */
 export interface SlotOption {
@@ -33,6 +35,8 @@ const FILTER_FROM = 8;
 /**
  * 자리의 후보를 보고 투표하고 하나로 정한다(결정 0062). 자리 카드와 '정할 것' 목록이 함께 쓴다.
  * 표는 장소의 표다. 다른 곳에서 누른 표도 여기에 나온다.
+ * 정하지 않은 자리에는 투표 마감 칸(`voteEnd`)을 둔다. 마감됐으면(`ended`) 후보를 넣고 빼지 않고,
+ * 1등을 알려 정하기를 권한다. 저절로 정하지 않는다(결정 0097).
  */
 export function SlotCandidates({
   slot,
@@ -44,6 +48,10 @@ export function SlotCandidates({
   meId,
   canEdit,
   actions,
+  voteEnd,
+  ended = false,
+  voteEnded,
+  voteNote,
 }: {
   /** 자리 핀 */
   slot: Pin;
@@ -57,6 +65,14 @@ export function SlotCandidates({
   meId: string;
   canEdit: boolean;
   actions: SlotActions;
+  /** 이 자리의 투표 마감 칸 */
+  voteEnd?: ReactNode;
+  /** 이 자리의 투표가 마감됐는지 */
+  ended?: boolean;
+  /** 이 후보의 투표가 마감됐는지. 먼저 끝나는 다른 자리를 따를 수 있다 */
+  voteEnded?: (pinId: string) => boolean;
+  /** 후보 줄에 적을 투표 마감 글 */
+  voteNote?: (pinId: string) => string | null;
 }) {
   const id = useId();
   const [box, handoff] = useFocusHandoff<HTMLDivElement>();
@@ -65,7 +81,9 @@ export function SlotCandidates({
   const choice = slot.slot?.choice ?? null;
   const chosen = rows.find((row) => row.id === choice?.pinId);
   const picked = new Set(rows.map((row) => row.id));
-  const tie = choice === null ? findTie(rows) : [];
+  const tie = choice === null && !ended ? findTie(rows) : [];
+  const result = choice === null && ended ? voteResult(rows) : null;
+  const top = result?.kind === "top" ? result.row.id : null;
   const words = filter.trim().toLowerCase();
   const shown = options.filter((o) => o.label.toLowerCase().includes(words));
   const by = participants.find((p) => p.id === choice?.by);
@@ -104,7 +122,7 @@ export function SlotCandidates({
           <span className="field-label" tabIndex={-1} data-focus-next>
             후보 {rows.length}곳
           </span>
-          {canEdit && (
+          {canEdit && !ended && (
             <button
               type="button"
               className="btn small slot-add-toggle"
@@ -120,7 +138,9 @@ export function SlotCandidates({
         </div>
       )}
 
-      {canEdit && choice === null && adding && (
+      {choice === null && voteEnd}
+
+      {canEdit && choice === null && adding && !ended && (
         <div className="slot-options" role="group" aria-label="넣을 장소">
           {options.length > FILTER_FROM && (
             <input
@@ -158,6 +178,35 @@ export function SlotCandidates({
         </div>
       )}
 
+      {result && (
+        <div className="vote-result" role="status">
+          {result.kind === "top" && (
+            <>
+              <strong>{withCopula(`1등은 ${result.row.label}`)}.</strong>
+              <span>
+                {result.row.voters.length}표를 받았어요.
+                {canEdit && " ‘이곳으로 정하기’로 정해 주세요."}
+              </span>
+            </>
+          )}
+          {result.kind === "tie" && (
+            <>
+              <strong>
+                {withSubject(result.rows.map((row) => row.label).join(", "))}{" "}
+                {result.rows[0]?.voters.length}표로 동점이에요.
+              </strong>
+              {canEdit && <span>하나를 골라 정해 주세요.</span>}
+            </>
+          )}
+          {result.kind === "none" && (
+            <>
+              <strong>표가 없어요.</strong>
+              {canEdit && <span>직접 고르거나 마감을 다시 정해 주세요.</span>}
+            </>
+          )}
+        </div>
+      )}
+
       {tie.length > 0 && (
         <span className="slot-tie" role="status">
           {withSubject(tie.map((row) => row.label).join(", "))}{" "}
@@ -169,6 +218,7 @@ export function SlotCandidates({
         <ul className="slot-list" aria-label={`${title} 후보`}>
           {rows.map((row) => {
             const other = elsewhere(row.id);
+            const endNote = voteNote?.(row.id);
             return (
               <li
                 key={row.id}
@@ -189,6 +239,7 @@ export function SlotCandidates({
                     <span className="faint">
                       {row.voters.length}표{other && ` · ${other}`}
                     </span>
+                    {endNote && <span className="faint">{endNote}</span>}
                   </span>
                   <VoterAvatars ids={row.voters} participants={participants} />
                 </button>
@@ -197,11 +248,14 @@ export function SlotCandidates({
                     <VoteButton
                       voted={row.voters.includes(meId)}
                       label={row.label}
+                      ended={voteEnded?.(row.id) ?? false}
                       onVote={(on) => actions.vote(row.id, on)}
                     />
                     <button
                       type="button"
-                      className="btn small"
+                      className={
+                        row.id === top ? "btn small primary" : "btn small"
+                      }
                       aria-label={`${row.label} 이곳으로 정하기`}
                       onClick={() => {
                         handoff();

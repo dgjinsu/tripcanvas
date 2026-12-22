@@ -40,12 +40,12 @@ public class TestTrips {
         return join(newTrip(), role);
     }
 
-    /** 있는 여행에 참여자 한 명을 더 넣는다. 색은 아직 안 쓴 것을 고른다(6명까지). */
+    /** 있는 여행에 참여자 한 명을 더 넣는다. 색은 아직 안 쓴 것을 고른다(6명까지). 행의 권한도 토큰과 같다(결정 0103). */
     public Member join(UUID tripId, InviteRole role) {
         int count = jdbc.queryForObject("select count(*) from participant where trip_id = ?", Integer.class, tripId);
         UUID participantId = UUID.randomUUID();
-        jdbc.update("insert into participant (id, trip_id, nickname, color) values (?, ?, ?, ?)",
-                participantId, tripId, "참여자" + count, ParticipantColor.ALL.get(count));
+        jdbc.update("insert into participant (id, trip_id, nickname, color, role) values (?, ?, ?, ?, ?)",
+                participantId, tripId, "참여자" + count, ParticipantColor.ALL.get(count), role.name());
         return new Member(tripId, participantId, tokens.issue(participantId, tripId, role));
     }
 

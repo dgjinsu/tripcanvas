@@ -1,6 +1,6 @@
 # 0036. 초대 링크는 새로 만들고 닫을 수 있고, 내보낸 참여자와 지운 여행은 두 서버가 DB로 막는다
 
-- 상태: 결정. [0014](0014-session-cookie-and-participant-jwt.md)의 "실시간 서버는 토큰 서명만 확인한다"를 바꾼다. 내보낸 사람의 색은 [0091](0091-color-only-while-in-trip-and-participants-notice.md)로 바뀜
+- 상태: 결정. [0014](0014-session-cookie-and-participant-jwt.md)의 "실시간 서버는 토큰 서명만 확인한다"를 바꾼다. 내보낸 사람의 색은 [0091](0091-color-only-while-in-trip-and-participants-notice.md)로 바뀜. 여행 보관은 [0108](0108-trip-archive-folds-list-stays-editable.md)로 만듦
 - 날짜: 2026-12-15
 
 ## 배경
@@ -66,8 +66,8 @@
 | 시안의 것 | 이유 |
 | --- | --- |
 | 참여자마다 편집·보기 권한 고르기 | 권한은 이번에 연 링크를 따른다([결정 0009](0009-guest-rejoin-by-picking-name.md)). 사람에게 권한을 붙이면 토큰, 입장, 실시간 서버를 모두 다시 정해야 한다 |
-| 여행 보관 | 제품 문서에 없는 기능이다. 지난 여행은 목록에서 따로 묶어 보여 준다 |
-| 여행 복사 | 3단계 기능이다([product.md](../product.md)) |
+| 여행 보관 | 제품 문서에 없는 기능이다. 지난 여행은 목록에서 따로 묶어 보여 준다(메모: [0108](0108-trip-archive-folds-list-stays-editable.md)로 만들었다) |
+| 여행 복사 | 3단계 기능이다([product.md](../product.md))(메모: [0079](0079-trip-copy-in-browser-one-update.md)로 만들었다) |
 | 카카오톡으로 보내기 | 카카오 JavaScript SDK와 앱 설정이 따로 필요하다. 지금은 링크 복사로 보낸다 |
 | QR 코드 | 라이브러리가 하나 늘어난다. 데스크톱에서 휴대폰으로 넘기는 일은 링크 복사로 한다 |
 

@@ -10,6 +10,7 @@ import com.tripcanvas.api.participant.Participant;
 import com.tripcanvas.api.participant.ParticipantColor;
 import com.tripcanvas.api.participant.ParticipantRepository;
 import com.tripcanvas.api.participant.ParticipantResponse;
+import com.tripcanvas.api.participant.RealtimeAccessNotifier;
 import com.tripcanvas.api.trip.Trip;
 import com.tripcanvas.api.trip.TripResponse;
 import com.tripcanvas.api.trip.TripSummaryRepository;
@@ -28,13 +29,15 @@ public class InviteService {
     private final ParticipantRepository participants;
     private final TripSummaryRepository summaries;
     private final ParticipantTokens tokens;
+    private final RealtimeAccessNotifier realtime;
 
     InviteService(InviteRepository invites, ParticipantRepository participants, TripSummaryRepository summaries,
-            ParticipantTokens tokens) {
+            ParticipantTokens tokens, RealtimeAccessNotifier realtime) {
         this.invites = invites;
         this.participants = participants;
         this.summaries = summaries;
         this.tokens = tokens;
+        this.realtime = realtime;
     }
 
     /** 초대 화면 정보: 여행, 이 링크의 권한, 참여자, 장소 수. 내보낸 사람은 목록에서 뺀다(결정 0036). */
@@ -49,20 +52,22 @@ public class InviteService {
 
     /**
      * 새 참여자로 들어오거나, 고른 기존 참여자로 다시 들어온다(결정 0009).
-     * 어느 쪽이든 권한은 이번에 연 링크를 따른다.
+     * 어느 쪽이든 토큰의 권한은 이번에 연 링크를 따른다.
+     * 참여자 행의 권한은 편집 링크로 들어오면 {@code EDIT}으로 올리고 내리지 않는다(결정 0103).
+     * 올렸으면 실시간 서버에 알린다. 열린 화면이 참여자 목록을 다시 받아 준비물과 가계부의 인원을 다시 센다.
      */
     @Transactional
     public JoinResponse join(String code, JoinRequest request) {
         Invite invite = openInvite(code);
         Trip trip = invite.getTrip();
         Participant participant = request.participantId() != null
-                ? rejoin(trip, request)
-                : joinAsNew(trip, request);
+                ? rejoin(trip, request, invite.getRole())
+                : joinAsNew(trip, request, invite.getRole());
         String token = tokens.issue(participant.getId(), trip.getId(), invite.getRole());
         return new JoinResponse(trip.getId(), participant.getId(), invite.getRole(), token);
     }
 
-    private Participant rejoin(Trip trip, JoinRequest request) {
+    private Participant rejoin(Trip trip, JoinRequest request, InviteRole role) {
         if (request.nickname() != null || request.color() != null) {
             throw validation("다시 들어올 때는 participantId만 보낸다.");
         }
@@ -74,10 +79,14 @@ public class InviteService {
         if (owner != null && owner.getId().equals(participant.getId())) {
             throw new ApiException(ErrorCode.FORBIDDEN, "만든 사람은 카카오 로그인으로 들어온다.");
         }
+        // 보기 링크로 들어와도 내리지 않는다. 편집하던 사람이 다른 기기에서 보기 링크를 열어도 인원에 남는다.
+        if (role == InviteRole.EDIT && participants.raiseToEdit(participant.getId()) > 0) {
+            realtime.participantRaised(trip.getId(), participant.getId());
+        }
         return participant;
     }
 
-    private Participant joinAsNew(Trip trip, JoinRequest request) {
+    private Participant joinAsNew(Trip trip, JoinRequest request, InviteRole role) {
         String nickname = request.nickname() == null ? "" : request.nickname().strip();
         if (nickname.isEmpty() || nickname.length() > NICKNAME_MAX) {
             throw validation("nickname: 1~30자로 쓴다.");
@@ -96,7 +105,7 @@ public class InviteService {
             throw colorTaken();
         }
         try {
-            return participants.saveAndFlush(new Participant(trip, nickname, color, null));
+            return participants.saveAndFlush(new Participant(trip, nickname, color, null, role));
         } catch (DataIntegrityViolationException e) {
             // 같은 색으로 동시에 들어왔다. 지금 있는 사람의 (trip_id, color) 유니크 인덱스가 막았다(V12).
             // 색이 6개라서 이 인덱스가 지금 있는 사람을 6명으로 묶는다.

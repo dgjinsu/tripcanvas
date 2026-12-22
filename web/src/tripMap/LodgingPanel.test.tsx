@@ -51,6 +51,7 @@ function show(patch: Partial<Props> = {}) {
     onlyLodging: true,
     radius: DEFAULT_LODGING_RADIUS,
     findStation: vi.fn(() => new Promise<never>(() => {})),
+    stationSource: null,
     onOnlyLodging: vi.fn(),
     onRadius: vi.fn(),
     onFocusRow: vi.fn(),
@@ -416,12 +417,27 @@ describe("숙소 반경", () => {
   });
 });
 
-describe("해외 여행(결정 0088)", () => {
-  it("가까운 역을 찾지 않고 칸에 그렇게 적는다", () => {
+describe("해외 여행(결정 0106)", () => {
+  it("OpenStreetMap에서 찾은 역을 국내와 같은 칸에 적고 표 아래에 출처를 적는다", async () => {
+    const findStation = vi.fn(() =>
+      Promise.resolve({ name: "Namba", distance: 420, walkMinutes: 9 }),
+    );
     show({
       rows: [row("Hotel Osaka", { position: { lat: 34.69, lng: 135.5 } })],
-      findStation: null,
+      findStation,
+      stationSource: "가까운 역: Photon · © OpenStreetMap 기여자",
     });
-    expect(screen.getByText("해외 여행은 찾지 않아요")).toBeTruthy();
+
+    expect(await screen.findByText("Namba")).toBeTruthy();
+    expect(screen.getByText("걸어서 9분")).toBeTruthy();
+    expect(findStation).toHaveBeenCalledWith({ lat: 34.69, lng: 135.5 });
+    expect(
+      screen.getByText("가까운 역: Photon · © OpenStreetMap 기여자"),
+    ).toBeTruthy();
+  });
+
+  it("출처가 없으면(국내) 표 아래에 적지 않는다", () => {
+    show({ stationSource: null });
+    expect(screen.queryByText(/OpenStreetMap/)).toBeNull();
   });
 });

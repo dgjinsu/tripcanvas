@@ -256,11 +256,11 @@ export function seedDemo(doc: Y.Doc, now: number): DemoSeed {
   }
   comment(gamcheon, MINJI, "오르막이 많으니 편한 신발을 신고 가요");
 
-  const pack = (text: string, each = false) =>
-    addPackingItem(doc, { text, each }, { origin: DEMO_ORIGIN });
-  const battery = pack("보조 배터리");
-  const mat = pack("돗자리");
-  const idCard = pack("신분증", true);
+  const pack = (text: string, each: boolean, group: string | null) =>
+    addPackingItem(doc, { text, each, group }, { origin: DEMO_ORIGIN });
+  const battery = pack("보조 배터리", false, "전자기기");
+  const mat = pack("돗자리", false, null);
+  const idCard = pack("신분증", true, "서류");
   if (battery && mat && idCard) {
     setPackingAssignee(doc, battery, JUNHO, DEMO_ORIGIN);
     setPackingAssignee(doc, mat, ME, DEMO_ORIGIN);

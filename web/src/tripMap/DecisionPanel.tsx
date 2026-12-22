@@ -77,7 +77,11 @@ export function DecisionPanel({
                       decision.done ? "decision-state done" : "decision-state"
                     }
                   >
-                    {decision.done ? "정함" : "정할 자리"}
+                    {decision.done
+                      ? "정함"
+                      : decision.ended
+                        ? "투표 마감"
+                        : "정할 자리"}
                   </span>
                   <Chevron />
                 </button>

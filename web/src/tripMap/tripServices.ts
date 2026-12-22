@@ -4,6 +4,7 @@ import {
   closeRecap,
   fetchPhoto,
   getExchangeRate,
+  getWorldPlaceDetails,
   getPushKey,
   getRecapState,
   nearestStation,
@@ -13,6 +14,7 @@ import {
   publishRecap,
   savePushSubscription,
   travelTime,
+  worldNearestStation,
   type ExchangeRate,
   type CommentNotice,
   type NearestStation,
@@ -39,7 +41,9 @@ import {
   createWorldPlaceSearch,
   WORLD_SEARCH_ATTRIBUTION,
 } from "../places/worldPlaceSearch";
+import { createLimiter } from "../places/placeResolver";
 import { DOMESTIC } from "../trip/countries";
+import type { FetchPlaceDetails } from "../places/placeDetails";
 import type { FetchTravelTime } from "./travelTimeStore";
 
 /** 여행 기록에 고를 사진(결정 0082). 핀 페이지에서 찾고, 고르는 동안 작게 보여 줄 사진을 받는다 */
@@ -74,8 +78,10 @@ export interface TripServices {
   search: PlaceSearch;
   /** 검색 결과 아래에 적는 글. 어디서 찾은 장소인지 알린다 */
   searchSource: string;
-  /** 숙소에서 가까운 역. null이면 숙소 비교표에 역 칸을 그리지 않는다(해외 여행, 결정 0088) */
-  nearestStation: ((latlng: LatLng) => Promise<NearestStation>) | null;
+  /** 숙소에서 가까운 역. 국내는 카카오(결정 0023), 해외는 OpenStreetMap(결정 0106)으로 찾는다 */
+  nearestStation: (latlng: LatLng) => Promise<NearestStation>;
+  /** 숙소 비교표 아래에 적는 가까운 역의 출처. null이면 적지 않는다 */
+  stationSource: string | null;
   /** 붙여 넣은 글을 후보로 나눈다. null이면 붙여넣기 자리에 쓸 수 없다고 알린다 */
   preview: ((text: string) => Promise<PastedCandidate[]>) | null;
   /** 구간 이동 시간. null이면 `이동 시간 보기`를 그리지 않는다 */
@@ -94,11 +100,18 @@ export interface TripServices {
   exchangeRate: ((currency: string) => Promise<ExchangeRate>) | null;
   /** 댓글 알림(결정 0092). null이면 `이 기기 알림`을 그리지 않고 알림을 부탁하지 않는다 */
   push: PushApi | null;
+  /** 해외 장소의 영업시간, 전화, 웹사이트(결정 0105). null이면 핀 카드에 그리지 않고 영업시간 경고도 없다 */
+  placeDetails: FetchPlaceDetails | null;
 }
+
+/** 해외 숙소의 가까운 역을 적은 자료의 출처. OpenStreetMap 자료를 쓰면 꼭 적는다(ODbL, 결정 0106) */
+export const WORLD_STATION_ATTRIBUTION =
+  "가까운 역: Photon · © OpenStreetMap 기여자. 역 이름은 영어나 현지 이름이에요.";
 
 /**
  * 진짜 여행이 쓰는 것. 참여자 토큰으로 API 서버를 부른다.
- * 해외 여행(`country`가 KR이 아님)은 해외 장소 검색을 쓰고, 카카오에만 있는 가까운 역과 이동 시간을 끈다(결정 0088).
+ * 해외 여행(`country`가 KR이 아님)은 해외 장소 검색과 OpenStreetMap의 가까운 역을 쓰고,
+ * 카카오에만 있는 이동 시간을 끈다(결정 0088, 0106).
  */
 export function createApiServices(
   tripId: string,
@@ -106,6 +119,8 @@ export function createApiServices(
   country: string = DOMESTIC,
 ): TripServices {
   const overseas = country !== DOMESTIC;
+  // 해외 역 찾기는 서버 전체에서 간격을 두고 부른다. 숙소가 여럿이어도 한 번에 하나씩 보내 차례가 밀리지 않게 한다.
+  const oneStationAtATime = createLimiter(1);
   return {
     search: overseas
       ? createWorldPlaceSearch(
@@ -116,7 +131,10 @@ export function createApiServices(
     searchSource: overseas
       ? WORLD_SEARCH_ATTRIBUTION
       : PLACE_SEARCH_ATTRIBUTION,
-    nearestStation: overseas ? null : (latlng) => nearestStation(token, latlng),
+    nearestStation: overseas
+      ? (latlng) => oneStationAtATime(() => worldNearestStation(token, latlng))
+      : (latlng) => nearestStation(token, latlng),
+    stationSource: overseas ? WORLD_STATION_ATTRIBUTION : null,
     preview: (text) => previewCandidates(tripId, token, text),
     travelTime: overseas
       ? null
@@ -150,5 +168,9 @@ export function createApiServices(
         savePushSubscription(tripId, token, device, prefs),
       notify: (notice) => notifyComment(tripId, token, notice),
     },
+    placeDetails: overseas
+      ? (osmIds) =>
+          getWorldPlaceDetails(token, osmIds).then(({ places }) => places)
+      : null,
   };
 }

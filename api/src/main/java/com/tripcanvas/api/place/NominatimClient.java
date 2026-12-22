@@ -48,17 +48,26 @@ import org.springframework.web.util.DefaultUriBuilderFactory.EncodingMode;
  * <p>이름은 한국어 이름이 있으면 그것을 받는다({@code accept-language=ko}). Nominatim이 실패하거나, {@code timeout} 안에
  * 답하지 않거나, 약속과 다른 모양으로 답하면 502 {@code WORLD_SEARCH_UNAVAILABLE}이다. 주소가 비어 있으면 부르지 않고 502다.
  * 검색어와 응답 본문은 로그에 남기지 않는다.
+ *
+ * <p>해외 장소의 영업시간·전화·웹사이트도 여기서 받는다({@link #extraTags}, 결정 0105). {@code /lookup}을 부르고, 검색과 같은
+ * 차례를 나눠 쓴다. 공개 서버의 1초에 한 번은 앱 전체의 한도다. {@code /details}는 정책이 자동으로 받지 못하게 해서 쓰지 않는다.
  */
 @Component
 class NominatimClient {
 
     static final String SEARCH_PATH = "/search";
+    static final String LOOKUP_PATH = "/lookup";
+    /** {@code /lookup}이 한 번에 받는 OSM id 수. 공개 서버의 한도다. */
+    static final int LOOKUP_MAX_IDS = 50;
     static final int LIMIT = PhotonClient.LIMIT;
     static final String LANGUAGE = "ko";
 
     private static final Logger log = LoggerFactory.getLogger(NominatimClient.class);
     private static final ParameterizedTypeReference<List<Result>> RESULTS = new ParameterizedTypeReference<>() {
     };
+    private static final ParameterizedTypeReference<List<LookupResult>> LOOKUP_RESULTS =
+            new ParameterizedTypeReference<>() {
+            };
 
     private final NominatimProperties properties;
     private final RestClient rest;
@@ -112,7 +121,7 @@ class NominatimClient {
         if (known != null) {
             return known;
         }
-        waitTurn();
+        waitTurn(ErrorCode.WORLD_SEARCH_BUSY, unavailable());
         WorldSearchResponse found = call(sent, viewbox);
         remember(key, found);
         return found;
@@ -123,19 +132,111 @@ class NominatimClient {
         cache.clear();
     }
 
-    private void waitTurn() {
+    /**
+     * OSM id마다 OpenStreetMap 태그 가운데 Nominatim이 따로 두는 것(extratags)을 받는다(결정 0105). 영업시간, 전화, 웹사이트가 여기 있다.
+     * id는 {@code node/123} 꼴이고 {@link #LOOKUP_MAX_IDS}개까지다. 찾지 못한 id는 돌려주는 맵에 없다.
+     * 검색과 같은 차례를 받는다. 차례가 늦으면 503 {@code PLACE_DETAILS_BUSY}, 실패하면 502 {@code PLACE_DETAILS_UNAVAILABLE}이다.
+     */
+    Map<String, Map<String, String>> extraTags(List<String> osmIds) {
+        if (!properties.enabled()) {
+            throw new ApiException(ErrorCode.PLACE_DETAILS_UNAVAILABLE, "해외 장소의 영업시간 받기가 꺼져 있다.");
+        }
+        if (osmIds.isEmpty()) {
+            return Map.of();
+        }
+        if (osmIds.size() > LOOKUP_MAX_IDS) {
+            throw new IllegalArgumentException("osmIds: " + LOOKUP_MAX_IDS + "개까지다.");
+        }
+        List<String> shortIds = new ArrayList<>();
+        for (String osmId : osmIds) {
+            String shortId = shortOsmId(osmId);
+            if (shortId == null) {
+                throw new IllegalArgumentException("osmIds: node/123 꼴이 아니다.");
+            }
+            shortIds.add(shortId);
+        }
+        ApiException failed = detailsUnavailable();
+        waitTurn(ErrorCode.PLACE_DETAILS_BUSY, failed);
+        StringBuilder template = new StringBuilder(
+                LOOKUP_PATH + "?osm_ids={ids}&format=jsonv2&extratags=1&addressdetails=0");
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("ids", String.join(",", shortIds));
+        String email = blankToNull(properties.email());
+        if (email != null) {
+            template.append("&email={email}");
+            values.put("email", email);
+        }
+        try {
+            List<LookupResult> body = rest.get().uri(template.toString(), values).retrieve().body(LOOKUP_RESULTS);
+            if (body == null) {
+                throw new MalformedResponse();
+            }
+            Map<String, Map<String, String>> found = new LinkedHashMap<>();
+            for (LookupResult result : body) {
+                String osmId = result == null ? null : osmId(result.osmType(), wholeNumber(result.osmId()));
+                if (osmId != null && osmIds.contains(osmId)) {
+                    found.put(osmId, textTags(result.extratags()));
+                }
+            }
+            return found;
+        } catch (RestClientResponseException e) {
+            // 메시지에 응답 본문이 들어 있다. 상태 코드만 남긴다.
+            log.warn("Nominatim lookup 실패: 상태 {}", e.getStatusCode().value());
+            throw failed;
+        } catch (RestClientException | MalformedResponse e) {
+            log.warn("Nominatim lookup 실패: {}{}", e.getClass().getSimpleName(),
+                    e.getCause() == null ? "" : " (" + e.getCause().getClass().getSimpleName() + ")");
+            throw failed;
+        }
+    }
+
+    /** 부를 차례를 받는다. 서버 전체에서 하나로 센다. 차례가 늦으면 {@code busy}, 기다리다 멈추면 {@code failed}를 던진다. */
+    private void waitTurn(ErrorCode busy, ApiException failed) {
         long wait = spacing.reserve();
         if (wait == CallSpacing.REFUSED) {
-            throw new ApiException(ErrorCode.WORLD_SEARCH_BUSY, "한국어 검색을 부를 차례가 많이 밀렸다. 잠시 뒤 다시 부른다.");
+            throw new ApiException(busy, "Nominatim을 부를 차례가 많이 밀렸다. 잠시 뒤 다시 부른다.");
         }
         if (wait > 0) {
             try {
                 TimeUnit.NANOSECONDS.sleep(wait);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw unavailable();
+                throw failed;
             }
         }
+    }
+
+    /** {@code node/123} → {@code N123}. {@code /lookup}의 모양이다. 꼴이 틀리면 {@code null}이다. */
+    static String shortOsmId(String osmId) {
+        int slash = osmId == null ? -1 : osmId.indexOf('/');
+        if (slash < 0) {
+            return null;
+        }
+        String prefix = switch (osmId.substring(0, slash)) {
+            case "node" -> "N";
+            case "way" -> "W";
+            case "relation" -> "R";
+            default -> null;
+        };
+        String number = osmId.substring(slash + 1);
+        return prefix == null || !number.matches("[1-9][0-9]{0,17}") ? null : prefix + number;
+    }
+
+    /** 글인 태그만 옮긴다. 다른 모양은 버린다. */
+    private static Map<String, String> textTags(Map<String, Object> tags) {
+        Map<String, String> texts = new LinkedHashMap<>();
+        if (tags != null) {
+            tags.forEach((key, value) -> {
+                if (key != null && value instanceof String text) {
+                    texts.put(key, text);
+                }
+            });
+        }
+        return texts;
+    }
+
+    private static ApiException detailsUnavailable() {
+        return new ApiException(ErrorCode.PLACE_DETAILS_UNAVAILABLE, "해외 장소의 영업시간을 받지 못했다. 잠시 뒤 다시 부른다.");
     }
 
     private WorldSearchResponse call(String query, String viewbox) {
@@ -363,6 +464,14 @@ class NominatimClient {
             String province,
             String country,
             @JsonProperty("country_code") String countryCode) {
+    }
+
+    /** lookup 결과 하나. 태그는 글이 아닌 값이 섞여 와도 읽는다. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record LookupResult(
+            @JsonProperty("osm_type") String osmType,
+            @JsonProperty("osm_id") Object osmId,
+            Map<String, Object> extratags) {
     }
 
     /** Nominatim이 약속과 다른 모양으로 답했다. */
