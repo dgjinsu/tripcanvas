@@ -233,8 +233,9 @@ perf/
   - `saveTemplate`은 `saved`, `empty`, `too-big`, `full`(30개)을 돌려준다. 누가 지울 수 있는지는 화면이 `canDeleteTemplate`으로 본다.
 - 여행 복사는 `collab/tripCopy.ts`가 한다(결정 0079).
   - `buildTripCopy`는 지금 문서를 읽어 복사본을 **Yjs 업데이트 바이트로 한 번** 짓는다. 넣을 때는 `applyTripCopy`로 그 바이트를 넣는다. 같은 바이트라서 두 창이 함께 넣어도 한 번만 들어간다.
+  - 몸통은 `writeTripCopy`다. 옛 id → 새 id(`TripCopyIds`)를 돌려준다. 견본 가져오기(`collab/demoImport.ts`, 결정 0102)가 그 위에 내 표, 내 댓글, 준비물의 맡은 사람과 체크, 가계부를 같은 트랜잭션에서 더 쓴다. 견본 친구의 id는 남기지 않는다.
   - 바이트를 다시 짓지 않는다. 다시 지으면 핀 id와 clientID가 달라져 핀이 두 벌 생긴다.
-  - 복사본에 새 값을 더하면 `readPins` 같은 읽기 함수로 거른 값만 쓴다. 표, 투표 마감, 댓글, 가계부, 사람에게 맡긴 것, 체크는 옮기지 않는다.
+  - 복사본에 새 값을 더하면 `readPins` 같은 읽기 함수로 거른 값만 쓴다. 여행 복사는 표, 투표 마감, 댓글, 가계부, 사람에게 맡긴 것, 체크를 옮기지 않는다. 견본 가져오기만 아래처럼 내 것을 더 옮긴다.
 - 되돌리기는 `createTripUndo`로만 한다. 한 번에 한 단계만 꺼낸다. 효과가 없어진 단계면 `undo()`가 `false`이고 아무것도 바뀌지 않는다(결정 0017).
 
 ## 장소 검색 (`src/places/`)
@@ -633,9 +634,14 @@ perf/
 
 - `/demo`는 `TripMapScreen`을 그대로 쓴다. 문서와 접속 상태는 `openDemo.ts`가 브라우저 메모리에 만든다.
 - **여행 지도 화면이 API나 이 기기의 저장소를 새로 쓰면 `tripMap/tripServices.ts`의 `TripServices`에 넣는다.** 화면에서 `api/endpoints.ts`의 함수를 바로 부르지 않는다. 견본에서 할 일은 `demo/demoServices.ts`에 적는다. 할 수 없는 일이면 `null`로 두고 화면이 단추를 감추거나 알린다.
-- `DemoPage.test.tsx`가 바깥 요청, WebSocket, IndexedDB, localStorage 쓰기가 하나도 없는지 지킨다. 새 패널을 만들면 여기서도 한 번 연다.
+- `DemoPage.test.tsx`가 바깥 요청, WebSocket, IndexedDB, localStorage 쓰기가 하나도 없는지 지킨다. `카카오로 시작하기`의 담기만 따로 시험한다. 새 패널을 만들면 여기서도 한 번 연다.
 - 장소는 널리 알려진 공공 장소만 쓴다. 숙소, 식당, 사람은 지어낸다. 카카오에서 받은 값을 옮겨 적지 않는다.
 - 화면 높이를 `100dvh`로 재면 견본에서는 위의 띠만큼 넘친다. `demo.css`가 시트의 높이를 덮어쓴다.
+- 띠의 `내 여행으로 만들기`가 `DemoImportDialog`를 연다([결정 0102](../docs/decisions/0102-demo-trip-import-after-login.md)). `카카오로 시작하기`를 누를 때만 `demo/demoImport.ts`의 `saveDemoImport`가 견본 문서, 제목·기간·지역, 나의 id, 이름, 견본 검색 장소를 localStorage `tripcanvas.demoImport`에 담는다. 견본이 이 기기에 쓰는 것은 이것 하나다.
+  - 첫 화면(`HomePage`)은 로그인한 사람에게 담은 것이 있으면(`hasDemoImport`) 동의 뒤에 환영 화면이나 내 여행 목록 대신 `DemoImportStep`을 보인다. 로그인 전이면 담아 뒀다고 알린다.
+  - `importDemo`가 새 여행을 만들고 `collab/demoImport.ts`의 `buildDemoImport`로 바이트를 한 번 지어 여행 복사의 자리(`savePendingCopy`)에 둔다. 넣고 지우는 것은 여행 복사와 같다.
+  - 담은 것은 여행을 만들 때, `만들지 않기`, 약관 거절, 하루가 지났을 때 지운다(`readDemoImport`가 읽으며 지운다).
+  - 견본 검색 장소의 id와 좌표는 `demoServices.ts`의 `demoSearchPlaces`다. 견본 장소를 바꾸면 담기와 옮기기도 그 값을 쓴다.
 
 ## 핀 페이지 (`src/pinPage/`)
 

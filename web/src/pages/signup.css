@@ -347,3 +347,17 @@
     padding: 0 4px 0 12px;
   }
 }
+
+/* 견본 여행을 내 여행으로 만들기(결정 0102). 환영 화면의 머리를 같이 쓴다 */
+.content.demo-import {
+  max-width: 560px;
+  gap: 24px;
+}
+
+.demo-import-skip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+}

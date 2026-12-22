@@ -2,7 +2,11 @@ import type * as Y from "yjs";
 import type { CreatedTrip, NewTrip, Trip } from "../api/endpoints";
 import { decodeParticipantToken } from "../auth/participantToken";
 import { saveToken, type KeyValueStorage } from "../auth/tokenStorage";
-import { buildTripCopy, summarizeTripCopy } from "../collab/tripCopy";
+import {
+  buildTripCopy,
+  summarizeTripCopy,
+  type TripCopySummary,
+} from "../collab/tripCopy";
 import { tripCountry } from "../trip/countries";
 import { dayCount } from "../trip/days";
 import { chosenZone, TITLE_MAX, type TripFormValues } from "../trip/tripForm";
@@ -97,6 +101,13 @@ export function copyNotes(
   if (days < 1) {
     return { lines, warnings };
   }
+  warnings.push(...copyWarnings(summary));
+  return { lines, warnings };
+}
+
+/** 새 기간이 짧아 빠지는 것. 견본 가져오기도 쓴다(결정 0102) */
+export function copyWarnings(summary: TripCopySummary): string[] {
+  const warnings: string[] = [];
   if (summary.overflowDays.length > 0) {
     const list = summary.overflowDays.map((d) => `Day ${d}`).join(", ");
     warnings.push(
@@ -107,5 +118,5 @@ export function copyNotes(
     const list = summary.overflowNights.map((n) => `${n}박째`).join(", ");
     warnings.push(`${list} 숙소 확정은 옮기지 않아요.`);
   }
-  return { lines, warnings };
+  return warnings;
 }
