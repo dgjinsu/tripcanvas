@@ -10,12 +10,16 @@ import { tripMaps, type WriteOrigin } from "./tripDoc";
 // - 값: `{ won, by, at }` 한 값. 받은 사람이 받았다고 하면 `received`(시각)가 붙는다.
 //
 // 고치기 함수는 없다. 고치기와 지우기가 겹치면 지운 기록이 되살아난다. 틀렸으면 지우고 다시 적는다.
+// 받았다는 확인도 같은 까닭으로 되돌리기에 담지 않는다. 확인을 되돌리면 확인 전 값을 다시 써서, 그사이 남이 지운 기록이 되살아난다.
 
 /** 이만큼 있으면 더 적지 않는다. 동시에 적어 넘은 것은 모두 읽는다 */
 export const PAYMENTS_MAX = 200;
 
 /** 차례. 0으로 시작하지 않는 정수다. 안전한 정수 안에서만 읽는다 */
 const SEQ = /^[1-9]\d{0,14}$/;
+
+/** 받았다는 확인을 쓰는 출처. 되돌리기에 담기지 않는다 */
+const RECEIVED_ORIGIN = Symbol("tripcanvas.paymentReceived");
 
 export interface Payment {
   /** 문서의 키 */
@@ -47,6 +51,9 @@ export interface PaymentContext {
   participantId: string;
   now?: () => number;
 }
+
+/** 받았다는 확인의 맥락. 출처는 받지 않는다 */
+export type ReceiveContext = Omit<PaymentContext, "origin">;
 
 /** 키에 넣을 수 있는 참여자 id. 구분자 `:`가 들어 있으면 키를 나눌 수 없다 */
 function isKeyPerson(value: unknown): value is string {
@@ -125,7 +132,8 @@ function nextSeq(doc: Y.Doc, from: string, to: string): number {
 
 /**
  * 보낸 돈을 적고 키를 돌려준다. 받은 사람이 적으면 받았다고 한 것으로 쓴다.
- * 이미 `PAYMENTS_MAX`개면 쓰지 않고 null이다. 틀린 입력은 던진다. 화면이 정산 줄의 값만 넘긴다
+ * 이미 `PAYMENTS_MAX`개거나 다음 차례가 차례 규칙을 넘으면 쓰지 않고 null이다.
+ * 틀린 입력은 던진다. 화면이 정산 줄의 값만 넘긴다
  */
 export function recordPayment(
   doc: Y.Doc,
@@ -144,8 +152,13 @@ export function recordPayment(
   if (readPayments(doc).length >= PAYMENTS_MAX) {
     return null;
   }
+  const seq = nextSeq(doc, from, to);
+  // 읽지 못하는 키에 쓰면 적었다고 알려도 정산이 그대로다.
+  if (!SEQ.test(String(seq))) {
+    return null;
+  }
   const at = (ctx.now ?? Date.now)();
-  const id = paymentKey(from, to, nextSeq(doc, from, to));
+  const id = paymentKey(from, to, seq);
   doc.transact(() => {
     tripMaps(doc).payments.set(id, {
       won,
@@ -158,13 +171,13 @@ export function recordPayment(
 }
 
 /**
- * 받은 사람이 받았다고 한다. 값을 통째로 다시 쓴다.
+ * 받은 사람이 받았다고 한다. 값을 통째로 다시 쓴다. 되돌리기에 담지 않는다.
  * 없는 기록, 받은 사람이 아닌 사람, 이미 확인한 기록이면 쓰지 않고 false다
  */
 export function confirmPayment(
   doc: Y.Doc,
   id: string,
-  ctx: PaymentContext,
+  ctx: ReceiveContext,
 ): boolean {
   const payment = readOne(id, tripMaps(doc).payments.get(id));
   if (
@@ -182,7 +195,7 @@ export function confirmPayment(
       at,
       received: (ctx.now ?? Date.now)(),
     });
-  }, ctx.origin);
+  }, RECEIVED_ORIGIN);
   return true;
 }
 

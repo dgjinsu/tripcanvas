@@ -173,6 +173,25 @@ export function LedgerPanel({
       removed === null ? undefined : onLocalChange(() => setRemoved(null)),
     [removed, onLocalChange],
   );
+  // 방금 적거나 지운 보낸 돈. 정산이 사라져도 되돌리기가 남게 여기에 둔다.
+  // 남이 지우거나 되살려 알린 것과 달라지면 치운다. 이 기기에서 다른 것을 바꿔도 치운다.
+  const [paymentNotice, setPaymentNotice] = useState<PaymentNotice | null>(
+    null,
+  );
+  if (
+    paymentNotice !== null &&
+    payments.some((p) => p.id === paymentNotice.id) !==
+      (paymentNotice.kind === "paid")
+  ) {
+    setPaymentNotice(null);
+  }
+  useEffect(
+    () =>
+      paymentNotice === null
+        ? undefined
+        : onLocalChange(() => setPaymentNotice(null)),
+    [paymentNotice, onLocalChange],
+  );
   const full = expenses.length >= EXPENSES_MAX;
 
   return (
@@ -309,13 +328,17 @@ export function LedgerPanel({
           ))}
         </ul>
       )}
-      {/* 쓴 돈을 모두 지워도 보낸 돈이 있으면 돌려줄 돈이 있다 */}
-      {(expenses.length > 0 || payments.length > 0) && (
+      {/* 쓴 돈을 모두 지워도 보낸 돈이 있으면 돌려줄 돈이 있다. 마지막 보낸 돈을 지웠으면 되돌리기를 보여 준다 */}
+      {(expenses.length > 0 ||
+        payments.length > 0 ||
+        paymentNotice !== null) && (
         <Settlement
           ledger={ledger}
           full={payments.length >= PAYMENTS_MAX}
           canEdit={canEdit}
           actions={actions}
+          notice={paymentNotice}
+          onNotice={setPaymentNotice}
         />
       )}
     </section>
@@ -856,12 +879,17 @@ function Settlement({
   full,
   canEdit,
   actions,
+  notice,
+  onNotice: setNotice,
 }: {
   ledger: Ledger;
   /** 보낸 돈이 꽉 찼다 */
   full: boolean;
   canEdit: boolean;
   actions: LedgerActions;
+  /** 방금 적거나 지운 보낸 돈. 치우는 것은 `LedgerPanel`이 한다 */
+  notice: PaymentNotice | null;
+  onNotice: (notice: PaymentNotice | null) => void;
 }) {
   const id = useId();
   const box = useRef<HTMLElement>(null);
@@ -888,20 +916,6 @@ function Settlement({
     setShown(ledger.text);
     setCopied(null);
   }
-  // 남이 지우거나 되살려 알린 것과 달라지면 치운다. 이 기기에서 다른 것을 바꿔도 치운다.
-  const [notice, setNotice] = useState<PaymentNotice | null>(null);
-  if (
-    notice !== null &&
-    ledger.payments.some((row) => row.payment.id === notice.id) !==
-      (notice.kind === "paid")
-  ) {
-    setNotice(null);
-  }
-  const { onLocalChange } = actions;
-  useEffect(
-    () => (notice === null ? undefined : onLocalChange(() => setNotice(null))),
-    [notice, onLocalChange],
-  );
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(ledger.text);

@@ -484,7 +484,6 @@ describe("보낸 돈 (결정 0100)", () => {
     expect(paymentNews(doc, "u1")).toEqual(["u2 payment u2→u1"]);
     expect(paymentNews(doc, "u2")).toEqual([]);
     confirmPayment(doc, id, {
-      origin: O,
       participantId: "u1",
       now: () => T0 + HOUR,
     });

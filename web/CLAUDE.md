@@ -200,6 +200,7 @@ perf/
 - 정산대로 보낸 돈은 `collab/payments.ts`가 쓴다([결정 0100](../docs/decisions/0100-ledger-payments-recorded-apart.md)).
   - 키는 `{보낸 사람}:{받은 사람}:{차례}`다. `recordPayment`가 차례를 센다. 같은 정산 줄을 두 화면이 동시에 누르면 같은 키라서 한 기록만 남는다. 키를 UUID로 바꾸지 않는다.
   - 고치기 함수는 없다. 받았다는 확인(`confirmPayment`)만 값을 통째로 다시 쓴다. 받은 사람만 쓸 수 있다.
+  - 확인은 출처를 받지 않고 되돌리기에 담기지 않는 출처로 쓴다. 되돌리면 그사이 남이 지운 기록이 되살아난다.
   - 보낸 돈은 `settle(사람들, 보낸 돈)`에만 넘긴다. `balances`(낸 돈과 몫)에 넣지 않는다.
 - 댓글은 `collab/comments.ts`가 쓴다(결정 0059).
   - `addComment`만 출처를 받지 않는다. 되돌리기에 담기지 않는 출처로 쓴다. 지우기(`deleteComment`)는 다른 쓰기처럼 `undo.origin`을 받는다.

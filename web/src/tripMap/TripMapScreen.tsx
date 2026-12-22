@@ -1528,13 +1528,14 @@ export function TripMapScreen({
       undoRemove: packingActions.undoRemove,
       onLocalChange: packingActions.onLocalChange,
       // 보낸 돈(결정 0100). 적기와 지우기는 되돌리기 단계를 돌려주어 알림의 되돌리기가 쓴다.
+      // 받았다는 확인은 되돌리기에 담기지 않는다.
       pay: (payment) => {
         const id = recordPayment(doc, payment, ctx);
         const step = id === null ? null : undo.lastStep();
         return id === null || step === null ? null : { id, step };
       },
       receive: (id) => {
-        confirmPayment(doc, id, ctx);
+        confirmPayment(doc, id, { participantId: ctx.participantId });
       },
       removePayment: (id) =>
         deletePayment(doc, id, ctx.origin) ? undo.lastStep() : null,

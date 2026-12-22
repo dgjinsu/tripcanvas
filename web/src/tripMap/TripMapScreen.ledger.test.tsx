@@ -791,6 +791,17 @@ describe("정산대로 보낸 돈 (결정 0100)", () => {
     await user.click(openButton());
     expect(within(panel()).getByText(/아직 적은 돈이 없어요/)).toBeTruthy();
     expect(button("지민에게서 12,000원 받았어요")).toBeTruthy();
+
+    // 마지막 보낸 돈을 지워도 되돌리기가 남는다.
+    await user.click(button("준호가 지민에게 12,000원 보낸 기록 지우기"));
+    expect(readPayments(doc)).toEqual([]);
+    expect(
+      within(panel()).getByText("“준호 → 지민 12,000원” 지웠어요."),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(button("되돌리기"));
+    await user.click(button("되돌리기"));
+    expect(readPayments(doc)).toHaveLength(1);
+    noButton("되돌리기");
   });
 
   it("보기 권한이면 보낸 돈을 보기만 하고, 정산 글에 보낸 돈을 붙인다", async () => {

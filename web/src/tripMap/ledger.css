@@ -231,6 +231,10 @@ button.ledger-row {
 }
 
 /* 정산대로 보낸 돈. 지우기는 금액 옆, 받았는지 묻는 단추는 아랫줄에 둔다 */
+.ledger-settlement > h3 {
+  margin-top: 12px;
+}
+
 .ledger-settlement h3 + .ledger-payments {
   margin-top: 4px;
 }

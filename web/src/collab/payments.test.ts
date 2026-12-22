@@ -200,20 +200,71 @@ describe("받았어요와 지우기", () => {
     expect(deletePayment(doc, "u2:u1:1", ORIGIN)).toBe(false);
   });
 
-  it("적기, 받았어요, 지우기는 저마다 되돌리기 한 단계다", () => {
+  it("적기와 지우기는 저마다 되돌리기 한 단계다. 받았어요는 되돌리기에 담기지 않는다", () => {
     const doc = new Y.Doc();
     const undo = createTripUndo(doc);
     recordPayment(doc, line, ctx("u2", 1_000, undo.origin));
-    confirmPayment(doc, "u2:u1:1", ctx("u1", 2_000, undo.origin));
+    confirmPayment(doc, "u2:u1:1", ctx("u1", 2_000));
     deletePayment(doc, "u2:u1:1", undo.origin);
     expect(readPayments(doc)).toEqual([]);
 
+    // 지우기를 되돌리면 받았다고 한 채로 돌아온다.
     expect(undo.undo()).toBe(true);
     expect(readPayments(doc)[0]?.received).toBe(2_000);
-    expect(undo.undo()).toBe(true);
-    expect(readPayments(doc)[0]?.received).toBeNull();
-    expect(undo.undo()).toBe(true);
-    expect(readPayments(doc)).toEqual([]);
+    // 적기의 단계는 확인이 값을 다시 써서 효과가 없다.
+    expect(undo.undo()).toBe(false);
+    expect(readPayments(doc)[0]?.received).toBe(2_000);
+  });
+
+  it("다음 차례가 차례 규칙을 넘으면 쓰지 않고 null이다", () => {
+    const doc = new Y.Doc();
+    tripMaps(doc).payments.set("u2:u1:999999999999999", {
+      won: 1_000,
+      by: "u2",
+      at: 1,
+    });
+    expect(recordPayment(doc, line, ctx("u2"))).toBeNull();
+    expect(Object.keys(dump(doc))).toEqual(["u2:u1:999999999999999"]);
+    // 다른 두 사람 사이는 적는다.
+    expect(recordPayment(doc, { ...line, from: "u3" }, ctx("u3"))).toBe(
+      "u3:u1:1",
+    );
+  });
+});
+
+describe("보낸 돈과 되돌리기", () => {
+  it("받았다고 한 뒤 남이 지우면 받은 사람의 되돌리기가 기록을 되살리지 않는다", () => {
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    const undoB = createTripUndo(b);
+    recordPayment(a, line, ctx("u2", 1_000));
+    sync(a, b);
+    confirmPayment(b, "u2:u1:1", ctx("u1", 2_000));
+    sync(a, b);
+    deletePayment(a, "u2:u1:1", ORIGIN);
+    sync(a, b);
+    expect(undoB.undo()).toBe(false);
+    sync(a, b);
+    expectSame(a, b);
+    expect(readPayments(a)).toEqual([]);
+  });
+
+  it("지운 뒤 남이 같은 차례로 새로 적으면 지운 사람의 되돌리기가 옛 기록을 되살리지 않는다", () => {
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    const undoA = createTripUndo(a);
+    recordPayment(a, line, ctx("u2", 1_000));
+    sync(a, b);
+    deletePayment(a, "u2:u1:1", undoA.origin);
+    sync(a, b);
+    recordPayment(b, { ...line, won: 5_000 }, ctx("u1", 3_000));
+    sync(a, b);
+    undoA.undo();
+    sync(a, b);
+    expectSame(a, b);
+    expect(readPayments(a)).toEqual([
+      expect.objectContaining({ id: "u2:u1:1", won: 5_000, by: "u1" }),
+    ]);
   });
 });
 
@@ -298,6 +349,53 @@ describe("보낸 돈 동시 편집", () => {
       sync(a, b);
       expectSame(a, b);
       expect(readPayments(a).map((p) => p.id)).toEqual(["u1:u2:1", "u2:u1:1"]);
+    });
+
+    it(`같은 줄을 동시에 누른 뒤 되돌리면 이긴 쪽만 그 기록을 지운다 (${who}가 이김)`, () => {
+      const { a, b } = twoDocs(aWins);
+      const undoA = createTripUndo(a);
+      recordPayment(a, line, ctx("u2", 1_000, undoA.origin));
+      recordPayment(b, line, ctx("u1", 1_200));
+      sync(a, b);
+      // 한 키라서 a가 이겼으면 b가 적은 것도 함께 사라진다(결정 0100의 감수하는 것).
+      undoA.undo();
+      sync(a, b);
+      expectSame(a, b);
+      expect(readPayments(a).map((p) => p.by)).toEqual(aWins ? [] : ["u1"]);
+    });
+
+    it(`받았어요와 지우기가 겹친 뒤 되돌려도 확인된 기록은 그대로다 (${who}가 이김)`, () => {
+      const { a, b } = twoDocs(aWins);
+      const undoA = createTripUndo(a);
+      const undoB = createTripUndo(b);
+      recordPayment(a, line, ctx("u2", 1_000));
+      sync(a, b);
+      deletePayment(a, "u2:u1:1", undoA.origin);
+      confirmPayment(b, "u2:u1:1", ctx("u1", 3_000));
+      sync(a, b);
+      expect(undoB.undo()).toBe(false);
+      // 지운 사람의 되돌리기는 남이 쓴 확인을 덮지 않는다.
+      undoA.undo();
+      sync(a, b);
+      expectSame(a, b);
+      expect(readPayments(a)).toEqual([
+        expect.objectContaining({ id: "u2:u1:1", received: 3_000 }),
+      ]);
+    });
+
+    it(`지운 기록을 되돌리는 동안 남이 같은 차례로 적으면 한 기록이다 (${who}가 이김)`, () => {
+      const { a, b } = twoDocs(aWins);
+      const undoA = createTripUndo(a);
+      recordPayment(a, line, ctx("u2", 1_000));
+      sync(a, b);
+      deletePayment(a, "u2:u1:1", undoA.origin);
+      sync(a, b);
+      expect(undoA.undo()).toBe(true);
+      recordPayment(b, { ...line, won: 5_000 }, ctx("u1", 3_000));
+      sync(a, b);
+      expectSame(a, b);
+      expect(readPayments(a)).toHaveLength(1);
+      expect(readPayments(a)[0]?.won).toBe(aWins ? 13_000 : 5_000);
     });
 
     it(`내 적기를 되돌려도 남이 적은 다른 기록은 남는다 (${who}가 이김)`, () => {
