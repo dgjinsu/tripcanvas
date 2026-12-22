@@ -52,6 +52,7 @@ PR 템플릿의 체크리스트와 같다.
 - **브라우저 E2E는 장면 두 개만 둔다.** `web/`에서 `npm run e2e`로 돌린다. 진짜 서버를 모두 띄우고 카카오와 바깥 사이트만 가짜로 바꾼다([결정 0041](decisions/0041-lodging-e2e-real-servers-fake-outside.md)).
   - 숙소 고르기: 링크를 붙여 넣고, 비교표에서 투표하고, 확정해 동선에 들어가는 것까지다.
   - 여행 관리: 카카오로 로그인해 약관에 동의하고, 여행을 만들고, 초대하고, 내보내고, 지우고, 로그아웃하는 것까지다([결정 0052](decisions/0052-owner-e2e-fake-kakao-login.md), [0093](decisions/0093-kakao-login-terms-consent-and-welcome.md)).
+  - 장면과 따로 접근성 점검을 하나 둔다. 로그인 없이 여는 화면과 견본 여행을 열어 axe만 돌린다([결정 0111](decisions/0111-accessibility-axe-checks.md)).
 - **화면 컴포넌트 테스트는 필요할 때만 쓴다.**
 
 ## 기술 검증 (M1)

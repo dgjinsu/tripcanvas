@@ -13,7 +13,7 @@
 | `npm run build` | 타입 검사 후 `dist/`로 빌드 |
 | `npm run preview` | 빌드 결과를 띄워 보기 |
 | `npm test` | Vitest 한 번 실행 |
-| `npm run e2e` | 브라우저 E2E 두 장면 실행. 아래 'E2E'를 본다 |
+| `npm run e2e` | 브라우저 E2E 두 장면과 접근성 점검 실행. 아래 'E2E'를 본다 |
 | `npm run perf` | 핀 300개, 접속 10대로 화면 속도 재기. 아래 '성능 재기'를 본다 |
 | `npm run lint` | ESLint와 Prettier 검사 |
 | `npm run format` | Prettier로 고치기 |
@@ -80,11 +80,12 @@ src/
   help/           도움말(결정 0090). 질문과 답, 검색
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기. 사진 위치 읽기와 묶기(결정 0076, 0084)
   push/           댓글 알림(결정 0092). 받을 수 있는지, 이 기기의 구독 켜고 끄기, 서비스 워커의 알림 고르기, 알림을 눌러 장소 열기
-  test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
+  test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기, axe 점검과 빼는 것)
   *.test.ts(x)    테스트. 소스 옆에 둔다
 e2e/
   lodging.e2e.ts  숙소 고르기 장면
   owner.e2e.ts    로그인, 약관 동의, 여행 관리 장면
+  a11y.e2e.ts     주요 화면의 접근성 점검(axe). 대비까지 본다
   browser.ts      두 장면이 같이 쓰는 브라우저 열기와 입장
   stack.ts        DB와 서버를 띄우고 치운다(Playwright globalSetup)
   settings.ts     E2E 포트와 가짜 값
@@ -723,9 +724,24 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 - 접속 상태는 `src/test/awarenessPair.ts`의 `createAwarenessGroup(n)`으로 기기 여러 대를 흉내 낸다. 끝에 `destroyAwareness`를 부른다.
 - 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`). 사진 블록의 주소 채우기와 지우기도 여기서 본다. 틀 넣기와 되돌리기는 `pinPage/pageTemplates.test.ts`에 있다.
 
+## 접근성 점검 (결정 0111)
+
+규칙은 `docs/mockups/design-rules.md`의 '접근성'이다. 자동 점검은 axe(`axe-core`)로 한다.
+
+- 화면 시험은 `src/test/axe.ts`의 `axeViolations()`로 본다. `expect(await axeViolations()).toEqual([])`로 쓴다. 실패하면 규칙과 요소가 보인다.
+  - 지도 밖 화면은 `src/App.a11y.test.tsx`, 여행 지도 화면은 `src/tripMap/TripMapScreen.a11y.test.tsx`다. 여행 지도 화면은 견본 여행(`DemoPage`)으로 띄운다.
+  - 새 화면, 새 패널, 새 다이얼로그를 만들면 여기에 한 단계를 더한다.
+  - jsdom에서는 대비, 문서 제목, 문서 언어를 끈다. 브라우저 E2E(`e2e/a11y.e2e.ts`)가 본다.
+  - jsdom은 CSS를 읽지 않아 숨긴 것도 보인다. 그 순간 CSS가 숨기는 곳만 `axeViolations([선택자])`로 빼고 이유를 주석으로 적는다.
+- 빼는 바깥 것(MapLibre 저작권 단추, BlockNote 편집기)은 `src/test/axeRules.ts`의 `AXE_EXCLUDE`에 이유와 함께 둔다. 우리 코드는 빼지 않고 고친다.
+- 단추 이름은 보이는 글을 낱말 그대로 담는다(WCAG 2.5.3). axe는 낱말 단위로 견주므로 `3곳`은 보이는 `3`과 맞지 않는다. 숫자와 단위를 띄우거나 보이는 숫자를 그대로 이름에 넣는다.
+- 여행 지도 화면은 `<main className="trip-screen">`이다. 일정 카드는 이름 붙은 `<section>`(`일정`, 휴대폰은 `일정 시트`)이다. `<aside>`로 바꾸지 않는다. `<main>` 안의 `<aside>`는 위반이다.
+- 여행 지도 화면 맨 앞의 `일정으로 건너뛰기`(`.skip-link`)는 DOM에서 지도가 일정보다 앞이라 둔다. 누르면 일정 카드로 초점을 옮긴다.
+- 키보드 흐름(여행 열기 → 장소 검색 → 핀 카드 → 투표)은 브라우저에서 키보드만으로 확인한다. axe는 초점 순서를 보지 않는다.
+
 ## E2E (`e2e/`)
 
-브라우저 E2E는 숙소 고르기와 여행 관리, 장면 두 개만 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에, 가짜 카카오 로그인은 [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)에 있다.
+브라우저 E2E는 숙소 고르기와 여행 관리, 장면 두 개와 접근성 점검 하나만 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에, 가짜 카카오 로그인은 [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)에 있다.
 
 - 처음 한 번은 `web/`과 `realtime/`에서 `npm ci`를 하고, `web/`에서 `npx playwright install --only-shell chromium`으로 브라우저를 받는다. Docker가 켜져 있고 JDK 21이 있어야 한다.
 - `npm run e2e`가 PostgreSQL 컨테이너, 가짜 카카오, API 서버, 실시간 서버, 화면을 띄우고 끝나면 치운다. 개발 DB와 루트 `.env`는 쓰지 않는다.

@@ -19,6 +19,24 @@
   inset: 0 0 0 var(--dock);
 }
 
+/* 지도 핀을 건너뛰고 일정으로 가는 단추(결정 0111). 키보드 초점이 올 때만 보인다 */
+.skip-link {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 60;
+}
+
+.skip-link:not(:focus) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* 남의 커서는 떠 있는 카드 위에 그린다. 화면 밖 커서의 가장자리 이름표가 카드에 가려지지 않는다.
    커서 층은 누르기를 막지 않는다. 가장자리 이름표만 누를 수 있다. */
 .trip-map .cursor-layer {

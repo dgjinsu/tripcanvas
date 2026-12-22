@@ -77,7 +77,7 @@ export function RecapView({
           key={day.number}
           className="recap-day"
           style={{ "--day": dayColor(day.number) } as CSSProperties}
-          aria-label={`Day ${day.number}`}
+          aria-label={recapDayHeading(recap.startDate, day.number)}
         >
           <DayTitle className="recap-day-title">
             {recapDayHeading(recap.startDate, day.number)}

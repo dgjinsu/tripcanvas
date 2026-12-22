@@ -86,7 +86,7 @@ describe("PinLayer 묶음 (결정 0074)", () => {
       .markers()
       .find((m) => m.element.classList.contains("map-cluster"))?.element;
     expect(button?.getAttribute("aria-label")).toBe(
-      "가까운 장소 3곳, 눌러서 크게 보기",
+      "가까운 장소 3 곳, 눌러서 크게 보기",
     );
     button?.click();
     expect(onOpenCluster).toHaveBeenCalledWith(
