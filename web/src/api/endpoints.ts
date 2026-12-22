@@ -404,6 +404,38 @@ export function worldAddressAt(
   );
 }
 
+/**
+ * OpenStreetMap에 적힌 해외 장소의 영업시간, 전화, 웹사이트(결정 0105). 없는 값은 null이다.
+ * 이 값은 문서에 쓰지 않는다. 여행 화면의 메모리에만 둔다.
+ */
+export interface WorldPlaceDetails {
+  osmId: string;
+  /** OSM `opening_hours` 태그 그대로다. `trip/openingHours.ts`로 읽는다 */
+  openingHours: string | null;
+  phone: string | null;
+  /** http(s) 주소 */
+  website: string | null;
+}
+
+/**
+ * 해외 장소 1~50곳의 영업시간, 전화, 웹사이트. 보낸 차례대로 온다.
+ * API 서버가 Nominatim을 서버 전체에서 1초에 한 번까지 부르고, 받은 값을 장소마다 하루 기억한다.
+ */
+export function getWorldPlaceDetails(
+  token: string,
+  osmIds: readonly string[],
+): Promise<{ places: WorldPlaceDetails[] }> {
+  const params = new URLSearchParams();
+  for (const osmId of osmIds) {
+    params.append("osm", osmId);
+  }
+  return apiRequest<{ places: WorldPlaceDetails[] }>(
+    "GET",
+    `/api/places/world/details?${params}`,
+    { auth: participant(token) },
+  );
+}
+
 // --- M4: 붙여넣기로 후보 모으기(F-11, 결정 0022) ---
 // 서버는 줄을 나누고 링크의 제목·설명·사진만 읽는다. 위치는 화면이 searchPlaces로 따로 찾는다.
 

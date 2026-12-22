@@ -23,7 +23,9 @@ public enum RateLimitGroup {
     /** 가계부의 오늘 기준 환율(결정 0094). 서버가 한 시간 두지만, 바깥을 부를 수 있어 따로 센다. */
     EXCHANGE_RATES("exchange-rates"),
     /** 댓글 알림 부탁(결정 0092). 댓글을 하나 쓸 때 한 번 부르고, 푸시 서비스로 알림을 보낸다. */
-    PUSH("push");
+    PUSH("push"),
+    /** 해외 장소의 영업시간·전화·웹사이트(결정 0105). 한국어 검색과 같은 Nominatim 서버를 1초에 한 번까지 나눠 쓴다. */
+    WORLD_PLACE_DETAILS("world-place-details");
 
     private final String label;
 

@@ -260,7 +260,8 @@ import { createVisitedStore } from "./todayVisited";
 import { createTravelTimeStore } from "./travelTimeStore";
 import { createRateBook } from "./rateBook";
 import { createApiServices, type TripServices } from "./tripServices";
-import { OverseasContext } from "./overseasContext";
+import { TripScreenContexts } from "./TripScreenContexts";
+import { createPlaceDetailsStore } from "../places/placeDetails";
 import { todayDayNumber, type SheetMode } from "./todayViews";
 import "./tripMap.css";
 import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
@@ -493,6 +494,17 @@ export function TripMapScreen({
   const days = useMemo(
     () => tripDays(trip.startDate, trip.endDate),
     [trip.startDate, trip.endDate],
+  );
+  // 해외 장소의 영업시간, 전화, 웹사이트(결정 0105). 받은 값은 이 화면의 메모리에만 있다.
+  // 저장본으로 열었으면 부르지 않는다. 어차피 서버에 닿지 못한다.
+  const [placeDetails] = useState(
+    () =>
+      services.placeDetails && createPlaceDetailsStore(services.placeDetails),
+  );
+  const placeHours = useMemo(
+    () =>
+      placeDetails && !offline ? { store: placeDetails, days, country } : null,
+    [placeDetails, offline, days, country],
   );
   const totalDays = dayCount(trip.startDate, trip.endDate);
   // 기간이 바뀌면 기간 밖 Day가 달라지므로 새로 만든다(결정 0021).
@@ -2031,7 +2043,8 @@ export function TripMapScreen({
 
   return (
     // 핀 카드, 핀 페이지, 오늘 모드가 해외 여행의 지도 링크를 고른다(결정 0088).
-    <OverseasContext value={overseas}>
+    // 핀 카드와 동선이 해외 장소의 영업시간을 읽는다(결정 0105).
+    <TripScreenContexts overseas={overseas} placeHours={placeHours}>
       <div
         className="trip-screen"
         data-layer={mobile ? layer : undefined}
@@ -2886,7 +2899,7 @@ export function TripMapScreen({
         )}
         <ShortcutHelp shortcuts={shortcuts} canEdit={canEdit} />
       </div>
-    </OverseasContext>
+    </TripScreenContexts>
   );
 }
 

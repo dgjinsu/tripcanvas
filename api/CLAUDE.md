@@ -37,7 +37,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - `KAKAO_ADMIN_KEY`(카카오 어드민 키)는 비어 있어도 서버가 뜬다. 그때 탈퇴의 카카오 연결 끊기만 건너뛴다. 아래 '계정과 탈퇴'에 있다.
 - `PHOTON_URL`(해외 장소 검색)은 없으면 공개 서버 `https://photon.komoot.io`다. 빈 값이면 해외 검색만 502 `WORLD_SEARCH_UNAVAILABLE`이고 서버는 뜬다. 키가 없다.
 - `EXCHANGE_RATE_URL`(가계부 환율)은 없으면 공개 서버 `https://api.frankfurter.dev`다. 빈 값이면 환율만 502 `EXCHANGE_RATE_UNAVAILABLE`이고 서버는 뜬다. 키가 없다.
-- `NOMINATIM_URL`(한국어로 찾는 해외 장소 검색)은 없으면 공개 서버 `https://nominatim.openstreetmap.org`다. 빈 값이면 한국어 검색만 502 `WORLD_SEARCH_UNAVAILABLE`이고 서버는 뜬다. 키가 없다. `NOMINATIM_EMAIL`은 공개 서버에 보내는 연락 메일이고 비워도 된다.
+- `NOMINATIM_URL`(한국어로 찾는 해외 장소 검색)은 없으면 공개 서버 `https://nominatim.openstreetmap.org`다. 빈 값이면 한국어 검색만 502 `WORLD_SEARCH_UNAVAILABLE`, 해외 장소의 영업시간만 502 `PLACE_DETAILS_UNAVAILABLE`이고 서버는 뜬다. 키가 없다. `NOMINATIM_EMAIL`은 공개 서버에 보내는 연락 메일이고 비워도 된다.
 - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`(웹 푸시 키)는 둘 다 비면 푸시만 꺼지고 서버는 뜬다. 뜰 때 로그에 꺼졌다고 한 번 남긴다. 아래 '웹 푸시'에 있다.
   - 하나만 있거나, base64url이 아니거나, 길이가 틀리거나, 곡선 밖의 점이거나, 공개 키가 비밀 키의 짝이 아니면 서버가 뜨지 않는다.
   - 저장소 루트에서 `node infra/vapid-keys.mjs`로 만든다. `VAPID_PUBLIC_KEY=…`와 `VAPID_PRIVATE_KEY=…` 두 줄을 `.env`에 붙인다.
@@ -95,7 +95,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | 체인 | 경로 | 인증 | CSRF |
 | --- | --- | --- | --- |
 | 나가기 | `POST /api/trips/{id}/leave` | 참여자 토큰. 마지막 DB 확인만 다르다. 나간 사람의 행도 받는다 | 없음 |
-| 참여자 토큰 | `GET /api/trips/{id}`, `PUT /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `GET /api/places/travel-time`, `GET /api/places/world/search`, `GET /api/places/world/address`, `GET /api/exchange-rates/{currency}`, `POST /api/trips/{id}/candidates/preview`, `POST /api/trips/{id}/photos`, `GET /api/trips/{id}/photos/{photoId}`, `GET /api/places/world/korean-search`, `PUT /api/trips/{id}/push-subscription`, `POST /api/trips/{id}/comment-notifications` | `Authorization: Bearer` JWT. 세션을 보지 않는다. 서명을 확인한 뒤 DB에서 그 참여자가 여행에 있는지 본다 | 없음 |
+| 참여자 토큰 | `GET /api/trips/{id}`, `PUT /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `GET /api/places/travel-time`, `GET /api/places/world/search`, `GET /api/places/world/address`, `GET /api/exchange-rates/{currency}`, `POST /api/trips/{id}/candidates/preview`, `POST /api/trips/{id}/photos`, `GET /api/trips/{id}/photos/{photoId}`, `GET /api/places/world/korean-search`, `GET /api/places/world/details`, `PUT /api/trips/{id}/push-subscription`, `POST /api/trips/{id}/comment-notifications` | `Authorization: Bearer` JWT. 세션을 보지 않는다. 서명을 확인한 뒤 DB에서 그 참여자가 여행에 있는지 본다 | 없음 |
 | 세션 | 나머지 모두 | 카카오 로그인 세션(`JSESSIONID`) | `XSRF-TOKEN` 쿠키 + `X-XSRF-TOKEN` 헤더. `/api/invites/**`는 뺀다 |
 
 - 참여자 토큰으로 부르는 API를 더하면 `SecurityConfig.PARTICIPANT_REQUESTS`에도 더한다. 빠뜨리면 세션 체인으로 가서 401이 난다.
@@ -207,6 +207,23 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | `tripcanvas.nominatim.max-wait` | `4s` | 차례를 기다리는 가장 긴 시간. 넘으면 503 `WORLD_SEARCH_BUSY`다 |
 | `tripcanvas.nominatim.cache-size` | `1000` | 기억하는 검색 수 |
 | `tripcanvas.nominatim.cache-ttl` | `1d` | 검색 결과를 기억하는 시간 |
+
+### 해외 장소의 영업시간 (Nominatim `/lookup`)
+
+[결정 0105](../docs/decisions/0105-osm-place-details-nominatim-lookup.md)를 옮긴다. `OsmPlaceDetailsController`가 `GET /api/places/world/details?osm=…`을 받고, `OsmPlaceDetails`가 기억한 값을 주거나 `NominatimClient.extraTags`로 OSM 태그를 받는다.
+
+- `/lookup?osm_ids=N1,W2&format=jsonv2&extratags=1&addressdetails=0`을 부른다. 한 번에 50곳(`NominatimClient.LOOKUP_MAX_IDS`)까지다. `/details`는 정책이 금지해서 부르지 않는다.
+- **한국어 검색과 같은 차례(`CallSpacing`)를 받는다.** 서버 전체에서 1초에 한 번이다. 차례가 `max-wait`보다 늦으면 503 `PLACE_DETAILS_BUSY`다. 주소, 메일, 시간 제한, `User-Agent`도 `tripcanvas.nominatim`의 값을 쓴다.
+- OSM id는 `node/123`, `way/123`, `relation/123` 꼴만 받는다(`NominatimClient.shortOsmId`). 같은 id는 하나로 묻는다. 1~50곳이 아니면 400이다.
+- 옮기는 태그는 `opening_hours`, `phone`(없으면 `contact:phone`), `website`(없으면 `contact:website`)다. 웹사이트는 http(s)만 주고 스킴이 없으면 `https://`를 붙인다. 255자를 넘는 값은 버린다(`OsmPlaceDetails.fromTags`).
+- 받은 값은 OSM id마다 `cache-ttl` 동안 메모리에 둔다. 없는 장소도 빈 값으로 둔다. 실패는 두지 않는다. 캐시 확인은 차례를 받기 전에 한다.
+- 실패는 502 `PLACE_DETAILS_UNAVAILABLE`이다. 로그에는 상태 코드나 예외 종류만 남긴다. OSM id와 응답 본문을 남기지 않는다.
+- 호출 제한 묶음은 `WORLD_PLACE_DETAILS`(`world-place-details`)다.
+
+| 설정 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `tripcanvas.osm-details.cache-size` | `5000` | 기억하는 장소 수 |
+| `tripcanvas.osm-details.cache-ttl` | `1d` | 장소의 태그를 기억하는 시간 |
 
 ## 가계부 환율 (`exchange`)
 
@@ -379,6 +396,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - `CONSENT_REQUIRED`(403)는 지금 판의 약관에 동의하지 않은 사람의 세션 API다. `CONSENT_OUTDATED`(409)는 동의할 때 보낸 판이 지금 판과 다를 때다.
 - `WORLD_SEARCH_UNAVAILABLE`(502)은 해외 장소 검색(Photon, 한국어는 Nominatim)이 꺼져 있거나 실패했을 때다.
 - `WORLD_SEARCH_BUSY`(503)는 한국어 검색의 차례가 `max-wait`보다 밀렸을 때다. Nominatim을 부르지 않았다.
+- `PLACE_DETAILS_UNAVAILABLE`(502)은 해외 장소의 영업시간(Nominatim `/lookup`)이 꺼져 있거나 실패했을 때다. `PLACE_DETAILS_BUSY`(503)는 그 차례가 `max-wait`보다 밀렸을 때다.
 - `PUSH_UNAVAILABLE`(503)은 VAPID 키가 없어 웹 푸시가 꺼진 서버에서 이 기기 알림을 켤 때다.
 - `EXCHANGE_RATE_UNAVAILABLE`(502)은 가계부 환율(Frankfurter)이 꺼져 있거나 실패했을 때다.
 - `KAKAO_UNAVAILABLE`(502)은 카카오 로컬 API나 길찾기가 실패했을 때다. 카카오의 4xx·5xx, 3초 시간 초과, 연결 실패, 한도 초과, 약속과 다른 응답을 모두 이것으로 바꾼다. 우리 입력 오류는 카카오를 부르기 전에 400 `VALIDATION`으로 막는다.
@@ -398,8 +416,8 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 세션 쿠키가 실제로 어떻게 오가는지 볼 때는 실제 서버 포트로 로그인을 끝까지 돌린다(`auth/BrowserSessionTest`). 카카오 토큰 발급과 사용자 정보는 `FakeKakaoConfiguration`이 흉내 낸다. `code`에 카카오 회원번호를 넣는다.
 - CSRF는 `TestSupport.xsrf()`로 붙인다. spring-security-test의 `csrf()`는 쓰지 않는다. 공유 컨텍스트의 CSRF 저장소를 바꿔 놓아서 뒤 테스트가 실제 쿠키를 받지 못한다.
 - 토큰 내용은 `TestSupport.verifiedClaims(...)`로 서버와 따로 서명을 확인하고 읽는다.
-- 카카오 로컬 API와 연결 끊기는 `FakeKakaoLocalServer`(JDK HTTP 서버)가 흉내 낸다. `FakeKakaoConfiguration`이 띄우고 `tripcanvas.kakao.local.base-url`과 `tripcanvas.kakao.unlink.base-url`을 그 주소로 바꾼다. Photon(`tripcanvas.photon.base-url`), Nominatim(`tripcanvas.nominatim.base-url`), Frankfurter(`tripcanvas.exchange-rate.base-url`)도 같은 서버가 흉내 낸다. 경로는 `/api`, `/reverse`, `/search`, `/v2/rate/{통화}/KRW`다. 경로마다 `reply(...)`로 응답을 정하고, `requests()`로 받은 요청(헤더, 디코딩한 파라미터와 form 본문)을 본다. 모든 클래스가 나눠 쓰므로 쓰는 테스트는 앞뒤로 `reset()`을 부른다.
-- 한국어 검색의 캐시는 컨텍스트가 나눠 쓴다. 쓰는 테스트는 앞뒤로 `NominatimClient.forgetCached()`를 부른다. 테스트는 서버 전체 간격을 10ms로 줄인다(`ApiIntegrationTest`). 1초 간격과 503은 `NominatimClientTest`가 따로 만든 클라이언트로 본다.
+- 카카오 로컬 API와 연결 끊기는 `FakeKakaoLocalServer`(JDK HTTP 서버)가 흉내 낸다. `FakeKakaoConfiguration`이 띄우고 `tripcanvas.kakao.local.base-url`과 `tripcanvas.kakao.unlink.base-url`을 그 주소로 바꾼다. Photon(`tripcanvas.photon.base-url`), Nominatim(`tripcanvas.nominatim.base-url`), Frankfurter(`tripcanvas.exchange-rate.base-url`)도 같은 서버가 흉내 낸다. 경로는 `/api`, `/reverse`, `/search`, `/lookup`, `/v2/rate/{통화}/KRW`다. 경로마다 `reply(...)`로 응답을 정하고, `requests()`로 받은 요청(헤더, 디코딩한 파라미터와 form 본문)을 본다. 모든 클래스가 나눠 쓰므로 쓰는 테스트는 앞뒤로 `reset()`을 부른다.
+- 한국어 검색의 캐시는 컨텍스트가 나눠 쓴다. 쓰는 테스트는 앞뒤로 `NominatimClient.forgetCached()`를 부른다. 해외 장소의 영업시간은 `OsmPlaceDetails.forgetCached()`다. 차례를 나눠 쓰는 것과 503은 `OsmPlaceDetailsTest`가 따로 만든 클라이언트로 본다. 테스트는 서버 전체 간격을 10ms로 줄인다(`ApiIntegrationTest`). 1초 간격과 503은 `NominatimClientTest`가 따로 만든 클라이언트로 본다.
 - 탈퇴하는 테스트는 가짜 서버의 연결 끊기 경로에 응답을 정해 둔다. 정하지 않으면 404라 `kakao_unlink`에 줄이 남는다.
 - 연결 끊기의 주기 작업도 테스트에서 돌지 않는다(`retry-interval=1d`). `account/AccountApiTest`가 `run()`을 직접 부른다. 어드민 키가 없을 때는 `KakaoUnlink`를 키 없이 따로 만들어 본다.
 - 참여자 토큰은 DB에 그 참여자가 있어야 받는다. 여행 내용과 상관없는 테스트는 `TestTrips`로 여행과 참여자 행을 넣고 토큰을 받는다(`token(권한)`, `newMember(권한)`, `join(여행 id, 권한)`).

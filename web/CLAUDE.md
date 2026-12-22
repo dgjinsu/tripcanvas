@@ -490,6 +490,14 @@ perf/
   - 판단은 `hasHangul`(`places/worldPlaceSearch.ts`)이다. `createWorldPlaceSearch`가 한국어 검색을 한 번에 하나씩 보낸다. 서버가 1초에 한 번씩만 부르기 때문이다.
   - **한국어 검색은 칠 때마다 부르지 않는다.** 공급자가 자동 완성을 막는다. 검색칸은 `createPlaceSearchBox(area, { manual: hasHangul })`로 만들어 한글이면 `ready`에 두고, `검색` 단추나 Enter(`submit()`)로만 찾는다. 칠 때마다 찾는 검색칸을 새로 만들면 같은 옵션을 넘긴다.
   - 503 `WORLD_SEARCH_BUSY`는 "한국어 검색을 찾는 사람이 많아요"로 알린다.
+- 해외 장소 검색으로 넣은 핀(`osm`)은 OpenStreetMap의 영업시간, 전화, 웹사이트를 보여 준다([결정 0105](../docs/decisions/0105-osm-place-details-nominatim-lookup.md)).
+  - 값은 `TripServices.placeDetails`(`GET /api/places/world/details`)로 받는다. 국내와 견본은 null이다. 저장본으로 열었으면 부르지 않는다.
+  - 여행 화면마다 `places/placeDetails.ts`의 저장소 하나가 메모리에 둔다. 같은 차례에 바란 장소를 50곳씩 묶어 한 번에 한 요청만 보낸다. 문서, 접속 상태, 기기 저장소에 쓰지 않는다.
+  - 화면에서는 `tripMap/placeHours.ts`의 `usePlaceFacts(osm)`로 읽는다. 값은 `TripScreenContexts`가 준다. 핀 카드(`OsmFacts`)와 동선 줄(`StopHours`)이 쓴다.
+  - 영업시간 글은 `trip/openingHours.ts`가 opening_hours.js(LGPL-3.0, 정확한 버전 고정)로 읽는다. `loadHoursParser`가 필요할 때만 따로 불러온다. 서비스 워커는 이 묶음을 미리 받지 않는다(`vite.serviceWorker.ts`의 `NETWORK_ONLY`).
+  - 시각은 그 Day의 자정부터 센 분이다. 기기 달력의 그 날짜로 묻고 날짜 차이와 시·분만 읽는다. 여행지 시간대로 바꾸지 않는다. 해와 달린 글은 세지 않는다.
+  - 동선 줄의 경고는 `scheduleTexts`의 `visits`(도착과 출발)와 `hoursWarning`으로 만든다.
+  - 출처 "© OpenStreetMap 기여자"를 핀 카드에 꼭 둔다.
 - 해외 지도 시험은 `vi.mock("maplibre-gl")`로 가짜 지도를 넣는다(`map/worldMapView.test.ts`). 여행 화면 시험은 국내와 같이 `fakeMapLoader()`를 넘긴다(`TripMapScreen.overseas.test.tsx`).
 
 ## 여행 복사 (`src/tripCopy/`)

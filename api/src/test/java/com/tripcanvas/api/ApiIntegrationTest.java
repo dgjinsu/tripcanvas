@@ -53,6 +53,7 @@ import org.springframework.context.annotation.Import;
                 "tripcanvas.rate-limit.routes.address.capacity=10000",
                 "tripcanvas.rate-limit.world-places.address.capacity=10000",
                 "tripcanvas.rate-limit.world-korean-search.address.capacity=10000",
+                "tripcanvas.rate-limit.world-place-details.address.capacity=10000",
                 // 한국어 검색(결정 0096)의 서버 전체 간격을 줄여 테스트가 기다리지 않게 한다. 1초 간격은 NominatimClientTest가 본다.
                 "tripcanvas.nominatim.min-interval=10ms",
                 "tripcanvas.rate-limit.preview.address.capacity=10000",

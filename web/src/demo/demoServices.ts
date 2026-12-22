@@ -150,5 +150,7 @@ export function createDemoServices(
     exchangeRate: demoExchangeRate,
     // 견본에는 알릴 친구가 없다. `이 기기 알림`을 그리지 않는다(결정 0092).
     push: null,
+    // 견본은 국내 여행이다. 해외 장소의 영업시간을 부르지 않는다(결정 0105).
+    placeDetails: null,
   };
 }

@@ -4,6 +4,7 @@ import {
   closeRecap,
   fetchPhoto,
   getExchangeRate,
+  getWorldPlaceDetails,
   getPushKey,
   getRecapState,
   nearestStation,
@@ -40,6 +41,7 @@ import {
   WORLD_SEARCH_ATTRIBUTION,
 } from "../places/worldPlaceSearch";
 import { DOMESTIC } from "../trip/countries";
+import type { FetchPlaceDetails } from "../places/placeDetails";
 import type { FetchTravelTime } from "./travelTimeStore";
 
 /** 여행 기록에 고를 사진(결정 0082). 핀 페이지에서 찾고, 고르는 동안 작게 보여 줄 사진을 받는다 */
@@ -94,6 +96,8 @@ export interface TripServices {
   exchangeRate: ((currency: string) => Promise<ExchangeRate>) | null;
   /** 댓글 알림(결정 0092). null이면 `이 기기 알림`을 그리지 않고 알림을 부탁하지 않는다 */
   push: PushApi | null;
+  /** 해외 장소의 영업시간, 전화, 웹사이트(결정 0105). null이면 핀 카드에 그리지 않고 영업시간 경고도 없다 */
+  placeDetails: FetchPlaceDetails | null;
 }
 
 /**
@@ -150,5 +154,9 @@ export function createApiServices(
         savePushSubscription(tripId, token, device, prefs),
       notify: (notice) => notifyComment(tripId, token, notice),
     },
+    placeDetails: overseas
+      ? (osmIds) =>
+          getWorldPlaceDetails(token, osmIds).then(({ places }) => places)
+      : null,
   };
 }
