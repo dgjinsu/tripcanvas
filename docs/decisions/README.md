@@ -111,6 +111,7 @@
 | [0107](0107-invite-qr-kakao-share-web-share.md) | 초대 링크는 브라우저가 만든 QR 코드, 카카오 JavaScript SDK의 카카오톡 공유, 휴대폰의 공유하기로 보낸다 | 2026-12-22 |
 | [0108](0108-trip-archive-folds-list-stays-editable.md) | 만든 사람은 다녀온 여행을 보관한다. 보관하면 모두의 목록에서 접히지만 여행은 그대로 고친다 | 2026-12-22 |
 | [0109](0109-e2e-overseas-scene-parallel-workers.md) | 해외 여행 E2E 장면을 하나 더하고, 세 장면을 서버 한 벌 위에서 나란히 돌린다 | 2026-12-22 |
+| [0111](0111-accessibility-axe-checks.md) | 주요 화면은 axe로 점검하고 화면 시험과 브라우저 E2E에서 위반 0을 지킨다 | 2026-12-22 |
 
 ## 쓰는 방법
 

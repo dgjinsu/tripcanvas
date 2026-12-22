@@ -149,7 +149,7 @@ describe("오늘 모드: 언제 보이나", () => {
     await setup({ now: noon(date) });
     expect(within(panel()).getByRole("heading", { name: title })).toBeTruthy();
     expect(
-      screen.getByRole("complementary", { name: "일정 시트" }).dataset.sheet,
+      screen.getByRole("region", { name: "일정 시트" }).dataset.sheet,
     ).toBe("expanded");
     expect(screen.queryByRole("tablist")).toBeNull();
   });

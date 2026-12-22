@@ -50,41 +50,43 @@ export function LegalLayout({
   return (
     <div className="page legal-page">
       <TopBar end={<Link to="/help">도움말</Link>} />
-      <div className="legal-head">
-        <div className="legal-head-inner">
-          <h1 className="page-title">약관과 정책</h1>
-          <nav aria-label="약관 종류" className="legal-tabs">
-            {TABS.map((tab) => (
-              <Link
-                key={tab.key}
-                to={tab.to}
-                className="legal-tab"
-                aria-current={tab.key === current ? "page" : undefined}
-                onClick={() => window.scrollTo(0, 0)}
-              >
-                {tab.label}
-              </Link>
+      <main>
+        <div className="legal-head">
+          <div className="legal-head-inner">
+            <h1 className="page-title">약관과 정책</h1>
+            <nav aria-label="약관 종류" className="legal-tabs">
+              {TABS.map((tab) => (
+                <Link
+                  key={tab.key}
+                  to={tab.to}
+                  className="legal-tab"
+                  aria-current={tab.key === current ? "page" : undefined}
+                  onClick={() => window.scrollTo(0, 0)}
+                >
+                  {tab.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
+        </div>
+        <div className="legal-body">
+          <nav aria-label={`${title} 목차`} className="legal-toc">
+            <span className="faint legal-toc-title">목차</span>
+            {sections.map((section) => (
+              <a key={section.id} href={`#${section.id}`}>
+                {section.title}
+              </a>
             ))}
           </nav>
+          <article className="legal-article" aria-labelledby="legal-title">
+            <div className="legal-article-head">
+              <h2 id="legal-title">{title}</h2>
+              <span className="sub">시행일 {effectiveDate}</span>
+            </div>
+            {children}
+          </article>
         </div>
-      </div>
-      <div className="legal-body">
-        <nav aria-label={`${title} 목차`} className="legal-toc">
-          <span className="faint legal-toc-title">목차</span>
-          {sections.map((section) => (
-            <a key={section.id} href={`#${section.id}`}>
-              {section.title}
-            </a>
-          ))}
-        </nav>
-        <article className="legal-article" aria-labelledby="legal-title">
-          <div className="legal-article-head">
-            <h2 id="legal-title">{title}</h2>
-            <span className="sub">시행일 {effectiveDate}</span>
-          </div>
-          {children}
-        </article>
-      </div>
+      </main>
       <SiteFooter info={info} />
     </div>
   );

@@ -3,7 +3,7 @@ import { WEB_ORIGIN } from "./e2e/settings";
 
 const inCi = Boolean(process.env.CI);
 
-// 브라우저 E2E는 숙소 고르기, 여행 관리, 해외 여행, 장면 세 개다(docs/workflow.md, 결정 0041, 0052, 0109).
+// 브라우저 E2E는 숙소 고르기, 여행 관리, 해외 여행, 장면 세 개와 접근성 점검 하나다(docs/workflow.md, 결정 0041, 0052, 0109, 0111).
 export default defineConfig({
   testDir: "e2e",
   // Vitest의 *.test.ts와 섞이지 않게 끝 이름을 다르게 쓴다.

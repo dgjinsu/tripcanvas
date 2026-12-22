@@ -2205,7 +2205,8 @@ export function TripMapScreen({
     // 핀 카드, 핀 페이지, 오늘 모드가 해외 여행의 지도 링크를 고른다(결정 0088).
     // 핀 카드와 동선이 해외 장소의 영업시간을 읽는다(결정 0105).
     <TripScreenContexts overseas={overseas} placeHours={placeHours}>
-      <div
+      {/* 화면 전체가 main 랜드마크다. 지도 위 툴바와 패널도 랜드마크 안에 든다(결정 0111) */}
+      <main
         className="trip-screen"
         data-layer={mobile ? layer : undefined}
         data-view={board ? "board" : undefined}
@@ -2218,6 +2219,14 @@ export function TripMapScreen({
           } as CSSProperties
         }
       >
+        {/* DOM에서 지도가 일정보다 앞이라 Tab이 핀을 모두 지나야 일정에 닿는다. 초점이 오면 보인다(결정 0111) */}
+        <button
+          type="button"
+          className="btn skip-link"
+          onClick={() => cardRef.current?.focus()}
+        >
+          일정으로 건너뛰기
+        </button>
         <div className="trip-map">
           <MapCanvas
             loadMap={loadMap}
@@ -2270,13 +2279,13 @@ export function TripMapScreen({
           </MapCanvas>
         </div>
 
-        <aside
+        <section
           ref={cardRef}
           className="trip-card card"
           {...{ [SCROLL_COLUMN]: "" }}
           tabIndex={-1}
           data-sheet={mobile ? sheet : undefined}
-          aria-label={mobile ? "일정 시트" : undefined}
+          aria-label={mobile ? "일정 시트" : "일정"}
         >
           {mobile && (
             <SheetHandle
@@ -2433,7 +2442,7 @@ export function TripMapScreen({
               }}
             />
           </PinLinkContext>
-        </aside>
+        </section>
 
         {board && (
           <TripBoard
@@ -3089,7 +3098,7 @@ export function TripMapScreen({
           </div>
         )}
         <ShortcutHelp shortcuts={shortcuts} canEdit={canEdit} />
-      </div>
+      </main>
     </TripScreenContexts>
   );
 }

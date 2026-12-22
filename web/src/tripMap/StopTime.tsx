@@ -22,18 +22,30 @@ export function StopTime({
       aria-hidden="true"
     >
       <span>{clock.time}</span>
-      {clock.tag && <small>{clock.tag}</small>}
+      {/* 띄어쓰기는 보이는 글을 `15:30 도착`으로 떼어 단추 이름과 맞춘다. 세로로 쌓는 칸이라 자리를 차지하지 않는다 */}
+      {clock.tag && (
+        <>
+          {" "}
+          <small>{clock.tag}</small>
+        </>
+      )}
     </span>
   ) : (
     <span className="stop-time-none" aria-hidden="true">
       미정
     </span>
   );
+  // 단추 이름에 보이는 글(시각과 꼬리말, `미정`)을 넣는다(결정 0111).
+  const shown = clock
+    ? clock.tag
+      ? `${clock.time} ${clock.tag}`
+      : clock.time
+    : "미정";
   return onEdit ? (
     <button
       type="button"
       className="stop-time"
-      aria-label={`${label} 시간 적기`}
+      aria-label={`${label} ${shown}, 시간 적기`}
       title="시간 적기"
       onClick={onEdit}
     >

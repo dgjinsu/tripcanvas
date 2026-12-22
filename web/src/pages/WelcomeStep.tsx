@@ -163,13 +163,10 @@ export function WelcomeStep({
     <div className="page">
       <TopBar
         end={
-          <Link
-            to="/account"
-            className="account-link"
-            aria-label={`${me.nickname}님 계정`}
-          >
+          <Link to="/account" className="account-link">
             <Avatar nickname={me.nickname} color={OWNER_COLOR} />
-            <span>{me.nickname}님</span>
+            <span>{me.nickname}님</span>{" "}
+            <span className="visually-hidden">계정</span>
           </Link>
         }
       />
