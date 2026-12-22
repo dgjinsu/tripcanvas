@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
+import { setBudget } from "./budget";
 import { addComment } from "./comments";
 import { addExpense, readExpenses } from "./expenses";
 import { confirmLodging, readLodging } from "./lodging";
@@ -109,9 +110,11 @@ function sourceTrip() {
       payer: ME,
       sharers: [ME, FRIEND],
       day: 1,
+      category: "transport",
     },
     { origin },
   );
+  setBudget(doc, { amount: 500_000, per: "person" }, origin);
   const sunscreen = addPackingItem(
     doc,
     { text: "선크림", each: false },
@@ -119,12 +122,12 @@ function sourceTrip() {
   ) as string;
   const charger = addPackingItem(
     doc,
-    { text: "충전기", each: true },
+    { text: "충전기", each: true, group: "전자기기", count: 2 },
     { origin, newId },
   ) as string;
   const passport = addPackingItem(
     doc,
-    { text: "여권", each: false },
+    { text: "여권", each: false, group: "전자기기" },
     { origin, newId },
   ) as string;
   setPackingAssignee(doc, passport, FRIEND, origin);
@@ -223,17 +226,13 @@ describe("buildTripCopy", () => {
       picks: [pins.get("해운대 밥집")?.id],
     });
 
+    // 묶음, 묶음 안의 순서, 개수도 옮긴다(결정 0098)
     expect(readPacking(copy)).toEqual([
       {
         id: expect.any(String) as string,
-        text: "선크림",
-        assignee: null,
-        packed: null,
-        packedBy: [],
-      },
-      {
-        id: expect.any(String) as string,
         text: "충전기",
+        group: "전자기기",
+        count: 2,
         assignee: EACH,
         packed: null,
         packedBy: [],
@@ -241,6 +240,17 @@ describe("buildTripCopy", () => {
       {
         id: expect.any(String) as string,
         text: "여권",
+        group: "전자기기",
+        count: 1,
+        assignee: null,
+        packed: null,
+        packedBy: [],
+      },
+      {
+        id: expect.any(String) as string,
+        text: "선크림",
+        group: null,
+        count: 1,
         assignee: null,
         packed: null,
         packedBy: [],
@@ -257,6 +267,8 @@ describe("buildTripCopy", () => {
     expect(maps.packingChecks.size).toBe(0);
     expect(readExpenses(copy)).toEqual([]);
     expect(maps.expenseAmounts.size).toBe(0);
+    expect(maps.expenseCategories.size).toBe(0);
+    expect(maps.ledger.size).toBe(0);
     expect([...maps.packingAssignees.values()]).toEqual([EACH]);
     expect(maps.pins.has(market)).toBe(false);
     // 옛 사람 id는 어디에도 남지 않는다.

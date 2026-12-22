@@ -23,6 +23,7 @@ import {
   unconfirmLodging,
   type LodgingState,
 } from "../collab/lodging";
+import { setBudget } from "../collab/budget";
 import { addExpense, deleteExpense, updateExpense } from "../collab/expenses";
 import {
   confirmPayment,
@@ -31,9 +32,11 @@ import {
 } from "../collab/payments";
 import {
   addPackingItem,
+  addPackingItems,
   deletePackingItem,
+  editPackingItem,
+  movePackingItem,
   observeLocalChanges,
-  renamePackingItem,
   setPacked,
   setPackingAssignee,
 } from "../collab/packing";
@@ -59,6 +62,7 @@ import {
   createSlot,
   setSlotPick,
 } from "../collab/slots";
+import { setCandidatesVoteEnd, setSlotVoteEnd } from "../collab/voteEnds";
 import {
   addPlaceToDay,
   confirmPin,
@@ -106,7 +110,8 @@ import { hasHangul, NO_KAKAO_SEARCH } from "../places/worldPlaceSearch";
 import { placePinInput } from "../places/placePin";
 import { DOMESTIC, overseasView, tripCountry } from "../trip/countries";
 import { countryCurrency } from "../trip/currencies";
-import { tripTimeZone } from "../trip/timeZones";
+import { deviceOffset, tripTimeZone } from "../trip/timeZones";
+import { formatVoteEnd } from "../trip/voteEnd";
 import {
   createPlaceSearchBox,
   type PlaceSearchState,
@@ -237,6 +242,7 @@ import {
 } from "./pinViews";
 import { scheduleInput } from "./scheduleViews";
 import {
+  createBudgetStore,
   createDayStartsStore,
   createLodgingStore,
   createDeletedPinsStore,
@@ -248,6 +254,7 @@ import {
   createRemotePinStore,
   createRouteStore,
   createCommentsStore,
+  createCandidatesVoteEndStore,
   createVotesStore,
   type Store,
 } from "./stores";
@@ -266,7 +273,8 @@ import { createVisitedStore } from "./todayVisited";
 import { createTravelTimeStore } from "./travelTimeStore";
 import { createRateBook } from "./rateBook";
 import { createApiServices, type TripServices } from "./tripServices";
-import { OverseasContext } from "./overseasContext";
+import { TripScreenContexts } from "./TripScreenContexts";
+import { createPlaceDetailsStore } from "../places/placeDetails";
 import { todayDayNumber, type SheetMode } from "./todayViews";
 import "./tripMap.css";
 import { isTextTarget, undoKeyAction, type UndoAction } from "./undoKeys";
@@ -278,6 +286,14 @@ import { useRouteDrag } from "./useRouteDrag";
 import { useShortcuts } from "./useShortcuts";
 import { useSheetDrag } from "./useSheetDrag";
 import { useToday } from "./useToday";
+import { useVoteCut } from "./useVoteClock";
+import { VoteEndBox } from "./VoteEndBox";
+import {
+  isPast,
+  isVoteEnded,
+  placeVoteEnds,
+  voteEndTimes,
+} from "./voteEndViews";
 
 type Panel =
   /** `time`이 있으면 방문 시각 칸에 초점을 준다. 누를 때마다 다른 수다 */
@@ -469,6 +485,7 @@ export function TripMapScreen({
   const [pinsStore] = useState(() => createPinsStore(doc));
   const [remoteStore] = useState(() => createRemotePinStore(awareness));
   const [votesStore] = useState(() => createVotesStore(doc));
+  const [voteEndStore] = useState(() => createCandidatesVoteEndStore(doc));
   // 댓글(결정 0059). 읽은 댓글은 이 기기에만, 쓰다 만 글은 이 화면의 메모리에만 둔다.
   const [commentsStore] = useState(() => createCommentsStore(doc));
   const [commentsSeen] = useState(() =>
@@ -477,6 +494,7 @@ export function TripMapScreen({
   const [commentDrafts] = useState(createCommentDrafts);
   const [packingStore] = useState(() => createPackingStore(doc));
   const [expensesStore] = useState(() => createExpensesStore(doc));
+  const [budgetStore] = useState(() => createBudgetStore(doc));
   const [paymentsStore] = useState(() => createPaymentsStore(doc));
   // 지운 장소(결정 0078). 누가 지웠든 모아 보고 되살린다.
   const [deletedStore] = useState(() => createDeletedPinsStore(doc));
@@ -501,6 +519,17 @@ export function TripMapScreen({
     () => tripDays(trip.startDate, trip.endDate),
     [trip.startDate, trip.endDate],
   );
+  // 해외 장소의 영업시간, 전화, 웹사이트(결정 0105). 받은 값은 이 화면의 메모리에만 있다.
+  // 저장본으로 열었으면 부르지 않는다. 어차피 서버에 닿지 못한다.
+  const [placeDetails] = useState(
+    () =>
+      services.placeDetails && createPlaceDetailsStore(services.placeDetails),
+  );
+  const placeHours = useMemo(
+    () =>
+      placeDetails && !offline ? { store: placeDetails, days, country } : null,
+    [placeDetails, offline, days, country],
+  );
   const totalDays = dayCount(trip.startDate, trip.endDate);
   // 기간이 바뀌면 기간 밖 Day가 달라지므로 새로 만든다(결정 0021).
   const routeStore = useMemo(
@@ -512,6 +541,10 @@ export function TripMapScreen({
   const votes = useSyncExternalStore(
     votesStore.subscribe,
     votesStore.getSnapshot,
+  );
+  const candidatesEnd = useSyncExternalStore(
+    voteEndStore.subscribe,
+    voteEndStore.getSnapshot,
   );
   const comments = useSyncExternalStore(
     commentsStore.subscribe,
@@ -532,6 +565,10 @@ export function TripMapScreen({
   const expenses = useSyncExternalStore(
     expensesStore.subscribe,
     expensesStore.getSnapshot,
+  );
+  const budget = useSyncExternalStore(
+    budgetStore.subscribe,
+    budgetStore.getSnapshot,
   );
   const payments = useSyncExternalStore(
     paymentsStore.subscribe,
@@ -624,6 +661,25 @@ export function TripMapScreen({
   // 오늘은 여행지 시간대의 날짜다(결정 0095). 나라가 같아도 고른 시간대가 바뀌면 다시 센다.
   const mobile = useIsMobile();
   const timeZone = tripTimeZone(trip);
+  // 투표 마감(결정 0097). 마감 시각은 여행지 시간대로 적는다. 지도 화면은 마감이 지날 때만 다시 그린다.
+  const voteTimes = useMemo(
+    () => voteEndTimes(pins, candidatesEnd),
+    [pins, candidatesEnd],
+  );
+  const voteCut = useVoteCut(now, voteTimes);
+  const placeEnds = useMemo(
+    () => placeVoteEnds(pins, candidatesEnd),
+    [pins, candidatesEnd],
+  );
+  /** 이 장소의 표를 더 넣거나 뺄 수 없는지. 막는 것은 화면이다 */
+  const voteEnded = (pinId: string) => isVoteEnded(placeEnds, pinId, voteCut);
+  const candidatesEnded =
+    candidatesEnd !== null && isPast(candidatesEnd.endsAt, voteCut);
+  /** 정하지 않은 자리의 투표가 마감됐는지 */
+  const slotEnded = (slot: Pin) =>
+    slot.slot?.choice === null &&
+    slot.slot.ends !== undefined &&
+    isPast(slot.slot.ends.endsAt, voteCut);
   const todayNumber = todayDayNumber(
     trip.startDate,
     trip.endDate,
@@ -1466,6 +1522,10 @@ export function TripMapScreen({
   };
 
   const voteRow = (pinId: string, on: boolean) => {
+    // 마감된 투표는 단추가 눌리지 않는다. 단축키와 늦게 그려진 단추도 여기서 막는다(결정 0097).
+    if (voteEnded(pinId)) {
+      return;
+    }
     if (on) {
       vote(doc, pinId, meId, undo.origin);
     } else {
@@ -1483,8 +1543,17 @@ export function TripMapScreen({
 
   const packingActions: PackingActions = useMemo(
     () => ({
-      add: (text, each) => addPackingItem(doc, { text, each }, ctx),
-      rename: (id, text) => renamePackingItem(doc, id, text, ctx.origin),
+      add: (text, each, group, count) =>
+        addPackingItem(doc, { text, each, group, count }, ctx),
+      addMany: (lines, each, group) =>
+        addPackingItems(
+          doc,
+          lines.map((line) => ({ ...line, each, group })),
+          ctx,
+        ).length,
+      edit: (id, changes) => editPackingItem(doc, id, changes, ctx.origin),
+      move: (id, group, before, after) =>
+        movePackingItem(doc, id, { group, before, after }, ctx.origin),
       assign: (id, assignee) =>
         setPackingAssignee(
           doc,
@@ -1527,6 +1596,7 @@ export function TripMapScreen({
         deleteExpense(doc, id, ctx.origin) ? undo.lastStep() : null,
       undoRemove: packingActions.undoRemove,
       onLocalChange: packingActions.onLocalChange,
+      setBudget: (next) => void setBudget(doc, next, ctx.origin),
       // 보낸 돈(결정 0100). 적기와 지우기는 되돌리기 단계를 돌려주어 알림의 되돌리기가 쓴다.
       // 받았다는 확인은 되돌리기에 담기지 않는다.
       pay: (payment) => {
@@ -1606,8 +1676,20 @@ export function TripMapScreen({
   );
 
   const decisions = useMemo(
-    () => buildDecisions({ pins, route, lodging, votes, dayCount: totalDays }),
-    [pins, route, lodging, votes, totalDays],
+    () =>
+      buildDecisions({
+        pins,
+        route,
+        lodging,
+        votes,
+        dayCount: totalDays,
+        ends: {
+          cut: voteCut,
+          text: (endsAt) =>
+            formatVoteEnd(endsAt, timeZone, now(), deviceOffset(now())),
+        },
+      }),
+    [pins, route, lodging, votes, totalDays, voteCut, timeZone, now],
   );
   const decisionsLeft = docReady ? openCount(decisions) : 0;
   const decisionsButton = (
@@ -1630,11 +1712,59 @@ export function TripMapScreen({
 
   const slotActions: SlotActions = {
     vote: voteRow,
-    pick: (slotId, pinId, on) =>
-      setSlotPick(doc, slotId, pinId, on, undo.origin),
+    pick: (slotId, pinId, on) => {
+      // 투표가 마감된 자리는 후보를 넣고 빼지 않는다. 늦게 그려진 단추도 여기서 막는다(결정 0097).
+      const slot = pins.find((p) => p.id === slotId);
+      if (slot && slotEnded(slot)) {
+        return;
+      }
+      setSlotPick(doc, slotId, pinId, on, undo.origin);
+    },
     choose: (slotId, pinId) => chooseForSlot(doc, slotId, pinId, ctx),
     clear: (slotId, pinId) => clearSlotChoice(doc, slotId, pinId, undo.origin),
     open: showPin,
+  };
+  /**
+   * 후보 줄에 적을 투표 마감 글. 장소가 다른 자리의 투표를 따를 때만 적는다(결정 0097).
+   * `context`는 그 줄을 그리는 자리다. 후보 탭이면 null이다
+   */
+  const voteNoteFor = (pinId: string, context: string | null) => {
+    const end = placeEnds.get(pinId);
+    if (!end?.slotId || end.slotId === context) {
+      return null;
+    }
+    // 마감이 하나도 걸리지 않으면 무엇을 따르는지 적을 까닭이 없다.
+    if (end.endsAt === null && (context !== null || candidatesEnd === null)) {
+      return null;
+    }
+    const slot = pins.find((p) => p.id === end.slotId);
+    if (!slot) {
+      return null;
+    }
+    return voteEnded(pinId)
+      ? `‘${slotTitle(slot)}’ 자리 투표가 마감됐어요`
+      : `‘${slotTitle(slot)}’ 자리 투표를 따라요`;
+  };
+  /**
+   * 핀 카드에 둘 마감 칸. 보기만 한다. 마감은 후보 탭이나 자리 칸에서 정한다.
+   * 이름은 장소 이름으로 짓는다. 후보 탭의 칸과 함께 보여도 낭독기가 가린다
+   */
+  const placeVoteEndBox = (pin: Pin) => {
+    const end = placeEnds.get(pin.id);
+    if (end?.endsAt == null) {
+      return null;
+    }
+    return (
+      <VoteEndBox
+        name={`${pinLabel(pin, places)} 투표`}
+        end={{ endsAt: end.endsAt, by: null, at: null }}
+        closed={voteEnded(pin.id)}
+        canEdit={false}
+        zone={timeZone}
+        now={now}
+        onSet={() => {}}
+      />
+    );
   };
   const renderSlot = (slot: Pin) => (
     <SlotCandidates
@@ -1662,6 +1792,22 @@ export function TripMapScreen({
       meId={meId}
       canEdit={canEdit}
       actions={slotActions}
+      voteEnd={
+        <VoteEndBox
+          name={`‘${slotTitle(slot)}’ 투표`}
+          end={slot.slot?.ends ?? null}
+          closed={slotEnded(slot)}
+          canEdit={canEdit}
+          zone={timeZone}
+          now={now}
+          onSet={(endsAt) =>
+            setSlotVoteEnd(doc, slot.id, endsAt, { ...ctx, now })
+          }
+        />
+      }
+      ended={slotEnded(slot)}
+      voteEnded={voteEnded}
+      voteNote={(pinId) => voteNoteFor(pinId, slot.id)}
     />
   );
   /** 장소 카드에 둘 것. 정한 자리로 가거나, 어느 자리의 후보인지 고른다 */
@@ -1692,6 +1838,7 @@ export function TripMapScreen({
           title: slotTitle(slot),
           where: placeInRoute(route, slot.id),
           picked: slot.slot?.picks.includes(pin.id) ?? false,
+          ended: slotEnded(slot),
         }))}
         onPick={(slotId, on) => slotActions.pick(slotId, pin.id, on)}
       />
@@ -1881,8 +2028,11 @@ export function TripMapScreen({
       selectedPin.confirmed === undefined &&
       selectedPin.takenBy === undefined
         ? () => {
-            voteRow(selectedPin.id, !cardVoted);
             const label = pinLabel(selectedPin, places);
+            if (voteEnded(selectedPin.id)) {
+              return `${label} 투표는 마감됐어요.`;
+            }
+            voteRow(selectedPin.id, !cardVoted);
             return cardVoted
               ? `${label} 투표를 취소했어요.`
               : `${label}에 투표했어요.`;
@@ -2056,7 +2206,8 @@ export function TripMapScreen({
 
   return (
     // 핀 카드, 핀 페이지, 오늘 모드가 해외 여행의 지도 링크를 고른다(결정 0088).
-    <OverseasContext value={overseas}>
+    // 핀 카드와 동선이 해외 장소의 영업시간을 읽는다(결정 0105).
+    <TripScreenContexts overseas={overseas} placeHours={placeHours}>
       <div
         className="trip-screen"
         data-layer={mobile ? layer : undefined}
@@ -2161,6 +2312,23 @@ export function TripMapScreen({
                   onSelect={showPin}
                   onRetry={retryRow}
                   onVote={(row, on) => voteRow(row.id, on)}
+                  voteEnd={
+                    <VoteEndBox
+                      name="후보 투표"
+                      end={candidatesEnd}
+                      closed={candidatesEnded}
+                      canEdit={canEdit}
+                      zone={timeZone}
+                      now={now}
+                      onSet={(endsAt) =>
+                        setCandidatesVoteEnd(doc, endsAt, { ...ctx, now })
+                      }
+                    />
+                  }
+                  ended={candidatesEnded}
+                  voteEnded={(row) => voteEnded(row.id)}
+                  voteNote={(row) => voteNoteFor(row.id, null)}
+                  followsList={(row) => !placeEnds.get(row.id)?.slotId}
                   {...(canEdit && !mobile
                     ? {
                         unscheduledGrip: (row: PinRow) => (
@@ -2538,6 +2706,7 @@ export function TripMapScreen({
               onlyLodging={onlyLodging}
               radius={lodgingRadius}
               findStation={services.nearestStation}
+              stationSource={services.stationSource}
               onOnlyLodging={setOnlyLodging}
               onRadius={setLodgingRadius}
               onFocusRow={setRadiusFocus}
@@ -2550,6 +2719,7 @@ export function TripMapScreen({
                 }
               }}
               onVote={voteRow}
+              voteEnded={voteEnded}
               onPrice={(pinId, price) =>
                 setPinPrice(doc, pinId, price, undo.origin)
               }
@@ -2588,6 +2758,7 @@ export function TripMapScreen({
             {panelStatus}
             <LedgerPanel
               expenses={expenses}
+              budget={budget}
               payments={payments}
               ready={docReady}
               title={trip.title}
@@ -2762,6 +2933,8 @@ export function TripMapScreen({
                 setPinCategory(doc, selectedPin.id, category, undo.origin)
               }
               onVote={(on) => voteRow(selectedPin.id, on)}
+              voteEnded={voteEnded(selectedPin.id)}
+              voteEnd={placeVoteEndBox(selectedPin)}
               voteHint={shortcuts.hint("vote")}
               onConfirm={(day) =>
                 confirmPin(doc, selectedPin.id, day, {
@@ -2917,7 +3090,7 @@ export function TripMapScreen({
         )}
         <ShortcutHelp shortcuts={shortcuts} canEdit={canEdit} />
       </div>
-    </OverseasContext>
+    </TripScreenContexts>
   );
 }
 

@@ -78,7 +78,7 @@ src/
   - Hocuspocus는 reason 없이 던진 오류를 `permission-denied`로 보낸다. 그래서 `onLoadDocument`에서 나가는 오류에는 모두 `document-unavailable`을 단다. 불러온 저장본도 그 안에서 적용한다.
 - **보기 권한:** `role`이 `VIEW`면 읽기 전용 연결이다. 공급자는 `authenticated`에서 `readonly`를 받는다. 서버는 그 연결의 문서 변경을 적용하지 않는다. 접속 상태(awareness)는 주고받는다.
 - **context:** 확인한 `participantId`, `tripId`, `role`을 연결의 context에 둔다.
-- **내보내기, 나가기, 여행 지우기:** API 서버가 같은 트랜잭션에서 `pg_notify('tripcanvas_access', payload)`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기, 참여자가 스스로 나가기([결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md)))나 `{여행 id}`(여행 지우기)다. 나가기도 이 서버에서는 내보내기와 같다.
+- **내보내기, 나가기, 권한 올리기, 여행 지우기:** API 서버가 같은 트랜잭션에서 `pg_notify('tripcanvas_access', payload)`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기, 참여자가 스스로 나가기([결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md)), 권한 올리기([결정 0103](../docs/decisions/0103-participant-role-stored-raise-only.md)))나 `{여행 id}`(여행 지우기)다. 나가기도 이 서버에서는 내보내기와 같다. 권한을 올린 사람은 다시 봐도 여행에 있어서 닫지 않고, 참여자 목록 알림만 간다.
   - `AccessWatcher`가 전용 연결로 `LISTEN tripcanvas_access`를 한다.
   - 알림을 받으면 `handleAccessNotice`가 그 여행의 여행 문서와 핀 페이지 연결을 참여자마다 한 번씩 다시 본다(`recheckConnections`). 없어진 참여자의 연결은 `permission-denied` 이유로 닫는다.
   - 다 본 뒤 그 여행 문서(`trip:*`)의 남은 연결에 상태 없는 메시지 `PARTICIPANTS_CHANGED`(`{"type":"participants"}`)를 보낸다(`announceParticipantsChanged`, [결정 0091](../docs/decisions/0091-color-only-while-in-trip-and-participants-notice.md)). 화면은 받으면 참여자 목록을 다시 받는다. 핀 페이지에는 보내지 않는다. 모양을 바꾸면 `web/src/realtime/serverNotice.ts`도 고친다.

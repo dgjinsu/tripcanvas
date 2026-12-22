@@ -13,7 +13,7 @@
 | `npm run build` | 타입 검사 후 `dist/`로 빌드 |
 | `npm run preview` | 빌드 결과를 띄워 보기 |
 | `npm test` | Vitest 한 번 실행 |
-| `npm run e2e` | 브라우저 E2E 두 장면 실행. 아래 'E2E'를 본다 |
+| `npm run e2e` | 브라우저 E2E 세 장면 실행. 아래 'E2E'를 본다 |
 | `npm run perf` | 핀 300개, 접속 10대로 화면 속도 재기. 아래 '성능 재기'를 본다 |
 | `npm run lint` | ESLint와 Prettier 검사 |
 | `npm run format` | Prettier로 고치기 |
@@ -85,12 +85,13 @@ src/
 e2e/
   lodging.e2e.ts  숙소 고르기 장면
   owner.e2e.ts    로그인, 약관 동의, 여행 관리 장면
-  browser.ts      두 장면이 같이 쓰는 브라우저 열기와 입장
+  overseas.e2e.ts 해외 여행, 엔 가계부, 만든 여행이 있는 탈퇴 장면
+  browser.ts      장면들이 같이 쓰는 브라우저 열기와 입장, 바깥 요청 막기
   stack.ts        DB와 서버를 띄우고 치운다(Playwright globalSetup)
   settings.ts     E2E 포트와 가짜 값
   seed.ts         여행과 초대를 테스트 DB에 넣기
   vite.config.ts  E2E용 화면 설정
-  fakes/          가짜 카카오 서버(로그인, 장소 검색), 가짜 지도 SDK, 지어낸 장소
+  fakes/          가짜 카카오 서버(로그인, 장소 검색), 가짜 해외 검색과 환율(Photon, Nominatim, Frankfurter), 가짜 지도 SDK, 지어낸 장소
 sw/
   sw.js           서비스 워커 원본. 빌드 때 vite.serviceWorker.ts가 파일 목록과 묶은 share/shareKeep.ts, push/pushNotice.ts를 채워 dist/sw.js로 낸다
 perf/
@@ -126,6 +127,7 @@ perf/
   - `동의하지 않아요`는 로그아웃하고, 바뀐 판이었으면 내가 만든 여행의 토큰과 저장본도 지운다. 첫 화면의 `Landing`이 `declined`로 한 번 알린다.
 - 첫 화면은 이 기기에 쓸 수 있는 토큰이 있는 여행(`listUsableTokens`)을 "초대받은 여행"(로그인 전에는 "이 기기에서 들어간 여행")으로 보여 준다. 내가 만든 여행은 뺀다. 그 토큰으로 여행과 참여자를 받고, 401이나 404면 토큰을 지운다.
 - 내 여행 목록은 다가오는 여행(하는 중 포함, 출발이 가까운 순서)과 지난 여행(최근 순서)으로 나눈다(`trip/tripList.ts`). 카드에 기간, N박 M일, D-n, 장소 수, 참여자 아바타를 보여 준다.
+- 보관한 여행(`archivedAt`)은 `groupTrips`가 따로 모은다. `TripSections`가 맨 아래 접힌 '보관한 여행'으로 그린다. 초대받은 여행과 저장본 목록도 같다. 보관과 되돌리기는 내 여행 목록의 `useTripArchive`와 여행 설정의 `ArchiveSection`(`OwnerTools.setArchived`)이 한다. 되돌린 응답에는 `archivedAt`이 없어서 목록은 값을 null로 바꾼다([결정 0108](../docs/decisions/0108-trip-archive-folds-list-stays-editable.md)).
 - 만든 사람은 참여자의 `owner`로 알아본다. 색으로 알아보지 않는다. 입장 화면의 이름 고르기에서 빼고, 여행 화면 참여자 목록에 "만든 사람"을 붙인다.
 - 세션으로 보내는 `DELETE`(내보내기, 여행 지우기, 링크 끄기, 기록 링크 끄기, 탈퇴)와 `PUT`(기록 올리기)도 `X-XSRF-TOKEN`을 담는다.
 - 계정 화면은 `pages/AccountPage.tsx`(`/account`)다([결정 0089](../docs/decisions/0089-account-delete-owned-trips-then-unlink.md)). 내 여행 목록 머리줄의 내 이름(`.account-link`)으로 들어간다. 로그인하지 않았으면 첫 화면으로 보낸다.
@@ -188,20 +190,29 @@ perf/
   - **화면은 `readTripPins`로 읽은 핀을 쓴다.** 자리(`pin.slot`)에 후보와 정한 장소가 채워지고, 정한 장소 핀에는 `takenBy`가 붙는다. `collab/`의 다른 함수는 합치지 않은 `readPins`를 본다.
   - 합친 핀의 id는 자리다. 이름, 카테고리, 위치를 고치는 함수에 장소의 값이 들어가지 않게 한다. 자리 이름은 `pin.name`이 아니라 `pin.slot.title`이다.
   - 자리에는 `confirmPin`, `unconfirmPin`, `vote`, `movePin`이 false를 돌려준다. Day는 `setPinDay`로 바꾼다.
-- 준비물은 `collab/packing.ts`가 쓴다(결정 0060).
+- 투표 마감은 `collab/voteEnds.ts`가 쓴다([결정 0097](../docs/decisions/0097-vote-deadline-per-slot-and-candidates.md)).
+  - 자리의 마감은 자리 핀의 `voteEnds` 필드(`pin.slot.ends`), 후보 목록의 마감은 `voteEnds` 맵의 `candidates` 키다. 값은 `{ endsAt, by, at }` 한 값이다.
+  - `setSlotVoteEnd`, `setCandidatesVoteEnd`에 null을 넘기면 지운다. 지난 때를 막는 것은 화면이다.
+  - 문서는 마감 뒤의 표를 막지 않는다. 막는 것은 화면이고, 읽는 쪽은 늦은 표도 센다. 마감이 지나도 문서에 아무것도 쓰지 않는다.
+- 준비물은 `collab/packing.ts`가 쓴다(결정 0060, [0098](../docs/decisions/0098-packing-groups-positions-counts-bulk-add.md)).
   - 맡은 사람 자리의 `EACH`("each")가 각자 챙길 것이다. `setPacked`는 지금 종류를 보고 함께 체크나 내 체크를 바꾼다.
-  - 항목마다 맵을 두지 않는다. 글과 순서 키는 한 값이고 맡은 사람과 체크는 다른 맵이다.
-  - 100개가 있으면 `addPackingItem`이 `null`이다. 동시에 넣어 넘은 것은 모두 읽는다.
+  - 항목마다 맵을 두지 않는다. 글과 처음 자리는 `packingItems`, 묶음과 묶음 안의 순서 키는 `packingPositions`의 한 값, 개수는 `packingCounts`, 맡은 사람과 체크는 다른 맵이다.
+  - `packingItems`의 순서 키는 넣을 때만 짓는다. 옮겨도 고치지 않는다. 자리 값이 없거나 틀리면 `readPacking`이 묶음 없이 이 자리에 둔다.
+  - 여러 개는 `addPackingItems`로 한 트랜잭션에 넣는다. 100개까지 남은 만큼만 넣고 넣은 id를 돌려준다. 100개가 있으면 `addPackingItem`이 `null`이다. 동시에 넣어 넘은 것은 모두 읽는다.
+  - 글, 묶음, 개수는 `editPackingItem`으로 한 번에 고친다. 화면은 고치기를 열 때와 달라진 칸만 넘긴다(`packingViews.ts`의 `draftChanges`). 묶음을 바꾸면 새 묶음의 맨 뒤다.
+  - 옮기기는 `movePackingItem(doc, id, { group, before, after }, origin)`이다. 규칙은 `moveStop`과 같다. 묶음 순서는 `compareGroups`(가나다, 묶음 없음이 끝)다.
 - 가계부는 `collab/expenses.ts`가 쓴다(결정 0064).
   - `updateExpense`에는 사람이 바꾼 칸만 넘긴다. 폼의 값을 통째로 넘기면 고치는 동안 남이 바꾼 칸을 덮는다. 화면은 `ledgerViews.ts`의 `changedFields`로 고른다. 기준값은 `openExpense`가 연 때의 줄에서 바로 만든다. 초안 글을 다시 읽어 만들지 않는다. 소수 자리 표가 브라우저마다 달라 읽기가 실패할 수 있다(결정 0094).
   - 몫과 정산은 `trip/settlement.ts`가 계산한다. 참여자 id의 코드 순서만 본다. 문서에 쓰지 않는다.
   - 금액 칸은 `money`(`collab/money.ts`의 `Money`: 통화, 금액, 환율)다([결정 0094](../docs/decisions/0094-ledger-currency-row-rate-krw-settlement.md)). 원은 정수로, 다른 통화는 셋을 묶은 한 값으로 쓴다(`moneyValue`). 셋을 나눠 쓰지 않는다.
   - 원화 값(`Expense.won`)은 `wonOf`가 글자 자리로 곱해 반올림한다. 부동소수점 곱으로 다시 셈하지 않는다. 정산은 `won`만 본다.
+  - 분류(`Expense.category`)는 Day처럼 없어도 되는 칸이다([결정 0099](../docs/decisions/0099-ledger-budget-categories-stats.md)). 코드는 `EXPENSE_CATEGORIES`다. 모르는 코드는 null로 읽고, 사람이 분류를 바꾸지 않으면 덮지 않는다.
+  - 예산은 `collab/budget.ts`가 `ledger` 맵의 `budget` 한 값(`{ amount, per }`)으로 쓴다. 금액과 기준을 나눠 쓰지 않는다. 남은 돈과 통계는 `trip/ledgerStats.ts`가 계산하고 문서에 쓰지 않는다.
 - 정산대로 보낸 돈은 `collab/payments.ts`가 쓴다([결정 0100](../docs/decisions/0100-ledger-payments-recorded-apart.md)).
   - 키는 `{보낸 사람}:{받은 사람}:{차례}`다. `recordPayment`가 차례를 센다. 같은 정산 줄을 두 화면이 동시에 누르면 같은 키라서 한 기록만 남는다. 키를 UUID로 바꾸지 않는다.
   - 고치기 함수는 없다. 받았다는 확인(`confirmPayment`)만 값을 통째로 다시 쓴다. 받은 사람만 쓸 수 있다.
   - 확인은 출처를 받지 않고 되돌리기에 담기지 않는 출처로 쓴다. 되돌리면 그사이 남이 지운 기록이 되살아난다.
-  - 보낸 돈은 `settle(사람들, 보낸 돈)`에만 넘긴다. `balances`(낸 돈과 몫)에 넣지 않는다.
+  - 보낸 돈은 `settle(사람들, 보낸 돈)`에만 넘긴다. `balances`(낸 돈과 몫)에 넣지 않는다. 예산과 통계(`trip/ledgerStats.ts`)도 `balances`만 본다.
 - 댓글은 `collab/comments.ts`가 쓴다(결정 0059).
   - `addComment`만 출처를 받지 않는다. 되돌리기에 담기지 않는 출처로 쓴다. 지우기(`deleteComment`)는 다른 쓰기처럼 `undo.origin`을 받는다.
   - 고치기 함수를 만들지 않는다. 남이 동시에 지운 댓글이 되살아난다.
@@ -218,7 +229,7 @@ perf/
 - 여행 복사는 `collab/tripCopy.ts`가 한다(결정 0079).
   - `buildTripCopy`는 지금 문서를 읽어 복사본을 **Yjs 업데이트 바이트로 한 번** 짓는다. 넣을 때는 `applyTripCopy`로 그 바이트를 넣는다. 같은 바이트라서 두 창이 함께 넣어도 한 번만 들어간다.
   - 바이트를 다시 짓지 않는다. 다시 지으면 핀 id와 clientID가 달라져 핀이 두 벌 생긴다.
-  - 복사본에 새 값을 더하면 `readPins` 같은 읽기 함수로 거른 값만 쓴다. 표, 댓글, 가계부, 사람에게 맡긴 것, 체크는 옮기지 않는다.
+  - 복사본에 새 값을 더하면 `readPins` 같은 읽기 함수로 거른 값만 쓴다. 표, 투표 마감, 댓글, 가계부, 사람에게 맡긴 것, 체크는 옮기지 않는다.
 - 되돌리기는 `createTripUndo`로만 한다. 한 번에 한 단계만 꺼낸다. 효과가 없어진 단계면 `undo()`가 `false`이고 아무것도 바뀌지 않는다(결정 0017).
 
 ## 장소 검색 (`src/places/`)
@@ -312,6 +323,9 @@ perf/
   - 나간 사람과 내보낸 사람의 색은 새 참여자가 고를 수 있다(결정 0091). 입장 화면은 `COLOR_TAKEN`을 받은 색을 참여자 목록을 다시 받을 때까지만 쓰는 색으로 적어 둔다(`refusedColors`).
   - `TripView`는 참여자 목록을 받자마자 `trip/participants.ts`의 `grayOutGone`으로 `removed`인 사람의 색을 회색(`GONE_COLOR`)으로 바꾼다. 같은 색의 새 사람과 헷갈리지 않게 한다. 지난 사람의 색을 따로 그리는 곳을 만들지 않는다.
   - 참여자의 `removed`는 이름을 찾는 데만 쓴다. 참여자 목록과 아바타에서는 뺀다. 첫 화면의 초대받은 여행 카드와 저장된 여행 카드(`SavedTrips`)에서도 뺀다.
+  - 참여자의 `role`은 편집 링크로 들어온 적이 있는지다([결정 0103](../docs/decisions/0103-participant-role-stored-raise-only.md)). 토큰의 권한이 아니다. 쓰기 막기는 그대로 내 토큰의 `role`로 한다.
+  - 같이 가는 사람은 `trip/participants.ts`의 `isTraveler`로 가린다. 내보낸 사람과 `role`이 `VIEW`인 사람을 뺀다. `role`이 없으면(옛 API 서버, 이 기기의 저장본) 편집으로 본다. 사람 수를 세거나 고를 사람을 보여 주는 곳을 새로 만들면 이것을 쓴다.
+  - 참여자 창은 `role`이 `VIEW`인 사람에게 `보기 전용`을 적는다.
 - `TripMapScreen`이 문서, 접속 상태, 검색, 지도를 잇는다. 계산은 `pinViews.ts`, 구독은 `stores.ts`에 두고 테스트한다.
 - 상태 표시는 이렇게 한다(결정 0037).
   - 연결 표시는 `connectionNotice.ts`가 정한다. 이어져 있거나 잇는 중이면 여행 카드의 딱지(`ConnectionBadge`. 이어져 있으면 낭독기만 읽는다), 끊기거나 문서를 못 열거나 거절되면 지도 위 가운데의 띠(`TripStatus`)다. 둘을 함께 보이지 않는다.
@@ -356,6 +370,11 @@ perf/
   - Day 색은 `trip/dayColors.ts`에 있다. 시안은 Day 1~3만 정했고 Day 4부터는 참여자 색을 이어 쓴다.
   - 표가 있는 후보를 지울 때는 투표한 사람을 보여 주고 한 번 더 묻는다. 묻는 동안 표가 모두 취소되거나 확정되면 묻지 않은 상태로 돌아간다.
   - 표와 확정에 나온 참여자 id도 `onUnknownParticipant`로 목록을 다시 받게 한다.
+  - 투표 마감(결정 0097)은 후보 탭 맨 위와 자리 칸(`SlotCandidates`)의 `VoteEndBox`에서 정한다. 장소 카드는 보기만 한다.
+    - 장소가 따르는 마감은 `voteEndViews.ts`의 `placeVoteEnds`가 셈한다. 자리의 후보는 자리의 마감, 그 밖은 후보 목록의 마감이다.
+    - 지도 화면은 `useVoteCut`(`useVoteClock.ts`)으로 마감 시각이 지날 때만 다시 그린다. 1분마다 바뀌는 남은 시간은 `VoteEndBox` 안에서만 구독한다.
+    - 마감된 장소는 `voteRow`가 쓰지 않는다. 단추(`VoteButton`의 `ended`)와 단축키 V도 그 길을 지난다. 새로 투표하는 자리를 만들면 `voteEnded`를 넘긴다.
+    - 마감 시각의 글과 칸 값은 `trip/voteEnd.ts`가 여행지 시간대로 만든다. 시험은 화면의 `now`를 바꿔 끼우고 `visibilitychange`로 다시 세게 한다.
 - 핀 댓글은 이렇게 보여 준다(결정 0059).
   - 핀 카드의 `PinComments`에서 읽고 쓴다. 입력칸은 숙소 메모 칸처럼 한 줄 값의 `textarea`다. Enter가 쓰기다. 한글 조합 중의 Enter도 같다.
   - 읽은 댓글은 `commentsSeen.ts`가 `tripcanvas.commentsSeen.{여행 id}`에 댓글 id만 적는다. 문서와 접속 상태에 쓰지 않는다. 여행을 지우거나 여행에서 나가면 키도 지운다.
@@ -431,6 +450,7 @@ perf/
   - 줄은 `lodgingViews.ts`의 `buildLodgingRows`로 만들고 `sortLodgingRows`로 득표순, 가격순, 동선 거리순으로 정렬한다. 값이 없는 줄은 맨 뒤다.
   - 동선 중심은 숙소가 아닌 확정 장소의 평균이다(`routeCenter`). 지도에 고를 수 없는 점(`CENTER_PIN_ID`)으로 그린다.
   - 가까운 역은 패널을 열 때 숙소 위치마다 부르고 패널의 메모리에만 둔다. 문서와 브라우저 저장소에 쓰지 않는다.
+  - 해외 여행의 가까운 역은 `TripServices.nearestStation`이 `/api/places/world/nearest-station`(Photon, OpenStreetMap)을 부른다([결정 0106](../docs/decisions/0106-overseas-nearest-station-photon-railway.md)). 서버가 간격을 두고 부르므로 한 번에 하나씩 보낸다(`createLimiter(1)`). 표 아래에 `stationSource`(출처)를 적는다. 국내와 견본은 `null`이라 적지 않는다.
   - 1박 가격과 메모 칸은 이름 칸과 같은 초안 규칙을 따른다. 초안은 입력할 때만 만든다. 포커스만 왔다 가면 쓰지 않는다.
   - 메모 칸은 `textarea`지만 값은 한 줄이다. 화면에서만 줄을 바꾸고, Enter는 줄바꿈이 아니라 쓰기다. 한글 조합 중의 Enter도 같다.
   - 보기 권한이면 가격과 메모를 입력칸이 아니라 글로 그린다.
@@ -446,16 +466,24 @@ perf/
   - 지도에서 확정된 숙소는 검은 동그라미(`stay`), 후보는 검은 테두리 동그라미(`lodging`), 탈락한 숙소는 흐리게 그린다.
 - 정할 자리와 '정할 것' 목록(결정 0062)은 `decisions.ts`가 계산한다. 자리 카드와 `DecisionPanel`이 `SlotCandidates`를 함께 쓴다. 후보를 넣거나 정하는 화면은 여기 한 곳만 고친다.
   - 정하지 않은 자리는 `isOpenSlot(pin)`으로 가린다. 위치가 없는 것이 맞으므로 "위치를 찾지 못함"을 적지 않는다.
-- 준비물 목록(결정 0060)은 툴바의 `준비물`로 `PackingPanel`을 연다. 묶음과 안내 글은 `packingViews.ts`가 만든다.
+- 준비물 목록(결정 0060, 0098)은 툴바의 `준비물`로 `PackingPanel`을 연다. 묶음과 안내 글은 `packingViews.ts`가 만든다.
+  - `묶음별`(`buildPackingSections`)과 `사람별`(`buildPackingGroups`) 보기가 있다. 목록에 처음 준비물이 보일 때 묶음이 있으면 묶음별로 연다. 보기는 화면 상태다.
   - 내보낸 사람이 맡은 것은 `buildPackingGroups`가 맡은 사람 없음으로 계산한다. 문서는 고치지 않는다.
-  - 초안은 줄이 아니라 패널에 둔다. 맡은 사람이 바뀌면 줄이 다른 묶음으로 옮겨 가며 새로 그려진다.
+  - 각자 챙길 것의 인원과 맡은 사람 고르기는 `isTraveler`로 센다. 보기 권한인 사람에게 이미 맡긴 것은 고르기 칸이 지금 값을 따로 보여 준다.
+  - 초안은 줄이 아니라 패널에 둔다. 맡은 사람, 묶음, 순서가 바뀌면 줄이 옮겨 가며 새로 그려진다. 옮긴 뒤 초점은 패널의 `refocus`가 `data-packing-text`, `data-packing-move`로 찾아 돌려놓는다.
+  - 여러 줄 붙여넣기는 `parsePackingLines`가 읽는다. 글머리표를 떼고 글 끝의 `x3`·`3개`를 개수로 읽는다. 한 줄 넣기도 `parsePackingLine`을 지난다.
+  - `위로`, `아래로`는 묶음별로 볼 때만 고치기 안에 둔다. 사람별 보기의 이웃은 문서의 이웃이 아니기 때문이다.
   - 지운 뒤의 `되돌리기`는 여행 문서의 되돌리기 한 단계다. `observeLocalChanges`로 이 기기의 다른 변경을 보면 치우고, 누를 때 `undo.lastStep()`이 그 지우기인지 다시 본다. 다른 것을 되돌리지 않게 한다.
 - 공동 가계부(결정 0064)는 툴바의 `가계부`로 `LedgerPanel`을 연다. 보여 줄 글, 정산 글, 입력칸 규칙은 `ledgerViews.ts`에 있다.
   - 줄은 적은 순서의 거꾸로다. 남이 무엇을 바꿔도 줄이 옮겨지지 않아서 초안을 줄 안에 둔다.
+  - `모두`와 고를 사람은 `activePeople`(`isTraveler`)이다. 내보낸 사람과 보기 권한인 사람은 그 줄에 이미 적혀 있을 때만 `personOptions`의 맨 뒤에 나온다.
   - 금액 칸은 숫자와 쉼표만 있을 때 쉼표를 다시 넣는다. `-`나 `.`은 말없이 빼지 않고 오류로 알린다. 소수 단위가 있는 통화만 `.` 하나를 받는다.
   - 통화(결정 0094)는 금액 칸 옆에서 고른다. 처음 값은 `trip/currencies.ts`의 `countryCurrency(여행 나라)`다. 목록은 `currencyOptions`, 글은 `trip/moneyText.ts`(`moneyText`, `rateText`, `parseRate`)가 만든다. 화면 글의 금액은 `Intl.NumberFormat("ko-KR")`의 기호를 쓴다(`JP¥4,800`).
   - 환율은 `TripServices.exchangeRate`로 받고 `rateBook.ts`가 화면 메모리에 한 시간 둔다. 견본은 지어낸 고정 값(`demoExchangeRate`)이다. 폼을 열 때와 통화를 바꿀 때만 부른다. 사람이 환율 칸을 고친 뒤에 늦게 온 값은 버린다. 못 받으면 `lastRate`로 이 여행에서 마지막에 쓴 환율을 넣는다.
   - 엔, 동, 루피아의 환율 칸은 100단위다(`rateUnit`). 문서에는 1단위 값을 쓴다.
+  - 예산(결정 0099)은 `LedgerBudget.tsx`, `목록 · 통계`의 통계는 `LedgerStats.tsx`가 그린다. 글과 막대 길이는 `ledgerStatsViews.ts`가 만든다. 금액 칸은 `AmountInput.tsx`를 같이 쓴다.
+  - 예산 폼은 연 때의 예산을 같이 둔다. 저장할 값은 `budgetToSave(연 때, 폼 값)`이 고른다. 같으면 쓰지 않는다.
+  - `목록 · 통계`는 화면 상태다. 문서와 접속 상태에 쓰지 않는다.
   - 정산 줄의 `보냈어요`(받는 사람이 나면 `받았어요`)는 `LedgerActions.pay`로 그 줄의 금액 그대로 적는다(결정 0100). 묻지 않고 적고 `되돌리기`를 보여 준다. 되돌리기는 지우기와 같은 `undoRemove`다.
   - 보낸 돈 목록은 정산 아래다. 받은 사람이 나이고 확인 전이면 `받았어요`와 `안 받았어요`(지우기)를, 아니면 `지우기`를 둔다. 줄 글은 `ledgerViews.ts`의 `buildLedger`가 만든다.
   - 쓴 돈이 없어도 보낸 돈이 있으면 정산을 보여 준다. 돌려받을 줄이 있을 수 있다.
@@ -489,7 +517,8 @@ perf/
 - 같은 장소인지는 `collab/pins.ts`의 `pinPlaceKey`(핀)와 `newPinPlaceKey`(넣을 입력)로 본다. 카카오 장소 id와 OSM id는 겹치지 않는다.
 - 핀 카드, 핀 페이지, 오늘 모드는 `tripMap/overseasContext.ts`의 `useOverseas()`로 해외 여행인지 안다. 링크는 `pinPage/pageFacts.ts`의 `pinMapLink`와 `trip/mapLinks.ts`가 고른다. 직접 핀은 구글 지도, 카카오 핀은 카카오맵이다.
 - 카카오에만 있는 기능은 해외 여행에서 이렇게 한다.
-  - `TripServices`의 `nearestStation`과 `travelTime`이 `null`이다. 숙소 비교는 가까운 역 칸에 "해외 여행은 찾지 않아요"를 적고, 이동 시간 단추는 그리지 않는다.
+  - `TripServices`의 `travelTime`이 `null`이다. 이동 시간 단추는 그리지 않는다.
+  - 숙소 비교의 가까운 역은 카카오 대신 OpenStreetMap으로 찾는다(결정 0106, 위 '숙소 후보 비교').
   - 붙여넣기는 `kakaoLinks: () => false`로 카카오맵 링크도 적은 이름으로 찾는다.
   - 사진으로 넣기는 `anywhere`로 한국 밖 사진도 받는다.
   - 오늘 모드는 네이버 지도 링크를 감춘다.
@@ -499,6 +528,14 @@ perf/
   - 판단은 `hasHangul`(`places/worldPlaceSearch.ts`)이다. `createWorldPlaceSearch`가 한국어 검색을 한 번에 하나씩 보낸다. 서버가 1초에 한 번씩만 부르기 때문이다.
   - **한국어 검색은 칠 때마다 부르지 않는다.** 공급자가 자동 완성을 막는다. 검색칸은 `createPlaceSearchBox(area, { manual: hasHangul })`로 만들어 한글이면 `ready`에 두고, `검색` 단추나 Enter(`submit()`)로만 찾는다. 칠 때마다 찾는 검색칸을 새로 만들면 같은 옵션을 넘긴다.
   - 503 `WORLD_SEARCH_BUSY`는 "한국어 검색을 찾는 사람이 많아요"로 알린다.
+- 해외 장소 검색으로 넣은 핀(`osm`)은 OpenStreetMap의 영업시간, 전화, 웹사이트를 보여 준다([결정 0105](../docs/decisions/0105-osm-place-details-nominatim-lookup.md)).
+  - 값은 `TripServices.placeDetails`(`GET /api/places/world/details`)로 받는다. 국내와 견본은 null이다. 저장본으로 열었으면 부르지 않는다.
+  - 여행 화면마다 `places/placeDetails.ts`의 저장소 하나가 메모리에 둔다. 같은 차례에 바란 장소를 50곳씩 묶어 한 번에 한 요청만 보낸다. 문서, 접속 상태, 기기 저장소에 쓰지 않는다.
+  - 화면에서는 `tripMap/placeHours.ts`의 `usePlaceFacts(osm)`로 읽는다. 값은 `TripScreenContexts`가 준다. 핀 카드(`OsmFacts`)와 동선 줄(`StopHours`)이 쓴다.
+  - 영업시간 글은 `trip/openingHours.ts`가 opening_hours.js(LGPL-3.0, 정확한 버전 고정)로 읽는다. `loadHoursParser`가 필요할 때만 따로 불러온다. 서비스 워커는 이 묶음을 미리 받지 않는다(`vite.serviceWorker.ts`의 `NETWORK_ONLY`).
+  - 시각은 그 Day의 자정부터 센 분이다. 기기 달력의 그 날짜로 묻고 날짜 차이와 시·분만 읽는다. 여행지 시간대로 바꾸지 않는다. 해와 달린 글은 세지 않는다.
+  - 동선 줄의 경고는 `scheduleTexts`의 `visits`(도착과 출발)와 `hoursWarning`으로 만든다.
+  - 출처 "© OpenStreetMap 기여자"를 핀 카드에 꼭 둔다.
 - 해외 지도 시험은 `vi.mock("maplibre-gl")`로 가짜 지도를 넣는다(`map/worldMapView.test.ts`). 여행 화면 시험은 국내와 같이 `fakeMapLoader()`를 넘긴다(`TripMapScreen.overseas.test.tsx`).
 
 ## 여행 복사 (`src/tripCopy/`)
@@ -734,18 +771,25 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 
 ## E2E (`e2e/`)
 
-브라우저 E2E는 숙소 고르기와 여행 관리, 장면 두 개만 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에, 가짜 카카오 로그인은 [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)에 있다.
+브라우저 E2E는 숙소 고르기, 여행 관리, 해외 여행, 장면 세 개를 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에, 가짜 카카오 로그인은 [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)에, 해외 여행 장면과 나란히 돌리기는 [결정 0109](../docs/decisions/0109-e2e-overseas-scene-parallel-workers.md)에 있다.
 
 - 처음 한 번은 `web/`과 `realtime/`에서 `npm ci`를 하고, `web/`에서 `npx playwright install --only-shell chromium`으로 브라우저를 받는다. Docker가 켜져 있고 JDK 21이 있어야 한다.
 - `npm run e2e`가 PostgreSQL 컨테이너, 가짜 카카오, API 서버, 실시간 서버, 화면을 띄우고 끝나면 치운다. 개발 DB와 루트 `.env`는 쓰지 않는다.
 - 포트는 화면 5177, API 8094, 실시간 1244, 가짜 카카오 8194, DB 5444다. 이미 쓰고 있으면 시작하지 않는다.
+- 장면(파일)마다 작업자 하나로 나란히 돈다(`workers: 3`). 서버는 한 벌을 같이 쓴다.
+  - 장면끼리 여행, 카카오 계정, 참여자가 겹치지 않게 쓴다. 로그인하는 장면은 `fakes/kakaoLogin.ts`에 계정을 따로 더한다. 탈퇴하면 그 계정의 여행이 모두 지워진다.
+  - 한 장면 안은 차례로 돈다. 작은 기능은 새 장면보다 가까운 장면에 단계(`test.step`)로 더한다. 장면마다 로그인과 입장을 되풀이하지 않는다.
+  - 장면을 더하면 `playwright.config.ts`의 `workers`도 늘린다.
 - 한 장면만 돌릴 때는 `npm run e2e -- owner`처럼 파일 이름을 준다.
 - 실패하면 `npx playwright show-report`로 trace와 화면 사진을 본다. 서버 로그는 `e2e/logs/`에 있다.
 - 파일 이름은 `*.e2e.ts`다. Vitest는 `src/`의 `*.test.ts(x)`만 돌린다.
 - 요소는 역할과 이름으로 찾는다. 고정된 시간을 기다리지 않고 화면 상태를 기다린다.
 - 화면 글을 바꾸면 이 테스트의 글도 같이 바꾼다.
 - 카카오 SDK에서 새로 쓰는 것이 생기면 `kakao.d.ts`와 함께 `e2e/fakes/kakaoMapSdk.js`에도 더한다.
-- 새 바깥 주소를 부르면 테스트가 실패한다. `browser.ts`의 `replaceOutside`에 가짜를 더한다.
+- 새 바깥 주소를 부르면 테스트가 실패한다. 브라우저가 부르면 `browser.ts`의 `replaceOutside`에, API 서버가 부르면 `fakes/`의 가짜 서버와 `stack.ts`의 환경 변수에 더한다.
+- 해외 지도는 진짜 MapLibre로 그린다. 헤드리스 크롬도 WebGL(SwiftShader)이 된다. 스타일(`tiles.openfreemap.org`)만 바탕색 하나로 바꿔 타일을 받지 않는다. 핀은 HTML 요소라 이름(`aria-label`)으로 찾는다.
+  - 가까운 핀은 한 묶음으로 합쳐진다(`CLUSTER_RADIUS_PX`). 지어낸 해외 장소는 지역 확대(`REGION_LEVEL`)에서 떨어져 보이게 둔다.
+- API 서버가 부르는 Photon, Nominatim, Frankfurter는 가짜 카카오 서버가 같은 포트에서 답한다(`fakes/world.ts`). 경로(`/api`, `/reverse`, `/search`, `/v2/rate/…`)가 카카오와 겹치지 않는다.
 
 ## 성능 재기 (`perf/`)
 

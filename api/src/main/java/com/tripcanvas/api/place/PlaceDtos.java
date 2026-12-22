@@ -60,6 +60,22 @@ public final class PlaceDtos {
     public record WorldAddressResponse(String address) {
     }
 
+    /**
+     * 해외 장소 하나의 영업시간, 전화, 웹사이트(결정 0105). OpenStreetMap 태그 그대로다. 없으면 {@code null}이다.
+     * OpenStreetMap에 없는 장소도 세 값이 모두 {@code null}인 채로 온다.
+     *
+     * @param osmId 요청한 OSM id. {@code node/123} 꼴이다
+     * @param openingHours {@code opening_hours} 태그. 문법은 화면이 해석한다
+     * @param phone {@code phone}이나 {@code contact:phone} 태그. 번호가 여럿이면 {@code ;}로 이어져 있다
+     * @param website {@code website}나 {@code contact:website} 태그. http(s) 주소만 준다
+     */
+    public record WorldPlaceDetails(String osmId, String openingHours, String phone, String website) {
+    }
+
+    /** {@code GET /api/places/world/details} 응답. 요청한 id마다 하나씩, 요청한 차례다. */
+    public record WorldPlaceDetailsResponse(List<WorldPlaceDetails> places) {
+    }
+
     /** 이동 시간을 구한 결과. */
     public enum TravelTimeStatus {
         /** 길이 있다. */

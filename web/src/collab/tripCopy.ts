@@ -15,7 +15,7 @@ import { tripMaps } from "./tripDoc";
 //   항목의 id가 (clientID, clock)이라서 이미 있는 항목은 건너뛰기 때문이다. 넣은 뒤 지운 것도 되살아나지 않는다.
 // - 그래서 바이트를 새로 짓지 않는다. 새로 지으면 핀 id와 clientID가 달라져 핀이 두 번 들어간다.
 // - 문서에 있던 값만 옮긴다. 카카오에서 받은 이름과 좌표는 처음부터 문서에 없다(결정 0007).
-// - 표, 확정한 사람, 댓글, 가계부, 준비물 체크와 맡은 사람, 참여자는 옮기지 않는다.
+// - 표, 투표 마감, 확정한 사람, 댓글, 가계부, 준비물 체크와 맡은 사람, 참여자는 옮기지 않는다.
 
 /** 복사본을 넣는 출처. 이 기기의 되돌리기에 담기지 않는다. 되돌리기 한 번에 복사본이 통째로 사라지지 않게 한다 */
 export const TRIP_COPY_ORIGIN = Symbol("tripcanvas.tripCopy");
@@ -209,11 +209,16 @@ export function buildTripCopy(
       );
     });
 
-    // 준비물은 글과 순서만 옮긴다. 체크는 비우고, 사람에게 맡긴 것은 맡은 사람을 뺀다. 각자 챙길 것은 그대로다.
+    // 준비물은 글, 묶음, 순서, 개수만 옮긴다. 체크는 비우고, 사람에게 맡긴 것은 맡은 사람을 뺀다. 각자 챙길 것은 그대로다.
+    // 전체 순서로 지은 키라서 묶음 안의 순서 키로 써도 순서가 같다(결정 0098).
     const keys = generateNKeysBetween(null, null, packing.length);
     packing.forEach((item, index) => {
       const id = newId();
       maps.packingItems.set(id, { text: item.text, order: keys[index] });
+      maps.packingPositions.set(id, { group: item.group, order: keys[index] });
+      if (item.count > 1) {
+        maps.packingCounts.set(id, item.count);
+      }
       if (item.assignee === EACH) {
         maps.packingAssignees.set(id, EACH);
       }

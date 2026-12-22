@@ -3,6 +3,7 @@ import type { Expense } from "../collab/expenses";
 import { moneyWon, won, type Money } from "../collab/money";
 import type { Payment } from "../collab/payments";
 import {
+  activePeople,
   amountCaret,
   buildLedger,
   changedFields,
@@ -45,6 +46,7 @@ const expense = (
   payer: "u1",
   sharers: everyone,
   day: null,
+  category: null,
   ...patch,
 });
 
@@ -108,6 +110,10 @@ describe("가계부 보기", () => {
     expect(note({ sharers: ["u3"] })).toBe("지민이 냈어요 · 민지 몫이에요");
     expect(note({ payer: "u4", sharers: ["u1", "u2", "u4"] })).toBe(
       "나간 서연이 냈어요 · 3명이 나눠요: 나, 지민, 나간 서연",
+    );
+    // 분류는 맨 앞에 적는다(결정 0099).
+    expect(note({ day: 1, category: "food" })).toBe(
+      "식비 · Day 1 · 지민이 냈어요 · 3명 모두 나눠요",
     );
   });
 
@@ -348,6 +354,7 @@ describe("입력칸 확인", () => {
         payer: "u2",
         sharers: everyone,
         day: 2,
+        category: null,
       },
     });
   });
@@ -402,6 +409,22 @@ describe("입력칸 확인", () => {
       money: won(31_000),
       day: 1,
     });
+    expect(changed({ category: "ticket" })).toEqual({ category: "ticket" });
+  });
+
+  it("분류는 연 줄의 값으로 채우고, 지우면 null로 쓴다(결정 0099)", () => {
+    const opened = openExpense(expense("입장권", { category: "ticket" }), 3);
+    expect(opened.draft.category).toBe("ticket");
+    expect(opened.fields.category).toBe("ticket");
+    const result = checkExpenseDraft(
+      { ...opened.draft, category: null },
+      everyone,
+      opened,
+    );
+    expect(result.ok && changedFields(opened.fields, result.fields)).toEqual({
+      category: null,
+    });
+    expect(newExpenseDraft("u1").category).toBeNull();
   });
 });
 
@@ -561,5 +584,58 @@ describe("원이 아닌 통화 (결정 0094)", () => {
     ];
     expect(lastRate(list, "JPY")).toBe(8.5);
     expect(lastRate(list, "USD")).toBeNull();
+  });
+});
+
+describe("보기 권한인 사람 (결정 0103)", () => {
+  const withViewer = [
+    ...people,
+    { id: "u5", nickname: "엄마", role: "VIEW" as const },
+  ];
+
+  it("`모두`에 넣지 않는다. role이 없으면 편집으로 센다", () => {
+    expect(activePeople(withViewer)).toEqual(everyone);
+    expect(
+      activePeople([...people, { id: "u6", nickname: "아빠", role: "EDIT" }]),
+    ).toEqual([...everyone, "u6"]);
+  });
+
+  it("고를 사람에서 빼고, 이미 그 줄에 적혀 있으면 맨 뒤에 둔다", () => {
+    const labels = (keep?: string[]) =>
+      personOptions(withViewer, "u2", keep).map((p) => p.label);
+    expect(labels()).toEqual(["준호 (나)", "지민", "민지"]);
+    expect(labels(["u5"])).toEqual(["준호 (나)", "지민", "민지", "엄마"]);
+  });
+
+  it("이미 그 사람까지 적은 줄은 그대로 셈하고 이름을 적는다", () => {
+    const ledger = buildLedger(
+      [expense("저녁", { amount: 40_000, sharers: ["u1", "u2", "u3", "u5"] })],
+      withViewer,
+      "u2",
+      trip,
+    );
+    expect(ledger.rows[0]?.note).toBe(
+      "지민이 냈어요 · 4명이 나눠요: 나, 지민, 민지, 엄마",
+    );
+    expect(ledger.transfers.map((t) => [t.from, t.to, t.amount])).toEqual([
+      ["준호", "지민", "10,000원"],
+      ["민지", "지민", "10,000원"],
+      ["엄마", "지민", "10,000원"],
+    ]);
+  });
+
+  it("같이 가는 사람이 모두 들면 모두 나눈다고 적는다. 보는 사람이 보기 권한이어도 같다", () => {
+    const note = (meId: string) =>
+      buildLedger([expense("저녁")], withViewer, meId, trip).rows[0]?.note;
+    expect(note("u2")).toBe("지민이 냈어요 · 3명 모두 나눠요");
+    expect(note("u5")).toBe("지민이 냈어요 · 3명 모두 나눠요");
+  });
+
+  it("`모두`로 둔 새 줄은 같이 가는 사람으로 쓴다", () => {
+    const result = checkExpenseDraft(
+      { ...newExpenseDraft("u2"), text: "택시", amount: "9,000" },
+      activePeople(withViewer),
+    );
+    expect(result.ok && result.fields.sharers).toEqual(everyone);
   });
 });

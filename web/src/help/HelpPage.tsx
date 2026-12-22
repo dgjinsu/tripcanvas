@@ -57,8 +57,13 @@ const ICONS: Record<HelpTopicId, ReactNode> = {
   ledger: (
     <svg {...line}>
       <rect x="3" y="6" width="18" height="13" rx="2" />
-      <path d="M3 10h18" />
-      <path d="M7 15h4" />
+      <path d="M3 10h18M15 15h3" />
+    </svg>
+  ),
+  packing: (
+    <svg {...line}>
+      <path d="M10 6h10M10 12h10M10 18h10" />
+      <path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17" />
     </svg>
   ),
   overseas: (

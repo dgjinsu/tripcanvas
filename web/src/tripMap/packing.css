@@ -1,4 +1,4 @@
-/* 준비물 목록(결정 0060). 휴대폰에서 화면 가득 여는 것은 tripMap.css의 .trip-panel.wide가 한다. */
+/* 준비물 목록(결정 0060, 0098). 휴대폰에서 화면 가득 여는 것은 tripMap.css의 .trip-panel.wide가 한다. */
 
 .packing-panel {
   gap: 12px;
@@ -22,6 +22,115 @@
 
 .packing-add-line .btn {
   height: 40px;
+}
+
+/* 챙기는 방법과 묶음을 한 줄에 둔다 */
+.packing-add-kind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.packing-add-kind .segment {
+  flex: none;
+  width: 140px;
+}
+
+.packing-field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-sub);
+  font-size: 13px;
+}
+
+.packing-field span {
+  flex: none;
+}
+
+.packing-field .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.packing-many .btn.link {
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.packing-bulk {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.packing-bulk textarea {
+  height: auto;
+  min-height: 132px;
+  padding: 8px 10px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.packing-bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.packing-view {
+  margin-top: 4px;
+}
+
+.packing-progress {
+  margin-left: 4px;
+  font-weight: 500;
+  color: var(--text-faint);
+}
+
+.packing-count {
+  margin-left: 2px;
+  color: var(--text-sub);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.packing-edit-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.packing-edit-fields .packing-field {
+  min-width: 160px;
+}
+
+.packing-stepper {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.packing-stepper .btn.small {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 16px;
+}
+
+.packing-stepper output {
+  min-width: 36px;
+  text-align: center;
+  font-size: 14px;
+}
+
+.packing-move {
+  display: flex;
+  gap: 8px;
 }
 
 .packing-ideas {
@@ -167,5 +276,22 @@ button.packing-text {
     width: 124px;
     height: 44px;
     font-size: 16px;
+  }
+
+  .packing-bulk textarea {
+    font-size: 16px;
+  }
+
+  /* 누르는 영역을 44px로 넓힌다 */
+  .packing-stepper .btn.small,
+  .packing-move .btn.small,
+  .packing-edit-actions .btn.small,
+  .packing-bulk-actions .btn {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .packing-many .btn.link {
+    min-height: 44px;
   }
 }

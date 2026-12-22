@@ -1,5 +1,6 @@
 // 여행 지도 화면이 useSyncExternalStore로 구독하는 저장소들. React 없이 쓰고 테스트한다.
 import type * as Y from "yjs";
+import { observeBudget, readBudget, type Budget } from "../collab/budget";
 import {
   observeComments,
   readComments,
@@ -26,10 +27,11 @@ import {
   readPayments,
   type Payment,
 } from "../collab/payments";
-import type { Pin } from "../collab/pins";
+import type { Pin, VoteEnd } from "../collab/pins";
 import { observeRoute, readRoute, type Route } from "../collab/route";
 import { observeDayStarts, readDayStarts } from "../collab/schedule";
 import { observeTripPins, readTripPins } from "../collab/slots";
+import { observeVoteEnds, readCandidatesVoteEnd } from "../collab/voteEnds";
 import { observeVotes, readVotes, type Voter } from "../collab/votes";
 import {
   otherDevices,
@@ -101,6 +103,17 @@ export function createVotesStore(
   );
 }
 
+/** 후보 목록의 투표 마감(결정 0097). 없으면 null이다. 자리의 마감은 핀에 있다 */
+export function createCandidatesVoteEndStore(
+  doc: Y.Doc,
+): Store<VoteEnd | null> {
+  return createDocStore(
+    (listener) => observeVoteEnds(doc, listener),
+    () => readCandidatesVoteEnd(doc),
+    (end) => JSON.stringify(end),
+  );
+}
+
 /** 핀 id → 댓글. 먼저 쓴 것부터다. 지워진 핀의 댓글은 뺀다(결정 0059) */
 export function createCommentsStore(
   doc: Y.Doc,
@@ -166,6 +179,15 @@ export function createExpensesStore(doc: Y.Doc): Store<Expense[]> {
     (listener) => observeExpenses(doc, listener),
     () => readExpenses(doc),
     (expenses) => JSON.stringify(expenses),
+  );
+}
+
+/** 가계부 예산(결정 0099). 없으면 null이다 */
+export function createBudgetStore(doc: Y.Doc): Store<Budget | null> {
+  return createDocStore(
+    (listener) => observeBudget(doc, listener),
+    () => readBudget(doc),
+    (budget) => JSON.stringify(budget),
   );
 }
 

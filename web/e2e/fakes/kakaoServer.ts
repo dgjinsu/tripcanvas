@@ -6,8 +6,10 @@ import {
   type FakeKakaoApp,
 } from "./kakaoLogin";
 import { FAKE_PLACES, type FakePlace } from "./places";
+import { answerWorld } from "./world";
 
 // 카카오 서버를 한 포트에서 흉내 낸다. 로그인은 kakaoLogin.ts가, 장소 검색(dapi.kakao.com)은 이 파일이 답한다.
+// 해외 검색(Photon, Nominatim)과 환율(Frankfurter)도 같은 포트에서 world.ts가 답한다. 경로가 겹치지 않는다.
 // API 서버가 부르는 주소는 stack.ts가 환경 변수로 바꾼다.
 // 응답 모양은 api/의 KakaoLocalClient가 읽는 필드만 맞춘다.
 // 쓰는 쿼리 값만 읽는다. x, y, radius처럼 모르는 값은 무시한다.
@@ -76,6 +78,14 @@ export async function startFakeKakao(
     });
     if (loggedIn !== null) {
       return loggedIn;
+    }
+    const world = answerWorld(url);
+    if (world !== null) {
+      return {
+        status: world.status,
+        type: "application/json;charset=UTF-8",
+        body: JSON.stringify(world.value),
+      };
     }
     const found = answerPlaces(url, places);
     return {

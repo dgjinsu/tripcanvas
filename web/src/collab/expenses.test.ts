@@ -6,6 +6,7 @@ import {
   EXPENSE_AMOUNT_MAX,
   EXPENSE_TEXT_MAX,
   EXPENSES_MAX,
+  EXPENSE_CATEGORIES,
   observeExpenses,
   readExpenses,
   updateExpense,
@@ -36,7 +37,7 @@ const dinner: ExpenseFields = {
 /** 읽은 줄. 원화 값은 돈에서 셈한다 */
 const read = (id: string, patch: Partial<ExpenseFields> = {}) => {
   const fields = { ...dinner, ...patch };
-  return { ...fields, id, won: moneyWon(fields.money) };
+  return { category: null, ...fields, id, won: moneyWon(fields.money) };
 };
 
 const ramen: Money = { currency: "JPY", amount: 4_800, rate: 8.3145 };
@@ -56,6 +57,7 @@ const dump = (doc: Y.Doc) => {
     maps.expensePayers,
     maps.expenseSharers,
     maps.expenseDays,
+    maps.expenseCategories,
   ].map((map) => map.toJSON());
 };
 
@@ -214,6 +216,7 @@ describe.each([true, false])("동시에 고치기 (a가 남음: %s)", (aWins) =>
         payer: "u2",
         sharers: ["u1", "u2"],
         day: 2,
+        category: null,
       },
     ]);
     expectSame(a, b);
@@ -256,7 +259,7 @@ describe.each([true, false])("동시에 고치기 (a가 남음: %s)", (aWins) =>
     deleteExpense(a, "e1", ORIGIN);
     deleteExpense(b, "e1", ORIGIN);
     sync(a, b);
-    expect(dump(a)).toEqual([{}, {}, {}, {}, {}]);
+    expect(dump(a)).toEqual([{}, {}, {}, {}, {}, {}]);
     expectSame(a, b);
   });
 
@@ -436,3 +439,154 @@ describe.each([true, false])(
     });
   },
 );
+
+describe("분류 (결정 0099)", () => {
+  it("넣고 고치고 지운다. 빼고 넣으면 분류가 없는 줄이다", () => {
+    const doc = new Y.Doc();
+    add(doc, "e1", { category: "food" });
+    add(doc, "e2");
+    expect(readExpenses(doc).map((e) => e.category)).toEqual(["food", null]);
+    expect(tripMaps(doc).expenseCategories.has("e2")).toBe(false);
+    updateExpense(doc, "e1", { category: "ticket" }, ORIGIN);
+    updateExpense(doc, "e2", { category: "transport" }, ORIGIN);
+    expect(readExpenses(doc).map((e) => e.category)).toEqual([
+      "ticket",
+      "transport",
+    ]);
+    updateExpense(doc, "e1", { category: null }, ORIGIN);
+    expect(tripMaps(doc).expenseCategories.has("e1")).toBe(false);
+    deleteExpense(doc, "e2", ORIGIN);
+    expect(tripMaps(doc).expenseCategories.toJSON()).toEqual({});
+  });
+
+  it("여섯 분류를 받고, 모르는 분류는 던지고 아무것도 쓰지 않는다", () => {
+    const doc = new Y.Doc();
+    for (const category of EXPENSE_CATEGORIES) {
+      add(doc, category, { category });
+    }
+    expect(readExpenses(doc).map((e) => e.category)).toEqual([
+      ...EXPENSE_CATEGORIES,
+    ]);
+    const before = dump(doc);
+    const wrong = { category: "cafe" } as unknown as Partial<ExpenseFields>;
+    expect(() => add(doc, "x", wrong)).toThrow(RangeError);
+    expect(() => updateExpense(doc, "food", wrong, ORIGIN)).toThrow(RangeError);
+    expect(dump(doc)).toEqual(before);
+  });
+
+  it("분류가 틀려도 줄은 읽는다. 사람이 분류를 고르지 않으면 모르는 코드를 덮지 않는다", () => {
+    const doc = new Y.Doc();
+    add(doc, "e1");
+    // 다음 판의 화면이 쓴 분류
+    tripMaps(doc).expenseCategories.set("e1", "gift");
+    expect(readExpenses(doc)).toEqual([read("e1")]);
+    updateExpense(doc, "e1", { text: "저녁 회", category: null }, ORIGIN);
+    expect(tripMaps(doc).expenseCategories.get("e1")).toBe("gift");
+    updateExpense(doc, "e1", { category: "food" }, ORIGIN);
+    expect(tripMaps(doc).expenseCategories.get("e1")).toBe("food");
+  });
+
+  it("같은 분류면 쓰지 않고, 바뀐 맵을 알린다", () => {
+    const doc = new Y.Doc();
+    add(doc, "e1", { category: "food" });
+    const updates = vi.fn();
+    doc.on("update", updates);
+    updateExpense(doc, "e1", { category: "food" }, ORIGIN);
+    expect(updates).not.toHaveBeenCalled();
+    const listener = vi.fn();
+    observeExpenses(doc, listener);
+    updateExpense(doc, "e1", { category: "other" }, ORIGIN);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("고치기와 지우기의 되돌리기에 분류가 함께 든다", () => {
+    const doc = new Y.Doc();
+    const undo = createTripUndo(doc);
+    add(doc, "e1", { category: "food" }, undo.origin);
+    updateExpense(doc, "e1", { category: "lodging" }, undo.origin);
+    deleteExpense(doc, "e1", undo.origin);
+    undo.undo();
+    expect(readExpenses(doc)[0]?.category).toBe("lodging");
+    undo.undo();
+    expect(readExpenses(doc)[0]?.category).toBe("food");
+  });
+
+  it("이 결정 전의 화면처럼 다섯 맵만 지우면 분류만 남고 읽히지 않는다. 되돌리면 분류도 돌아온다", () => {
+    const doc = new Y.Doc();
+    add(doc, "e1", { category: "food" });
+    const old = new Y.UndoManager(
+      [
+        tripMaps(doc).expenseItems,
+        tripMaps(doc).expenseAmounts,
+        tripMaps(doc).expensePayers,
+        tripMaps(doc).expenseSharers,
+        tripMaps(doc).expenseDays,
+      ],
+      { trackedOrigins: new Set([ORIGIN]) },
+    );
+    doc.transact(() => {
+      for (const map of [
+        tripMaps(doc).expenseItems,
+        tripMaps(doc).expenseAmounts,
+        tripMaps(doc).expensePayers,
+        tripMaps(doc).expenseSharers,
+        tripMaps(doc).expenseDays,
+      ]) {
+        map.delete("e1");
+      }
+    }, ORIGIN);
+    expect(readExpenses(doc)).toEqual([]);
+    expect(tripMaps(doc).expenseCategories.get("e1")).toBe("food");
+    old.undo();
+    expect(readExpenses(doc)).toEqual([read("e1", { category: "food" })]);
+  });
+});
+
+describe.each([true, false])("분류를 동시에 고치기 (a가 남음: %s)", (aWins) => {
+  it("한 사람이 금액을 고치는 동안 남이 분류를 골라도 둘 다 남는다", () => {
+    const { a, b } = twoDocs(aWins);
+    updateExpense(a, "e1", { money: ramen }, ORIGIN);
+    updateExpense(b, "e1", { category: "food" }, ORIGIN);
+    sync(a, b);
+    expect(readExpenses(a)).toEqual([
+      read("e1", { money: ramen, category: "food" }),
+    ]);
+    expectSame(a, b);
+  });
+
+  it("같은 줄의 분류를 서로 다르게 고르면 한 사람의 분류만 남는다", () => {
+    const { a, b } = twoDocs(aWins);
+    updateExpense(a, "e1", { category: "food" }, ORIGIN);
+    updateExpense(b, "e1", { category: "shopping" }, ORIGIN);
+    sync(a, b);
+    expect(readExpenses(a)[0]?.category).toBe(aWins ? "food" : "shopping");
+    expectSame(a, b);
+  });
+
+  it("분류를 동시에 골라 이긴 쪽이 되돌리면 고르기 전 분류로 돌아간다", () => {
+    const { a, b, undo } = twoDocs(aWins);
+    updateExpense(a, "e1", { category: "food" }, ORIGIN);
+    sync(a, b);
+    const undoB = createTripUndo(b);
+    updateExpense(a, "e1", { category: "ticket" }, undo.origin);
+    updateExpense(b, "e1", { category: "shopping" }, undoB.origin);
+    sync(a, b);
+    expect((aWins ? undo : undoB).undo()).toBe(true);
+    sync(a, b);
+    expect(readExpenses(a)[0]?.category).toBe("food");
+    expectSame(a, b);
+  });
+
+  it("지우는 동안 남이 분류를 고르면 지워지고, 되돌리면 고른 분류로 돌아온다", () => {
+    const { a, b, undo } = twoDocs(aWins);
+    deleteExpense(a, "e1", undo.origin);
+    updateExpense(b, "e1", { category: "ticket" }, ORIGIN);
+    sync(a, b);
+    expect(readExpenses(a)).toEqual([]);
+    expectSame(a, b);
+    expect(undo.undo()).toBe(true);
+    sync(a, b);
+    expect(readExpenses(a)).toEqual([read("e1", { category: "ticket" })]);
+    expectSame(a, b);
+  });
+});

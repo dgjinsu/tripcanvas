@@ -221,6 +221,151 @@ button.ledger-row {
   overflow-wrap: anywhere;
 }
 
+/* 예산(결정 0099). 넘으면 주황으로 칠하고 글로도 알린다 */
+.ledger-budget {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--field);
+}
+
+.ledger-budget h3,
+.ledger-stat h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ledger-budget-per {
+  margin-left: 4px;
+  color: var(--text-faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ledger-budget p,
+.ledger-stat p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ledger-budget p {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-budget-left {
+  font-weight: 700;
+}
+
+.ledger-budget.over {
+  background: var(--warn-bg);
+}
+
+.ledger-budget.over .ledger-budget-left,
+.ledger-budget-people {
+  color: var(--warn-text);
+}
+
+.ledger-budget-empty {
+  display: flex;
+}
+
+/* 폼을 연 뒤 남이 예산을 바꿨다는 알림 */
+.ledger-budget-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 13px;
+}
+
+/* 막대. 예산의 막대는 쓴 만큼, 통계의 막대는 가장 큰 줄을 가득으로 채운다 */
+.ledger-bar {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.ledger-budget .ledger-bar {
+  background: var(--card);
+}
+
+.ledger-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.ledger-budget.over .ledger-bar > i {
+  background: var(--warn-text);
+}
+
+/* 통계(결정 0099). 분류 막대는 회색이다. Day와 사람은 그 색을 인라인으로 칠한다 */
+.ledger-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ledger-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ledger-stat ul {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ledger-stat li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ledger-stat-head,
+.ledger-stat-detail {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ledger-stat-head {
+  font-size: 14px;
+}
+
+.ledger-stat-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ledger-stat .ledger-bar > i {
+  background: var(--text-faint);
+}
+
+.ledger-stat-detail {
+  color: var(--text-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-stat li.over .ledger-stat-budget {
+  color: var(--warn-text);
+  font-weight: 700;
+}
+
 /* 정산 줄의 보냈어요(결정 0100). 이름이 남는 자리를 차지하고 금액과 단추는 오른쪽에 둔다 */
 .ledger-settlement li .ledger-people {
   flex: 1;

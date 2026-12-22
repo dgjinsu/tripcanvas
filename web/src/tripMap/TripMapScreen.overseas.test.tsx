@@ -15,6 +15,7 @@ import * as Y from "yjs";
 import type { Trip } from "../api/endpoints";
 import { createKakaoPin, createPin, readPins } from "../collab/pins";
 import { confirmPin } from "../collab/route";
+import { setPinArriveAt } from "../collab/schedule";
 import type {
   ConnectionState,
   TripConnection,
@@ -57,7 +58,25 @@ const KOREAN_DOTONBORI = `GET /api/places/world/korean-search?${new URLSearchPar
   { query: "도톤보리", lat: "34.69", lng: "135.5" },
 )}`;
 
+/** OpenStreetMap에 적힌 node/42의 영업시간, 전화, 웹사이트(결정 0105). 일요일에 쉰다 */
+const DETAILS_42 = `GET /api/places/world/details?${new URLSearchParams([
+  ["osm", "node/42"],
+])}`;
+
 const OSAKA_SEARCH: Record<string, FakeReply> = {
+  [DETAILS_42]: {
+    status: 200,
+    body: {
+      places: [
+        {
+          osmId: "node/42",
+          openingHours: "Mo-Sa 10:00-18:00; Su off",
+          phone: "+81 6-1234-5678;+81 6-0000-0000",
+          website: "https://dotonbori.example/",
+        },
+      ],
+    },
+  },
   [KOREAN_DOTONBORI]: {
     status: 200,
     body: {
@@ -230,6 +249,86 @@ describe("해외 여행의 지도 화면", () => {
         .getByRole("link", { name: "OpenStreetMap에서 보기" })
         .getAttribute("href"),
     ).toBe("https://www.openstreetmap.org/node/42");
+  });
+
+  it("핀 카드에 OpenStreetMap에 적힌 영업시간, 전화, 웹사이트를 출처와 함께 보여 준다(결정 0105)", async () => {
+    const doc = new Y.Doc();
+    const id = createPin(
+      doc,
+      { position: DOTONBORI, osm: "node/42", name: "Dotonbori" },
+      ctx,
+    );
+    const { api } = await setup({ doc });
+    act(() =>
+      document.querySelector<HTMLElement>(`[data-pin-id="${id}"]`)?.click(),
+    );
+
+    expect(await screen.findByText("날마다 달라요")).toBeTruthy();
+    expect(screen.getByText("Day 1 · 3월 14일(일)")).toBeTruthy();
+    expect(screen.getByText("Mo-Sa 10:00-18:00; Su off")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "+81 6-1234-5678" })
+        .getAttribute("href"),
+    ).toBe("tel:+81612345678");
+    expect(screen.getByRole("link", { name: "+81 6-0000-0000" })).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "dotonbori.example" })
+        .getAttribute("href"),
+    ).toBe("https://dotonbori.example/");
+    expect(
+      screen.getByRole("link", { name: "© OpenStreetMap 기여자" }),
+    ).toBeTruthy();
+    expect(
+      api.calls.filter((call) =>
+        call.url.startsWith("/api/places/world/details"),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("방문 시각이 영업시간 밖이면 동선 줄에 알린다(결정 0105)", async () => {
+    const doc = new Y.Doc();
+    const id = createPin(
+      doc,
+      { position: DOTONBORI, osm: "node/42", name: "Dotonbori" },
+      ctx,
+    );
+    confirmPin(doc, id, 2, ctx);
+    setPinArriveAt(doc, id, 9 * 60, ctx.origin);
+    await setup({ doc });
+
+    // 오늘(3월 15일 월요일)은 Day 2다. 10시에 연다.
+    expect(
+      await screen.findByText("도착할 때 아직 열지 않아요. 10:00에 열어요."),
+    ).toBeTruthy();
+    act(() => {
+      setPinArriveAt(doc, id, 11 * 60, ctx.origin);
+    });
+    await waitFor(() =>
+      expect(screen.queryByText(/아직 열지 않아요/)).toBeNull(),
+    );
+  });
+
+  it("영업시간을 받지 못하면 핀 카드에서 다시 불러온다", async () => {
+    const doc = new Y.Doc();
+    const id = createPin(
+      doc,
+      { position: DOTONBORI, osm: "node/7", name: "Namba" },
+      ctx,
+    );
+    const { api } = await setup({ doc });
+    act(() =>
+      document.querySelector<HTMLElement>(`[data-pin-id="${id}"]`)?.click(),
+    );
+    const retry = await screen.findByRole("button", { name: "다시 불러오기" });
+    await userEvent.click(retry);
+    await screen.findByRole("button", { name: "다시 불러오기" });
+    expect(
+      api.calls.filter((call) =>
+        call.url.startsWith("/api/places/world/details"),
+      ),
+    ).toHaveLength(2);
   });
 
   it("카카오 핀은 카카오로 다시 찾지 않는다. 카카오 값은 해외 지도에 그리지 않는다", async () => {
