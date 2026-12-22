@@ -99,6 +99,7 @@
 | [0094](0094-ledger-currency-row-rate-krw-settlement.md) | 가계부의 줄마다 통화와 적을 때의 환율을 두고, 정산은 원화로만 한다 | 2026-12-21 |
 | [0095](0095-trip-time-zone-from-country.md) | 해외 여행의 날짜와 시각은 여행지 시간대로 센다. 시간대가 여럿인 나라는 지역 글로 짐작하거나 고른다 | 2026-12-21 |
 | [0096](0096-korean-overseas-search-nominatim.md) | 해외 장소를 한국어로 찾으면 API 서버가 Nominatim에 묻고, 사람이 검색을 누를 때만 서버 전체에서 1초에 한 번까지 부른다 | 2026-12-21 |
+| [0097](0097-vote-deadline-per-slot-and-candidates.md) | 투표 마감은 자리마다 하나, 후보 목록에 하나 둔다. 마감 뒤에는 화면이 표를 막고, 정하기는 사람이 한다 | 2026-12-22 |
 
 ## 쓰는 방법
 

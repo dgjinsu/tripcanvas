@@ -47,6 +47,8 @@ export function PinCard({
   onMemo,
   onCategory,
   onVote,
+  voteEnded = false,
+  voteEnd,
   voteHint,
   onConfirm,
   onSetDay,
@@ -82,6 +84,10 @@ export function PinCard({
   onMemo: (memo: string) => void;
   onCategory: (category: Category) => void;
   onVote: (on: boolean) => void;
+  /** 이 장소의 투표가 마감됐는지(결정 0097) */
+  voteEnded?: boolean;
+  /** 이 장소가 따르는 투표 마감. 남은 시간이나 마감된 것을 보여 준다 */
+  voteEnd?: ReactNode;
   /** 투표 단추에 붙일 단축키 툴팁 */
   voteHint?: string | undefined;
   /** day가 null이면 나중에 정하기다 */
@@ -241,6 +247,8 @@ export function PinCard({
             canEdit={canEdit}
             onVote={onVote}
             hint={voteHint}
+            ended={voteEnded}
+            end={voteEnd}
           />
           {pin.category === "lodging"
             ? lodging
@@ -457,6 +465,8 @@ function VoteSection({
   canEdit,
   onVote,
   hint,
+  ended,
+  end,
 }: {
   pin: Pin;
   voters: readonly string[];
@@ -465,6 +475,8 @@ function VoteSection({
   canEdit: boolean;
   onVote: (on: boolean) => void;
   hint: string | undefined;
+  ended: boolean;
+  end: ReactNode;
 }) {
   // 확정한 뒤에는 투표하지 않는다. 남은 표가 있을 때만 보여 준다.
   if (pin.confirmed !== undefined && voters.length === 0) {
@@ -487,9 +499,10 @@ function VoteSection({
           {names && <span className="faint">{names}</span>}
         </div>
         {canEdit && pin.confirmed === undefined && !isTaken(pin) && (
-          <VoteButton voted={voted} hint={hint} onVote={onVote} />
+          <VoteButton voted={voted} hint={hint} ended={ended} onVote={onVote} />
         )}
       </div>
+      {pin.confirmed === undefined && !isTaken(pin) && end}
     </div>
   );
 }

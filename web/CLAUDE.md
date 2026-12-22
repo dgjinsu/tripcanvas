@@ -188,6 +188,10 @@ perf/
   - **화면은 `readTripPins`로 읽은 핀을 쓴다.** 자리(`pin.slot`)에 후보와 정한 장소가 채워지고, 정한 장소 핀에는 `takenBy`가 붙는다. `collab/`의 다른 함수는 합치지 않은 `readPins`를 본다.
   - 합친 핀의 id는 자리다. 이름, 카테고리, 위치를 고치는 함수에 장소의 값이 들어가지 않게 한다. 자리 이름은 `pin.name`이 아니라 `pin.slot.title`이다.
   - 자리에는 `confirmPin`, `unconfirmPin`, `vote`, `movePin`이 false를 돌려준다. Day는 `setPinDay`로 바꾼다.
+- 투표 마감은 `collab/voteEnds.ts`가 쓴다([결정 0097](../docs/decisions/0097-vote-deadline-per-slot-and-candidates.md)).
+  - 자리의 마감은 자리 핀의 `voteEnds` 필드(`pin.slot.ends`), 후보 목록의 마감은 `voteEnds` 맵의 `candidates` 키다. 값은 `{ endsAt, by, at }` 한 값이다.
+  - `setSlotVoteEnd`, `setCandidatesVoteEnd`에 null을 넘기면 지운다. 지난 때를 막는 것은 화면이다.
+  - 문서는 마감 뒤의 표를 막지 않는다. 막는 것은 화면이고, 읽는 쪽은 늦은 표도 센다. 마감이 지나도 문서에 아무것도 쓰지 않는다.
 - 준비물은 `collab/packing.ts`가 쓴다(결정 0060).
   - 맡은 사람 자리의 `EACH`("each")가 각자 챙길 것이다. `setPacked`는 지금 종류를 보고 함께 체크나 내 체크를 바꾼다.
   - 항목마다 맵을 두지 않는다. 글과 순서 키는 한 값이고 맡은 사람과 체크는 다른 맵이다.
@@ -213,7 +217,7 @@ perf/
 - 여행 복사는 `collab/tripCopy.ts`가 한다(결정 0079).
   - `buildTripCopy`는 지금 문서를 읽어 복사본을 **Yjs 업데이트 바이트로 한 번** 짓는다. 넣을 때는 `applyTripCopy`로 그 바이트를 넣는다. 같은 바이트라서 두 창이 함께 넣어도 한 번만 들어간다.
   - 바이트를 다시 짓지 않는다. 다시 지으면 핀 id와 clientID가 달라져 핀이 두 벌 생긴다.
-  - 복사본에 새 값을 더하면 `readPins` 같은 읽기 함수로 거른 값만 쓴다. 표, 댓글, 가계부, 사람에게 맡긴 것, 체크는 옮기지 않는다.
+  - 복사본에 새 값을 더하면 `readPins` 같은 읽기 함수로 거른 값만 쓴다. 표, 투표 마감, 댓글, 가계부, 사람에게 맡긴 것, 체크는 옮기지 않는다.
 - 되돌리기는 `createTripUndo`로만 한다. 한 번에 한 단계만 꺼낸다. 효과가 없어진 단계면 `undo()`가 `false`이고 아무것도 바뀌지 않는다(결정 0017).
 
 ## 장소 검색 (`src/places/`)
@@ -351,6 +355,11 @@ perf/
   - Day 색은 `trip/dayColors.ts`에 있다. 시안은 Day 1~3만 정했고 Day 4부터는 참여자 색을 이어 쓴다.
   - 표가 있는 후보를 지울 때는 투표한 사람을 보여 주고 한 번 더 묻는다. 묻는 동안 표가 모두 취소되거나 확정되면 묻지 않은 상태로 돌아간다.
   - 표와 확정에 나온 참여자 id도 `onUnknownParticipant`로 목록을 다시 받게 한다.
+  - 투표 마감(결정 0097)은 후보 탭 맨 위와 자리 칸(`SlotCandidates`)의 `VoteEndBox`에서 정한다. 장소 카드는 보기만 한다.
+    - 장소가 따르는 마감은 `voteEndViews.ts`의 `placeVoteEnds`가 셈한다. 자리의 후보는 자리의 마감, 그 밖은 후보 목록의 마감이다.
+    - 지도 화면은 `useVoteCut`(`useVoteClock.ts`)으로 마감 시각이 지날 때만 다시 그린다. 1분마다 바뀌는 남은 시간은 `VoteEndBox` 안에서만 구독한다.
+    - 마감된 장소는 `voteRow`가 쓰지 않는다. 단추(`VoteButton`의 `ended`)와 단축키 V도 그 길을 지난다. 새로 투표하는 자리를 만들면 `voteEnded`를 넘긴다.
+    - 마감 시각의 글과 칸 값은 `trip/voteEnd.ts`가 여행지 시간대로 만든다. 시험은 화면의 `now`를 바꿔 끼우고 `visibilitychange`로 다시 세게 한다.
 - 핀 댓글은 이렇게 보여 준다(결정 0059).
   - 핀 카드의 `PinComments`에서 읽고 쓴다. 입력칸은 숙소 메모 칸처럼 한 줄 값의 `textarea`다. Enter가 쓰기다. 한글 조합 중의 Enter도 같다.
   - 읽은 댓글은 `commentsSeen.ts`가 `tripcanvas.commentsSeen.{여행 id}`에 댓글 id만 적는다. 문서와 접속 상태에 쓰지 않는다. 여행을 지우거나 여행에서 나가면 키도 지운다.

@@ -55,6 +55,7 @@ export function LodgingPanel({
   onSelect,
   onRetry,
   onVote,
+  voteEnded,
   onPrice,
   onMemo,
   onConfirm,
@@ -88,6 +89,8 @@ export function LodgingPanel({
   onSelect: (pinId: string) => void;
   onRetry: (row: LodgingRow) => void;
   onVote: (pinId: string, on: boolean) => void;
+  /** 투표가 마감된 숙소인지(결정 0097). 숙소 후보는 후보 목록의 마감을 따른다 */
+  voteEnded?: (pinId: string) => boolean;
   onPrice: (pinId: string, price: number | null) => void;
   onMemo: (pinId: string, memo: string) => void;
   onConfirm: (pinId: string, nights: number[]) => void;
@@ -333,6 +336,7 @@ export function LodgingPanel({
                 onRetry={onRetry}
                 onRetryStation={() => stations.retry(row)}
                 onVote={onVote}
+                ended={voteEnded?.(row.id) ?? false}
                 onPrice={onPrice}
                 onMemo={onMemo}
                 onConfirm={() => openNights(row.id, row.id)}
@@ -524,6 +528,7 @@ function LodgingTableRow({
   onRetry,
   onRetryStation,
   onVote,
+  ended,
   onPrice,
   onMemo,
   onConfirm,
@@ -542,6 +547,8 @@ function LodgingTableRow({
   onRetry: (row: LodgingRow) => void;
   onRetryStation: () => void;
   onVote: (pinId: string, on: boolean) => void;
+  /** 투표가 마감됐는지 */
+  ended: boolean;
   onPrice: (pinId: string, price: number | null) => void;
   onMemo: (pinId: string, memo: string) => void;
   onConfirm: () => void;
@@ -677,6 +684,7 @@ function LodgingTableRow({
               <VoteButton
                 voted={voted}
                 label={row.label}
+                ended={ended}
                 onVote={(on) => onVote(row.id, on)}
               />
             )}
