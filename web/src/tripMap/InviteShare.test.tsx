@@ -24,6 +24,7 @@ function ownerTools(
     removeParticipant: vi.fn(() => Promise.resolve()),
     deleteTrip: vi.fn(() => Promise.resolve()),
     copyTrip: vi.fn(() => Promise.resolve()),
+    setArchived: vi.fn(() => Promise.resolve()),
   };
 }
 
