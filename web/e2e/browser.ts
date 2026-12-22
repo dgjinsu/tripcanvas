@@ -44,7 +44,7 @@ export async function expectTripOpen(page: Page, title: string): Promise<void> {
 }
 
 /**
- * 바깥으로 나가는 요청을 막는다. 카카오 지도 SDK는 가짜를, 글꼴은 빈 CSS를 주고 나머지는 적어 둔다.
+ * 바깥으로 나가는 요청을 막는다. 카카오 지도 SDK는 가짜를, 글꼴은 빈 CSS를 주고, 카카오톡 공유 SDK는 막기만 하고, 나머지는 막고 적어 둔다.
  * 가짜 카카오 로그인 화면은 API 서버의 리다이렉트로 열려 여기를 지나지 않는다.
  */
 async function replaceOutside(
@@ -62,6 +62,12 @@ async function replaceOutside(
         await route.fulfill({ contentType: "text/javascript", path: fakeSdk });
       } else if (url.host === "fonts.googleapis.com") {
         await route.fulfill({ contentType: "text/css", body: "" });
+      } else if (
+        url.host === "t1.kakaocdn.net" &&
+        url.pathname.startsWith("/kakao_js_sdk/")
+      ) {
+        // 카카오톡 공유 SDK(결정 0107). SRI가 붙어 가짜로 바꿀 수 없다. 막으면 카카오톡 단추만 빠진다.
+        await route.abort();
       } else {
         outside.push(url.href);
         await route.abort();
