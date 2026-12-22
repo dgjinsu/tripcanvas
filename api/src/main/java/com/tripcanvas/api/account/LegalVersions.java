@@ -13,7 +13,7 @@ public final class LegalVersions {
 
     public static final String TERMS = "2026-12-21";
 
-    public static final String PRIVACY = "2026-12-21";
+    public static final String PRIVACY = "2026-12-22";
 
     private LegalVersions() {
     }

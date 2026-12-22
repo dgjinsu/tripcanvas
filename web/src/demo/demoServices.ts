@@ -1,5 +1,6 @@
 // 견본 여행이 API 서버 대신 쓰는 것(결정 0068). 모두 이 파일 안의 값으로 답한다. 아무것도 부르거나 저장하지 않는다.
 import type { ExchangeRate, NearestStation, Place } from "../api/endpoints";
+import type { DemoPlace } from "../collab/demoImport";
 import type { KeyValueStorage } from "../auth/tokenStorage";
 import { distanceMeters } from "../geo/distance";
 import type { LatLng } from "../geo/latLng";
@@ -19,8 +20,11 @@ const PLACES: [name: string, district: string, lat: number, lng: number][] = [
   ["범어사", "부산 금정구", 35.284, 129.0681],
 ];
 
+/** 견본 장소의 id. 카카오 장소 id와 겹치지 않게 앞에 "demo-"를 붙인다 */
+const demoPlaceId = (name: string) => `demo-${name}`;
+
 const DEMO_PLACES: Place[] = PLACES.map(([name, district, lat, lng]) => ({
-  placeId: `demo-${name}`,
+  placeId: demoPlaceId(name),
   name,
   category: null,
   address: district,
@@ -30,6 +34,16 @@ const DEMO_PLACES: Place[] = PLACES.map(([name, district, lat, lng]) => ({
   lng,
   placeUrl: `https://map.kakao.com/link/search/${encodeURIComponent(name)}`,
 }));
+
+/** 견본 검색의 장소 id → 이름과 위치. 견본을 내 여행으로 만들 때 직접 핀으로 바꾸는 데 쓴다(결정 0102) */
+export function demoSearchPlaces(): Record<string, DemoPlace> {
+  return Object.fromEntries(
+    PLACES.map(([name, , lat, lng]) => [
+      demoPlaceId(name),
+      { name, position: { lat, lng } },
+    ]),
+  );
+}
 
 const STATIONS: [name: string, lat: number, lng: number][] = [
   ["해운대역 2호선", 35.1637, 129.1588],
@@ -138,6 +152,7 @@ export function createDemoServices(
     searchSource:
       "견본에서는 태종대, 해동용궁사 같은 부산의 몇 곳만 찾을 수 있어요.",
     nearestStation: (latlng) => Promise.resolve(demoNearestStation(latlng)),
+    stationSource: null,
     preview: null,
     travelTime: null,
     pages: false,
@@ -150,5 +165,7 @@ export function createDemoServices(
     exchangeRate: demoExchangeRate,
     // 견본에는 알릴 친구가 없다. `이 기기 알림`을 그리지 않는다(결정 0092).
     push: null,
+    // 견본은 국내 여행이다. 해외 장소의 영업시간을 부르지 않는다(결정 0105).
+    placeDetails: null,
   };
 }

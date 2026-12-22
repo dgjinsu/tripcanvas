@@ -14,9 +14,12 @@ interface Entry {
   marker: MarkerHandle;
 }
 
-/** 낭독기가 읽는 이름. 보이는 숫자를 그대로 담는다 */
+/**
+ * 낭독기가 읽는 이름. 보이는 숫자를 그대로 담는다.
+ * 숫자와 `곳`을 띄어 써서 보이는 숫자가 이름의 한 낱말이 되게 한다. 음성으로 숫자를 말해 누를 수 있다(결정 0111).
+ */
 export function clusterLabel(count: number): string {
-  return `가까운 장소 ${count}곳, 눌러서 크게 보기`;
+  return `가까운 장소 ${count} 곳, 눌러서 크게 보기`;
 }
 
 function renderCluster(element: HTMLButtonElement, cluster: PinCluster) {

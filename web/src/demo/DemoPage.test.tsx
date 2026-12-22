@@ -77,15 +77,82 @@ const click = (name: string | RegExp) =>
 const lodgingPanel = () => screen.getByRole("region", { name: /숙소 후보/ });
 
 describe("견본 여행", () => {
-  it("저장되지 않는다고 알리고 첫 화면으로 가는 단추를 둔다", async () => {
+  it("저장되지 않는다고 알리고 내 여행으로 만드는 단추를 둔다", async () => {
     await open();
     expect(
       screen.getByText("견본 여행이에요. 바꿔도 저장되지 않아요."),
     ).toBeTruthy();
     expect(
-      screen.getByRole("link", { name: "내 여행 만들기" }).getAttribute("href"),
-    ).toBe("/");
+      screen.getByRole("button", { name: "내 여행으로 만들기" }),
+    ).toBeTruthy();
     expect(screen.getByRole("heading", { name: "부산 2박 3일" })).toBeTruthy();
+  });
+
+  it("내 여행으로 만들기는 카카오로 시작할 때만 해 본 것을 이 기기에 담는다 (결정 0102)", async () => {
+    await open();
+    await userEvent.type(screen.getByRole("searchbox"), "태종대");
+    await userEvent.click(
+      await screen.findByRole("button", { name: /태종대 추가/ }),
+    );
+    await click("내 여행으로 만들기");
+    const dialog = screen.getByRole("dialog", { name: "내 여행으로 만들기" });
+    expect(dialog.textContent).toContain(
+      "견본 친구의 표와 댓글은 옮기지 않아요.",
+    );
+    expect(
+      within(dialog)
+        .getByRole("link", { name: "빈 여행으로 시작하기" })
+        .getAttribute("href"),
+    ).toBe("/");
+    // 여는 것만으로는 담지 않는다.
+    expect(saved).toEqual({});
+
+    const login = within(dialog).getByRole("link", {
+      name: "카카오로 시작하기",
+    });
+    expect(login.getAttribute("href")).toBe("/oauth2/authorization/kakao");
+    // jsdom은 다른 주소로 옮기지 못한다. 담는 것까지만 본다.
+    const stay = (event: Event) => event.preventDefault();
+    document.addEventListener("click", stay);
+    await userEvent.click(login);
+    document.removeEventListener("click", stay);
+
+    expect(Object.keys(saved)).toEqual(["tripcanvas.demoImport"]);
+    const kept = JSON.parse(saved["tripcanvas.demoImport"] ?? "{}") as {
+      trip: { title: string };
+      me: string;
+      places: Record<string, unknown>;
+    };
+    expect(kept.trip.title).toBe("부산 2박 3일");
+    expect(kept.me).toBe("demo-me");
+    expect(kept.places["demo-태종대"]).toEqual({
+      name: "태종대",
+      lat: 35.0516,
+      lng: 129.0872,
+    });
+    saved = {};
+  });
+
+  it("이 기기에 담지 못하면 알리고 떠나지 않는다", async () => {
+    await open();
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    await click("내 여행으로 만들기");
+    const dialog = screen.getByRole("dialog", { name: "내 여행으로 만들기" });
+    const login = within(dialog).getByRole("link", {
+      name: "카카오로 시작하기",
+    });
+    let left = true;
+    const check = (event: Event) => {
+      left = !event.defaultPrevented;
+      event.preventDefault();
+    };
+    document.addEventListener("click", check);
+    await userEvent.click(login);
+    document.removeEventListener("click", check);
+    expect(left).toBe(false);
+    expect(within(dialog).getByText(/이 기기에 담지 못했어요/)).toBeTruthy();
   });
 
   it("숙소를 비교하고 투표해서 묵을 밤까지 확정한다", async () => {
@@ -157,8 +224,14 @@ describe("견본 여행", () => {
     for (const day of ["Day 1", "Day 2", "Day 3"]) {
       fireEvent.click(screen.getByRole("tab", { name: day }));
       expect(screen.getByRole("list", { name: `${day} 동선` })).toBeTruthy();
-      expect(screen.queryByRole("button", { name: /이동 시간/ })).toBeNull();
+      // 카카오 길찾기를 부르는 단추만 없다. 사람이 적는 구간 시간은 문서에만 쓴다(결정 0104).
+      expect(
+        screen.queryByRole("button", { name: /이동 시간 보기/ }),
+      ).toBeNull();
       expect(screen.queryByRole("group", { name: /이동 방법/ })).toBeNull();
+      expect(
+        screen.getAllByRole("button", { name: /까지 이동 시간 적기$/ }).length,
+      ).toBeGreaterThan(0);
     }
     expect(screen.queryByRole("button", { name: /설정|공유|초대/ })).toBeNull();
     await click("참여자");

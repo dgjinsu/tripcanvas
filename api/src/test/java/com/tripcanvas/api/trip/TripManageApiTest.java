@@ -154,8 +154,8 @@ class TripManageApiTest {
         // 남은 표와 핀의 이름을 찾도록 참여자 목록에는 남는다.
         assertThat(mvc.get().uri("/api/trips/{id}/participants", tripId).header("Authorization", "Bearer " + ownerToken))
                 .hasStatusOk().bodyJson().isStrictlyEqualTo("""
-                        [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true, "removed": false},
-                         {"id": "%s", "nickname": "민지", "color": "#DB2777", "owner": false, "removed": true}]
+                        [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true, "removed": false, "role": "EDIT"},
+                         {"id": "%s", "nickname": "민지", "color": "#DB2777", "owner": false, "removed": true, "role": "EDIT"}]
                         """.formatted(ownerId, minji));
         assertThat(JsonPath.<List<String>>read(body(mvc.get().uri("/api/invites/{code}", editCode).exchange()),
                 "$.participants[*].nickname")).containsExactly("진수");

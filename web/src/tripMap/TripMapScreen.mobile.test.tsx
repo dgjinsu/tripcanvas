@@ -17,6 +17,7 @@ import type { Participant, Place, Trip } from "../api/endpoints";
 import { setPresenceField } from "../presence/awareness";
 import { createDroppedPin, readPins, renamePin } from "../collab/pins";
 import { confirmPin } from "../collab/route";
+import { readLegTimes } from "../collab/legTimes";
 import type {
   ConnectionState,
   TripConnection,
@@ -137,7 +138,7 @@ function setup({
 
 const layer = () =>
   document.querySelector<HTMLElement>(".trip-screen")?.dataset.layer;
-const sheet = () => screen.getByRole("complementary", { name: "일정 시트" });
+const sheet = () => screen.getByRole("region", { name: "일정 시트" });
 
 describe("휴대폰 화면 (F-10)", () => {
   it("머리줄에 제목과 짧은 기간을 띄우고, 손잡이로 시트를 접고 편다", async () => {
@@ -414,6 +415,46 @@ describe("휴대폰 화면 (F-10)", () => {
         "휴대폰에서는 줄을 끌어 옮길 수 없어요. 순서는 넓은 화면에서 바꿔요.",
       ),
     ).toBeTruthy();
+  });
+
+  it("순서는 못 바꿔도 구간 이동 시간은 시트에서 적는다(결정 0104)", async () => {
+    const doc = new Y.Doc();
+    const ctx = { participantId: "p-minji", origin: "test" };
+    const [first, second] = [35.1, 35.11].map((lat) =>
+      createDroppedPin(doc, { position: { lat, lng: 129.0 } }, ctx),
+    ) as [string, string];
+    renamePin(doc, first, "부산역", "test");
+    renamePin(doc, second, "자갈치시장", "test");
+    confirmPin(doc, first, 1, ctx);
+    confirmPin(doc, second, 1, ctx);
+    const { map } = setup({ doc });
+    await map();
+
+    const panel = within(sheet()).getByRole("tabpanel");
+    await userEvent.click(
+      within(panel).getByRole("button", {
+        name: "자갈치시장까지 이동 시간 적기",
+      }),
+    );
+    const editor = within(panel).getByRole("group", {
+      name: "자갈치시장까지 이동 시간",
+    });
+    await userEvent.click(
+      within(editor).getByRole("button", { name: "대중교통" }),
+    );
+    await userEvent.type(
+      within(editor).getByRole("textbox", { name: "걸리는 시간" }),
+      "15분",
+    );
+    await userEvent.click(
+      within(editor).getByRole("button", {
+        name: "자갈치시장까지 이동 시간 저장",
+      }),
+    );
+    expect([...readLegTimes(doc)]).toEqual([
+      [`${first}>${second}`, { minutes: 15, mode: "transit" }],
+    ]);
+    expect(within(panel).getByText(/대중교통 15분/)).toBeTruthy();
   });
 
   it("보기 권한이면 +가 없고, 툴바에 준비물과 가계부와 정할 것과 숙소만 있다", async () => {

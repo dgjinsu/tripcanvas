@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from "react";
 import { formatClock, type ScheduleInput } from "../trip/schedule";
-import type { LegTime, TravelLeg } from "../trip/travelTime";
+import type { ResolvedLegTime } from "../trip/travelTime";
+import type { PlanLeg } from "./routeViews";
 import { scheduleTexts, type ScheduleTexts } from "./scheduleViews";
 import { TimeField } from "./TimeField";
 import "./schedule.css";
 
 /**
  * 한 Day의 시간표(결정 0058, 0061). 동선 위에 시작 시각을, 아래에 하루 요약을 그리고 줄마다의 글을 `children`에 넘긴다.
- * 이동 시간은 이미 받은 값만 쓴다. 시각은 저장하지 않는다.
+ * 이동 시간은 사람이 적은 값과 이미 받은 카카오 값만 쓴다. 시각은 저장하지 않는다.
  */
 export function DaySchedule({
   input,
@@ -16,8 +17,8 @@ export function DaySchedule({
   onStart,
   children,
 }: {
-  input: ScheduleInput;
-  timeOf: (leg: TravelLeg) => LegTime;
+  input: ScheduleInput<PlanLeg>;
+  timeOf: (leg: PlanLeg) => ResolvedLegTime;
   canEdit: boolean;
   onStart: (minutes: number | null) => void;
   children: (texts: ScheduleTexts) => ReactNode;

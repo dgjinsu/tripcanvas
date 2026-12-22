@@ -1,6 +1,7 @@
-// 구간 이동 시간의 계산과 글(결정 0050). React와 API 호출 없이 계산만 한다.
+// 구간 이동 시간의 계산과 글(결정 0050, 0104). React와 API 호출 없이 계산만 한다.
 import type { TravelMode, TravelTime } from "../api/endpoints";
 import type { LatLng } from "../geo/latLng";
+import { formatMinutes } from "./schedule";
 
 /** 이동 시간을 물어볼 구간. 방향이 다르면 다른 구간이다 */
 export interface TravelLeg {
@@ -21,11 +22,32 @@ export type LegTime =
   | { kind: "none" }
   | { kind: "failed" };
 
+/** 사람이 적는 이동 수단(결정 0104). 카카오로 부르는 두 종류에 차와 택시를 더했다 */
+export type ManualMode = TravelMode | "car" | "taxi";
+
+export const MANUAL_MODES: readonly ManualMode[] = [
+  "walk",
+  "transit",
+  "car",
+  "taxi",
+];
+
+/** 사람이 적은 구간 시간. 문서에 있어서 모두에게 같다. 수단을 고르지 않았으면 `mode`가 null이다 */
+export interface ManualLegTime {
+  minutes: number;
+  mode: ManualMode | null;
+}
+
+/** 화면이 그 구간에 쓰는 시간. 사람이 적은 값이 카카오 값보다 앞선다 */
+export type ResolvedLegTime = LegTime | ({ kind: "manual" } & ManualLegTime);
+
 export const TRAVEL_MODES: readonly TravelMode[] = ["transit", "walk"];
 
-export const TRAVEL_MODE_LABELS: Readonly<Record<TravelMode, string>> = {
+export const TRAVEL_MODE_LABELS: Readonly<Record<ManualMode, string>> = {
   transit: "대중교통",
   walk: "걷기",
+  car: "차",
+  taxi: "택시",
 };
 
 /** 이동 시간을 보여 주는 자리마다 적는 출처 */
@@ -75,10 +97,20 @@ export function formatDuration(seconds: number): string {
     .join(" ");
 }
 
+/** 사람이 적은 시간의 글. "택시 20분", 수단이 없으면 "이동 20분" */
+export function manualLegText({ minutes, mode }: ManualLegTime): string {
+  return `${mode === null ? "이동" : TRAVEL_MODE_LABELS[mode]} ${formatMinutes(minutes)}`;
+}
+
 /** 구간 옆에 붙이는 글. 아직 모르거나 실패한 구간은 화면이 단추를 그리므로 null이다 */
-export function legTimeText(mode: TravelMode, time: LegTime): string | null {
+export function legTimeText(
+  mode: TravelMode,
+  time: ResolvedLegTime,
+): string | null {
   const label = TRAVEL_MODE_LABELS[mode];
   switch (time.kind) {
+    case "manual":
+      return manualLegText(time);
     case "ok":
       return `${label} ${formatDuration(time.seconds)}`;
     case "same":
@@ -93,11 +125,13 @@ export function legTimeText(mode: TravelMode, time: LegTime): string | null {
 }
 
 /** 구간 시간의 합(초). 하나라도 모르거나 경로가 없으면 null이다. 구간이 없어도 null이다 */
-export function totalSeconds(times: readonly LegTime[]): number | null {
+export function totalSeconds(times: readonly ResolvedLegTime[]): number | null {
   let total = 0;
   for (const time of times) {
     if (time.kind === "ok") {
       total += time.seconds;
+    } else if (time.kind === "manual") {
+      total += time.minutes * 60;
     } else if (time.kind !== "same") {
       return null;
     }

@@ -306,3 +306,22 @@ button.plan-tile[aria-expanded="true"] {
     padding-inline: 12px;
   }
 }
+
+/* 해외 장소의 영업시간(결정 0105). 날짜마다 보기는 접어 둔다 */
+.pin-hours summary {
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.pin-hours ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
+.pin-hours p {
+  margin: 4px 0 0;
+}
+
+.pin-hours-note {
+  display: block;
+}

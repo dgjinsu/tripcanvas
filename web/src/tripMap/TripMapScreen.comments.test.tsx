@@ -440,7 +440,7 @@ describe("댓글에서 부르기(결정 0075)", () => {
     await show(doc);
     await openCard("국제시장");
     await userEvent.type(input(), "@");
-    expect(input().getAttribute("aria-expanded")).toBe("true");
+    expect(input().getAttribute("aria-controls")).toBe(menu()!.id);
     expect(
       within(menu()!)
         .getAllByRole("option")

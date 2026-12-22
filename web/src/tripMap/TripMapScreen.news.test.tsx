@@ -161,7 +161,8 @@ function visitOnce(doc: Y.Doc) {
 }
 
 const bell = () => screen.getByRole("button", { name: /^새 소식/ });
-const bellName = () => bell().getAttribute("aria-label");
+/** 단추 이름은 보이는 숫자와 숨긴 글로 만든다(결정 0111) */
+const bellName = () => bell().textContent;
 const panel = () => within(screen.getByRole("group", { name: "새 소식" }));
 /** 줄 글에서 " · 1시간 전" 같은 시각을 뺀다. 자정 가까이 돌리면 "어제"의 시각으로 바뀐다 */
 const withoutTime = (texts: readonly (string | undefined)[]) =>

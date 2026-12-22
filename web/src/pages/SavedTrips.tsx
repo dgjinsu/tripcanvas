@@ -1,6 +1,6 @@
 import type { SavedTrip } from "../offline/savedTrips";
 import { useState } from "react";
-import { splitTrips } from "../trip/tripList";
+import { groupTrips } from "../trip/tripList";
 import { TripSections } from "./TripCard";
 
 /**
@@ -25,7 +25,7 @@ export function SavedTrips({ saved }: { saved: readonly SavedTrip[] }) {
         인터넷이 없어 이 기기에서 연 적 있는 여행만 보여 줘요.
       </p>
       <TripSections
-        trips={splitTrips(
+        trips={groupTrips(
           saved.map((s) => s.trip),
           now,
         )}

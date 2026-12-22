@@ -21,8 +21,9 @@ import { tripMaps, type WriteOrigin } from "./tripDoc";
 // - `expensePayers`: 낸 참여자 id.
 // - `expenseSharers`: 나눌 참여자 id의 배열 한 값. "모두"라고 쓰지 않고 적을 때의 사람을 모두 적는다.
 // - `expenseDays`: Day 번호. 없으면 키가 없다.
+// - `expenseCategories`: 분류 코드(결정 0099). 없으면 키가 없다. 이 결정 전의 화면은 읽지도 지우지도 않는다.
 //
-// 앞의 네 값이 모두 맞아야 한 줄로 읽는다. 하나라도 없으면 셈할 수 없다.
+// 앞의 네 값이 모두 맞아야 한 줄로 읽는다. 하나라도 없으면 셈할 수 없다. Day와 분류는 틀려도 없는 것으로 읽는다.
 // 그래서 한 사람이 지우는 동안 남이 한 칸을 고치면 지운 것이 남는다. 고친 값은 남아 있다가 지우기를 되돌리면 함께 나온다.
 // 정산은 쓰지 않는다. `trip/settlement.ts`가 이 목록의 원화 값(`won`)으로 계산한다.
 
@@ -35,6 +36,25 @@ export const EXPENSE_AMOUNT_MAX = WON_MAX;
 /** 이만큼 있으면 더 넣지 않는다. 동시에 넣어 넘은 것은 모두 읽는다 */
 export const EXPENSES_MAX = 200;
 
+/**
+ * 쓴 돈의 분류(결정 0099). 화면과 통계는 이 차례로 보여 준다.
+ * 이미 적은 코드를 읽어야 하니 지우거나 뜻을 바꾸지 않는다. 장소 카테고리와 겹치는 것은 같은 코드다.
+ */
+export const EXPENSE_CATEGORIES = [
+  "food",
+  "transport",
+  "lodging",
+  "ticket",
+  "shopping",
+  "other",
+] as const;
+
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+export function isExpenseCategory(value: unknown): value is ExpenseCategory {
+  return (EXPENSE_CATEGORIES as readonly unknown[]).includes(value);
+}
+
 export interface ExpenseFields {
   text: string;
   /** 통화, 금액, 환율. 원이면 환율이 1이다(결정 0094) */
@@ -45,10 +65,14 @@ export interface ExpenseFields {
   sharers: readonly string[];
   /** Day 번호(1부터). 없으면 null이다. 여행 기간 안인지는 보지 않는다 */
   day: number | null;
+  /** 분류. 없으면 null이다. 넣을 때 빼면 없는 것이다 */
+  category?: ExpenseCategory | null;
 }
 
 export interface Expense extends ExpenseFields {
   id: string;
+  /** 분류. 없거나 모르는 코드면 null이다 */
+  category: ExpenseCategory | null;
   /** 원화로 바꾼 금액. 합, 몫, 정산은 이 값으로 한다 */
   won: number;
 }
@@ -108,6 +132,7 @@ function readOne(
   const payer = maps.expensePayers.get(id);
   const sharers = readSharers(maps.expenseSharers.get(id));
   const day = maps.expenseDays.get(id);
+  const category = maps.expenseCategories.get(id);
   if (item === null || money === null || !isPerson(payer) || sharers === null) {
     return null;
   }
@@ -121,6 +146,7 @@ function readOne(
       payer,
       sharers,
       day: isDay(day) ? day : null,
+      category: isExpenseCategory(category) ? category : null,
     },
   };
 }
@@ -169,6 +195,13 @@ function checkFields(fields: Partial<ExpenseFields>): Partial<ExpenseFields> {
   if (fields.day !== undefined && fields.day !== null && !isDay(fields.day)) {
     throw new RangeError("day: 1 이상의 정수여야 한다");
   }
+  if (
+    fields.category !== undefined &&
+    fields.category !== null &&
+    !isExpenseCategory(fields.category)
+  ) {
+    throw new RangeError("category: 모르는 분류다");
+  }
   return checked;
 }
 
@@ -199,6 +232,9 @@ export function addExpense(
     maps.expenseSharers.set(id, fields.sharers);
     if (fields.day !== null) {
       maps.expenseDays.set(id, fields.day);
+    }
+    if (fields.category !== undefined && fields.category !== null) {
+      maps.expenseCategories.set(id, fields.category);
     }
   }, ctx.origin);
   return id;
@@ -248,6 +284,14 @@ export function updateExpense(
         maps.expenseDays.set(id, next.day);
       }
     }
+    // 읽은 분류와 같으면 쓰지 않는다. 다음 판의 화면이 쓴 모르는 코드는 사람이 분류를 고르지 않으면 남는다.
+    if (next.category !== undefined && next.category !== expense.category) {
+      if (next.category === null) {
+        maps.expenseCategories.delete(id);
+      } else {
+        maps.expenseCategories.set(id, next.category);
+      }
+    }
   }, origin);
   return true;
 }
@@ -270,6 +314,7 @@ function expenseMaps(doc: Y.Doc): Y.Map<unknown>[] {
     maps.expensePayers,
     maps.expenseSharers,
     maps.expenseDays,
+    maps.expenseCategories,
   ];
 }
 

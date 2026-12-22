@@ -119,7 +119,13 @@ export function renderPin(element: HTMLElement, pin: PinView): void {
   }
   element.className = classes.join(" ");
   element.dataset.pinId = pin.id;
-  element.setAttribute("aria-label", pin.label);
+  // 동선 핀은 동그라미에 번호가 보인다. 보이는 글을 이름 앞에 둬 음성으로도 누를 수 있게 한다(결정 0111).
+  element.setAttribute(
+    "aria-label",
+    pin.kind === "stop" && pin.number !== undefined
+      ? `${pin.number} ${pin.label}`
+      : pin.label,
+  );
   if (pin.selectedColor) {
     element.style.setProperty("--pin-ring", pin.selectedColor);
   } else {
@@ -157,5 +163,7 @@ export function renderPin(element: HTMLElement, pin: PinView): void {
   }
   const label = span("map-pin-label");
   label.textContent = pin.label;
-  element.replaceChildren(dot, label);
+  // 번호와 이름표 사이의 띄어쓰기. 이름표는 떠 있어서 줄 끝의 빈칸은 화면에 자리를 차지하지 않는다.
+  // 이름표가 보일 때 보이는 글이 "1부산역"으로 붙지 않고 이름(`1 부산역`)과 같아진다.
+  element.replaceChildren(dot, " ", label);
 }

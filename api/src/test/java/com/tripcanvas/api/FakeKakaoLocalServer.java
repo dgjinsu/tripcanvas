@@ -19,17 +19,20 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 카카오 로컬 API({@code dapi.kakao.com}), 연결 끊기({@code kapi.kakao.com/v1/user/unlink}), 해외 장소 검색 Photon({@code /api}, {@code /reverse}),
- * 한국어 해외 검색 Nominatim({@code /search}), 가계부 환율 Frankfurter({@code /v2/rate/{통화}/KRW})를 흉내 내는 HTTP 서버. 받은 요청을 적어 두고, 경로마다 정한 응답을 준다.
+ * 카카오 로컬 API({@code dapi.kakao.com}), 연결 끊기({@code kapi.kakao.com/v1/user/unlink}), 해외 장소 검색과 가까운 역 Photon({@code /api}, {@code /reverse}),
+ * 한국어 해외 검색 Nominatim({@code /search})과 해외 장소의 영업시간({@code /lookup}), 가계부 환율 Frankfurter({@code /v2/rate/{통화}/KRW})를 흉내 내는 HTTP 서버. 받은 요청을 적어 두고, 경로마다 정한 응답을 준다.
  *
  * <p>모든 테스트 클래스가 하나를 나눠 쓴다. 쓰는 테스트는 앞뒤로 {@link #reset()}을 부른다.
  * 정하지 않은 경로는 404다.
  */
 public final class FakeKakaoLocalServer implements AutoCloseable {
 
-    /** 받은 요청. {@code query}와 {@code form}(form 본문)은 디코딩한 값이다. */
+    /**
+     * 받은 요청. {@code query}와 {@code form}(form 본문)은 디코딩한 값이다. 같은 이름이 여럿이면 마지막 값이다.
+     * {@code rawQuery}는 받은 그대로의 쿼리다. 같은 이름의 파라미터를 여럿 볼 때 쓴다.
+     */
     public record Request(String method, String path, Map<String, String> query, String authorization,
-            Map<String, String> form, String userAgent) {
+            Map<String, String> form, String userAgent, String rawQuery) {
     }
 
     private record Reply(int status, String body, boolean hang) {
@@ -109,7 +112,8 @@ public final class FakeKakaoLocalServer implements AutoCloseable {
                     parseQuery(exchange.getRequestURI().getRawQuery()),
                     exchange.getRequestHeaders().getFirst("Authorization"),
                     parseQuery(rawForm),
-                    exchange.getRequestHeaders().getFirst("User-Agent")));
+                    exchange.getRequestHeaders().getFirst("User-Agent"),
+                    exchange.getRequestURI().getRawQuery()));
             Reply reply = replies.getOrDefault(path, new Reply(404, "{}", false));
             if (reply.hang()) {
                 CountDownLatch waiting = release;
