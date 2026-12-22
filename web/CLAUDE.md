@@ -13,7 +13,7 @@
 | `npm run build` | 타입 검사 후 `dist/`로 빌드 |
 | `npm run preview` | 빌드 결과를 띄워 보기 |
 | `npm test` | Vitest 한 번 실행 |
-| `npm run e2e` | 브라우저 E2E 두 장면 실행. 아래 'E2E'를 본다 |
+| `npm run e2e` | 브라우저 E2E 세 장면 실행. 아래 'E2E'를 본다 |
 | `npm run perf` | 핀 300개, 접속 10대로 화면 속도 재기. 아래 '성능 재기'를 본다 |
 | `npm run lint` | ESLint와 Prettier 검사 |
 | `npm run format` | Prettier로 고치기 |
@@ -85,12 +85,13 @@ src/
 e2e/
   lodging.e2e.ts  숙소 고르기 장면
   owner.e2e.ts    로그인, 약관 동의, 여행 관리 장면
-  browser.ts      두 장면이 같이 쓰는 브라우저 열기와 입장
+  overseas.e2e.ts 해외 여행, 엔 가계부, 만든 여행이 있는 탈퇴 장면
+  browser.ts      장면들이 같이 쓰는 브라우저 열기와 입장, 바깥 요청 막기
   stack.ts        DB와 서버를 띄우고 치운다(Playwright globalSetup)
   settings.ts     E2E 포트와 가짜 값
   seed.ts         여행과 초대를 테스트 DB에 넣기
   vite.config.ts  E2E용 화면 설정
-  fakes/          가짜 카카오 서버(로그인, 장소 검색), 가짜 지도 SDK, 지어낸 장소
+  fakes/          가짜 카카오 서버(로그인, 장소 검색), 가짜 해외 검색과 환율(Photon, Nominatim, Frankfurter), 가짜 지도 SDK, 지어낸 장소
 sw/
   sw.js           서비스 워커 원본. 빌드 때 vite.serviceWorker.ts가 파일 목록과 묶은 share/shareKeep.ts, push/pushNotice.ts를 채워 dist/sw.js로 낸다
 perf/
@@ -730,18 +731,25 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 
 ## E2E (`e2e/`)
 
-브라우저 E2E는 숙소 고르기와 여행 관리, 장면 두 개만 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에, 가짜 카카오 로그인은 [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)에 있다.
+브라우저 E2E는 숙소 고르기, 여행 관리, 해외 여행, 장면 세 개를 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에, 가짜 카카오 로그인은 [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)에, 해외 여행 장면과 나란히 돌리기는 [결정 0109](../docs/decisions/0109-e2e-overseas-scene-parallel-workers.md)에 있다.
 
 - 처음 한 번은 `web/`과 `realtime/`에서 `npm ci`를 하고, `web/`에서 `npx playwright install --only-shell chromium`으로 브라우저를 받는다. Docker가 켜져 있고 JDK 21이 있어야 한다.
 - `npm run e2e`가 PostgreSQL 컨테이너, 가짜 카카오, API 서버, 실시간 서버, 화면을 띄우고 끝나면 치운다. 개발 DB와 루트 `.env`는 쓰지 않는다.
 - 포트는 화면 5177, API 8094, 실시간 1244, 가짜 카카오 8194, DB 5444다. 이미 쓰고 있으면 시작하지 않는다.
+- 장면(파일)마다 작업자 하나로 나란히 돈다(`workers: 3`). 서버는 한 벌을 같이 쓴다.
+  - 장면끼리 여행, 카카오 계정, 참여자가 겹치지 않게 쓴다. 로그인하는 장면은 `fakes/kakaoLogin.ts`에 계정을 따로 더한다. 탈퇴하면 그 계정의 여행이 모두 지워진다.
+  - 한 장면 안은 차례로 돈다. 작은 기능은 새 장면보다 가까운 장면에 단계(`test.step`)로 더한다. 장면마다 로그인과 입장을 되풀이하지 않는다.
+  - 장면을 더하면 `playwright.config.ts`의 `workers`도 늘린다.
 - 한 장면만 돌릴 때는 `npm run e2e -- owner`처럼 파일 이름을 준다.
 - 실패하면 `npx playwright show-report`로 trace와 화면 사진을 본다. 서버 로그는 `e2e/logs/`에 있다.
 - 파일 이름은 `*.e2e.ts`다. Vitest는 `src/`의 `*.test.ts(x)`만 돌린다.
 - 요소는 역할과 이름으로 찾는다. 고정된 시간을 기다리지 않고 화면 상태를 기다린다.
 - 화면 글을 바꾸면 이 테스트의 글도 같이 바꾼다.
 - 카카오 SDK에서 새로 쓰는 것이 생기면 `kakao.d.ts`와 함께 `e2e/fakes/kakaoMapSdk.js`에도 더한다.
-- 새 바깥 주소를 부르면 테스트가 실패한다. `browser.ts`의 `replaceOutside`에 가짜를 더한다.
+- 새 바깥 주소를 부르면 테스트가 실패한다. 브라우저가 부르면 `browser.ts`의 `replaceOutside`에, API 서버가 부르면 `fakes/`의 가짜 서버와 `stack.ts`의 환경 변수에 더한다.
+- 해외 지도는 진짜 MapLibre로 그린다. 헤드리스 크롬도 WebGL(SwiftShader)이 된다. 스타일(`tiles.openfreemap.org`)만 바탕색 하나로 바꿔 타일을 받지 않는다. 핀은 HTML 요소라 이름(`aria-label`)으로 찾는다.
+  - 가까운 핀은 한 묶음으로 합쳐진다(`CLUSTER_RADIUS_PX`). 지어낸 해외 장소는 지역 확대(`REGION_LEVEL`)에서 떨어져 보이게 둔다.
+- API 서버가 부르는 Photon, Nominatim, Frankfurter는 가짜 카카오 서버가 같은 포트에서 답한다(`fakes/world.ts`). 경로(`/api`, `/reverse`, `/search`, `/v2/rate/…`)가 카카오와 겹치지 않는다.
 
 ## 성능 재기 (`perf/`)
 
