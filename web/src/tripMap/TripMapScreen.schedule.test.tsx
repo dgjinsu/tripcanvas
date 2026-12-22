@@ -321,7 +321,7 @@ describe("하루 시간표", () => {
     expect(rowOf("가")).toBe("08:301가방문 시각 08:30");
     expect(rowOf("나")).toBe("미정2나");
     expect(rowOf("다")).toBe("미정3다1시간 · 빨라도 09:30 출발");
-    expect(rowOf("마")).toBe("09:30빨라도4마빨라도 09:30 도착");
+    expect(rowOf("마")).toBe("09:30 빨라도4마빨라도 09:30 도착");
     // 첫 장소의 방문 시각부터 센다. 쓸모없는 시작 시각 칸을 두지 않는다.
     expect(screen.queryByLabelText("시작 시각")).toBeNull();
   });
@@ -522,7 +522,9 @@ describe("방문 시각", () => {
       addPin(doc, "나", 1);
     });
     const clock = (name: string) =>
-      within(route()).getByRole("button", { name: `${name} 시간 적기` });
+      within(route()).getByRole("button", {
+        name: new RegExp(`^${name} .+, 시간 적기$`),
+      });
     await userEvent.click(clock("가"));
     expect(document.activeElement).toBe(visitField());
     expect(scroll).toHaveBeenCalled();

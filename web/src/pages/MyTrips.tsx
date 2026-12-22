@@ -12,7 +12,7 @@ import { SiteFooter } from "../components/SiteFooter";
 import { Avatar, Loading, Notice, TopBar } from "../components/ui";
 import { forgetOwnTripsOnLogout } from "../offline/forgetJoinedTrip";
 import { OWNER_COLOR } from "../trip/colors";
-import { ListCopyDialog } from "../tripCopy/ListCopyDialog";
+import { ListCopyDialog } from "../tripCopy/LazyListCopyDialog";
 import { groupTrips, isArchived } from "../trip/tripList";
 import { JoinedTrips } from "./JoinedTrips";
 import { NewTripForm } from "./NewTripForm";
@@ -103,13 +103,10 @@ export function MyTrips({
       <TopBar
         end={
           <>
-            <Link
-              to="/account"
-              className="account-link"
-              aria-label={`${me.nickname}님 계정`}
-            >
+            <Link to="/account" className="account-link">
               <Avatar nickname={me.nickname} color={OWNER_COLOR} />
-              <span>{me.nickname}님</span>
+              <span>{me.nickname}님</span>{" "}
+              <span className="visually-hidden">계정</span>
             </Link>
             <button
               type="button"

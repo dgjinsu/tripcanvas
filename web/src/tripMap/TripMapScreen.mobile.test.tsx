@@ -138,7 +138,7 @@ function setup({
 
 const layer = () =>
   document.querySelector<HTMLElement>(".trip-screen")?.dataset.layer;
-const sheet = () => screen.getByRole("complementary", { name: "일정 시트" });
+const sheet = () => screen.getByRole("region", { name: "일정 시트" });
 
 describe("휴대폰 화면 (F-10)", () => {
   it("머리줄에 제목과 짧은 기간을 띄우고, 손잡이로 시트를 접고 편다", async () => {

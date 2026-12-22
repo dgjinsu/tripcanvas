@@ -347,12 +347,11 @@ export function PinComments({
             <textarea
               ref={textarea}
               className="input"
-              role="combobox"
               aria-label="댓글 쓰기"
               aria-describedby={problem ? `${id}-problem` : `${id}-hint`}
               aria-autocomplete="list"
-              aria-expanded={menuOpen}
-              aria-controls={`${id}-people`}
+              aria-haspopup="listbox"
+              aria-controls={menuOpen ? `${id}-people` : undefined}
               aria-activedescendant={
                 menuOpen ? `${id}-person-${activeIndex}` : undefined
               }

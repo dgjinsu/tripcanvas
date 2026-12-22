@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { Link } from "react-router";
 
 // 여러 화면이 같이 쓰는 작은 조각이다.
@@ -49,16 +49,32 @@ export function Avatar({
   );
 }
 
-export function KakaoLoginButton() {
+/** 카카오 말풍선. 노란 카카오 단추(`.btn.kakao`)에만 쓴다 */
+export function KakaoSymbol() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7l-1 3.6c-.1.4.3.7.6.5l4.3-2.8c.5.1.9.1 1.4.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"
+        fill="#191919"
+      />
+    </svg>
+  );
+}
+
+export function KakaoLoginButton({
+  onClick,
+}: {
+  /** 떠나기 전에 할 일. `preventDefault`하면 가지 않는다(견본 가져오기, 결정 0102) */
+  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
+} = {}) {
   // OAuth 로그인은 페이지를 통째로 옮겨야 한다. 그래서 라우터 링크가 아니라 a를 쓴다.
   return (
-    <a className="btn kakao" href="/oauth2/authorization/kakao">
-      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7l-1 3.6c-.1.4.3.7.6.5l4.3-2.8c.5.1.9.1 1.4.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"
-          fill="#191919"
-        />
-      </svg>
+    <a
+      className="btn kakao"
+      href="/oauth2/authorization/kakao"
+      onClick={onClick}
+    >
+      <KakaoSymbol />
       카카오로 시작하기
     </a>
   );

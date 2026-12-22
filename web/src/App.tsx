@@ -1,16 +1,19 @@
 import { Route, Routes } from "react-router";
-import { DemoPage } from "./demo/DemoPage";
-import { HelpPage } from "./help/HelpPage";
-import { PrivacyPage } from "./legal/PrivacyPage";
-import { TermsPage } from "./legal/TermsPage";
-import { AccountPage } from "./pages/AccountPage";
 import { HomePage } from "./pages/HomePage";
-import { JoinPage } from "./pages/JoinPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
-import { RecapPage } from "./pages/RecapPage";
-import { SharePage } from "./pages/SharePage";
-import { TripPage } from "./pages/TripPage";
 import { PushOpenListener } from "./push/PushOpenListener";
+// 첫 화면 밖의 경로는 처음 열 때 코드를 받는다(결정 0110)
+import {
+  AccountPage,
+  DemoPage,
+  HelpPage,
+  JoinPage,
+  PrivacyPage,
+  RecapPage,
+  SharePage,
+  TermsPage,
+  TripPage,
+} from "./lazyPages";
 
 /** 화면 경로는 docs/architecture.md의 '주소'를 따른다. */
 export default function App() {

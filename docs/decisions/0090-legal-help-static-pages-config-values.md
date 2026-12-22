@@ -65,7 +65,7 @@
 | 백업 14일 | `BACKUP_KEEP_DAYS`의 기본값 |
 | 지운 여행의 사진 파일은 한 시간쯤 뒤에 지운다 | `tripcanvas.photos.cleanup-delay`([결정 0042](0042-trip-photo-cleanup-and-backup.md)) |
 | 입장 정보 30일 | `ParticipantTokens.LIFETIME` |
-| 이 기기에 두는 것 | localStorage `tripcanvas.token.*`, `invite.*`, `saved.*`, `copy.*`, `commentsSeen.*`, `newsSeen.*`, `visited.*`, `push.*`, `shortcuts`. IndexedDB `tripcanvas.trip:*`와 핀 페이지. Cache Storage `tripcanvas-shell-*`, `tripcanvas-fonts`, `tripcanvas-share`. 쿠키 `JSESSIONID`, `XSRF-TOKEN` |
+| 이 기기에 두는 것 | localStorage `tripcanvas.token.*`, `invite.*`, `saved.*`, `copy.*`, `commentsSeen.*`, `newsSeen.*`, `visited.*`, `push.*`, `shortcuts`, `demoImport`([결정 0102](0102-demo-trip-import-after-login.md)). IndexedDB `tripcanvas.trip:*`와 핀 페이지. Cache Storage `tripcanvas-shell-*`, `tripcanvas-fonts`, `tripcanvas-share`. 쿠키 `JSESSIONID`, `XSRF-TOKEN` |
 | 로그아웃과 나가기 때 지우는 것 | `forgetTripOnDevice`, `TripView`의 `forgetJoinedTrip` |
 | 초대 링크로 들어오기 전에 보이는 것 | `GET /api/invites/{code}`. 여행 모양(`TripResponse`)에 나라가 든다 |
 | 여행 기록에 들어가는 것 | `trip_recap.summary`([결정 0082](0082-trip-recap-saved-summary-link.md)) |

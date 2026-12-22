@@ -13,7 +13,7 @@
 | `npm run build` | 타입 검사 후 `dist/`로 빌드 |
 | `npm run preview` | 빌드 결과를 띄워 보기 |
 | `npm test` | Vitest 한 번 실행 |
-| `npm run e2e` | 브라우저 E2E 세 장면 실행. 아래 'E2E'를 본다 |
+| `npm run e2e` | 브라우저 E2E 세 장면과 접근성 점검 실행. 아래 'E2E'를 본다 |
 | `npm run perf` | 핀 300개, 접속 10대로 화면 속도 재기. 아래 '성능 재기'를 본다 |
 | `npm run lint` | ESLint와 Prettier 검사 |
 | `npm run format` | Prettier로 고치기 |
@@ -56,6 +56,7 @@
 src/
   main.tsx        시작점. BrowserRouter를 둔다
   App.tsx         화면 경로: /, /trips/:tripId, /join/:code, /share, /demo, /recap/:token, /account, /terms, /privacy, /help. 나머지는 없는 페이지
+  lazyPages.tsx   첫 화면 밖의 경로. 처음 열 때 화면 코드를 받는다(아래 '번들 크기')
   pages/          화면. 상태와 API 호출을 묶는다
   components/     여러 화면이 같이 쓰는 조각(머리줄, 아래 글줄, 아바타, 알림, 카카오 버튼)
   api/            API 호출 도우미(client.ts), 엔드포인트와 응답 모양(endpoints.ts), 오류 코드 → 안내 문구
@@ -80,12 +81,14 @@ src/
   help/           도움말(결정 0090). 질문과 답, 검색
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기. 사진 위치 읽기와 묶기(결정 0076, 0084)
   push/           댓글 알림(결정 0092). 받을 수 있는지, 이 기기의 구독 켜고 끄기, 서비스 워커의 알림 고르기, 알림을 눌러 장소 열기
-  test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
+  invite/         초대 링크 보내기(결정 0107). 초대 글, QR 코드 만들기와 그림, 카카오톡 공유 SDK, 휴대폰 공유하기
+  test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기, axe 점검과 빼는 것)
   *.test.ts(x)    테스트. 소스 옆에 둔다
 e2e/
   lodging.e2e.ts  숙소 고르기 장면
   owner.e2e.ts    로그인, 약관 동의, 여행 관리 장면
   overseas.e2e.ts 해외 여행, 엔 가계부, 만든 여행이 있는 탈퇴 장면
+  a11y.e2e.ts     주요 화면의 접근성 점검(axe). 대비까지 본다
   browser.ts      장면들이 같이 쓰는 브라우저 열기와 입장, 바깥 요청 막기
   stack.ts        DB와 서버를 띄우고 치운다(Playwright globalSetup)
   settings.ts     E2E 포트와 가짜 값
@@ -104,7 +107,8 @@ perf/
 
 - `api/`, `auth/`, `trip/`, `text/`, `geo/`, `places/`는 React를 가져오지 않는 순수 함수다. 화면에서 쓸 계산은 여기에 두고 테스트한다.
 - `.tsx` 파일은 컴포넌트만 내보낸다(`react-refresh/only-export-components`). 함수와 상수는 `.ts`에 둔다.
-- 화면의 CSS는 `index.css`보다 앞에 묶인다. `main.tsx`가 `App`을 먼저 가져와서다. `.card`, `.notice` 같은 공용 클래스의 값을 덮을 때는 `.card.account-profile`처럼 공용 클래스까지 붙여 쓴다.
+- 화면의 CSS는 `index.css`보다 앞에 묶인다. 경로마다 코드를 나눠도 `src/`의 CSS는 한 파일(`screens`)로 `index.css`(`base`) 앞에 둔다(`vite.screenStyles.ts`, 아래 '번들 크기'). `.card`, `.notice` 같은 공용 클래스의 값을 덮을 때는 `.card.account-profile`처럼 공용 클래스까지 붙여 쓴다.
+  - 핀 페이지(`pinPage/`)와 해외 지도의 CSS만 열 때 받아 `index.css` 뒤에 붙는다.
 
 ## API와 토큰
 
@@ -238,8 +242,9 @@ perf/
   - `saveTemplate`은 `saved`, `empty`, `too-big`, `full`(30개)을 돌려준다. 누가 지울 수 있는지는 화면이 `canDeleteTemplate`으로 본다.
 - 여행 복사는 `collab/tripCopy.ts`가 한다(결정 0079).
   - `buildTripCopy`는 지금 문서를 읽어 복사본을 **Yjs 업데이트 바이트로 한 번** 짓는다. 넣을 때는 `applyTripCopy`로 그 바이트를 넣는다. 같은 바이트라서 두 창이 함께 넣어도 한 번만 들어간다.
+  - 몸통은 `writeTripCopy`다. 옛 id → 새 id(`TripCopyIds`)를 돌려준다. 견본 가져오기(`collab/demoImport.ts`, 결정 0102)가 그 위에 내 표, 내 댓글, 준비물의 맡은 사람과 체크, 가계부를 같은 트랜잭션에서 더 쓴다. 견본 친구의 id는 남기지 않는다.
   - 바이트를 다시 짓지 않는다. 다시 지으면 핀 id와 clientID가 달라져 핀이 두 벌 생긴다.
-  - 복사본에 새 값을 더하면 `readPins` 같은 읽기 함수로 거른 값만 쓴다. 표, 투표 마감, 댓글, 가계부, 사람에게 맡긴 것, 체크는 옮기지 않는다.
+  - 복사본에 새 값을 더하면 `readPins` 같은 읽기 함수로 거른 값만 쓴다. 여행 복사는 표, 투표 마감, 댓글, 가계부, 사람에게 맡긴 것, 체크를 옮기지 않는다. 견본 가져오기만 아래처럼 내 것을 더 옮긴다.
 - 되돌리기는 `createTripUndo`로만 한다. 한 번에 한 단계만 꺼낸다. 효과가 없어진 단계면 `undo()`가 `false`이고 아무것도 바뀌지 않는다(결정 0017).
 
 ## 장소 검색 (`src/places/`)
@@ -270,7 +275,7 @@ perf/
 
 ## 지도와 접속 상태 (`src/map/`, `src/presence/`)
 
-- 화면은 카카오 SDK를 직접 부르지 않고 `MapView`만 쓴다. 카카오는 `src/map/kakao*.ts`와 `loadKakaoSdk.ts`에만 있다. MapLibre는 `src/map/world*.ts`에만 있다(아래 '해외 여행').
+- 화면은 카카오 SDK를 직접 부르지 않고 `MapView`만 쓴다. 카카오는 `src/map/kakao*.ts`와 `loadKakaoSdk.ts`에만 있다. 카카오톡 공유는 `src/invite/kakaoShare.ts`에만 있다(결정 0107). MapLibre는 `src/map/world*.ts`에만 있다(아래 '해외 여행').
 - `addMarker`는 요소의 왼쪽 위를 그 점에 둔다. 기준점은 요소가 CSS `transform`으로 맞춘다.
 - 카카오 지도는 화면 밖 핀의 요소를 페이지에서 뺀다. `[data-pin-id]` 요소가 없다고 핀이 없는 것이 아니다.
 - 핀 층은 문서도 접속 상태도 쓰지 않는다. 끄는 동안은 접속 상태로만 보낸다. 손을 떼면 문서에 한 번 쓴 뒤 `drag`를 `null`로 보낸다(결정 0018).
@@ -318,6 +323,13 @@ perf/
   - 오른쪽 위 `초대`(만든 사람)나 `참여자`(다른 사람)로 초대 다이얼로그(`InviteDialog`, 시안 W05)를 연다.
   - 다이얼로그는 `components/Dialog.tsx`다. 가림막을 덮고, Esc와 바깥 누르기로 닫는다.
   - 만든 사람에게만 링크, 링크 새로 만들기·켜고 끄기, 내보내기, 여행 삭제가 있다. `TripView`가 초대 코드를 받으면 만든 사람으로 보고 `OwnerTools`(`tripManage.ts`)를 넘긴다.
+  - 만든 사람은 링크 아래 `InviteShare`로 링크를 보낸다([결정 0107](../docs/decisions/0107-invite-qr-kakao-share-web-share.md)). `보낼 링크`에서 편집용과 보기용 중 하나를 고르고, QR 코드, 카카오톡, 공유하기가 모두 그 링크를 보낸다. 닫힌 링크는 고를 수 없고, 둘 다 닫히면 그리지 않는다.
+    - QR 코드는 `invite/qrMatrix.ts`가 `lean-qr/nano`로 만들고 `invite/QrCode.tsx`가 SVG path 하나로 그린다. 링크를 바깥으로 보내지 않는다. `QrCode.tsx`와 이름이 대소문자만 다른 파일을 두지 않는다. Windows에서 같은 파일로 읽힌다.
+    - 카카오톡은 `invite/kakaoShare.ts`가 카카오 JavaScript SDK를 SRI와 함께 불러와 `VITE_KAKAO_JS_KEY`로 시작한다. 지도 SDK와 다른 스크립트다. 다이얼로그를 열 때 미리 불러온다. 누를 때 불러오면 창이 팝업 차단에 걸린다. 키가 없거나 못 불러오면 단추만 빠진다.
+    - 메시지는 텍스트 템플릿이다. 글은 `invite/inviteMessage.ts`가 만들고 200자를 넘으면 제목을 줄인다. 공유하기도 같은 글을 쓴다.
+    - 휴대폰 배치(`useIsMobile`)이고 `navigator.share`가 있으면 `공유하기`를 맨 위에 둔다. 닫으면(`AbortError`) 알리지 않는다. 데스크톱에는 공유하기가 없고 QR 코드를 늘 보여 준다. 휴대폰은 `QR 코드 보기`로 편다.
+    - 휴대폰에서 초대 다이얼로그는 아래에 붙은 시트 모양이다(`.dialog.invite-dialog`, `sharing.css`).
+    - SDK 판을 올리면 `KAKAO_SDK_INTEGRITY`를 새로 구한다. SDK가 부르는 주소가 바뀌면 CSP의 `form-action`, `connect-src`도 본다.
   - 참여자 줄은 `trip/members.ts`의 `buildMemberRows`로 만든다. 내보낸 사람(`removed`)은 빼고 나를 맨 앞에 둔다. 접속 여부는 접속 상태의 참여자 id(`useOnlineIds`)로 본다.
   - 내보내기와 여행 삭제는 한 번 더 묻는다. 여행을 지우면 이 기기의 토큰과 초대 코드를 지우고 첫 화면으로 간다.
   - 만든 사람이 아니면 다이얼로그 아래에 `여행에서 나가기`가 있다([결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md)). 한 번 더 묻는다. API는 `TripServices.leaveTrip`으로 부르고, 견본은 `null`이라 그리지 않는다. 저장본으로 열었을 때도 감춘다.
@@ -592,7 +604,7 @@ perf/
 - 지도가 없는 화면의 아래에는 `components/SiteFooter.tsx`의 `SiteFooter`를 둔다. 카카오 로그인 단추 아래에는 `LoginConsentNote`, 입장 단추 아래에는 `ConsentNote`를 둔다.
 - **이용약관과 처리방침의 판은 시행일이다(결정 0093).** `siteInfo.ts`의 `TERMS_VERSION`, `PRIVACY_VERSION`에서 페이지의 시행일 글을 만든다. 바꾸면 API 서버의 `account/LegalVersions.java`도 같이 바꾼다. `legal/legalVersions.test.ts`가 견준다.
   - 판을 바꾸면 카카오로 로그인한 사람 모두가 다음에 다시 동의한다. 다시 묻지 않을 고침이면 시행일을 바꾸지 않는다.
-- 세 페이지는 앱 묶음에 들어서 서비스 워커의 받아 둘 파일에 따로 더하지 않는다.
+- 세 페이지는 처음 열 때 받는 조각이다(결정 0110). 서비스 워커가 빌드 결과를 모두 받아 두므로 받아 둘 파일에 따로 더하지 않는다.
 
 ## 오프라인 보기 (`src/offline/`, `sw/`)
 
@@ -642,9 +654,14 @@ perf/
 
 - `/demo`는 `TripMapScreen`을 그대로 쓴다. 문서와 접속 상태는 `openDemo.ts`가 브라우저 메모리에 만든다.
 - **여행 지도 화면이 API나 이 기기의 저장소를 새로 쓰면 `tripMap/tripServices.ts`의 `TripServices`에 넣는다.** 화면에서 `api/endpoints.ts`의 함수를 바로 부르지 않는다. 견본에서 할 일은 `demo/demoServices.ts`에 적는다. 할 수 없는 일이면 `null`로 두고 화면이 단추를 감추거나 알린다.
-- `DemoPage.test.tsx`가 바깥 요청, WebSocket, IndexedDB, localStorage 쓰기가 하나도 없는지 지킨다. 새 패널을 만들면 여기서도 한 번 연다.
+- `DemoPage.test.tsx`가 바깥 요청, WebSocket, IndexedDB, localStorage 쓰기가 하나도 없는지 지킨다. `카카오로 시작하기`의 담기만 따로 시험한다. 새 패널을 만들면 여기서도 한 번 연다.
 - 장소는 널리 알려진 공공 장소만 쓴다. 숙소, 식당, 사람은 지어낸다. 카카오에서 받은 값을 옮겨 적지 않는다.
 - 화면 높이를 `100dvh`로 재면 견본에서는 위의 띠만큼 넘친다. `demo.css`가 시트의 높이를 덮어쓴다.
+- 띠의 `내 여행으로 만들기`가 `DemoImportDialog`를 연다([결정 0102](../docs/decisions/0102-demo-trip-import-after-login.md)). `카카오로 시작하기`를 누를 때만 `demo/demoImport.ts`의 `saveDemoImport`가 견본 문서, 제목·기간·지역, 나의 id, 이름, 견본 검색 장소를 localStorage `tripcanvas.demoImport`에 담는다. 견본이 이 기기에 쓰는 것은 이것 하나다.
+  - 첫 화면(`HomePage`)은 로그인한 사람에게 담은 것이 있으면(`demoImportStore.ts`의 `hasDemoImport`) 동의 뒤에 환영 화면이나 내 여행 목록 대신 `DemoImportStep`을 보인다. 로그인 전이면 담아 뒀다고 알린다.
+  - `importDemo`가 새 여행을 만들고 `collab/demoImport.ts`의 `buildDemoImport`로 바이트를 한 번 지어 여행 복사의 자리(`savePendingCopy`)에 둔다. 넣고 지우는 것은 여행 복사와 같다.
+  - 담은 것은 여행을 만들 때, `만들지 않기`, 약관 거절, 하루가 지났을 때 지운다(`readDemoImport`가 읽으며 지운다).
+  - 견본 검색 장소의 id와 좌표는 `demoServices.ts`의 `demoSearchPlaces`다. 견본 장소를 바꾸면 담기와 옮기기도 그 값을 쓴다.
 
 ## 핀 페이지 (`src/pinPage/`)
 
@@ -680,6 +697,30 @@ perf/
   - 남의 글 커서는 `renderPageCursor`로 그린다. 이름은 글로만 넣고, 색은 `#RRGGBB`만 쓴다.
 - 열어 둔 페이지는 핀이 사라지면 닫는다. 핀을 지워도 페이지 문서는 남고, 되돌리면 다시 열 수 있다(결정 0029).
 - 페이지 패널 클래스는 `pin-page-panel`이다. 전역 `.page`와 겹치지 않게 한다.
+
+## 번들 크기 (결정 0110)
+
+첫 화면과 가벼운 화면이 받는 자바스크립트를 작게 둔다. 전후 숫자와 이유는 [결정 0110](../docs/decisions/0110-route-chunks-and-light-first-screen.md)에 있다.
+
+- **큰 라이브러리와 일부 화면에서만 쓰는 코드는 `import()`로 처음 쓸 때 받는다.** 지금 나눈 곳은 이렇다.
+  - 경로: `/`(첫 화면)와 없는 페이지만 앱 묶음에 둔다. 나머지 경로는 `lazyPages.tsx`가 처음 열 때 받는다. 새 경로를 만들면 여기에 경로 이름 차례로 더하고 `App.tsx`는 같은 이름을 가져온다.
+  - 핀 페이지(BlockNote)는 `PinPageLoader`, 해외 지도(MapLibre)는 `map/loadWorldMap.ts`와 `loadWorldRecapMap.ts`가 받는다.
+  - 내 여행 목록의 복사 창은 `tripCopy/LazyListCopyDialog.tsx`가 누를 때 받는다. 실시간 연결과 Yjs를 첫 화면에 싣지 않는다.
+  - 견본 가져오기 화면은 `pages/LazyDemoImportStep.tsx`가 처음 보일 때 받는다. 첫 화면은 담은 것이 있는지만 `demo/demoImportStore.ts`로 본다(결정 0102).
+- **첫 화면 묶음(`main.tsx`에서 정적으로 닿는 코드)에는 Yjs, 실시간 연결, MapLibre, BlockNote를 넣지 않는다.** 여행 화면 묶음에는 MapLibre와 BlockNote를 넣지 않는다. `bundleBoundaries.test.ts`가 지키고, 실패하면 그 라이브러리까지 가는 import 길을 보여 준다.
+  - 첫 화면과 `offline/forgetJoinedTrip.ts`(로그아웃, 동의 거절, 탈퇴가 부른다)는 Yjs를 쓰는 파일을 가져오지 않는다. 이 기기 저장의 키와 IndexedDB 이름은 가벼운 파일에 둔다(`tripCopy/pendingCopyKey.ts`, `tripMap/commentsSeenKey.ts`, `realtime/databaseNames.ts`, `demo/demoImportStore.ts`, `tripCopy/bytesText.ts`). 새 키도 그렇게 둔다.
+- **화면 CSS는 나누지 않는다.** 경로를 나누면 CSS도 따라 나뉜다. 그러면 처음 여는 화면의 CSS가 `index.css` 뒤에 붙어 공용 클래스의 값이 바뀌고(`.card`의 간격), 다른 화면 CSS의 클래스가 빠진다(공유받기가 쓰는 `tripMap.css`의 `.btn.small`).
+  - 그래서 `vite.screenStyles.ts`가 `src/`의 CSS를 `screens` 파일 하나로 묶어 `base`(`index.css`) 앞에 건다. 차례가 바뀌면 빌드가 멈춘다.
+  - 열 때 받을 CSS는 같은 파일의 `LAZY_CSS`에 더한다. 지금은 `pinPage/`뿐이다. MapLibre CSS는 `src/` 밖이라 저절로 열 때 받는다.
+  - 개발 서버는 시작할 때 화면 코드를 차례로 모두 받고 `index.css`를 맨 뒤로 옮긴다(`devStyleOrder.ts`). 빌드와 같은 모양을 본다.
+- 새로 나누는 컴포넌트는 `components/lazyChunk.ts`의 `LazyChunk`(모듈에 하나)와 `components/ChunkLoader.tsx`로 그린다. `React.lazy`를 바로 쓰지 않는다. 핀 페이지의 `PinPageLoader`는 그 전에 만든 것이다.
+  - 받는 동안(`loading`)과 받지 못했을 때(`failed`)를 그 자리에 그린다. 경로는 머리줄과 "화면을 불러오는 중이에요."(`Loading`), 실패하면 경고 알림과 `다시 시도`다. 새로 배포한 뒤 옛 화면에서 옮길 때도 받지 못한다.
+  - 그리다 난 다른 오류는 잡지 않고 올려 보낸다(`ChunkLoadError`만 잡는다).
+  - 이미 받은 조각은 기다리지 않고 바로 그린다.
+- 화면 시험은 `test/setup.ts`가 테스트 파일이 만든 조각을 모두 미리 받는다(`preloadChunks`). 그래서 지연 로드 전처럼 바로 그린다. 받는 동안과 실패는 `components/ChunkLoader.test.tsx`가 본다.
+- 서비스 워커는 빌드 결과를 모두 받아 둔다(결정 0077). 나눈 조각은 저절로 목록에 들어서 오프라인에서도 열린다. 대신 쓰지 않는 파일을 빌드 결과에 내지 않는다.
+  - BlockNote가 내는 이모지 이름 파일은 한국어와 영어만 남긴다(`vite.emojiLocales.ts`). BlockNote를 올려 이모지 이름 표의 모양이 바뀌면 빌드가 멈춘다. 그때 이 파일을 고친다.
+- 크기는 `npm run build`가 적는 청크 크기로 본다. 큰 의존성을 더하면 첫 화면(`index-*.js`)이 커지지 않았는지 본다. 화면 CSS(`screens-*.css`)는 모든 경로가 받는다.
 
 ## 휴대폰 화면 (F-10)
 
@@ -789,9 +830,24 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 - 접속 상태는 `src/test/awarenessPair.ts`의 `createAwarenessGroup(n)`으로 기기 여러 대를 흉내 낸다. 끝에 `destroyAwareness`를 부른다.
 - 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`). 사진 블록의 주소 채우기와 지우기도 여기서 본다. 틀 넣기와 되돌리기는 `pinPage/pageTemplates.test.ts`에, 저장한 틀의 바꾸기·거르기·넣기는 `pinPage/templateBlocks.test.ts`에 있다.
 
+## 접근성 점검 (결정 0111)
+
+규칙은 `docs/mockups/design-rules.md`의 '접근성'이다. 자동 점검은 axe(`axe-core`)로 한다.
+
+- 화면 시험은 `src/test/axe.ts`의 `axeViolations()`로 본다. `expect(await axeViolations()).toEqual([])`로 쓴다. 실패하면 규칙과 요소가 보인다.
+  - 지도 밖 화면은 `src/App.a11y.test.tsx`, 여행 지도 화면은 `src/tripMap/TripMapScreen.a11y.test.tsx`다. 여행 지도 화면은 견본 여행(`DemoPage`)으로 띄운다.
+  - 새 화면, 새 패널, 새 다이얼로그를 만들면 여기에 한 단계를 더한다.
+  - jsdom에서는 대비, 문서 제목, 문서 언어를 끈다. 브라우저 E2E(`e2e/a11y.e2e.ts`)가 본다.
+  - jsdom은 CSS를 읽지 않아 숨긴 것도 보인다. 그 순간 CSS가 숨기는 곳만 `axeViolations([선택자])`로 빼고 이유를 주석으로 적는다.
+- 빼는 바깥 것(MapLibre 저작권 단추, BlockNote 편집기)은 `src/test/axeRules.ts`의 `AXE_EXCLUDE`에 이유와 함께 둔다. 우리 코드는 빼지 않고 고친다.
+- 단추 이름은 보이는 글을 낱말 그대로 담는다(WCAG 2.5.3). axe는 낱말 단위로 견주므로 `3곳`은 보이는 `3`과 맞지 않는다. 숫자와 단위를 띄우거나 보이는 숫자를 그대로 이름에 넣는다.
+- 여행 지도 화면은 `<main className="trip-screen">`이다. 일정 카드는 이름 붙은 `<section>`(`일정`, 휴대폰은 `일정 시트`)이다. `<aside>`로 바꾸지 않는다. `<main>` 안의 `<aside>`는 위반이다.
+- 여행 지도 화면 맨 앞의 `일정으로 건너뛰기`(`.skip-link`)는 DOM에서 지도가 일정보다 앞이라 둔다. 누르면 일정 카드로 초점을 옮긴다.
+- 키보드 흐름(여행 열기 → 장소 검색 → 핀 카드 → 투표)은 브라우저에서 키보드만으로 확인한다. axe는 초점 순서를 보지 않는다.
+
 ## E2E (`e2e/`)
 
-브라우저 E2E는 숙소 고르기, 여행 관리, 해외 여행, 장면 세 개를 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에, 가짜 카카오 로그인은 [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)에, 해외 여행 장면과 나란히 돌리기는 [결정 0109](../docs/decisions/0109-e2e-overseas-scene-parallel-workers.md)에 있다.
+브라우저 E2E는 숙소 고르기, 여행 관리, 해외 여행, 장면 세 개와 접근성 점검 하나를 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에, 가짜 카카오 로그인은 [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)에, 해외 여행 장면과 나란히 돌리기는 [결정 0109](../docs/decisions/0109-e2e-overseas-scene-parallel-workers.md)에, 접근성 점검은 [결정 0111](../docs/decisions/0111-accessibility-axe-checks.md)에 있다.
 
 - 처음 한 번은 `web/`과 `realtime/`에서 `npm ci`를 하고, `web/`에서 `npx playwright install --only-shell chromium`으로 브라우저를 받는다. Docker가 켜져 있고 JDK 21이 있어야 한다.
 - `npm run e2e`가 PostgreSQL 컨테이너, 가짜 카카오, API 서버, 실시간 서버, 화면을 띄우고 끝나면 치운다. 개발 DB와 루트 `.env`는 쓰지 않는다.
@@ -806,7 +862,7 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 - 요소는 역할과 이름으로 찾는다. 고정된 시간을 기다리지 않고 화면 상태를 기다린다.
 - 화면 글을 바꾸면 이 테스트의 글도 같이 바꾼다.
 - 카카오 SDK에서 새로 쓰는 것이 생기면 `kakao.d.ts`와 함께 `e2e/fakes/kakaoMapSdk.js`에도 더한다.
-- 새 바깥 주소를 부르면 테스트가 실패한다. 브라우저가 부르면 `browser.ts`의 `replaceOutside`에, API 서버가 부르면 `fakes/`의 가짜 서버와 `stack.ts`의 환경 변수에 더한다.
+- 새 바깥 주소를 부르면 테스트가 실패한다. 브라우저가 부르면 `browser.ts`의 `replaceOutside`에, API 서버가 부르면 `fakes/`의 가짜 서버와 `stack.ts`의 환경 변수에 더한다. 카카오톡 공유 SDK처럼 SRI가 붙어 가짜를 줄 수 없는 것은 막기만 하고 적지 않는다(결정 0107).
 - 해외 지도는 진짜 MapLibre로 그린다. 헤드리스 크롬도 WebGL(SwiftShader)이 된다. 스타일(`tiles.openfreemap.org`)만 바탕색 하나로 바꿔 타일을 받지 않는다. 핀은 HTML 요소라 이름(`aria-label`)으로 찾는다.
   - 가까운 핀은 한 묶음으로 합쳐진다(`CLUSTER_RADIUS_PX`). 지어낸 해외 장소는 지역 확대(`REGION_LEVEL`)에서 떨어져 보이게 둔다.
 - API 서버가 부르는 Photon, Nominatim, Frankfurter는 가짜 카카오 서버가 같은 포트에서 답한다(`fakes/world.ts`). 경로(`/api`, `/reverse`, `/search`, `/v2/rate/…`)가 카카오와 겹치지 않는다.

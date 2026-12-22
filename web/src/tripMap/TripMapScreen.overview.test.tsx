@@ -272,7 +272,7 @@ describe("전체 일정 (결정 0070)", () => {
 
 describe("겹친 후보 묶기 (결정 0074)", () => {
   const cluster = () =>
-    screen.queryByRole("button", { name: /^가까운 장소 \d+곳/ });
+    screen.queryByRole("button", { name: /^가까운 장소 \d+ 곳/ });
 
   it("전체 탭에서 가까운 후보를 묶고, 누르면 묶인 핀이 보이게 맞춘다. Day를 고르면 묶지 않는다", async () => {
     const { map } = await open((doc) => {
@@ -291,8 +291,8 @@ describe("겹친 후보 묶기 (결정 0074)", () => {
     });
     expect(selectedTab()).toBe("전체");
     expect(cluster()?.textContent).toBe("2");
-    // 동선 번호는 묶지 않는다.
-    expect(document.querySelector('[aria-label="부산역"]')).not.toBeNull();
+    // 동선 번호는 묶지 않는다. 동선 핀의 이름은 보이는 번호로 시작한다(결정 0111).
+    expect(document.querySelector('[aria-label="1 부산역"]')).not.toBeNull();
     expect(document.querySelector('[aria-label="가"]')).toBeNull();
 
     map.fitBounds.mockClear();
