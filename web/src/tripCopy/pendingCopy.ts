@@ -1,6 +1,7 @@
 import type * as Y from "yjs";
 import type { KeyValueStorage } from "../auth/tokenStorage";
 import { applyTripCopy } from "../collab/tripCopy";
+import { pendingCopyKey } from "./pendingCopyKey";
 
 // 새 여행에 아직 넣지 않은 복사본(결정 0079).
 //
@@ -9,14 +10,10 @@ import { applyTripCopy } from "../collab/tripCopy";
 // 같은 바이트라서 여러 번 넣어도, 다른 창이 함께 넣어도 한 번만 들어간다.
 // 이 기기 저장본(IndexedDB)이나 서버가 받은 뒤에 지운다.
 
-const PREFIX = "tripcanvas.copy.";
-
 /** localStorage가 가득 차 쓰지 못한 복사본. 이 창이 열려 있는 동안만 남는다 */
 const inMemory = new Map<string, string>();
 
-export function pendingCopyKey(tripId: string): string {
-  return PREFIX + tripId;
-}
+export { pendingCopyKey };
 
 function encode(bytes: Uint8Array): string {
   let text = "";

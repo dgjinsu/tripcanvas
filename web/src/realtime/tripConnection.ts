@@ -3,11 +3,14 @@ import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import type { AwarenessLike } from "../presence/awareness";
 import { tripDocumentName } from "../trip/links";
+import { documentDatabaseName, localDatabaseName } from "./databaseNames";
 import { parseServerNotice, type ServerNotice } from "./serverNotice";
 
 // 여행 문서 `trip:{여행 id}`와 핀 페이지 `page:{여행 id}:{핀 id}`를 실시간 서버와 이 기기의 IndexedDB에 함께 잇는다
 // (결정 0014, 0028, docs/realtime.md).
 // 문서 내용은 읽거나 쓰지 않는다. 그 일은 src/collab/의 순수 함수가 한다.
+
+export { documentDatabaseName, localDatabaseName };
 
 export type ConnectionStatus =
   /** 서버에 연결하는 중이다. */
@@ -144,16 +147,6 @@ export interface DocumentConnectOptions {
 
 export interface ConnectOptions extends Omit<DocumentConnectOptions, "name"> {
   tripId: string;
-}
-
-/** IndexedDB 이름. 같은 기기의 다른 사이트 자료와 섞이지 않게 앞에 서비스 이름을 붙인다. */
-export function localDatabaseName(tripId: string): string {
-  return documentDatabaseName(tripDocumentName(tripId));
-}
-
-/** 문서 이름으로 짓는 IndexedDB 이름. 핀 페이지는 `tripcanvas.page:{여행 id}:{핀 id}`다. */
-export function documentDatabaseName(name: string): string {
-  return `tripcanvas.${name}`;
 }
 
 function createHocuspocusProvider(options: ProviderOptions): ProviderLike {

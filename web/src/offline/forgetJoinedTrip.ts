@@ -5,8 +5,8 @@ import {
   realPushBrowser,
   turnOffPushOnLogout,
 } from "../push/pushDevice";
-import { pendingCopyKey } from "../tripCopy/pendingCopy";
-import { commentsSeenKey } from "../tripMap/commentsSeen";
+import { pendingCopyKey } from "../tripCopy/pendingCopyKey";
+import { commentsSeenKey } from "../tripMap/commentsSeenKey";
 import { newsSeenKey } from "../tripMap/newsSeen";
 import { visitedKey } from "../tripMap/todayVisited";
 import { forgetTripOnDevice } from "./forgetTrip";
