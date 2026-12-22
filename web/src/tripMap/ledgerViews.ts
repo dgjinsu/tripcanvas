@@ -1,5 +1,6 @@
 // 공동 가계부를 그릴 모양으로 바꾸는 계산과 입력칸 규칙(결정 0064, 0094). React를 가져오지 않는다.
 
+import type { Role } from "../auth/participantToken";
 import {
   isExpenseAmount,
   samePeople,
@@ -21,6 +22,7 @@ import {
   totalsByCurrency,
   wonText,
 } from "../trip/moneyText";
+import { isTraveler } from "../trip/participants";
 import { parseWon } from "../trip/price";
 import { balances, settle } from "../trip/settlement";
 
@@ -28,6 +30,7 @@ interface PersonLike {
   id: string;
   nickname: string;
   removed?: boolean;
+  role?: Role;
 }
 
 const UNKNOWN = "알 수 없는 사람";
@@ -77,7 +80,7 @@ export interface ExpenseDraft {
   /** 환율 칸의 글. 적는 단위(`rateUnit`)마다 몇 원인지다. 원이면 쓰지 않는다 */
   rate: string;
   payer: string;
-  /** null이면 "모두"다. 넣을 때 지금 여행에 있는 사람으로 바꿔 쓴다 */
+  /** null이면 "모두"다. 넣을 때 같이 가는 사람(`activePeople`)으로 바꿔 쓴다 */
   sharers: readonly string[] | null;
   /** Day 번호 글. 없으면 빈 글이다 */
   day: string;
@@ -214,7 +217,7 @@ export function draftMoney(
       };
 }
 
-/** 입력칸을 쓸 값으로 바꾼다. `everyone`은 지금 여행에 있는 사람이다. 고칠 때는 연 줄을 넘긴다 */
+/** 입력칸을 쓸 값으로 바꾼다. `everyone`은 같이 가는 사람(`activePeople`)이다. 고칠 때는 연 줄을 넘긴다 */
 export function checkExpenseDraft(
   draft: ExpenseDraft,
   everyone: readonly string[],
@@ -324,12 +327,18 @@ export interface PersonOption {
   label: string;
 }
 
-/** 지금 여행에 있는 사람의 id. 내보낸 사람은 뺀다 */
+/**
+ * `모두`가 고르는 사람의 id. 지금 여행에 있고 같이 가는 사람이다.
+ * 내보낸 사람과 보기 권한인 사람은 뺀다(결정 0064, 0103).
+ */
 export function activePeople(participants: readonly PersonLike[]): string[] {
-  return participants.filter((p) => p.removed !== true).map((p) => p.id);
+  return participants.filter(isTraveler).map((p) => p.id);
 }
 
-/** 고를 사람. 나를 앞에 둔다. 내보낸 사람은 이미 그 줄에 적혀 있을 때(`keep`)만 맨 뒤에 둔다 */
+/**
+ * 고를 사람. 나를 앞에 둔다. 내보낸 사람과 보기 권한인 사람은
+ * 이미 그 줄에 적혀 있을 때(`keep`)만 맨 뒤에 둔다.
+ */
 export function personOptions(
   participants: readonly PersonLike[],
   meId: string,

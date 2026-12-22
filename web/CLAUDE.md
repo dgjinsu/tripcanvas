@@ -13,7 +13,7 @@
 | `npm run build` | 타입 검사 후 `dist/`로 빌드 |
 | `npm run preview` | 빌드 결과를 띄워 보기 |
 | `npm test` | Vitest 한 번 실행 |
-| `npm run e2e` | 브라우저 E2E 두 장면 실행. 아래 'E2E'를 본다 |
+| `npm run e2e` | 브라우저 E2E 세 장면 실행. 아래 'E2E'를 본다 |
 | `npm run perf` | 핀 300개, 접속 10대로 화면 속도 재기. 아래 '성능 재기'를 본다 |
 | `npm run lint` | ESLint와 Prettier 검사 |
 | `npm run format` | Prettier로 고치기 |
@@ -85,12 +85,13 @@ src/
 e2e/
   lodging.e2e.ts  숙소 고르기 장면
   owner.e2e.ts    로그인, 약관 동의, 여행 관리 장면
-  browser.ts      두 장면이 같이 쓰는 브라우저 열기와 입장
+  overseas.e2e.ts 해외 여행, 엔 가계부, 만든 여행이 있는 탈퇴 장면
+  browser.ts      장면들이 같이 쓰는 브라우저 열기와 입장, 바깥 요청 막기
   stack.ts        DB와 서버를 띄우고 치운다(Playwright globalSetup)
   settings.ts     E2E 포트와 가짜 값
   seed.ts         여행과 초대를 테스트 DB에 넣기
   vite.config.ts  E2E용 화면 설정
-  fakes/          가짜 카카오 서버(로그인, 장소 검색), 가짜 지도 SDK, 지어낸 장소
+  fakes/          가짜 카카오 서버(로그인, 장소 검색), 가짜 해외 검색과 환율(Photon, Nominatim, Frankfurter), 가짜 지도 SDK, 지어낸 장소
 sw/
   sw.js           서비스 워커 원본. 빌드 때 vite.serviceWorker.ts가 파일 목록과 묶은 share/shareKeep.ts, push/pushNotice.ts를 채워 dist/sw.js로 낸다
 perf/
@@ -308,6 +309,9 @@ perf/
   - 나간 사람과 내보낸 사람의 색은 새 참여자가 고를 수 있다(결정 0091). 입장 화면은 `COLOR_TAKEN`을 받은 색을 참여자 목록을 다시 받을 때까지만 쓰는 색으로 적어 둔다(`refusedColors`).
   - `TripView`는 참여자 목록을 받자마자 `trip/participants.ts`의 `grayOutGone`으로 `removed`인 사람의 색을 회색(`GONE_COLOR`)으로 바꾼다. 같은 색의 새 사람과 헷갈리지 않게 한다. 지난 사람의 색을 따로 그리는 곳을 만들지 않는다.
   - 참여자의 `removed`는 이름을 찾는 데만 쓴다. 참여자 목록과 아바타에서는 뺀다. 첫 화면의 초대받은 여행 카드와 저장된 여행 카드(`SavedTrips`)에서도 뺀다.
+  - 참여자의 `role`은 편집 링크로 들어온 적이 있는지다([결정 0103](../docs/decisions/0103-participant-role-stored-raise-only.md)). 토큰의 권한이 아니다. 쓰기 막기는 그대로 내 토큰의 `role`로 한다.
+  - 같이 가는 사람은 `trip/participants.ts`의 `isTraveler`로 가린다. 내보낸 사람과 `role`이 `VIEW`인 사람을 뺀다. `role`이 없으면(옛 API 서버, 이 기기의 저장본) 편집으로 본다. 사람 수를 세거나 고를 사람을 보여 주는 곳을 새로 만들면 이것을 쓴다.
+  - 참여자 창은 `role`이 `VIEW`인 사람에게 `보기 전용`을 적는다.
 - `TripMapScreen`이 문서, 접속 상태, 검색, 지도를 잇는다. 계산은 `pinViews.ts`, 구독은 `stores.ts`에 두고 테스트한다.
 - 상태 표시는 이렇게 한다(결정 0037).
   - 연결 표시는 `connectionNotice.ts`가 정한다. 이어져 있거나 잇는 중이면 여행 카드의 딱지(`ConnectionBadge`. 이어져 있으면 낭독기만 읽는다), 끊기거나 문서를 못 열거나 거절되면 지도 위 가운데의 띠(`TripStatus`)다. 둘을 함께 보이지 않는다.
@@ -443,10 +447,12 @@ perf/
   - 정하지 않은 자리는 `isOpenSlot(pin)`으로 가린다. 위치가 없는 것이 맞으므로 "위치를 찾지 못함"을 적지 않는다.
 - 준비물 목록(결정 0060)은 툴바의 `준비물`로 `PackingPanel`을 연다. 묶음과 안내 글은 `packingViews.ts`가 만든다.
   - 내보낸 사람이 맡은 것은 `buildPackingGroups`가 맡은 사람 없음으로 계산한다. 문서는 고치지 않는다.
+  - 각자 챙길 것의 인원과 맡은 사람 고르기는 `isTraveler`로 센다. 보기 권한인 사람에게 이미 맡긴 것은 고르기 칸이 지금 값을 따로 보여 준다.
   - 초안은 줄이 아니라 패널에 둔다. 맡은 사람이 바뀌면 줄이 다른 묶음으로 옮겨 가며 새로 그려진다.
   - 지운 뒤의 `되돌리기`는 여행 문서의 되돌리기 한 단계다. `observeLocalChanges`로 이 기기의 다른 변경을 보면 치우고, 누를 때 `undo.lastStep()`이 그 지우기인지 다시 본다. 다른 것을 되돌리지 않게 한다.
 - 공동 가계부(결정 0064)는 툴바의 `가계부`로 `LedgerPanel`을 연다. 보여 줄 글, 정산 글, 입력칸 규칙은 `ledgerViews.ts`에 있다.
   - 줄은 적은 순서의 거꾸로다. 남이 무엇을 바꿔도 줄이 옮겨지지 않아서 초안을 줄 안에 둔다.
+  - `모두`와 고를 사람은 `activePeople`(`isTraveler`)이다. 내보낸 사람과 보기 권한인 사람은 그 줄에 이미 적혀 있을 때만 `personOptions`의 맨 뒤에 나온다.
   - 금액 칸은 숫자와 쉼표만 있을 때 쉼표를 다시 넣는다. `-`나 `.`은 말없이 빼지 않고 오류로 알린다. 소수 단위가 있는 통화만 `.` 하나를 받는다.
   - 통화(결정 0094)는 금액 칸 옆에서 고른다. 처음 값은 `trip/currencies.ts`의 `countryCurrency(여행 나라)`다. 목록은 `currencyOptions`, 글은 `trip/moneyText.ts`(`moneyText`, `rateText`, `parseRate`)가 만든다. 화면 글의 금액은 `Intl.NumberFormat("ko-KR")`의 기호를 쓴다(`JP¥4,800`).
   - 환율은 `TripServices.exchangeRate`로 받고 `rateBook.ts`가 화면 메모리에 한 시간 둔다. 견본은 지어낸 고정 값(`demoExchangeRate`)이다. 폼을 열 때와 통화를 바꿀 때만 부른다. 사람이 환율 칸을 고친 뒤에 늦게 온 값은 버린다. 못 받으면 `lastRate`로 이 여행에서 마지막에 쓴 환율을 넣는다.
@@ -726,18 +732,25 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 
 ## E2E (`e2e/`)
 
-브라우저 E2E는 숙소 고르기와 여행 관리, 장면 두 개만 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에, 가짜 카카오 로그인은 [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)에 있다.
+브라우저 E2E는 숙소 고르기, 여행 관리, 해외 여행, 장면 세 개를 둔다(`docs/workflow.md`). 무엇이 진짜이고 무엇이 가짜인지는 [결정 0041](../docs/decisions/0041-lodging-e2e-real-servers-fake-outside.md)에, 가짜 카카오 로그인은 [결정 0052](../docs/decisions/0052-owner-e2e-fake-kakao-login.md)에, 해외 여행 장면과 나란히 돌리기는 [결정 0109](../docs/decisions/0109-e2e-overseas-scene-parallel-workers.md)에 있다.
 
 - 처음 한 번은 `web/`과 `realtime/`에서 `npm ci`를 하고, `web/`에서 `npx playwright install --only-shell chromium`으로 브라우저를 받는다. Docker가 켜져 있고 JDK 21이 있어야 한다.
 - `npm run e2e`가 PostgreSQL 컨테이너, 가짜 카카오, API 서버, 실시간 서버, 화면을 띄우고 끝나면 치운다. 개발 DB와 루트 `.env`는 쓰지 않는다.
 - 포트는 화면 5177, API 8094, 실시간 1244, 가짜 카카오 8194, DB 5444다. 이미 쓰고 있으면 시작하지 않는다.
+- 장면(파일)마다 작업자 하나로 나란히 돈다(`workers: 3`). 서버는 한 벌을 같이 쓴다.
+  - 장면끼리 여행, 카카오 계정, 참여자가 겹치지 않게 쓴다. 로그인하는 장면은 `fakes/kakaoLogin.ts`에 계정을 따로 더한다. 탈퇴하면 그 계정의 여행이 모두 지워진다.
+  - 한 장면 안은 차례로 돈다. 작은 기능은 새 장면보다 가까운 장면에 단계(`test.step`)로 더한다. 장면마다 로그인과 입장을 되풀이하지 않는다.
+  - 장면을 더하면 `playwright.config.ts`의 `workers`도 늘린다.
 - 한 장면만 돌릴 때는 `npm run e2e -- owner`처럼 파일 이름을 준다.
 - 실패하면 `npx playwright show-report`로 trace와 화면 사진을 본다. 서버 로그는 `e2e/logs/`에 있다.
 - 파일 이름은 `*.e2e.ts`다. Vitest는 `src/`의 `*.test.ts(x)`만 돌린다.
 - 요소는 역할과 이름으로 찾는다. 고정된 시간을 기다리지 않고 화면 상태를 기다린다.
 - 화면 글을 바꾸면 이 테스트의 글도 같이 바꾼다.
 - 카카오 SDK에서 새로 쓰는 것이 생기면 `kakao.d.ts`와 함께 `e2e/fakes/kakaoMapSdk.js`에도 더한다.
-- 새 바깥 주소를 부르면 테스트가 실패한다. `browser.ts`의 `replaceOutside`에 가짜를 더한다.
+- 새 바깥 주소를 부르면 테스트가 실패한다. 브라우저가 부르면 `browser.ts`의 `replaceOutside`에, API 서버가 부르면 `fakes/`의 가짜 서버와 `stack.ts`의 환경 변수에 더한다.
+- 해외 지도는 진짜 MapLibre로 그린다. 헤드리스 크롬도 WebGL(SwiftShader)이 된다. 스타일(`tiles.openfreemap.org`)만 바탕색 하나로 바꿔 타일을 받지 않는다. 핀은 HTML 요소라 이름(`aria-label`)으로 찾는다.
+  - 가까운 핀은 한 묶음으로 합쳐진다(`CLUSTER_RADIUS_PX`). 지어낸 해외 장소는 지역 확대(`REGION_LEVEL`)에서 떨어져 보이게 둔다.
+- API 서버가 부르는 Photon, Nominatim, Frankfurter는 가짜 카카오 서버가 같은 포트에서 답한다(`fakes/world.ts`). 경로(`/api`, `/reverse`, `/search`, `/v2/rate/…`)가 카카오와 겹치지 않는다.
 
 ## 성능 재기 (`perf/`)
 

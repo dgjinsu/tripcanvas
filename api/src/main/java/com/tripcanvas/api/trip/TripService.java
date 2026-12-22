@@ -68,7 +68,8 @@ public class TripService {
         String country = request.country() == null ? Countries.DOMESTIC : request.country();
         Trip trip = trips.save(new Trip(request.title(), request.startDate(), request.endDate(), request.region(),
                 country, request.timeZone()));
-        Participant owner = participants.save(new Participant(trip, me.nickname(), ParticipantColor.OWNER, me.id()));
+        Participant owner = participants.save(new Participant(trip, me.nickname(), ParticipantColor.OWNER, me.id(),
+                InviteRole.EDIT));
         // 여행과 만든 사람은 서로를 가리킨다. 둘 다 저장한 뒤 채운다(api/CLAUDE.md 'DB').
         trip.setCreatedBy(owner);
         invites.save(new Invite(trip, InviteCodes.generate(), InviteRole.EDIT, null));

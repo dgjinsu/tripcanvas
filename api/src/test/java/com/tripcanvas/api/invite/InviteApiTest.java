@@ -12,12 +12,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.tripcanvas.api.ApiIntegrationTest;
+import com.tripcanvas.api.participant.RealtimeAccessNotifier;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.postgresql.PGConnection;
+import org.postgresql.PGNotification;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -34,6 +41,9 @@ class InviteApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    DataSource dataSource;
 
     UUID tripId;
     UUID ownerId;
@@ -75,7 +85,7 @@ class InviteApiTest {
                            "region": "부산", "country": "KR", "timeZone": null},
                   "role": "VIEW",
                   "participants": [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true,
-                                    "removed": false}],
+                                    "removed": false, "role": "EDIT"}],
                   "pinCount": 15
                 }
                 """.formatted(tripId, ownerId));
@@ -90,8 +100,8 @@ class InviteApiTest {
         UUID minji = readUuid(joined, "$.participantId");
 
         String expected = """
-                [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true, "removed": false},
-                 {"id": "%s", "nickname": "민지", "color": "#DB2777", "owner": false, "removed": false}]
+                [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true, "removed": false, "role": "EDIT"},
+                 {"id": "%s", "nickname": "민지", "color": "#DB2777", "owner": false, "removed": false, "role": "EDIT"}]
                 """.formatted(ownerId, minji);
         assertThat(mvc.get().uri("/api/invites/{code}", viewCode))
                 .hasStatusOk().bodyJson().extractingPath("$.participants").isEqualTo(JsonPath.parse(expected).json());
@@ -254,6 +264,102 @@ class InviteApiTest {
         assertThat(verifiedClaims(read(viaEdit, "$.participantToken")).getClaim("role")).isEqualTo("EDIT");
     }
 
+    // --- 참여자 행의 권한 (결정 0103) ---
+
+    @Test
+    @DisplayName("참여자 행에 들어온 링크의 권한을 적는다. 만든 사람은 EDIT이다")
+    void storesRoleOfLink() {
+        UUID minji = readUuid(join(editCode, "{\"nickname\": \"민지\", \"color\": \"#DB2777\"}"), "$.participantId");
+        MvcTestResult mom = join(viewCode, "{\"nickname\": \"엄마\", \"color\": \"#047857\"}");
+        UUID momId = readUuid(mom, "$.participantId");
+
+        String expected = """
+                [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true, "removed": false, "role": "EDIT"},
+                 {"id": "%s", "nickname": "민지", "color": "#DB2777", "owner": false, "removed": false, "role": "EDIT"},
+                 {"id": "%s", "nickname": "엄마", "color": "#047857", "owner": false, "removed": false, "role": "VIEW"}]
+                """.formatted(ownerId, minji, momId);
+        // 보기 권한의 토큰으로도 남의 권한까지 받는다. 인원은 보는 사람과 상관없이 같아야 한다.
+        assertThat(mvc.get().uri("/api/trips/{id}/participants", tripId)
+                .header("Authorization", "Bearer " + read(mom, "$.participantToken")))
+                .hasStatusOk().bodyJson().isStrictlyEqualTo(expected);
+        assertThat(mvc.get().uri("/api/invites/{code}", editCode))
+                .hasStatusOk().bodyJson().extractingPath("$.participants").isEqualTo(JsonPath.parse(expected).json());
+        assertThat(storedRole(momId)).isEqualTo("VIEW");
+    }
+
+    @Test
+    @DisplayName("보기로 들어온 사람이 편집 링크로 이름을 골라 들어오면 EDIT으로 올린다. 토큰은 이번 링크를 따른다")
+    void editLinkRaisesRole() {
+        UUID mom = readUuid(join(viewCode, "{\"nickname\": \"엄마\", \"color\": \"#047857\"}"), "$.participantId");
+
+        MvcTestResult viaEdit = join(editCode, "{\"participantId\": \"%s\"}".formatted(mom));
+
+        assertThat(viaEdit).hasStatusOk();
+        assertThat(storedRole(mom)).isEqualTo("EDIT");
+        assertThat(verifiedClaims(read(viaEdit, "$.participantToken")).getClaim("role")).isEqualTo("EDIT");
+
+        // 다시 보기 링크로 들어와도 내리지 않는다. 토큰만 보기다.
+        MvcTestResult viaView = join(viewCode, "{\"participantId\": \"%s\"}".formatted(mom));
+
+        assertThat(viaView).hasStatusOk();
+        assertThat(storedRole(mom)).isEqualTo("EDIT");
+        assertThat(read(viaView, "$.role")).isEqualTo("VIEW");
+        assertThat(verifiedClaims(read(viaView, "$.participantToken")).getClaim("role")).isEqualTo("VIEW");
+    }
+
+    @Test
+    @DisplayName("편집으로 들어온 사람은 보기 링크로 이름을 골라 들어와도 EDIT으로 남는다")
+    void viewLinkKeepsEditRole() {
+        UUID minji = readUuid(join(editCode, "{\"nickname\": \"민지\", \"color\": \"#DB2777\"}"), "$.participantId");
+
+        assertThat(join(viewCode, "{\"participantId\": \"%s\"}".formatted(minji))).hasStatusOk();
+
+        assertThat(storedRole(minji)).isEqualTo("EDIT");
+    }
+
+    @Test
+    @DisplayName("권한을 올렸을 때만 tripcanvas_access로 알린다. 열린 화면이 참여자 목록을 다시 받는다")
+    void raiseNotifiesRealtime() throws Exception {
+        UUID mom = readUuid(join(viewCode, "{\"nickname\": \"엄마\", \"color\": \"#047857\"}"), "$.participantId");
+        UUID minji = readUuid(join(editCode, "{\"nickname\": \"민지\", \"color\": \"#DB2777\"}"), "$.participantId");
+        try (Connection listener = dataSource.getConnection()) {
+            try (Statement statement = listener.createStatement()) {
+                statement.execute("listen " + RealtimeAccessNotifier.CHANNEL);
+            }
+            try {
+                PGConnection pg = listener.unwrap(PGConnection.class);
+
+                assertThat(join(viewCode, "{\"participantId\": \"%s\"}".formatted(mom))).hasStatusOk();
+                assertThat(join(editCode, "{\"participantId\": \"%s\"}".formatted(minji))).hasStatusOk();
+                assertThat(payloads(pg)).isEmpty();
+
+                assertThat(join(editCode, "{\"participantId\": \"%s\"}".formatted(mom))).hasStatusOk();
+                assertThat(payloads(pg)).containsExactly(tripId + ":" + mom);
+
+                // 이미 올린 사람은 다시 알리지 않는다.
+                assertThat(join(editCode, "{\"participantId\": \"%s\"}".formatted(mom))).hasStatusOk();
+                assertThat(payloads(pg)).isEmpty();
+            } finally {
+                try (Statement statement = listener.createStatement()) {
+                    statement.execute("unlisten *");
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("V16 전의 행처럼 권한 없이 넣은 행은 EDIT이다. EDIT과 VIEW 말고는 받지 않는다")
+    void roleColumnDefaultsToEdit() {
+        UUID old = UUID.randomUUID();
+        jdbc.update("insert into participant (id, trip_id, nickname, color) values (?, ?, ?, ?)",
+                old, tripId, "예전 사람", "#B45309");
+
+        assertThat(storedRole(old)).isEqualTo("EDIT");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(
+                        "update participant set role = 'ADMIN' where id = ?", old))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
     @Test
     @DisplayName("다시 들어오기: 6명이 차 있어도 된다")
     void rejoinWhenFull() {
@@ -304,6 +410,24 @@ class InviteApiTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json)
                 .exchange();
+    }
+
+    /** 이 여행에 대한 알림만 모은다. 다른 테스트가 동시에 낸 알림은 거른다. */
+    private List<String> payloads(PGConnection pg) throws Exception {
+        List<String> found = new ArrayList<>();
+        PGNotification[] notifications = pg.getNotifications(2_000);
+        if (notifications != null) {
+            for (PGNotification notification : notifications) {
+                if (notification.getParameter().startsWith(tripId.toString())) {
+                    found.add(notification.getParameter());
+                }
+            }
+        }
+        return found;
+    }
+
+    private String storedRole(UUID participantId) {
+        return jdbc.queryForObject("select role from participant where id = ?", String.class, participantId);
     }
 
     private int participantCount() {

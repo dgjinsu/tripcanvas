@@ -75,7 +75,7 @@ class ApiApplicationTests {
     void savesTripWithOwnerAndInvite() {
         Trip trip = new Trip("부산 2박 3일", LocalDate.of(2027, 3, 14), LocalDate.of(2027, 3, 16), "부산", "KR");
         em.persist(trip);
-        Participant owner = new Participant(trip, "나", "#2563EB", 1234567890L);
+        Participant owner = new Participant(trip, "나", "#2563EB", 1234567890L, InviteRole.EDIT);
         em.persist(owner);
         trip.setCreatedBy(owner);
         em.persist(new Invite(trip, "edit-token", InviteRole.EDIT, null));
@@ -86,6 +86,7 @@ class ApiApplicationTests {
         assertThat(found.getTitle()).isEqualTo("부산 2박 3일");
         assertThat(found.getCreatedBy().getId()).isEqualTo(owner.getId());
         assertThat(found.getCreatedBy().getKakaoAccountId()).isEqualTo(1234567890L);
+        assertThat(found.getCreatedBy().getRole()).isEqualTo(InviteRole.EDIT);
 
         Invite invite = em.createQuery("select i from Invite i where i.token = :token", Invite.class)
                 .setParameter("token", "edit-token")

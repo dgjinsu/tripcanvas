@@ -74,6 +74,9 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 같은 여행에 지금 있는 참여자끼리 색은 겹치지 않는다(`participant (trip_id, color) where removed_at is null` 부분 유니크 인덱스, V12). 색이 6개라 지금 있는 참여자는 6명까지다([결정 0091](../docs/decisions/0091-color-only-while-in-trip-and-participants-notice.md)).
   - 인원과 색을 셀 때 내보낸 사람과 나간 사람을 빼는 메서드(`…RemovedAtIsNull`)를 쓴다. 다 세면 빈자리가 있어도 막힌다.
 - 다른 기기로 다시 들어오면 새 행을 만들지 않고 고른 참여자의 토큰을 준다([결정 0009](../docs/decisions/0009-guest-rejoin-by-picking-name.md)).
+- 참여자의 권한은 `participant.role`이다(V16, [결정 0103](../docs/decisions/0103-participant-role-stored-raise-only.md)). 편집 링크로 들어온 적이 있으면 `EDIT`이다. 토큰의 권한과 따로다.
+  - 올리기만 한다. `ParticipantRepository.raiseToEdit`이 SQL 한 문장으로 올린다. 엔티티의 `role`은 `updatable = false`라 다른 고치기가 옛 값을 다시 쓰지 않는다.
+  - 열의 기본값은 `EDIT`이다. 이 열을 모르는 시드와 실시간 서버 시험이 그대로 돈다. 참여자를 만드는 코드는 늘 값을 넘긴다.
 - 참여자를 내보내면 행을 지우지 않고 `participant.removed_at`을 채운다([결정 0036](../docs/decisions/0036-invite-settings-remove-and-delete.md)). 그 색은 새 참여자가 고를 수 있다(결정 0091).
   - 참여자가 스스로 나가도(`TripService.leave`) 같다. 만든 사람은 나가지 못한다(403)([결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md)).
   - 내보내기와 나가기는 같은 트랜잭션에서 그 사람의 웹 푸시 구독을 지운다(`PushSubscriptions.deleteAllOf`, 결정 0092). 참여자 행은 남지만 구독은 남기지 않는다.
@@ -103,7 +106,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 여행에서 나가기(`SecurityConfig.LEAVE_REQUEST`, [결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md))는 체인이 따로다. 확인기(`ParticipantTokenConfig.leaveTokenDecoder`)가 나간 사람의 행도 받아서, 이미 나간 토큰으로 다시 불러도 204다. 이 확인기는 빈으로 두지 않는다. `JwtDecoder`를 타입으로 받는 곳이 있다.
 - 참여자 토큰은 서명, `iss`, `exp`, 모양이 맞으면 마지막으로 DB를 본다(`ParticipantTokenConfig`, 결정 0036). `sub`와 `trip`이 맞고 내보내지 않은 참여자 행이 없으면 401이다. 내보낸 사람과 지운 여행의 토큰이 여기서 막힌다.
 - 초대 링크 새로 만들기·닫기, 참여자 내보내기, 여행 지우기는 만든 사람의 세션으로만 부른다. `DELETE`도 CSRF 헤더가 있어야 한다.
-- 내보내기, 나가기, 여행 지우기, 탈퇴는 같은 트랜잭션에서 `RealtimeAccessNotifier`로 PostgreSQL `NOTIFY tripcanvas_access`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기, 나가기)나 `{여행 id}`(지우기, 탈퇴)다. 이미 나간 사람이 다시 부르면 보내지 않는다. 실시간 서버가 이것을 받아 그 연결을 닫는다. 채널과 payload를 바꾸면 `realtime/`도 같이 고친다.
+- 내보내기, 나가기, 권한 올리기, 여행 지우기, 탈퇴는 같은 트랜잭션에서 `RealtimeAccessNotifier`로 PostgreSQL `NOTIFY tripcanvas_access`를 보낸다. payload는 `{여행 id}:{참여자 id}`(내보내기, 나가기, 권한 올리기)나 `{여행 id}`(지우기, 탈퇴)다. 권한 올리기는 `raiseToEdit`이 행을 바꿨을 때만 보낸다(결정 0103). 이미 나간 사람이 다시 부르면 보내지 않는다. 실시간 서버가 이것을 받아 빠진 사람의 연결을 닫고 남은 화면에 참여자 목록을 다시 받게 한다. 채널과 payload를 바꾸면 `realtime/`도 같이 고친다.
 - 참여자 토큰 체인은 세션을 건드리지 않는다. 브라우저는 토큰 요청에도 세션 쿠키를 싣는다. 그래서 이 체인의 세션 고정 보호(`sessionFixation().none()`)를 끈 채로 둔다. 켜면 토큰 요청마다 세션 ID가 바뀌어 만든 사람의 로그인이 풀린다.
 - 컨트롤러는 세션이면 `@AuthenticationPrincipal OAuth2User`를 `KakaoAccount.from(...)`으로, 토큰이면 `@AuthenticationPrincipal Jwt`를 `ParticipantToken.from(...)`으로 읽는다.
 - 장소 API는 편집과 보기 권한 모두 부른다. 토큰의 여행은 보지 않는다(결정 0016).
