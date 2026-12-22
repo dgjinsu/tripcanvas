@@ -25,6 +25,11 @@ import {
 } from "../collab/lodging";
 import { addExpense, deleteExpense, updateExpense } from "../collab/expenses";
 import {
+  confirmPayment,
+  deletePayment,
+  recordPayment,
+} from "../collab/payments";
+import {
   addPackingItem,
   deletePackingItem,
   observeLocalChanges,
@@ -236,6 +241,7 @@ import {
   createLodgingStore,
   createDeletedPinsStore,
   createExpensesStore,
+  createPaymentsStore,
   createPackingStore,
   createPinsStore,
   createPlaceLookupStore,
@@ -471,6 +477,7 @@ export function TripMapScreen({
   const [commentDrafts] = useState(createCommentDrafts);
   const [packingStore] = useState(() => createPackingStore(doc));
   const [expensesStore] = useState(() => createExpensesStore(doc));
+  const [paymentsStore] = useState(() => createPaymentsStore(doc));
   // 지운 장소(결정 0078). 누가 지웠든 모아 보고 되살린다.
   const [deletedStore] = useState(() => createDeletedPinsStore(doc));
   // 붙여넣기(F-11). 패널을 닫아도 확인 중인 줄을 지킨다.
@@ -525,6 +532,10 @@ export function TripMapScreen({
   const expenses = useSyncExternalStore(
     expensesStore.subscribe,
     expensesStore.getSnapshot,
+  );
+  const payments = useSyncExternalStore(
+    paymentsStore.subscribe,
+    paymentsStore.getSnapshot,
   );
   const deletedPins = useSyncExternalStore(
     deletedStore.subscribe,
@@ -793,7 +804,7 @@ export function TripMapScreen({
       ...[...comments.values()].flatMap((list) => list.map((c) => c.by)),
       ...deletedPins.map((pin) => pin.by),
       ...packingPeople(packing),
-      ...ledgerPeople(expenses),
+      ...ledgerPeople(expenses, payments),
       ...remote.participantIds,
     ].filter(
       (id): id is string =>
@@ -813,6 +824,7 @@ export function TripMapScreen({
     lodging,
     packing,
     expenses,
+    payments,
     remote.participantIds,
     participants,
   ]);
@@ -1515,6 +1527,17 @@ export function TripMapScreen({
         deleteExpense(doc, id, ctx.origin) ? undo.lastStep() : null,
       undoRemove: packingActions.undoRemove,
       onLocalChange: packingActions.onLocalChange,
+      // 보낸 돈(결정 0100). 적기와 지우기는 되돌리기 단계를 돌려주어 알림의 되돌리기가 쓴다.
+      pay: (payment) => {
+        const id = recordPayment(doc, payment, ctx);
+        const step = id === null ? null : undo.lastStep();
+        return id === null || step === null ? null : { id, step };
+      },
+      receive: (id) => {
+        confirmPayment(doc, id, ctx);
+      },
+      removePayment: (id) =>
+        deletePayment(doc, id, ctx.origin) ? undo.lastStep() : null,
     }),
     [doc, ctx, undo, packingActions],
   );
@@ -1552,10 +1575,11 @@ export function TripMapScreen({
         comments,
         lodging,
         packing: readPackingChecks(doc, packing),
+        payments,
         deleted: deletedPins.map((pin) => ({ pin, label: deletedLabel(pin) })),
         meId,
       }),
-    [doc, pins, votes, comments, lodging, packing, deletedPins, meId],
+    [doc, pins, votes, comments, lodging, packing, payments, deletedPins, meId],
   );
   const news = useNews({
     tripId: trip.id,
@@ -2563,6 +2587,7 @@ export function TripMapScreen({
             {panelStatus}
             <LedgerPanel
               expenses={expenses}
+              payments={payments}
               ready={docReady}
               title={trip.title}
               days={days}
@@ -2591,6 +2616,7 @@ export function TripMapScreen({
                   return pin ? slotTitle(pin) : "";
                 },
                 participants,
+                meId,
               }}
               ready={docReady}
               onPin={(pinId) => {
@@ -2600,6 +2626,10 @@ export function TripMapScreen({
               onPacking={() => {
                 news.onVisit();
                 setPanel({ type: "packing" });
+              }}
+              onLedger={() => {
+                news.onVisit();
+                setPanel({ type: "ledger" });
               }}
               onDeleted={() => {
                 news.onVisit();

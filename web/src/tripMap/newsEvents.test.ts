@@ -6,6 +6,12 @@ import { mentionToken } from "../collab/mentions";
 import { confirmLodging, readLodging } from "../collab/lodging";
 import { addPackingItem, readPacking, setPacked } from "../collab/packing";
 import { readPackingChecks } from "../collab/packingChecks";
+import {
+  confirmPayment,
+  deletePayment,
+  readPayments,
+  recordPayment,
+} from "../collab/payments";
 import { createKakaoPin, deletePin } from "../collab/pins";
 import { addPlaceToDay, confirmPin, unconfirmPin } from "../collab/route";
 import { chooseForSlot, createSlot, readTripPins } from "../collab/slots";
@@ -450,5 +456,79 @@ describe("나를 부른 댓글(결정 0075)", () => {
     expect(
       liveNews(junho.news("me"), before, T0).map((e) => e.commentId),
     ).toEqual(["c2"]);
+  });
+});
+
+describe("보낸 돈 (결정 0100)", () => {
+  const pay = (doc: Y.Doc, by: string, from: string, to: string, at: number) =>
+    recordPayment(
+      doc,
+      { from, to, won: 12_000 },
+      { origin: O, participantId: by, now: () => at },
+    );
+  const paymentNews = (doc: Y.Doc, meId: string) =>
+    readNews({
+      pins: [],
+      votes: new Map(),
+      comments: new Map(),
+      lodging: readLodging(doc, DAYS),
+      packing: [],
+      payments: readPayments(doc),
+      deleted: [],
+      meId,
+    }).map((e) => `${e.by} ${e.kind} ${e.payment?.from}→${e.payment?.to}`);
+
+  it("남이 적은 보낸 돈과 받았다는 확인이 소식이다. 내가 한 것은 뺀다", () => {
+    const doc = new Y.Doc();
+    const id = pay(doc, "u2", "u2", "u1", T0)!;
+    expect(paymentNews(doc, "u1")).toEqual(["u2 payment u2→u1"]);
+    expect(paymentNews(doc, "u2")).toEqual([]);
+    confirmPayment(doc, id, {
+      origin: O,
+      participantId: "u1",
+      now: () => T0 + HOUR,
+    });
+    expect(paymentNews(doc, "u2")).toEqual(["u1 received u2→u1"]);
+    expect(paymentNews(doc, "u3")).toEqual([
+      "u1 received u2→u1",
+      "u2 payment u2→u1",
+    ]);
+  });
+
+  it("받은 사람이 직접 적은 기록은 적은 소식 하나다", () => {
+    const doc = new Y.Doc();
+    pay(doc, "u1", "u2", "u1", T0);
+    expect(paymentNews(doc, "u3")).toEqual(["u1 payment u2→u1"]);
+  });
+
+  it("지우고 같은 차례로 다시 적으면 새 소식이다", () => {
+    const doc = new Y.Doc();
+    const first = pay(doc, "u2", "u2", "u1", T0)!;
+    const before = ids(
+      readNews({
+        pins: [],
+        votes: new Map(),
+        comments: new Map(),
+        lodging: readLodging(doc, DAYS),
+        packing: [],
+        payments: readPayments(doc),
+        deleted: [],
+        meId: "u1",
+      }),
+    );
+    deletePayment(doc, first, O);
+    expect(pay(doc, "u2", "u2", "u1", T0 + HOUR)).toBe(first);
+    const after = readNews({
+      pins: [],
+      votes: new Map(),
+      comments: new Map(),
+      lodging: readLodging(doc, DAYS),
+      packing: [],
+      payments: readPayments(doc),
+      deleted: [],
+      meId: "u1",
+    });
+    expect(after).toHaveLength(1);
+    expect(before.has(after[0]!.key)).toBe(false);
   });
 });

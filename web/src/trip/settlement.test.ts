@@ -127,3 +127,48 @@ describe("정산", () => {
     }
   });
 });
+
+describe("보낸 돈을 뺀 정산 (결정 0100)", () => {
+  const people = () =>
+    balances([cost(30_000, "a", "a", "b", "c"), cost(6_000, "d", "a", "b")]);
+
+  it("정산대로 보낸 돈은 그 줄을 지우고 낸 돈과 몫은 그대로다", () => {
+    const before = people();
+    expect(settle(before, [{ from: "b", to: "a", amount: 13_000 }])).toEqual([
+      { from: "c", to: "d", amount: 6_000 },
+      { from: "c", to: "a", amount: 4_000 },
+    ]);
+    expect(before.get("a")).toEqual({ paid: 30_000, share: 13_000 });
+  });
+
+  it("모두 보내면 비고, 덜 보내면 남은 돈, 더 보내면 거꾸로 돌려줄 돈이 나온다", () => {
+    const all = [
+      { from: "b", to: "a", amount: 13_000 },
+      { from: "c", to: "d", amount: 6_000 },
+      { from: "c", to: "a", amount: 4_000 },
+    ];
+    expect(settle(people(), all)).toEqual([]);
+    // 두 사람이면 남은 돈과 돌려줄 돈이 그 둘 사이에 나온다.
+    const two = () => balances([cost(30_000, "a", "a", "b")]);
+    expect(settle(two(), [{ from: "b", to: "a", amount: 10_000 }])).toEqual([
+      { from: "b", to: "a", amount: 5_000 },
+    ]);
+    expect(settle(two(), [{ from: "b", to: "a", amount: 20_000 }])).toEqual([
+      { from: "a", to: "b", amount: 5_000 },
+    ]);
+    expect(
+      settle(balances([]), [{ from: "b", to: "a", amount: 13_000 }]),
+    ).toEqual([{ from: "a", to: "b", amount: 13_000 }]);
+  });
+
+  it("보낸 뒤 새로 쓴 돈은 남은 만큼만 더 보낸다", () => {
+    const sent = [{ from: "b", to: "a", amount: 15_000 }];
+    const later = balances([
+      cost(30_000, "a", "a", "b"),
+      cost(4_000, "a", "a", "b"),
+    ]);
+    expect(settle(later, sent)).toEqual([
+      { from: "b", to: "a", amount: 2_000 },
+    ]);
+  });
+});

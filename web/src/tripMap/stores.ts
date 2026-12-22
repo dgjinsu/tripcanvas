@@ -21,6 +21,11 @@ import {
   readPacking,
   type PackingItem,
 } from "../collab/packing";
+import {
+  observePayments,
+  readPayments,
+  type Payment,
+} from "../collab/payments";
 import type { Pin } from "../collab/pins";
 import { observeRoute, readRoute, type Route } from "../collab/route";
 import { observeDayStarts, readDayStarts } from "../collab/schedule";
@@ -161,6 +166,15 @@ export function createExpensesStore(doc: Y.Doc): Store<Expense[]> {
     (listener) => observeExpenses(doc, listener),
     () => readExpenses(doc),
     (expenses) => JSON.stringify(expenses),
+  );
+}
+
+/** 정산대로 보낸 돈(결정 0100) */
+export function createPaymentsStore(doc: Y.Doc): Store<Payment[]> {
+  return createDocStore(
+    (listener) => observePayments(doc, listener),
+    () => readPayments(doc),
+    (payments) => JSON.stringify(payments),
   );
 }
 

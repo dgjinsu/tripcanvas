@@ -15,6 +15,11 @@ import {
   type ExpenseFields,
 } from "../collab/expenses";
 import { KRW } from "../collab/money";
+import {
+  PAYMENTS_MAX,
+  type Payment,
+  type PaymentInput,
+} from "../collab/payments";
 import { CloseButton } from "../components/ui";
 import { useFocusHandoff } from "../components/useFocusHandoff";
 import { withSubject } from "../text/korean";
@@ -42,7 +47,9 @@ import {
   wonHint,
   type ExpenseDraft,
   type Ledger,
+  type LedgerPaymentRow,
   type LedgerRow,
+  type LedgerTransfer,
   type OpenedExpense,
 } from "./ledgerViews";
 import type { RateBook } from "./rateBook";
@@ -55,8 +62,14 @@ export interface LedgerActions {
   update: (id: string, changes: Partial<ExpenseFields>) => void;
   /** 지우고 그 되돌리기 단계를 돌려준다. 지운 것이 없으면 null이다 */
   remove: (id: string) => object | null;
-  /** 지우기가 아직 마지막 단계일 때만 되돌린다. 아니면 아무것도 하지 않는다 */
+  /** 그 단계(지우기, 보낸 돈 적기)가 아직 마지막 단계일 때만 되돌린다. 아니면 아무것도 하지 않는다 */
   undoRemove: (step: object) => void;
+  /** 정산 줄대로 보낸 돈을 적고 키와 되돌리기 단계를 돌려준다. 꽉 찼으면 null이다(결정 0100) */
+  pay: (payment: PaymentInput) => { id: string; step: object } | null;
+  /** 받은 사람이 받았다고 한다 */
+  receive: (id: string) => void;
+  /** 보낸 돈 기록을 지우고 그 되돌리기 단계를 돌려준다. 지운 것이 없으면 null이다 */
+  removePayment: (id: string) => object | null;
   /** 이 기기에서 여행 문서를 바꾸면 부른다. 렌더마다 같은 함수여야 한다 */
   onLocalChange: (listener: () => void) => () => void;
 }
@@ -89,11 +102,13 @@ const needsRate = (draft: ExpenseDraft) =>
   draft.currency !== KRW && draft.rate === "";
 
 /**
- * 공동 가계부(결정 0064, 0094). 여행에 하나다. 휴대폰에서는 화면 가득 연다.
+ * 공동 가계부(결정 0064, 0094, 0100). 여행에 하나다. 휴대폰에서는 화면 가득 연다.
  * 합, 몫, 정산은 저장하지 않고 쓴 돈의 목록에서 계산한다. 정산은 원화로만 한다.
+ * 정산대로 보낸 돈은 쓴 돈과 따로 적고 정산에서만 뺀다.
  */
 export function LedgerPanel({
   expenses,
+  payments,
   ready,
   title,
   days,
@@ -106,6 +121,8 @@ export function LedgerPanel({
   onClose,
 }: {
   expenses: readonly Expense[];
+  /** 정산대로 보낸 돈(결정 0100) */
+  payments: readonly Payment[];
   /** 여행 문서를 받았는지. 받기 전에는 적은 돈이 없다고 하지 않는다 */
   ready: boolean;
   /** 여행 제목. 정산 글의 첫 줄에 쓴다 */
@@ -125,8 +142,9 @@ export function LedgerPanel({
   const dayCount = days.length;
   const money = { tripCurrency: currency, rates, expenses };
   const ledger = useMemo(
-    () => buildLedger(expenses, participants, meId, { title, dayCount }),
-    [expenses, participants, meId, title, dayCount],
+    () =>
+      buildLedger(expenses, participants, meId, { title, dayCount }, payments),
+    [expenses, participants, meId, title, dayCount, payments],
   );
   const box = useRef<HTMLElement>(null);
   // 누른 단추가 사라질 때 다음에 그린 화면에서 초점을 받을 요소.
@@ -265,34 +283,40 @@ export function LedgerPanel({
               : "아직 적은 돈이 없어요."}
         </p>
       ) : (
-        <>
-          <ul className="ledger-list" aria-label="쓴 돈">
-            {ledger.rows.map((row) => (
-              <Row
-                key={row.expense.id}
-                row={row}
-                participants={participants}
-                meId={meId}
-                days={days}
-                money={money}
-                canEdit={canEdit}
-                onUpdate={(changes) => actions.update(row.expense.id, changes)}
-                onRemove={() => {
-                  nextFocus.current = "[data-ledger-undo]";
-                  const step = actions.remove(row.expense.id);
-                  setRemoved(
-                    step && {
-                      id: row.expense.id,
-                      text: row.expense.text,
-                      step,
-                    },
-                  );
-                }}
-              />
-            ))}
-          </ul>
-          <Settlement ledger={ledger} />
-        </>
+        <ul className="ledger-list" aria-label="쓴 돈">
+          {ledger.rows.map((row) => (
+            <Row
+              key={row.expense.id}
+              row={row}
+              participants={participants}
+              meId={meId}
+              days={days}
+              money={money}
+              canEdit={canEdit}
+              onUpdate={(changes) => actions.update(row.expense.id, changes)}
+              onRemove={() => {
+                nextFocus.current = "[data-ledger-undo]";
+                const step = actions.remove(row.expense.id);
+                setRemoved(
+                  step && {
+                    id: row.expense.id,
+                    text: row.expense.text,
+                    step,
+                  },
+                );
+              }}
+            />
+          ))}
+        </ul>
+      )}
+      {/* 쓴 돈을 모두 지워도 보낸 돈이 있으면 돌려줄 돈이 있다 */}
+      {(expenses.length > 0 || payments.length > 0) && (
+        <Settlement
+          ledger={ledger}
+          full={payments.length >= PAYMENTS_MAX}
+          canEdit={canEdit}
+          actions={actions}
+        />
       )}
     </section>
   );
@@ -812,9 +836,44 @@ function AmountInput({
   );
 }
 
-/** 누가 누구에게 얼마를 보내면 되는지. 보기 권한으로도 복사할 수 있다 */
-function Settlement({ ledger }: { ledger: Ledger }) {
+/** 방금 적거나 지운 보낸 돈. 되돌리기를 보여 준다 */
+interface PaymentNotice {
+  kind: "paid" | "removed";
+  id: string;
+  /** 알릴 글 */
+  text: string;
+  step: object;
+  /** 되돌린 뒤 초점을 받을 요소 */
+  back: string;
+}
+
+/**
+ * 누가 누구에게 얼마를 더 보내면 되는지와 정산대로 보낸 돈(결정 0100). 보기 권한으로도 복사할 수 있다.
+ * 정산 줄의 `보냈어요`는 그 줄의 금액 그대로 적는다. 묻지 않고 적고 되돌리기를 보여 준다.
+ */
+function Settlement({
+  ledger,
+  full,
+  canEdit,
+  actions,
+}: {
+  ledger: Ledger;
+  /** 보낸 돈이 꽉 찼다 */
+  full: boolean;
+  canEdit: boolean;
+  actions: LedgerActions;
+}) {
   const id = useId();
+  const box = useRef<HTMLElement>(null);
+  // 누른 단추가 사라질 때 다음에 그린 화면에서 초점을 받을 요소.
+  const nextFocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (nextFocus.current !== null) {
+      const selector = nextFocus.current;
+      nextFocus.current = null;
+      box.current?.querySelector<HTMLElement>(selector)?.focus();
+    }
+  });
   const [copied, setCopied] = useState<"done" | "failed" | null>(null);
   useEffect(() => {
     if (copied !== "done") {
@@ -829,6 +888,20 @@ function Settlement({ ledger }: { ledger: Ledger }) {
     setShown(ledger.text);
     setCopied(null);
   }
+  // 남이 지우거나 되살려 알린 것과 달라지면 치운다. 이 기기에서 다른 것을 바꿔도 치운다.
+  const [notice, setNotice] = useState<PaymentNotice | null>(null);
+  if (
+    notice !== null &&
+    ledger.payments.some((row) => row.payment.id === notice.id) !==
+      (notice.kind === "paid")
+  ) {
+    setNotice(null);
+  }
+  const { onLocalChange } = actions;
+  useEffect(
+    () => (notice === null ? undefined : onLocalChange(() => setNotice(null))),
+    [notice, onLocalChange],
+  );
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(ledger.text);
@@ -837,20 +910,75 @@ function Settlement({ ledger }: { ledger: Ledger }) {
       setCopied("failed");
     }
   };
+  const pay = (transfer: LedgerTransfer) => {
+    const done = actions.pay(transfer.payment);
+    if (done === null) {
+      return;
+    }
+    nextFocus.current = "[data-payment-undo]";
+    setNotice({
+      kind: "paid",
+      id: done.id,
+      step: done.step,
+      text: `${transfer.from} → ${transfer.to} ${transfer.amount} ${transfer.toMe ? "받았다고" : "보냈다고"} 적었어요.`,
+      back: `[data-transfer="${transferKey(transfer)}"]`,
+    });
+  };
+  const remove = (row: LedgerPaymentRow) => {
+    const step = actions.removePayment(row.payment.id);
+    if (step === null) {
+      return;
+    }
+    nextFocus.current = "[data-payment-undo]";
+    setNotice({
+      kind: "removed",
+      id: row.payment.id,
+      step,
+      text: `“${row.from} → ${row.to} ${row.amount}” 지웠어요.`,
+      back: `[data-payment-row="${row.payment.id}"]`,
+    });
+  };
   return (
-    <section className="ledger-settlement" aria-labelledby={`${id}-title`}>
+    <section
+      ref={box}
+      className="ledger-settlement"
+      aria-labelledby={`${id}-title`}
+    >
       <div className="row spread">
         <h3 id={`${id}-title`}>정산</h3>
         <button type="button" className="btn" onClick={() => void copy()}>
           정산 복사
         </button>
       </div>
+      {canEdit && notice !== null && (
+        <div className="notice ledger-removed">
+          <span role="status">{notice.text}</span>
+          <button
+            type="button"
+            className="btn small"
+            data-payment-undo
+            onClick={() => {
+              nextFocus.current = notice.back;
+              // 남이 먼저 바꿔 효과가 없어도 치운다. 남겨 두면 다음에 누를 때 앞의 동작을 되돌린다.
+              setNotice(null);
+              actions.undoRemove(notice.step);
+            }}
+          >
+            되돌리기
+          </button>
+        </div>
+      )}
       {ledger.transfers.length === 0 ? (
-        <p className="faint">서로 보낼 돈이 없어요.</p>
+        <p className="faint">
+          {ledger.settled ? "정산을 다 마쳤어요." : "서로 보낼 돈이 없어요."}
+        </p>
       ) : (
         <ul>
-          {ledger.transfers.map((transfer, i) => (
-            <li key={i} className={transfer.mine ? "mine" : undefined}>
+          {ledger.transfers.map((transfer) => (
+            <li
+              key={transferKey(transfer)}
+              className={transfer.mine ? "mine" : undefined}
+            >
               <span className="ledger-people">
                 <span aria-hidden="true">
                   {transfer.from} → {transfer.to}
@@ -860,9 +988,27 @@ function Settlement({ ledger }: { ledger: Ledger }) {
                 </span>
               </span>
               <span className="ledger-amount">{transfer.amount}</span>
+              {canEdit && !full && (
+                <button
+                  type="button"
+                  className="btn small"
+                  data-transfer={transferKey(transfer)}
+                  aria-label={
+                    transfer.toMe
+                      ? `${transfer.from}에게서 ${transfer.amount} 받았어요`
+                      : `${withSubject(transfer.from)} ${transfer.to}에게 ${transfer.amount} 보냈어요`
+                  }
+                  onClick={() => pay(transfer)}
+                >
+                  {transfer.toMe ? "받았어요" : "보냈어요"}
+                </button>
+              )}
             </li>
           ))}
         </ul>
+      )}
+      {canEdit && full && ledger.transfers.length > 0 && (
+        <p className="faint">보낸 돈은 {PAYMENTS_MAX}개까지 적을 수 있어요.</p>
       )}
       <p
         className={copied === "failed" ? "field-error" : "faint"}
@@ -874,6 +1020,95 @@ function Settlement({ ledger }: { ledger: Ledger }) {
             ? "복사하지 못했어요. 정산 글을 직접 골라 복사해 주세요."
             : ""}
       </p>
+      {ledger.payments.length > 0 && (
+        <>
+          <h3 id={`${id}-sent`}>보낸 돈</h3>
+          <ul className="ledger-payments" aria-labelledby={`${id}-sent`}>
+            {ledger.payments.map((row) => (
+              <PaymentRow
+                key={row.payment.id}
+                row={row}
+                canEdit={canEdit}
+                onReceive={() => {
+                  nextFocus.current = `[data-payment-row="${row.payment.id}"]`;
+                  actions.receive(row.payment.id);
+                }}
+                onRemove={() => remove(row)}
+              />
+            ))}
+          </ul>
+        </>
+      )}
     </section>
+  );
+}
+
+/** 정산 줄마다 다른 값. 한 정산에서 같은 두 사람은 한 번만 나온다 */
+function transferKey(transfer: LedgerTransfer): string {
+  return `${transfer.payment.from}>${transfer.payment.to}`;
+}
+
+/** 보낸 돈 한 줄. 받은 사람이 나이고 확인 전이면 받았는지 묻는다 */
+function PaymentRow({
+  row,
+  canEdit,
+  onReceive,
+  onRemove,
+}: {
+  row: LedgerPaymentRow;
+  canEdit: boolean;
+  onReceive: () => void;
+  onRemove: () => void;
+}) {
+  const said = `${withSubject(row.from)} ${row.to}에게 ${row.amount}`;
+  return (
+    <li
+      data-payment-row={row.payment.id}
+      tabIndex={-1}
+      className={canEdit && row.awaitingMe ? "asking" : undefined}
+    >
+      <span className="ledger-text">
+        <span className="ledger-name">
+          <span aria-hidden="true">
+            {row.from} → {row.to}
+          </span>
+          <span className="visually-hidden">{said} 보냈어요</span>
+        </span>
+        <span className="ledger-note">{row.note}</span>
+      </span>
+      <span className="ledger-amount" aria-hidden="true">
+        {row.amount}
+      </span>
+      {canEdit &&
+        (row.awaitingMe ? (
+          <span className="ledger-payment-actions">
+            <button
+              type="button"
+              className="btn small primary"
+              aria-label={`${row.from}에게서 ${row.amount} 받았어요`}
+              onClick={onReceive}
+            >
+              받았어요
+            </button>
+            <button
+              type="button"
+              className="btn small"
+              aria-label={`${row.from}에게서 ${row.amount} 안 받았어요`}
+              onClick={onRemove}
+            >
+              안 받았어요
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="btn small"
+            aria-label={`${said} 보낸 기록 지우기`}
+            onClick={onRemove}
+          >
+            지우기
+          </button>
+        ))}
+    </li>
   );
 }

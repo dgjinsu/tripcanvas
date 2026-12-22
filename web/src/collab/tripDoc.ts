@@ -34,6 +34,8 @@ export interface TripMaps {
   expenseSharers: Y.Map<unknown>;
   /** Day 번호. 없으면 Day가 없다 */
   expenseDays: Y.Map<unknown>;
+  /** `{보낸 참여자 id}:{받은 참여자 id}:{차례}` → `{ won, by, at, received? }` 한 값. 정산대로 보낸 돈(결정 0100) */
+  payments: Y.Map<unknown>;
   /** 지운 핀 id → `{ by, at, pin, stop, votes, ... }` 한 값. 되살릴 때 쓴다(결정 0078) */
   deletedPins: Y.Map<unknown>;
 }
@@ -56,6 +58,7 @@ export function tripMaps(doc: Y.Doc): TripMaps {
     expensePayers: doc.getMap<unknown>("expensePayers"),
     expenseSharers: doc.getMap<unknown>("expenseSharers"),
     expenseDays: doc.getMap<unknown>("expenseDays"),
+    payments: doc.getMap<unknown>("payments"),
     deletedPins: doc.getMap<unknown>("deletedPins"),
   };
 }

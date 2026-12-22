@@ -1,4 +1,4 @@
-// 공동 가계부의 몫과 정산 계산(결정 0064). React와 Yjs를 가져오지 않는다.
+// 공동 가계부의 몫과 정산 계산(결정 0064, 0100). React와 Yjs를 가져오지 않는다.
 // 어느 화면에서나 같은 결과가 나오게 참여자 id의 코드 순서만 본다. 닉네임과 참여자 목록의 순서는 보지 않는다.
 import { compareText } from "../collab/route";
 
@@ -20,6 +20,14 @@ export interface Balance {
 export interface Transfer {
   from: string;
   to: string;
+  amount: number;
+}
+
+/** 정산대로 이미 보낸 돈(결정 0100). 쓴 돈이 아니라서 낸 돈과 몫에는 들어가지 않는다 */
+export interface SentMoney {
+  from: string;
+  to: string;
+  /** 원. 1 이상의 정수다 */
   amount: number;
 }
 
@@ -69,13 +77,25 @@ interface Debt {
 }
 
 /**
- * 누가 누구에게 얼마를 보내면 되는지. 많이 보내는 것부터다.
+ * 누가 누구에게 얼마를 더 보내면 되는지. 많이 보내는 것부터다.
+ * 받을 돈은 `낸 돈 − 몫 + 보낸 돈 − 받은 돈`이다. 이미 보낸 돈(`sent`)만큼 빚이 준다(결정 0100).
  *
  * 서로 합이 0인 묶음이 많을수록 보내는 횟수가 준다. 묶음 하나는 사람 수보다 하나 적게 보내면 끝난다.
  */
-export function settle(people: ReadonlyMap<string, Balance>): Transfer[] {
-  const debts = [...people]
-    .map(([id, { paid, share }]) => ({ id, amount: paid - share }))
+export function settle(
+  people: ReadonlyMap<string, Balance>,
+  sent: readonly SentMoney[] = [],
+): Transfer[] {
+  const owed = new Map<string, number>();
+  for (const [id, { paid, share }] of people) {
+    owed.set(id, paid - share);
+  }
+  for (const { from, to, amount } of sent) {
+    owed.set(from, (owed.get(from) ?? 0) + amount);
+    owed.set(to, (owed.get(to) ?? 0) - amount);
+  }
+  const debts = [...owed]
+    .map(([id, amount]) => ({ id, amount }))
     .filter((debt) => debt.amount !== 0)
     .sort((a, b) => compareText(a.id, b.id));
   const groups =

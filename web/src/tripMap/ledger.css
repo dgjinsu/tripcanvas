@@ -1,4 +1,4 @@
-/* 공동 가계부(결정 0064). 휴대폰에서 화면 가득 여는 것은 tripMap.css의 .trip-panel.wide가 한다. */
+/* 공동 가계부(결정 0064, 0100). 휴대폰에서 화면 가득 여는 것은 tripMap.css의 .trip-panel.wide가 한다. */
 
 .ledger-panel {
   gap: 12px;
@@ -219,6 +219,45 @@ button.ledger-row {
 .ledger-people {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* 정산 줄의 보냈어요(결정 0100). 이름이 남는 자리를 차지하고 금액과 단추는 오른쪽에 둔다 */
+.ledger-settlement li .ledger-people {
+  flex: 1;
+}
+
+.ledger-settlement .notice {
+  margin: 8px 0;
+}
+
+/* 정산대로 보낸 돈. 지우기는 금액 옆, 받았는지 묻는 단추는 아랫줄에 둔다 */
+.ledger-settlement h3 + .ledger-payments {
+  margin-top: 4px;
+}
+
+.ledger-settlement .ledger-payments li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.ledger-settlement .ledger-payments li .ledger-amount {
+  font-weight: 500;
+}
+
+.ledger-settlement .ledger-payments li.asking {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.ledger-payment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 @media (max-width: 767px) {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Expense } from "../collab/expenses";
 import { moneyWon, won, type Money } from "../collab/money";
+import type { Payment } from "../collab/payments";
 import {
   amountCaret,
   buildLedger,
@@ -66,9 +67,25 @@ describe("가계부 보기", () => {
     expect(ledger.myShare).toBe("12,000원");
     expect(ledger.rows.map((row) => row.expense.id)).toEqual(["커피", "저녁"]);
     expect(ledger.transfers).toEqual([
-      { from: "준호", to: "지민", amount: "12,000원", mine: true },
-      { from: "민지", to: "지민", amount: "7,000원", mine: false },
+      {
+        from: "준호",
+        to: "지민",
+        amount: "12,000원",
+        mine: true,
+        payment: { from: "u2", to: "u1", won: 12_000 },
+        toMe: false,
+      },
+      {
+        from: "민지",
+        to: "지민",
+        amount: "7,000원",
+        mine: false,
+        payment: { from: "u3", to: "u1", won: 7_000 },
+        toMe: false,
+      },
     ]);
+    expect(ledger.payments).toEqual([]);
+    expect(ledger.settled).toBe(false);
     expect(ledger.text).toBe(
       "부산 여행 정산\n쓴 돈 46,000원\n준호 → 지민 12,000원\n민지 → 지민 7,000원",
     );
@@ -100,7 +117,7 @@ describe("가계부 보기", () => {
       expense("택시", { payer: "u9", amount: 9_000, sharers: ["u1"] }),
     );
     expect(ledger.total).toBe("49,000원");
-    expect(ledger.transfers).toEqual([
+    expect(ledger.transfers).toMatchObject([
       { from: "준호", to: "나간 서연", amount: "20,000원", mine: true },
       { from: "지민", to: "알 수 없는 사람", amount: "9,000원", mine: false },
     ]);
@@ -133,6 +150,142 @@ describe("가계부 보기", () => {
     expect(
       ledgerPeople([expense("a", { payer: "u9", sharers: ["u1"] })]),
     ).toEqual(["u9", "u1"]);
+  });
+});
+
+describe("정산대로 보낸 돈 (결정 0100)", () => {
+  // 이 기기의 시간대와 상관없이 같은 날짜가 되게 낮 시각으로 짓는다.
+  const noon = (day: number) => new Date(2026, 11, day, 12).getTime();
+  const payment = (patch: Partial<Payment> = {}): Payment => ({
+    id: "u2:u1:1",
+    from: "u2",
+    to: "u1",
+    won: 12_000,
+    by: "u2",
+    at: noon(22),
+    received: null,
+    ...patch,
+  });
+  const dinner = () => [
+    expense("저녁", { amount: 36_000 }),
+    expense("커피", { amount: 10_000, payer: "u3", sharers: ["u1", "u3"] }),
+  ];
+  const paid = (meId: string, ...payments: Payment[]) =>
+    buildLedger(dinner(), people, meId, trip, payments);
+
+  it("보낸 돈은 정산에서 빠지고 쓴 돈과 내 몫은 그대로다", () => {
+    const ledger = paid("u2", payment());
+    expect(ledger.total).toBe("46,000원");
+    expect(ledger.myShare).toBe("12,000원");
+    expect(ledger.transfers).toMatchObject([
+      { from: "민지", to: "지민", amount: "7,000원" },
+    ]);
+    expect(ledger.payments).toEqual([
+      {
+        payment: payment(),
+        from: "준호",
+        to: "지민",
+        amount: "12,000원",
+        note: "12월 22일 · 내가 적었어요 · 확인 전",
+        awaitingMe: false,
+      },
+    ]);
+    expect(ledger.settled).toBe(false);
+    expect(ledger.text).toBe(
+      "부산 여행 정산\n쓴 돈 46,000원\n민지 → 지민 7,000원\n보낸 돈\n준호 → 지민 12,000원",
+    );
+  });
+
+  it("다 보내면 정산을 마쳤다고 적는다", () => {
+    const ledger = paid(
+      "u1",
+      payment(),
+      payment({ id: "u3:u1:1", from: "u3", won: 7_000, at: noon(23) }),
+    );
+    expect(ledger.transfers).toEqual([]);
+    expect(ledger.settled).toBe(true);
+    expect(ledger.payments.map((p) => p.payment.id)).toEqual([
+      "u3:u1:1",
+      "u2:u1:1",
+    ]);
+    expect(ledger.text).toBe(
+      "부산 여행 정산\n쓴 돈 46,000원\n정산을 다 마쳤어요.\n보낸 돈\n준호 → 지민 12,000원\n민지 → 지민 7,000원",
+    );
+  });
+
+  it("보낸 뒤 쓴 돈이 늘면 남은 돈만, 줄면 돌려줄 돈이 나온다", () => {
+    const more = buildLedger(
+      [...dinner(), expense("택시", { amount: 3_000 })],
+      people,
+      "u2",
+      trip,
+      [payment()],
+    );
+    expect(more.transfers).toContainEqual(
+      expect.objectContaining({ from: "준호", to: "지민", amount: "1,000원" }),
+    );
+    // 지민과 준호만 나눈 돈이 줄어 준호가 더 보냈다.
+    const less = buildLedger(
+      [expense("저녁", { amount: 20_000, sharers: ["u1", "u2"] })],
+      people,
+      "u2",
+      trip,
+      [payment()],
+    );
+    expect(less.transfers).toEqual([
+      expect.objectContaining({
+        from: "지민",
+        to: "준호",
+        amount: "2,000원",
+        toMe: true,
+        payment: { from: "u1", to: "u2", won: 2_000 },
+      }),
+    ]);
+  });
+
+  it("받는 사람이 나면 단추가 받았어요다", () => {
+    expect(paid("u1").transfers.map((t) => t.toMe)).toEqual([true, true]);
+    expect(paid("u3").transfers.map((t) => t.toMe)).toEqual([false, false]);
+  });
+
+  it("적은 사람과 받았는지 적는다. 받은 사람이 나이고 확인 전이면 기다린다", () => {
+    const row = (meId: string, patch: Partial<Payment>) =>
+      paid(meId, payment(patch)).payments[0];
+    expect(row("u1", {})).toMatchObject({
+      note: "12월 22일 · 준호가 적었어요 · 확인 전",
+      awaitingMe: true,
+    });
+    expect(row("u1", { received: noon(23) })).toMatchObject({
+      note: "12월 22일 · 준호가 적었어요 · 받았어요",
+      awaitingMe: false,
+    });
+    expect(row("u3", { by: "u1", received: noon(22) })).toMatchObject({
+      note: "12월 22일 · 지민이 받았어요",
+      awaitingMe: false,
+    });
+    expect(row("u1", { by: "u1", received: noon(22) })?.note).toBe(
+      "12월 22일 · 내가 받았어요",
+    );
+    expect(row("u2", { by: "u3" })?.note).toBe(
+      "12월 22일 · 민지가 적었어요 · 확인 전",
+    );
+  });
+
+  it("쓴 돈이 없어도 보낸 돈은 정산에 든다. 나간 사람도 이름을 적는다", () => {
+    const ledger = buildLedger([], people, "u2", trip, [
+      payment({ from: "u4", id: "u4:u1:1", by: "u4" }),
+    ]);
+    expect(ledger.total).toBe("0원");
+    expect(ledger.transfers).toMatchObject([
+      { from: "지민", to: "나간 서연", amount: "12,000원" },
+    ]);
+    expect(ledger.payments[0]?.from).toBe("나간 서연");
+  });
+
+  it("보낸 돈에 나오는 참여자 id도 모은다", () => {
+    expect(
+      ledgerPeople([], [payment({ from: "u8", to: "u9", by: "u7" })]),
+    ).toEqual(["u8", "u9", "u7"]);
   });
 });
 
@@ -271,7 +424,7 @@ describe("원이 아닌 통화 (결정 0094)", () => {
     expect(ledger.currencies).toBe("JP¥5,800.5 · 10,000원");
     // 라멘 39,910원을 둘이 나누면 낸 지민이 19,955원, 준호가 19,955원이다.
     expect(ledger.myShare).toBe("24,955원");
-    expect(ledger.transfers).toEqual([
+    expect(ledger.transfers).toMatchObject([
       { from: "준호", to: "지민", amount: "14,955원", mine: true },
     ]);
     expect(ledger.text).toBe(

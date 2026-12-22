@@ -3,6 +3,7 @@ import { mentionText } from "../collab/mentions";
 import { withObject, withSubject } from "../text/korean";
 import { addDays, formatDate } from "../trip/days";
 import { UNKNOWN_PERSON } from "../trip/participants";
+import { wonText } from "../trip/moneyText";
 import { shownTime, type NewsEvent, type NewsGroup } from "./newsEvents";
 
 interface PersonLike {
@@ -48,6 +49,8 @@ export interface NewsNames {
   /** 자리의 제목. 정한 뒤에는 핀 이름이 장소 이름이라 따로 받는다 */
   slotTitle: (pinId: string) => string;
   participants: readonly PersonLike[];
+  /** 보낸 돈의 보낸 사람과 받은 사람이 나면 "나"로 적는다 */
+  meId?: string;
 }
 
 /** 이름을 두 개까지 적고 나머지는 센다 */
@@ -58,7 +61,7 @@ function listNames(names: readonly string[], unit: "곳" | "개"): string {
 
 function describe(
   events: NewsGroup["events"],
-  { pinName, slotTitle, participants }: NewsNames,
+  { pinName, slotTitle, participants, meId }: NewsNames,
 ): { text: string; detail: string | null } {
   const [first] = events;
   const said =
@@ -127,6 +130,32 @@ function describe(
             ),
           }
         : { text: `${withObject(label)} 지웠어요`, detail: null };
+    }
+    case "payment":
+    case "received": {
+      const { from, to, won } = first.payment ?? { from: "", to: "", won: 0 };
+      const person = (id: string) =>
+        id === meId
+          ? "나"
+          : (participants.find((p) => p.id === id)?.nickname ??
+            "알 수 없는 사람");
+      const amount = wonText(won);
+      if (first.kind === "received") {
+        const sender = from === meId ? "내가" : withSubject(person(from));
+        return {
+          text: `${sender} 보낸 ${withObject(amount)} 받았어요`,
+          detail: null,
+        };
+      }
+      return {
+        text:
+          first.by === from
+            ? `${person(to)}에게 ${amount} 보냈어요`
+            : first.by === to
+              ? `${person(from)}에게서 ${amount} 받았어요`
+              : `${person(from)} → ${person(to)} ${withObject(amount)} 보낸 돈으로 적었어요`,
+        detail: null,
+      };
     }
     case "packing": {
       const item = first.text ?? "";

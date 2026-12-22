@@ -197,6 +197,10 @@ perf/
   - 몫과 정산은 `trip/settlement.ts`가 계산한다. 참여자 id의 코드 순서만 본다. 문서에 쓰지 않는다.
   - 금액 칸은 `money`(`collab/money.ts`의 `Money`: 통화, 금액, 환율)다([결정 0094](../docs/decisions/0094-ledger-currency-row-rate-krw-settlement.md)). 원은 정수로, 다른 통화는 셋을 묶은 한 값으로 쓴다(`moneyValue`). 셋을 나눠 쓰지 않는다.
   - 원화 값(`Expense.won`)은 `wonOf`가 글자 자리로 곱해 반올림한다. 부동소수점 곱으로 다시 셈하지 않는다. 정산은 `won`만 본다.
+- 정산대로 보낸 돈은 `collab/payments.ts`가 쓴다([결정 0100](../docs/decisions/0100-ledger-payments-recorded-apart.md)).
+  - 키는 `{보낸 사람}:{받은 사람}:{차례}`다. `recordPayment`가 차례를 센다. 같은 정산 줄을 두 화면이 동시에 누르면 같은 키라서 한 기록만 남는다. 키를 UUID로 바꾸지 않는다.
+  - 고치기 함수는 없다. 받았다는 확인(`confirmPayment`)만 값을 통째로 다시 쓴다. 받은 사람만 쓸 수 있다.
+  - 보낸 돈은 `settle(사람들, 보낸 돈)`에만 넘긴다. `balances`(낸 돈과 몫)에 넣지 않는다.
 - 댓글은 `collab/comments.ts`가 쓴다(결정 0059).
   - `addComment`만 출처를 받지 않는다. 되돌리기에 담기지 않는 출처로 쓴다. 지우기(`deleteComment`)는 다른 쓰기처럼 `undo.origin`을 받는다.
   - 고치기 함수를 만들지 않는다. 남이 동시에 지운 댓글이 되살아난다.
@@ -365,6 +369,7 @@ perf/
   - 처음의 기준, 보는 동안 들어온 것, 패널을 연 동안의 새것 표시는 `useNews.ts`가 맡는다.
   - `readNews`는 저장소의 값이 바뀔 때만 부른다. 접속 상태로 바뀌는 값을 넘기지 않는다.
   - 나를 부른 댓글은 `mention` 소식이다. 패널은 `partitionMentions`로 새것 가운데 맨 위에 따로 모은다.
+  - 보낸 돈(결정 0100)은 `payment`(적음)와 `received`(받았다고 함) 소식이다. 받은 사람이 직접 적은 기록은 `payment` 하나다. 누르면 `onLedger`로 가계부를 연다. 글의 "나"는 `NewsNames.meId`로 가린다.
 - 지운 장소(결정 0078)는 새 소식 패널의 `지운 장소 보기`나 "지웠어요" 줄로 `DeletedPanel`을 연다. 글은 `deletedViews.ts`가 만든다. 되살리기는 `synced`일 때만 누른다. 이름은 사람이 쓴 이름이나 검색어다. `pinLabel`을 쓰지 않는다.
 - 붙여넣기(F-11)는 툴바의 `붙여넣기`로 오른쪽 패널을 연다(결정 0024).
   - 상태는 `pasteReview.ts`에 있다. 패널을 닫아도 확인 중인 줄을 지킨다. 할 일이 남지 않은 결과(`isPasteDone`)면 다시 열 때 입력칸부터 보여 준다. 여는 자리는 모두 `openPaste`를 부른다.
@@ -450,6 +455,9 @@ perf/
   - 통화(결정 0094)는 금액 칸 옆에서 고른다. 처음 값은 `trip/currencies.ts`의 `countryCurrency(여행 나라)`다. 목록은 `currencyOptions`, 글은 `trip/moneyText.ts`(`moneyText`, `rateText`, `parseRate`)가 만든다. 화면 글의 금액은 `Intl.NumberFormat("ko-KR")`의 기호를 쓴다(`JP¥4,800`).
   - 환율은 `TripServices.exchangeRate`로 받고 `rateBook.ts`가 화면 메모리에 한 시간 둔다. 견본은 지어낸 고정 값(`demoExchangeRate`)이다. 폼을 열 때와 통화를 바꿀 때만 부른다. 사람이 환율 칸을 고친 뒤에 늦게 온 값은 버린다. 못 받으면 `lastRate`로 이 여행에서 마지막에 쓴 환율을 넣는다.
   - 엔, 동, 루피아의 환율 칸은 100단위다(`rateUnit`). 문서에는 1단위 값을 쓴다.
+  - 정산 줄의 `보냈어요`(받는 사람이 나면 `받았어요`)는 `LedgerActions.pay`로 그 줄의 금액 그대로 적는다(결정 0100). 묻지 않고 적고 `되돌리기`를 보여 준다. 되돌리기는 지우기와 같은 `undoRemove`다.
+  - 보낸 돈 목록은 정산 아래다. 받은 사람이 나이고 확인 전이면 `받았어요`와 `안 받았어요`(지우기)를, 아니면 `지우기`를 둔다. 줄 글은 `ledgerViews.ts`의 `buildLedger`가 만든다.
+  - 쓴 돈이 없어도 보낸 돈이 있으면 정산을 보여 준다. 돌려받을 줄이 있을 수 있다.
 - 키보드 초점은 이렇게 옮긴다.
   - 지도 위에 여는 패널은 `FocusPanel`로 감싼다. 열면 패널이 초점을 받고, 닫으면 연 단추로 돌아간다. 카드에서 페이지로 넘어가도 처음 연 단추를 기억한다. 연 단추가 없으면 여행 카드로 간다(`panelFocus.ts`).
   - 초점이 패널 안에 있었을 때만 돌려준다. 남이 핀을 지워 카드가 닫혀도 쓰던 칸에서 초점을 뺏지 않는다.

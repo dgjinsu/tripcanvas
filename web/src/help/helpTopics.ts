@@ -9,7 +9,14 @@ export interface HelpItem {
 }
 
 export type HelpTopicId =
-  "start" | "collect" | "vote" | "lodging" | "route" | "overseas" | "phone";
+  | "start"
+  | "collect"
+  | "vote"
+  | "lodging"
+  | "route"
+  | "ledger"
+  | "overseas"
+  | "phone";
 
 export interface HelpTopic {
   id: HelpTopicId;
@@ -214,6 +221,40 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
           "편집 권한이면 쓰던 내용이 이 기기에 남아요. 다시 연결되면 다른 사람의 변경과 합쳐져요.",
           "보기 권한이면 이 기기에 저장하지 않아요.",
           "한 번 연 여행은 인터넷이 없어도 이 기기에서 다시 열어 볼 수 있어요.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "ledger",
+    title: "가계부와 정산",
+    summary: "같이 쓴 돈을 적고, 보낸 돈을 표시해요.",
+    items: [
+      {
+        id: "ledger-sent",
+        question: "정산대로 돈을 보냈으면 어떻게 표시하나요?",
+        answer: [
+          "`가계부`의 정산 줄 끝에서 `보냈어요`를 눌러요. 받는 사람이 나면 `받았어요`예요.",
+          "그 줄의 금액이 보낸 돈으로 남고 정산에서 빠져요. 쓴 돈과 내 몫은 그대로예요.",
+          "보낸 돈은 정산 아래에 따로 모여요. 잘못 눌렀으면 `되돌리기`나 `지우기`를 눌러요.",
+          "송금 앱으로 넘어가지는 않아요. 돈은 평소 쓰는 앱으로 보내요.",
+        ],
+      },
+      {
+        id: "ledger-received",
+        question: "누가 나에게 보냈다고 적으면 어떻게 하나요?",
+        answer: [
+          "새 소식에 나오고, 가계부의 보낸 돈에 `받았어요`와 `안 받았어요`가 생겨요.",
+          "받았으면 `받았어요`를 눌러요. 보낸 사람에게 받았다고 보여요.",
+          "받지 않았으면 `안 받았어요`를 눌러요. 그 기록이 지워지고 정산 줄이 돌아와요.",
+        ],
+      },
+      {
+        id: "ledger-later",
+        question: "보낸 뒤에 쓴 돈을 더 적으면 어떻게 되나요?",
+        answer: [
+          "보낸 돈은 그대로 두고 남은 돈만 다시 정산해요. 더 보낼 돈이 생기면 새 정산 줄이 나와요.",
+          "쓴 돈을 지우거나 줄여서 너무 많이 보냈으면 돌려받을 줄이 나와요.",
         ],
       },
     ],
