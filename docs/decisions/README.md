@@ -108,6 +108,7 @@
 | [0104](0104-manual-leg-travel-time.md) | 구간 이동 시간은 사람이 적을 수 있고, 적은 값은 `legTimes`에 두어 모두에게 같은 시각을 보인다 | 2026-12-22 |
 | [0105](0105-osm-place-details-nominatim-lookup.md) | 해외 장소의 영업시간·전화·웹사이트는 API 서버가 Nominatim `/lookup`으로 받아 하루 기억하고, 화면이 opening_hours.js로 읽어 방문 시각과 견준다 | 2026-12-22 |
 | [0106](0106-overseas-nearest-station-photon-railway.md) | 해외 숙소의 가까운 역은 API 서버가 Photon에서 OpenStreetMap 철도역을 찾고, 같은 자리는 일주일 동안 서버 메모리로 답한다 | 2026-12-22 |
+| [0107](0107-invite-qr-kakao-share-web-share.md) | 초대 링크는 브라우저가 만든 QR 코드, 카카오 JavaScript SDK의 카카오톡 공유, 휴대폰의 공유하기로 보낸다 | 2026-12-22 |
 | [0108](0108-trip-archive-folds-list-stays-editable.md) | 만든 사람은 다녀온 여행을 보관한다. 보관하면 모두의 목록에서 접히지만 여행은 그대로 고친다 | 2026-12-22 |
 | [0109](0109-e2e-overseas-scene-parallel-workers.md) | 해외 여행 E2E 장면을 하나 더하고, 세 장면을 서버 한 벌 위에서 나란히 돌린다 | 2026-12-22 |
 

@@ -49,6 +49,18 @@ export function Avatar({
   );
 }
 
+/** 카카오 말풍선. 노란 카카오 단추(`.btn.kakao`)에만 쓴다 */
+export function KakaoSymbol() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7l-1 3.6c-.1.4.3.7.6.5l4.3-2.8c.5.1.9.1 1.4.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"
+        fill="#191919"
+      />
+    </svg>
+  );
+}
+
 export function KakaoLoginButton({
   onClick,
 }: {
@@ -62,12 +74,7 @@ export function KakaoLoginButton({
       href="/oauth2/authorization/kakao"
       onClick={onClick}
     >
-      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7l-1 3.6c-.1.4.3.7.6.5l4.3-2.8c.5.1.9.1 1.4.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"
-          fill="#191919"
-        />
-      </svg>
+      <KakaoSymbol />
       카카오로 시작하기
     </a>
   );

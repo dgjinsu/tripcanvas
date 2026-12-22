@@ -7,7 +7,7 @@
  * 바꾸면 카카오로 로그인한 사람 모두가 다음에 다시 동의한다.
  */
 export const TERMS_VERSION = "2026-12-21";
-export const PRIVACY_VERSION = "2026-12-21";
+export const PRIVACY_VERSION = "2026-12-22";
 
 /** `2026-12-21`을 `2026년 12월 21일`로 쓴다. 판과 동의한 날을 보여 줄 때 쓴다 */
 export function koreanDate(isoDate: string): string {

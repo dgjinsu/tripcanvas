@@ -80,6 +80,7 @@ src/
   help/           도움말(결정 0090). 질문과 답, 검색
   photos/         사진 올리기(#21). 줄이기, 사진 주소 규칙, 편집기의 올리기·보기. 사진 위치 읽기와 묶기(결정 0076, 0084)
   push/           댓글 알림(결정 0092). 받을 수 있는지, 이 기기의 구독 켜고 끄기, 서비스 워커의 알림 고르기, 알림을 눌러 장소 열기
+  invite/         초대 링크 보내기(결정 0107). 초대 글, QR 코드 만들기와 그림, 카카오톡 공유 SDK, 휴대폰 공유하기
   test/           테스트 도우미(가짜 fetch, 가짜 연결, 가짜 지도, 접속 상태 묶음, 토큰 만들기)
   *.test.ts(x)    테스트. 소스 옆에 둔다
 e2e/
@@ -266,7 +267,7 @@ perf/
 
 ## 지도와 접속 상태 (`src/map/`, `src/presence/`)
 
-- 화면은 카카오 SDK를 직접 부르지 않고 `MapView`만 쓴다. 카카오는 `src/map/kakao*.ts`와 `loadKakaoSdk.ts`에만 있다. MapLibre는 `src/map/world*.ts`에만 있다(아래 '해외 여행').
+- 화면은 카카오 SDK를 직접 부르지 않고 `MapView`만 쓴다. 카카오는 `src/map/kakao*.ts`와 `loadKakaoSdk.ts`에만 있다. 카카오톡 공유는 `src/invite/kakaoShare.ts`에만 있다(결정 0107). MapLibre는 `src/map/world*.ts`에만 있다(아래 '해외 여행').
 - `addMarker`는 요소의 왼쪽 위를 그 점에 둔다. 기준점은 요소가 CSS `transform`으로 맞춘다.
 - 카카오 지도는 화면 밖 핀의 요소를 페이지에서 뺀다. `[data-pin-id]` 요소가 없다고 핀이 없는 것이 아니다.
 - 핀 층은 문서도 접속 상태도 쓰지 않는다. 끄는 동안은 접속 상태로만 보낸다. 손을 떼면 문서에 한 번 쓴 뒤 `drag`를 `null`로 보낸다(결정 0018).
@@ -314,6 +315,13 @@ perf/
   - 오른쪽 위 `초대`(만든 사람)나 `참여자`(다른 사람)로 초대 다이얼로그(`InviteDialog`, 시안 W05)를 연다.
   - 다이얼로그는 `components/Dialog.tsx`다. 가림막을 덮고, Esc와 바깥 누르기로 닫는다.
   - 만든 사람에게만 링크, 링크 새로 만들기·켜고 끄기, 내보내기, 여행 삭제가 있다. `TripView`가 초대 코드를 받으면 만든 사람으로 보고 `OwnerTools`(`tripManage.ts`)를 넘긴다.
+  - 만든 사람은 링크 아래 `InviteShare`로 링크를 보낸다([결정 0107](../docs/decisions/0107-invite-qr-kakao-share-web-share.md)). `보낼 링크`에서 편집용과 보기용 중 하나를 고르고, QR 코드, 카카오톡, 공유하기가 모두 그 링크를 보낸다. 닫힌 링크는 고를 수 없고, 둘 다 닫히면 그리지 않는다.
+    - QR 코드는 `invite/qrMatrix.ts`가 `lean-qr/nano`로 만들고 `invite/QrCode.tsx`가 SVG path 하나로 그린다. 링크를 바깥으로 보내지 않는다. `QrCode.tsx`와 이름이 대소문자만 다른 파일을 두지 않는다. Windows에서 같은 파일로 읽힌다.
+    - 카카오톡은 `invite/kakaoShare.ts`가 카카오 JavaScript SDK를 SRI와 함께 불러와 `VITE_KAKAO_JS_KEY`로 시작한다. 지도 SDK와 다른 스크립트다. 다이얼로그를 열 때 미리 불러온다. 누를 때 불러오면 창이 팝업 차단에 걸린다. 키가 없거나 못 불러오면 단추만 빠진다.
+    - 메시지는 텍스트 템플릿이다. 글은 `invite/inviteMessage.ts`가 만들고 200자를 넘으면 제목을 줄인다. 공유하기도 같은 글을 쓴다.
+    - 휴대폰 배치(`useIsMobile`)이고 `navigator.share`가 있으면 `공유하기`를 맨 위에 둔다. 닫으면(`AbortError`) 알리지 않는다. 데스크톱에는 공유하기가 없고 QR 코드를 늘 보여 준다. 휴대폰은 `QR 코드 보기`로 편다.
+    - 휴대폰에서 초대 다이얼로그는 아래에 붙은 시트 모양이다(`.dialog.invite-dialog`, `sharing.css`).
+    - SDK 판을 올리면 `KAKAO_SDK_INTEGRITY`를 새로 구한다. SDK가 부르는 주소가 바뀌면 CSP의 `form-action`, `connect-src`도 본다.
   - 참여자 줄은 `trip/members.ts`의 `buildMemberRows`로 만든다. 내보낸 사람(`removed`)은 빼고 나를 맨 앞에 둔다. 접속 여부는 접속 상태의 참여자 id(`useOnlineIds`)로 본다.
   - 내보내기와 여행 삭제는 한 번 더 묻는다. 여행을 지우면 이 기기의 토큰과 초대 코드를 지우고 첫 화면으로 간다.
   - 만든 사람이 아니면 다이얼로그 아래에 `여행에서 나가기`가 있다([결정 0085](../docs/decisions/0085-leave-trip-same-as-remove.md)). 한 번 더 묻는다. API는 `TripServices.leaveTrip`으로 부르고, 견본은 `null`이라 그리지 않는다. 저장본으로 열었을 때도 감춘다.
@@ -803,7 +811,7 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 - 요소는 역할과 이름으로 찾는다. 고정된 시간을 기다리지 않고 화면 상태를 기다린다.
 - 화면 글을 바꾸면 이 테스트의 글도 같이 바꾼다.
 - 카카오 SDK에서 새로 쓰는 것이 생기면 `kakao.d.ts`와 함께 `e2e/fakes/kakaoMapSdk.js`에도 더한다.
-- 새 바깥 주소를 부르면 테스트가 실패한다. 브라우저가 부르면 `browser.ts`의 `replaceOutside`에, API 서버가 부르면 `fakes/`의 가짜 서버와 `stack.ts`의 환경 변수에 더한다.
+- 새 바깥 주소를 부르면 테스트가 실패한다. 브라우저가 부르면 `browser.ts`의 `replaceOutside`에, API 서버가 부르면 `fakes/`의 가짜 서버와 `stack.ts`의 환경 변수에 더한다. 카카오톡 공유 SDK처럼 SRI가 붙어 가짜를 줄 수 없는 것은 막기만 하고 적지 않는다(결정 0107).
 - 해외 지도는 진짜 MapLibre로 그린다. 헤드리스 크롬도 WebGL(SwiftShader)이 된다. 스타일(`tiles.openfreemap.org`)만 바탕색 하나로 바꿔 타일을 받지 않는다. 핀은 HTML 요소라 이름(`aria-label`)으로 찾는다.
   - 가까운 핀은 한 묶음으로 합쳐진다(`CLUSTER_RADIUS_PX`). 지어낸 해외 장소는 지역 확대(`REGION_LEVEL`)에서 떨어져 보이게 둔다.
 - API 서버가 부르는 Photon, Nominatim, Frankfurter는 가짜 카카오 서버가 같은 포트에서 답한다(`fakes/world.ts`). 경로(`/api`, `/reverse`, `/search`, `/v2/rate/…`)가 카카오와 겹치지 않는다.
