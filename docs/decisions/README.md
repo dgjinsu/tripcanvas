@@ -99,6 +99,7 @@
 | [0094](0094-ledger-currency-row-rate-krw-settlement.md) | 가계부의 줄마다 통화와 적을 때의 환율을 두고, 정산은 원화로만 한다 | 2026-12-21 |
 | [0095](0095-trip-time-zone-from-country.md) | 해외 여행의 날짜와 시각은 여행지 시간대로 센다. 시간대가 여럿인 나라는 지역 글로 짐작하거나 고른다 | 2026-12-21 |
 | [0096](0096-korean-overseas-search-nominatim.md) | 해외 장소를 한국어로 찾으면 API 서버가 Nominatim에 묻고, 사람이 검색을 누를 때만 서버 전체에서 1초에 한 번까지 부른다 | 2026-12-21 |
+| [0106](0106-overseas-nearest-station-photon-railway.md) | 해외 숙소의 가까운 역은 API 서버가 Photon에서 OpenStreetMap 철도역을 찾고, 같은 자리는 일주일 동안 서버 메모리로 답한다 | 2026-12-22 |
 
 ## 쓰는 방법
 

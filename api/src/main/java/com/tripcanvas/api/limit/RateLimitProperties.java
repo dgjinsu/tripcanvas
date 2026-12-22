@@ -8,6 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param places 장소 검색, 주소 찾기, 가까운 역
  * @param worldPlaces 해외 장소 검색과 주소 찾기(결정 0087)
  * @param worldKoreanSearch 한국어로 찾는 해외 장소 검색(결정 0096)
+ * @param worldStation 해외 숙소의 가까운 역(결정 0106)
  * @param routes 이동 시간
  * @param preview 후보 미리보기
  * @param photoUpload 사진 올리기
@@ -18,15 +19,17 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param push 댓글 알림 부탁(결정 0092)
  */
 @ConfigurationProperties("tripcanvas.rate-limit")
-record RateLimitProperties(Rules places, Rules worldPlaces, Rules worldKoreanSearch, Rules routes, Rules preview,
-        Rules photoUpload, Rules invite, Rules recap, Rules recapPhoto, Rules exchangeRates, Rules push) {
+record RateLimitProperties(Rules places, Rules worldPlaces, Rules worldKoreanSearch, Rules worldStation, Rules routes,
+        Rules preview, Rules photoUpload, Rules invite, Rules recap, Rules recapPhoto, Rules exchangeRates, Rules push) {
 
     RateLimitProperties {
-        if (places == null || worldPlaces == null || worldKoreanSearch == null || routes == null || preview == null
+        if (places == null || worldPlaces == null || worldKoreanSearch == null || worldStation == null || routes == null
+                || preview == null
                 || photoUpload == null || invite == null || recap == null || recapPhoto == null || exchangeRates == null
                 || push == null) {
-            throw new IllegalArgumentException("tripcanvas.rate-limit: places, world-places, world-korean-search, routes,"
-                    + " preview, photo-upload, invite, recap, recap-photo, exchange-rates, push를 모두 정한다.");
+            throw new IllegalArgumentException("tripcanvas.rate-limit: places, world-places, world-korean-search,"
+                    + " world-station, routes, preview, photo-upload, invite, recap, recap-photo, exchange-rates, push를"
+                    + " 모두 정한다.");
         }
     }
 
@@ -35,6 +38,7 @@ record RateLimitProperties(Rules places, Rules worldPlaces, Rules worldKoreanSea
             case PLACES -> places;
             case WORLD_PLACES -> worldPlaces;
             case WORLD_KOREAN_SEARCH -> worldKoreanSearch;
+            case WORLD_STATION -> worldStation;
             case ROUTES -> routes;
             case PREVIEW -> preview;
             case PHOTO_UPLOAD -> photoUpload;

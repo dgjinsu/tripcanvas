@@ -471,11 +471,14 @@ export function getExchangeRate(
   );
 }
 
-// --- M4: 숙소 비교의 가까운 역(F-13, 결정 0023) ---
+// --- M4: 숙소 비교의 가까운 역(F-13, 결정 0023, 해외는 0106) ---
 
-/** 가장 가까운 지하철역. 반경 5km 안에 역이 없으면 셋 다 null이다 */
+/** 가장 가까운 역. 반경 5km 안에 역이 없으면 셋 다 null이다 */
 export interface NearestStation {
-  /** 카카오가 주는 역 이름. 예: "해운대역 2호선" */
+  /**
+   * 역 이름. 국내는 카카오가 주는 이름("해운대역 2호선"),
+   * 해외는 OpenStreetMap의 영어나 현지 이름("Shinjuku-sanchome")이다
+   */
   name: string | null;
   /** 좌표에서 역까지 직선 거리(m) */
   distance: number | null;
@@ -495,6 +498,25 @@ export function nearestStation(
   return apiRequest<NearestStation>(
     "GET",
     `/api/places/nearest-station?${params}`,
+    { auth: participant(token) },
+  );
+}
+
+/**
+ * 해외 숙소에서 가장 가까운 철도역(결정 0106). API 서버가 Photon에서 OpenStreetMap 자료로 찾는다.
+ * 서버 전체에서 간격을 두고 부르므로 한 번에 하나씩 부른다. 많이 밀리면 503 `WORLD_STATION_BUSY`다
+ */
+export function worldNearestStation(
+  token: string,
+  latlng: LatLng,
+): Promise<NearestStation> {
+  const params = new URLSearchParams({
+    lat: String(latlng.lat),
+    lng: String(latlng.lng),
+  });
+  return apiRequest<NearestStation>(
+    "GET",
+    `/api/places/world/nearest-station?${params}`,
     { auth: participant(token) },
   );
 }

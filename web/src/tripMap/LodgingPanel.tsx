@@ -48,6 +48,7 @@ export function LodgingPanel({
   onlyLodging,
   radius,
   findStation,
+  stationSource,
   onOnlyLodging,
   onRadius,
   onFocusRow,
@@ -75,11 +76,10 @@ export function LodgingPanel({
   onlyLodging: boolean;
   /** 지도의 숙소 반경 원. 화면 상태다(결정 0080) */
   radius: LodgingRadius;
-  /**
-   * 렌더마다 같은 함수여야 한다. 바뀌면 가까운 역을 다시 찾는다.
-   * null이면 찾지 않고 역 칸에 해외라 찾지 않는다고 적는다. 카카오에만 있는 기능이다(결정 0088)
-   */
-  findStation: ((latlng: LatLng) => Promise<NearestStation>) | null;
+  /** 렌더마다 같은 함수여야 한다. 바뀌면 가까운 역을 다시 찾는다. 해외 여행은 OpenStreetMap으로 찾는다(결정 0106) */
+  findStation: (latlng: LatLng) => Promise<NearestStation>;
+  /** 표 아래에 적는 가까운 역의 출처. null이면 적지 않는다 */
+  stationSource: string | null;
   onOnlyLodging: (on: boolean) => void;
   onRadius: (next: LodgingRadius) => void;
   /** 마우스를 올리거나 초점이 들어간 숙소. 지도에서 그 숙소의 원을 진하게 그린다 */
@@ -352,6 +352,9 @@ export function LodgingPanel({
           시간과 다를 수 있어요.
         </p>
       )}
+      {rows.length > 0 && stationSource !== null && (
+        <p className="faint">{stationSource}</p>
+      )}
     </section>
   );
 }
@@ -426,8 +429,6 @@ interface Confirming {
 }
 
 type StationLookup =
-  /** 해외 여행이라 찾지 않는다 */
-  | { status: "off" }
   | { status: "loading" }
   | { status: "done"; station: NearestStation }
   | { status: "error" };
@@ -438,7 +439,7 @@ type StationLookup =
  */
 function useNearestStations(
   rows: readonly LodgingRow[],
-  findStation: ((latlng: LatLng) => Promise<NearestStation>) | null,
+  findStation: (latlng: LatLng) => Promise<NearestStation>,
 ) {
   const [results, setResults] = useState<ReadonlyMap<string, StationLookup>>(
     () => new Map(),
@@ -461,9 +462,6 @@ function useNearestStations(
   const wantedKey = wanted.map((w) => w.key).join("|");
 
   useEffect(() => {
-    if (findStation === null) {
-      return;
-    }
     for (const { key, position } of wanted) {
       if (requested.current.has(key)) {
         continue;
@@ -490,9 +488,6 @@ function useNearestStations(
 
   return {
     get(row: LodgingRow): StationLookup | null {
-      if (findStation === null) {
-        return { status: "off" };
-      }
       const key = keyOf(row);
       return key === null ? null : (results.get(key) ?? { status: "loading" });
     },
@@ -770,9 +765,6 @@ function StationCell({
 }) {
   if (station === null) {
     return <span className="faint">위치를 몰라요</span>;
-  }
-  if (station.status === "off") {
-    return <span className="faint">해외 여행은 찾지 않아요</span>;
   }
   if (station.status === "loading") {
     return <span className="faint">찾는 중이에요</span>;

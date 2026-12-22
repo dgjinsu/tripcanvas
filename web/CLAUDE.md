@@ -425,6 +425,7 @@ perf/
   - 줄은 `lodgingViews.ts`의 `buildLodgingRows`로 만들고 `sortLodgingRows`로 득표순, 가격순, 동선 거리순으로 정렬한다. 값이 없는 줄은 맨 뒤다.
   - 동선 중심은 숙소가 아닌 확정 장소의 평균이다(`routeCenter`). 지도에 고를 수 없는 점(`CENTER_PIN_ID`)으로 그린다.
   - 가까운 역은 패널을 열 때 숙소 위치마다 부르고 패널의 메모리에만 둔다. 문서와 브라우저 저장소에 쓰지 않는다.
+  - 해외 여행의 가까운 역은 `TripServices.nearestStation`이 `/api/places/world/nearest-station`(Photon, OpenStreetMap)을 부른다([결정 0106](../docs/decisions/0106-overseas-nearest-station-photon-railway.md)). 서버가 간격을 두고 부르므로 한 번에 하나씩 보낸다(`createLimiter(1)`). 표 아래에 `stationSource`(출처)를 적는다. 국내와 견본은 `null`이라 적지 않는다.
   - 1박 가격과 메모 칸은 이름 칸과 같은 초안 규칙을 따른다. 초안은 입력할 때만 만든다. 포커스만 왔다 가면 쓰지 않는다.
   - 메모 칸은 `textarea`지만 값은 한 줄이다. 화면에서만 줄을 바꾸고, Enter는 줄바꿈이 아니라 쓰기다. 한글 조합 중의 Enter도 같다.
   - 보기 권한이면 가격과 메모를 입력칸이 아니라 글로 그린다.
@@ -480,7 +481,8 @@ perf/
 - 같은 장소인지는 `collab/pins.ts`의 `pinPlaceKey`(핀)와 `newPinPlaceKey`(넣을 입력)로 본다. 카카오 장소 id와 OSM id는 겹치지 않는다.
 - 핀 카드, 핀 페이지, 오늘 모드는 `tripMap/overseasContext.ts`의 `useOverseas()`로 해외 여행인지 안다. 링크는 `pinPage/pageFacts.ts`의 `pinMapLink`와 `trip/mapLinks.ts`가 고른다. 직접 핀은 구글 지도, 카카오 핀은 카카오맵이다.
 - 카카오에만 있는 기능은 해외 여행에서 이렇게 한다.
-  - `TripServices`의 `nearestStation`과 `travelTime`이 `null`이다. 숙소 비교는 가까운 역 칸에 "해외 여행은 찾지 않아요"를 적고, 이동 시간 단추는 그리지 않는다.
+  - `TripServices`의 `travelTime`이 `null`이다. 이동 시간 단추는 그리지 않는다.
+  - 숙소 비교의 가까운 역은 카카오 대신 OpenStreetMap으로 찾는다(결정 0106, 위 '숙소 후보 비교').
   - 붙여넣기는 `kakaoLinks: () => false`로 카카오맵 링크도 적은 이름으로 찾는다.
   - 사진으로 넣기는 `anywhere`로 한국 밖 사진도 받는다.
   - 오늘 모드는 네이버 지도 링크를 감춘다.

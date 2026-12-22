@@ -121,6 +121,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `places` | `GET /api/places/search`, `/address`, `/nearest-station` | 8,000번, 1분에 5번씩 다시 참 | 30,000번, 1분에 10번씩 |
 | `world-places` | `GET /api/places/world/search`, `/world/address` | 300번, 1분에 2번씩 | 600번, 1분에 5번씩 |
 | `world-korean-search` | `GET /api/places/world/korean-search` | 60번, 1분에 1번씩 | 120번, 1분에 2번씩 |
+| `world-station` | `GET /api/places/world/nearest-station` | 100번, 1분에 2번씩 | 300번, 1분에 5번씩 |
 | `routes` | `GET /api/places/travel-time` | 120번, 1분에 1번씩 | 300번, 1분에 2번씩 |
 | `preview` | `POST /api/trips/{id}/candidates/preview` | 40번, 1분에 4번씩 | 150번, 1분에 12번씩 |
 | `photo-upload` | `POST /api/trips/{id}/photos` | 120번, 1분에 30번씩 | 600번, 1분에 60번씩 |
@@ -238,13 +239,14 @@ API 서버는 바깥과 통하는 일만 맡는다.
 
 ### 해외 장소
 
-해외 여행의 장소 검색이다. Photon(OpenStreetMap 데이터)을 대신 부른다. 응답을 저장하지 않는다. 정한 내용은 [결정 0087](decisions/0087-overseas-maplibre-openfreemap-photon.md)에 있다. 한글이 든 검색어는 Nominatim(OpenStreetMap 데이터)으로 찾는다. 정한 내용은 [결정 0096](decisions/0096-korean-overseas-search-nominatim.md)에 있다.
+해외 여행의 장소 검색이다. Photon(OpenStreetMap 데이터)을 대신 부른다. 응답을 저장하지 않는다. 정한 내용은 [결정 0087](decisions/0087-overseas-maplibre-openfreemap-photon.md)에 있다. 한글이 든 검색어는 Nominatim(OpenStreetMap 데이터)으로 찾는다. 정한 내용은 [결정 0096](decisions/0096-korean-overseas-search-nominatim.md)에 있다. 해외 숙소의 가까운 역도 Photon으로 찾는다. 정한 내용은 [결정 0106](decisions/0106-overseas-nearest-station-photon-railway.md)에 있다.
 
 | 요청 | 인증 | 하는 일 |
 | --- | --- | --- |
 | `GET /api/places/world/search?query={검색어}&lat={위도}&lng={경도}&zoom={1~18}` | 참여자 토큰 | Photon 검색. 15개까지 한 쪽이다. `lat`과 `lng`은 선택이고, 있으면 그 자리에서 가까운 결과가 먼저 온다. `zoom`은 `lat`·`lng`과 함께만 받고 없으면 10이다 |
 | `GET /api/places/world/korean-search?query={한글이 든 검색어}&lat={위도}&lng={경도}&zoom={1~18}` | 참여자 토큰 | Nominatim 검색. 받는 값과 응답은 `/world/search`와 같다. 이름이 한국어로 온다. 화면은 사람이 검색을 누를 때만 부른다 |
 | `GET /api/places/world/address?lat={위도}&lng={경도}` | 참여자 토큰 | Photon 좌표→주소 변환 |
+| `GET /api/places/world/nearest-station?lat={위도}&lng={경도}` | 참여자 토큰 | 해외 숙소에서 가장 가까운 철도역, 직선 거리, 걷는 시간 (Photon `/reverse`의 `railway=station`·`halt`). 응답은 국내의 가까운 역과 같다 |
 
 | 응답 | 모양 |
 | --- | --- |
@@ -258,7 +260,9 @@ API 서버는 바깥과 통하는 일만 맡는다.
 - 한국어 검색은 공개 서버 정책 때문에 서버 전체에서 1초에 한 번까지만 Nominatim을 부른다. 차례를 4초보다 오래 기다려야 하면 503 `WORLD_SEARCH_BUSY`다.
 - 같은 한국어 검색은 하루 동안 서버 메모리의 결과로 답한다. 옮긴 결과만 1,000개까지 두고, DB와 로그에는 두지 않는다.
 - 편집과 보기 권한 모두 부를 수 있다. 토큰의 여행은 보지 않는다.
-- `PHOTON_URL`이 비어 있으면 Photon을 부르지 않고 502 `WORLD_SEARCH_UNAVAILABLE`이다. `NOMINATIM_URL`이 비어 있으면 한국어 검색만 같다.
+- `PHOTON_URL`이 비어 있으면 Photon을 부르지 않고 502 `WORLD_SEARCH_UNAVAILABLE`이다. 가까운 역도 같다. `NOMINATIM_URL`이 비어 있으면 한국어 검색만 같다.
+- 해외 가까운 역은 숙소 좌표를 소수 넷째 자리(약 11m)로 반올림해 Photon에 묻는다. 반경 5km 안의 역 가운데 직선 거리가 가장 짧은 곳이다. 이름은 영어나 현지 이름이다. 거리와 걷는 시간은 국내와 같은 식이다.
+- 해외 가까운 역은 서버 전체에서 0.5초에 한 번까지 Photon을 부른다. 차례를 3초보다 오래 기다려야 하면 503 `WORLD_STATION_BUSY`다. 같은 자리는 일주일 동안 서버 메모리의 결과로 답한다. 역 이름과 좌표만 2,000개까지 둔다.
 
 | 상태 | `code` | 언제 |
 | --- | --- | --- |
@@ -266,13 +270,14 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | 401 | `UNAUTHORIZED` | 토큰이 없거나 틀릴 때 |
 | 502 | `WORLD_SEARCH_UNAVAILABLE` | 해외 검색이 꺼져 있을 때, Photon이 실패하거나 3초 안에 답하지 않을 때, 약속과 다른 응답일 때. 한국어 검색은 Nominatim이 실패하거나 5초 안에 답하지 않을 때 |
 | 503 | `WORLD_SEARCH_BUSY` | 한국어 검색의 차례가 4초보다 많이 밀렸을 때. Nominatim을 부르지 않았다 |
+| 503 | `WORLD_STATION_BUSY` | 해외 가까운 역의 차례가 3초보다 많이 밀렸을 때. Photon을 부르지 않았다 |
 
 ### M4: 후보 모으기, 가까운 역
 
 | 요청 | 인증 | 하는 일 |
 | --- | --- | --- |
 | `POST /api/trips/{id}/candidates/preview` | 참여자 토큰(편집) | 붙여 넣은 글을 줄마다 나눠 후보 카드로 돌려준다. 링크는 제목·설명·사진을 읽는다. 저장하지 않는다 |
-| `GET /api/places/nearest-station?lat={위도}&lng={경도}` | 참여자 토큰 | 좌표에서 가장 가까운 지하철역, 직선 거리, 걷는 시간 (카카오 카테고리 검색) |
+| `GET /api/places/nearest-station?lat={위도}&lng={경도}` | 참여자 토큰 | 좌표에서 가장 가까운 지하철역, 직선 거리, 걷는 시간 (카카오 카테고리 검색). 해외 여행은 '해외 장소'의 `/world/nearest-station`이다 |
 
 | 이름 | 모양 |
 | --- | --- |
