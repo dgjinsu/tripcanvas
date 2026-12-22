@@ -20,6 +20,7 @@ import {
   updateExpense,
   type ExpenseFields,
 } from "../collab/expenses";
+import { readBudget, setBudget } from "../collab/budget";
 import { won } from "../collab/money";
 import type {
   ConnectionState,
@@ -391,7 +392,7 @@ describe("가계부 패널", () => {
       within(panel())
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label") ?? b.textContent),
-    ).toEqual(["닫기", "정산 복사"]);
+    ).toEqual(["닫기", "목록", "통계", "정산 복사"]);
     await user.click(button("정산 복사"));
     expect(write).toHaveBeenCalledWith(
       "부산 2박 3일 정산\n쓴 돈 24,000원\n준호 → 지민 12,000원",
@@ -653,6 +654,194 @@ describe("원이 아닌 통화 (결정 0094)", () => {
       payer: "p-junho",
       sharers: ["p-junho"],
     });
+  });
+});
+
+describe("가계부 예산과 통계 (결정 0099)", () => {
+  const budgetBox = () =>
+    within(panel()).getByRole("region", { name: /^예산/ });
+
+  it("예산을 정하고, 남은 돈을 보고, 한 사람당으로 바꾸고, 지운다. 닫으면 연 단추로 초점이 간다", async () => {
+    const doc = new Y.Doc();
+    add(doc, "저녁", { money: won(300_000) });
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    await user.click(button("예산 정하기"));
+    const input = field("예산");
+    expect(document.activeElement).toBe(input);
+    expect(input.inputMode).toBe("numeric");
+    await user.click(button("저장"));
+    expect(within(panel()).getByText("예산을 적어요.")).toBeTruthy();
+    expect(readBudget(doc)).toBeNull();
+    await user.type(input, "1000000");
+    expect(input.value).toBe("1,000,000");
+    await user.click(button("저장"));
+    expect(readBudget(doc)).toEqual({ amount: 1_000_000, per: "trip" });
+    expect(document.activeElement).toBe(button("예산 고치기"));
+    expect(
+      within(budgetBox()).getByText("예산 1,000,000원 중 300,000원 썼어요."),
+    ).toBeTruthy();
+    expect(within(budgetBox()).getByText("700,000원 남았어요.")).toBeTruthy();
+
+    await user.click(button("예산 고치기"));
+    expect(field("예산").value).toBe("1,000,000");
+    await user.click(button("한 사람당"));
+    await user.clear(field("예산"));
+    await user.type(field("예산"), "100000");
+    await user.click(button("저장"));
+    expect(readBudget(doc)).toEqual({ amount: 100_000, per: "person" });
+    // 저녁은 지민과 준호가 150,000원씩 나눈다.
+    expect(
+      within(budgetBox()).getByText(
+        "한 사람 예산 100,000원 중 내 몫은 150,000원이에요.",
+      ),
+    ).toBeTruthy();
+    expect(within(budgetBox()).getByText("50,000원 넘었어요.")).toBeTruthy();
+    expect(
+      within(budgetBox()).getByText("예산을 넘은 사람: 지민"),
+    ).toBeTruthy();
+
+    await user.click(button("예산 고치기"));
+    await user.click(button("예산 지우기"));
+    expect(readBudget(doc)).toBeNull();
+    expect(document.activeElement).toBe(button("예산 정하기"));
+  });
+
+  it("Esc와 취소는 쓰지 않고 닫는다", async () => {
+    const { doc, user } = setup();
+    await user.click(openButton());
+    await user.click(button("예산 정하기"));
+    await user.type(field("예산"), "5000");
+    await user.keyboard("{Escape}");
+    expect(readBudget(doc)).toBeNull();
+    expect(document.activeElement).toBe(button("예산 정하기"));
+    await user.click(button("예산 정하기"));
+    await user.click(button("취소"));
+    expect(readBudget(doc)).toBeNull();
+    // 가계부 패널은 열려 있다.
+    expect(panel()).toBeTruthy();
+  });
+
+  it("폼을 연 뒤 남이 예산을 바꾸면 알리고, 그대로 저장해도 남의 예산을 덮지 않는다", async () => {
+    const doc = new Y.Doc();
+    act(() => void setBudget(doc, { amount: 1_200_000, per: "trip" }, PEER));
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    await user.click(button("예산 고치기"));
+    act(() => void setBudget(doc, { amount: 300_000, per: "person" }, PEER));
+    expect(
+      within(panel())
+        .getByText(
+          "폼을 연 뒤 다른 사람이 예산을 바꿨어요. 지금은 한 사람당 300,000원이에요.",
+        )
+        .getAttribute("role"),
+    ).toBe("status");
+    await user.click(button("저장"));
+    expect(readBudget(doc)).toEqual({ amount: 300_000, per: "person" });
+
+    // 사람이 고친 값은 쓴다.
+    await user.click(button("예산 고치기"));
+    act(() => void setBudget(doc, { amount: 500_000, per: "person" }, PEER));
+    await user.clear(field("예산"));
+    await user.type(field("예산"), "400000");
+    await user.click(button("저장"));
+    expect(readBudget(doc)).toEqual({ amount: 400_000, per: "person" });
+  });
+
+  it("남이 정한 예산과 남이 적은 돈이 바로 보인다. 넘으면 넘은 돈을 적는다", async () => {
+    const doc = new Y.Doc();
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    act(() => void setBudget(doc, { amount: 20_000, per: "trip" }, PEER));
+    expect(
+      within(budgetBox()).getByText("예산 20,000원 중 0원 썼어요."),
+    ).toBeTruthy();
+    act(() => void add(doc, "택시"));
+    expect(within(budgetBox()).getByText("4,000원 넘었어요.")).toBeTruthy();
+    expect(budgetBox().closest(".ledger-budget")?.className).toContain("over");
+  });
+
+  it("보기 권한은 예산을 볼 수만 있다", async () => {
+    const doc = new Y.Doc();
+    const { user } = setup({ doc, role: "VIEW" });
+    await user.click(openButton());
+    noButton("예산 정하기");
+    act(() => void setBudget(doc, { amount: 50_000, per: "trip" }, PEER));
+    expect(within(budgetBox()).getByText("50,000원 남았어요.")).toBeTruthy();
+    noButton("예산 고치기");
+  });
+
+  it("분류를 골라 적고, 고칠 때 바꾸거나 뺀다. 이어서 적으면 분류는 비운다", async () => {
+    const { doc, user } = setup();
+    await user.click(openButton());
+    await user.click(button("쓴 돈 적기"));
+    await user.type(what(), "입장권");
+    await user.type(amount(), "18000");
+    await user.click(button("입장료"));
+    expect(button("입장료").getAttribute("aria-pressed")).toBe("true");
+    await user.click(button("넣기"));
+    expect(readExpenses(doc)[0]?.category).toBe("ticket");
+    expect(button("입장료").getAttribute("aria-pressed")).toBe("false");
+    await user.click(
+      within(
+        within(panel()).getByRole("form", { name: "쓴 돈 적기" }),
+      ).getByRole("button", { name: "닫기" }),
+    );
+    expect(within(panel()).getByText(/^입장료 · /)).toBeTruthy();
+    await user.click(row("입장권"));
+    expect(button("입장료").getAttribute("aria-pressed")).toBe("true");
+    // 고치는 동안 남이 금액을 바꿔도 분류만 쓴다.
+    const id = readExpenses(doc)[0]!.id;
+    act(() => void updateExpense(doc, id, { money: won(20_000) }, PEER));
+    await user.click(button("식비"));
+    await user.click(button("저장"));
+    expect(readExpenses(doc)[0]).toMatchObject({
+      category: "food",
+      money: won(20_000),
+    });
+    await user.click(row("입장권"));
+    await user.click(button("식비"));
+    await user.click(button("저장"));
+    expect(readExpenses(doc)[0]?.category).toBeNull();
+  });
+
+  it("통계로 바꾸면 분류별, Day별, 사람별 합을 원화로 보여 준다", async () => {
+    const doc = new Y.Doc();
+    add(doc, "저녁", { category: "food", day: 1, money: won(60_000) });
+    add(doc, "라멘", {
+      category: "food",
+      day: 2,
+      money: { currency: "JPY", amount: 1_000, rate: 9 },
+      payer: "p-junho",
+    });
+    add(doc, "기념품", { money: won(1_000), sharers: ["p-junho"] });
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    expect(button("목록").getAttribute("aria-pressed")).toBe("true");
+    await user.click(button("통계"));
+    expect(button("통계").getAttribute("aria-pressed")).toBe("true");
+    expect(within(panel()).queryByRole("list", { name: "쓴 돈" })).toBeNull();
+    const section = (name: string) =>
+      within(panel()).getByRole("region", { name });
+    const lines = (name: string) =>
+      within(section(name))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
+    expect(lines("분류별")).toEqual([
+      "식비69,000원99% · 2건",
+      "분류 없음1,000원1% · 1건",
+    ]);
+    expect(lines("Day별")).toEqual([
+      "Day 1 · 3월 14일(토)60,000원86% · 1건",
+      "Day 2 · 3월 15일(일)9,000원13% · 1건",
+      "Day 없음1,000원1% · 1건",
+    ]);
+    expect(lines("사람별")).toEqual([
+      "준호 (나)35,500원낸 돈 9,000원",
+      "지민34,500원낸 돈 61,000원",
+    ]);
+    await user.click(button("목록"));
+    expect(within(panel()).getByRole("list", { name: "쓴 돈" })).toBeTruthy();
   });
 });
 

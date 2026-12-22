@@ -1,14 +1,15 @@
 import {
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type FormEvent,
 } from "react";
 import type { Participant } from "../api/endpoints";
+import type { Budget } from "../collab/budget";
 import {
+  EXPENSE_CATEGORIES,
   EXPENSE_TEXT_MAX,
   EXPENSES_MAX,
   type Expense,
@@ -20,6 +21,7 @@ import { useFocusHandoff } from "../components/useFocusHandoff";
 import { withSubject } from "../text/korean";
 import { currencyOptions, rateUnit } from "../trip/currencies";
 import type { TripDay } from "../trip/days";
+import { EXPENSE_CATEGORY_LABELS } from "../trip/ledgerStats";
 import {
   currencyDigits,
   formatMoney,
@@ -29,7 +31,6 @@ import {
 } from "../trip/moneyText";
 import {
   activePeople,
-  amountCaret,
   buildLedger,
   changedFields,
   checkExpenseDraft,
@@ -38,13 +39,15 @@ import {
   openExpense,
   personOptions,
   shareHint,
-  typedAmount,
   wonHint,
   type ExpenseDraft,
   type Ledger,
   type LedgerRow,
   type OpenedExpense,
 } from "./ledgerViews";
+import { AmountInput } from "./AmountInput";
+import { LedgerBudget } from "./LedgerBudget";
+import { LedgerStats } from "./LedgerStats";
 import type { RateBook } from "./rateBook";
 import "./ledger.css";
 
@@ -59,6 +62,8 @@ export interface LedgerActions {
   undoRemove: (step: object) => void;
   /** 이 기기에서 여행 문서를 바꾸면 부른다. 렌더마다 같은 함수여야 한다 */
   onLocalChange: (listener: () => void) => () => void;
+  /** 예산을 통째로 쓴다. null이면 지운다(결정 0099) */
+  setBudget: (budget: Budget | null) => void;
 }
 
 /** 환율을 어디서 얻었는지 칸 아래에 적는다. null이면 적지 않는다(원, 이미 있던 환율, 사람이 고친 환율) */
@@ -89,11 +94,12 @@ const needsRate = (draft: ExpenseDraft) =>
   draft.currency !== KRW && draft.rate === "";
 
 /**
- * 공동 가계부(결정 0064, 0094). 여행에 하나다. 휴대폰에서는 화면 가득 연다.
- * 합, 몫, 정산은 저장하지 않고 쓴 돈의 목록에서 계산한다. 정산은 원화로만 한다.
+ * 공동 가계부(결정 0064, 0094, 0099). 여행에 하나다. 휴대폰에서는 화면 가득 연다.
+ * 합, 몫, 정산, 남은 예산, 통계는 저장하지 않고 쓴 돈의 목록에서 계산한다. 정산은 원화로만 한다.
  */
 export function LedgerPanel({
   expenses,
+  budget,
   ready,
   title,
   days,
@@ -106,6 +112,8 @@ export function LedgerPanel({
   onClose,
 }: {
   expenses: readonly Expense[];
+  /** 여행의 예산. 없으면 null이다 */
+  budget: Budget | null;
   /** 여행 문서를 받았는지. 받기 전에는 적은 돈이 없다고 하지 않는다 */
   ready: boolean;
   /** 여행 제목. 정산 글의 첫 줄에 쓴다 */
@@ -156,6 +164,8 @@ export function LedgerPanel({
     [removed, onLocalChange],
   );
   const full = expenses.length >= EXPENSES_MAX;
+  // 목록과 통계 가운데 보는 것. 화면 상태다.
+  const [view, setView] = useState<"list" | "stats">("list");
 
   return (
     <section
@@ -186,6 +196,14 @@ export function LedgerPanel({
           원래 통화로 {ledger.currencies}
         </p>
       )}
+      <LedgerBudget
+        budget={budget}
+        expenses={expenses}
+        participants={participants}
+        meId={meId}
+        canEdit={canEdit}
+        onSave={actions.setBudget}
+      />
       {canEdit && full && (
         <p className="notice" role="status">
           {EXPENSES_MAX}개까지 적을 수 있어요.
@@ -266,32 +284,62 @@ export function LedgerPanel({
         </p>
       ) : (
         <>
-          <ul className="ledger-list" aria-label="쓴 돈">
-            {ledger.rows.map((row) => (
-              <Row
-                key={row.expense.id}
-                row={row}
-                participants={participants}
-                meId={meId}
-                days={days}
-                money={money}
-                canEdit={canEdit}
-                onUpdate={(changes) => actions.update(row.expense.id, changes)}
-                onRemove={() => {
-                  nextFocus.current = "[data-ledger-undo]";
-                  const step = actions.remove(row.expense.id);
-                  setRemoved(
-                    step && {
-                      id: row.expense.id,
-                      text: row.expense.text,
-                      step,
-                    },
-                  );
-                }}
-              />
-            ))}
-          </ul>
-          <Settlement ledger={ledger} />
+          <div className="segment" role="group" aria-label="가계부 보기">
+            <button
+              type="button"
+              aria-pressed={view === "list"}
+              onClick={() => setView("list")}
+            >
+              목록
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === "stats"}
+              onClick={() => setView("stats")}
+            >
+              통계
+            </button>
+          </div>
+          {view === "stats" ? (
+            <LedgerStats
+              expenses={expenses}
+              participants={participants}
+              meId={meId}
+              days={days}
+              budget={budget}
+            />
+          ) : (
+            <>
+              <ul className="ledger-list" aria-label="쓴 돈">
+                {ledger.rows.map((row) => (
+                  <Row
+                    key={row.expense.id}
+                    row={row}
+                    participants={participants}
+                    meId={meId}
+                    days={days}
+                    money={money}
+                    canEdit={canEdit}
+                    onUpdate={(changes) =>
+                      actions.update(row.expense.id, changes)
+                    }
+                    onRemove={() => {
+                      nextFocus.current = "[data-ledger-undo]";
+                      const step = actions.remove(row.expense.id);
+                      setRemoved(
+                        step && {
+                          id: row.expense.id,
+                          text: row.expense.text,
+                          step,
+                        },
+                      );
+                    }}
+                  />
+                ))}
+              </ul>
+              <Settlement ledger={ledger} />
+            </>
+          )}
         </>
       )}
     </section>
@@ -598,6 +646,26 @@ function ExpenseForm({
         />
         {error("text")}
       </div>
+      <div className="field" role="group" aria-labelledby={`${id}-category`}>
+        <span id={`${id}-category`}>분류</span>
+        <div className="category-picks">
+          {EXPENSE_CATEGORIES.map((category) => (
+            <button
+              key={category}
+              type="button"
+              className="category-pick"
+              aria-pressed={draft.category === category}
+              onClick={() =>
+                set({
+                  category: draft.category === category ? null : category,
+                })
+              }
+            >
+              {EXPENSE_CATEGORY_LABELS[category]}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="field">
         <label htmlFor={`${id}-amount`}>금액</label>
         <div className="ledger-amount-line">
@@ -761,54 +829,6 @@ function ExpenseForm({
         )}
       </div>
     </form>
-  );
-}
-
-/** 적는 동안 쉼표를 넣는 금액 칸. 휴대폰에서는 숫자 자판이 뜬다. 소수 자리가 있는 통화는 소수점 자판이다 */
-function AmountInput({
-  decimals,
-  value,
-  onChange,
-  ...rest
-}: {
-  id: string;
-  /** 그 통화의 소수 자리. 0이면 소수점을 오류로 알린다 */
-  decimals: number;
-  value: string;
-  onChange: (value: string) => void;
-  "aria-invalid"?: boolean;
-  "aria-describedby"?: string;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  /** 쉼표를 다시 넣은 뒤 커서를 둘 자리. 없으면 브라우저에 맡긴다 */
-  const caret = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    if (caret.current !== null) {
-      input.current?.setSelectionRange(caret.current, caret.current);
-      caret.current = null;
-    }
-  });
-  return (
-    <input
-      ref={input}
-      className="input"
-      data-field="amount"
-      inputMode={decimals > 0 ? "decimal" : "numeric"}
-      autoComplete="off"
-      placeholder="0"
-      maxLength={20}
-      value={value}
-      onChange={(event) => {
-        const { value: typed, selectionStart } = event.target;
-        const next = typedAmount(typed, decimals);
-        if (next !== typed) {
-          const after = typed.slice(selectionStart ?? typed.length);
-          caret.current = amountCaret(next, after.replace(/\D/g, "").length);
-        }
-        onChange(next);
-      }}
-      {...rest}
-    />
   );
 }
 

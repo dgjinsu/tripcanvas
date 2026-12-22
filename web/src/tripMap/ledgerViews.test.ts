@@ -45,6 +45,7 @@ const expense = (
   payer: "u1",
   sharers: everyone,
   day: null,
+  category: null,
   ...patch,
 });
 
@@ -92,6 +93,10 @@ describe("가계부 보기", () => {
     expect(note({ sharers: ["u3"] })).toBe("지민이 냈어요 · 민지 몫이에요");
     expect(note({ payer: "u4", sharers: ["u1", "u2", "u4"] })).toBe(
       "나간 서연이 냈어요 · 3명이 나눠요: 나, 지민, 나간 서연",
+    );
+    // 분류는 맨 앞에 적는다(결정 0099).
+    expect(note({ day: 1, category: "food" })).toBe(
+      "식비 · Day 1 · 지민이 냈어요 · 3명 모두 나눠요",
     );
   });
 
@@ -196,6 +201,7 @@ describe("입력칸 확인", () => {
         payer: "u2",
         sharers: everyone,
         day: 2,
+        category: null,
       },
     });
   });
@@ -250,6 +256,22 @@ describe("입력칸 확인", () => {
       money: won(31_000),
       day: 1,
     });
+    expect(changed({ category: "ticket" })).toEqual({ category: "ticket" });
+  });
+
+  it("분류는 연 줄의 값으로 채우고, 지우면 null로 쓴다(결정 0099)", () => {
+    const opened = openExpense(expense("입장권", { category: "ticket" }), 3);
+    expect(opened.draft.category).toBe("ticket");
+    expect(opened.fields.category).toBe("ticket");
+    const result = checkExpenseDraft(
+      { ...opened.draft, category: null },
+      everyone,
+      opened,
+    );
+    expect(result.ok && changedFields(opened.fields, result.fields)).toEqual({
+      category: null,
+    });
+    expect(newExpenseDraft("u1").category).toBeNull();
   });
 });
 

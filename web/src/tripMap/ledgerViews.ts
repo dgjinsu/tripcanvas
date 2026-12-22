@@ -5,6 +5,7 @@ import {
   isExpenseAmount,
   samePeople,
   type Expense,
+  type ExpenseCategory,
   type ExpenseFields,
 } from "../collab/expenses";
 import { isMoney, KRW, moneyWon, sameMoney, type Money } from "../collab/money";
@@ -24,6 +25,7 @@ import {
 } from "../trip/moneyText";
 import { isTraveler } from "../trip/participants";
 import { parseWon } from "../trip/price";
+import { EXPENSE_CATEGORY_LABELS } from "../trip/ledgerStats";
 import { balances, settle } from "../trip/settlement";
 
 interface PersonLike {
@@ -84,6 +86,8 @@ export interface ExpenseDraft {
   sharers: readonly string[] | null;
   /** Day 번호 글. 없으면 빈 글이다 */
   day: string;
+  /** 분류. 고르지 않았으면 null이다(결정 0099) */
+  category: ExpenseCategory | null;
 }
 
 export type ExpenseErrors = Partial<
@@ -103,6 +107,7 @@ export function newExpenseDraft(
     payer: meId,
     sharers: null,
     day: "",
+    category: null,
   };
 }
 
@@ -126,6 +131,7 @@ export function expenseDraft(expense: Expense, dayCount: number): ExpenseDraft {
       expense.day !== null && expense.day <= dayCount
         ? String(expense.day)
         : "",
+    category: expense.category,
   };
 }
 
@@ -150,6 +156,7 @@ export function openExpense(expense: Expense, dayCount: number): OpenedExpense {
       payer: expense.payer,
       sharers: expense.sharers,
       day: draft.day === "" ? null : expense.day,
+      category: expense.category,
     },
   };
 }
@@ -245,6 +252,7 @@ export function checkExpenseDraft(
           payer: draft.payer,
           sharers,
           day: draft.day === "" ? null : Number(draft.day),
+          category: draft.category,
         },
       }
     : { ok: false, errors };
@@ -264,6 +272,9 @@ export function changedFields(
     ...(to.payer !== from.payer ? { payer: to.payer } : {}),
     ...(samePeople(to.sharers, from.sharers) ? {} : { sharers: to.sharers }),
     ...(to.day !== from.day ? { day: to.day } : {}),
+    ...((to.category ?? null) !== (from.category ?? null)
+      ? { category: to.category ?? null }
+      : {}),
   };
 }
 
@@ -357,7 +368,10 @@ export function personOptions(
   }));
 }
 
-function namer(participants: readonly PersonLike[]): (id: string) => string {
+/** 참여자 id의 이름. 내보낸 사람은 `나간 서연`, 목록에 없는 사람은 `알 수 없는 사람`이다 */
+export function namer(
+  participants: readonly PersonLike[],
+): (id: string) => string {
   const byId = new Map(participants.map((p) => [p.id, p]));
   return (id) => {
     const person = byId.get(id);
@@ -376,7 +390,7 @@ export interface LedgerRow {
   amount: string;
   /** 원이 아닌 통화면 원화로 바꾼 값(`39,910원`). 원이면 null이다 */
   won: string | null;
-  /** `Day 1 · 민지가 냈어요 · 4명 모두 나눠요` */
+  /** `식비 · Day 1 · 민지가 냈어요 · 4명 모두 나눠요` */
   note: string;
 }
 
@@ -455,7 +469,7 @@ export function buildLedger(
 }
 
 function expenseNote(
-  { payer, sharers, day }: Expense,
+  { payer, sharers, day, category }: Expense,
   active: readonly string[],
   name: (id: string) => string,
   meId: string,
@@ -473,6 +487,7 @@ function expenseNote(
         ? `${names.length}명 모두 나눠요`
         : `${names.length}명이 나눠요: ${names.join(", ")}`;
   return [
+    ...(category === null ? [] : [EXPENSE_CATEGORY_LABELS[category]]),
     ...(day !== null && day <= dayCount ? [`Day ${day}`] : []),
     payer === meId ? "내가 냈어요" : `${withSubject(name(payer))} 냈어요`,
     share,

@@ -38,6 +38,10 @@ export interface TripMaps {
   expenseSharers: Y.Map<unknown>;
   /** Day 번호. 없으면 Day가 없다 */
   expenseDays: Y.Map<unknown>;
+  /** 지출 id → 분류 코드(결정 0099). 없으면 분류가 없다 */
+  expenseCategories: Y.Map<unknown>;
+  /** 가계부에 하나인 값. `budget` → `{ amount, per }` 한 값(결정 0099) */
+  ledger: Y.Map<unknown>;
   /** 지운 핀 id → `{ by, at, pin, stop, votes, ... }` 한 값. 되살릴 때 쓴다(결정 0078) */
   deletedPins: Y.Map<unknown>;
   /** `"candidates"` → 후보 목록의 투표 마감 `{ endsAt, by, at }` 한 값(결정 0097). 자리의 마감은 자리 핀에 있다 */
@@ -64,6 +68,8 @@ export function tripMaps(doc: Y.Doc): TripMaps {
     expensePayers: doc.getMap<unknown>("expensePayers"),
     expenseSharers: doc.getMap<unknown>("expenseSharers"),
     expenseDays: doc.getMap<unknown>("expenseDays"),
+    expenseCategories: doc.getMap<unknown>("expenseCategories"),
+    ledger: doc.getMap<unknown>("ledger"),
     deletedPins: doc.getMap<unknown>("deletedPins"),
     voteEnds: doc.getMap<unknown>("voteEnds"),
   };

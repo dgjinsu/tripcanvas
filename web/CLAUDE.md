@@ -206,6 +206,8 @@ perf/
   - 몫과 정산은 `trip/settlement.ts`가 계산한다. 참여자 id의 코드 순서만 본다. 문서에 쓰지 않는다.
   - 금액 칸은 `money`(`collab/money.ts`의 `Money`: 통화, 금액, 환율)다([결정 0094](../docs/decisions/0094-ledger-currency-row-rate-krw-settlement.md)). 원은 정수로, 다른 통화는 셋을 묶은 한 값으로 쓴다(`moneyValue`). 셋을 나눠 쓰지 않는다.
   - 원화 값(`Expense.won`)은 `wonOf`가 글자 자리로 곱해 반올림한다. 부동소수점 곱으로 다시 셈하지 않는다. 정산은 `won`만 본다.
+  - 분류(`Expense.category`)는 Day처럼 없어도 되는 칸이다([결정 0099](../docs/decisions/0099-ledger-budget-categories-stats.md)). 코드는 `EXPENSE_CATEGORIES`다. 모르는 코드는 null로 읽고, 사람이 분류를 바꾸지 않으면 덮지 않는다.
+  - 예산은 `collab/budget.ts`가 `ledger` 맵의 `budget` 한 값(`{ amount, per }`)으로 쓴다. 금액과 기준을 나눠 쓰지 않는다. 남은 돈과 통계는 `trip/ledgerStats.ts`가 계산하고 문서에 쓰지 않는다.
 - 댓글은 `collab/comments.ts`가 쓴다(결정 0059).
   - `addComment`만 출처를 받지 않는다. 되돌리기에 담기지 않는 출처로 쓴다. 지우기(`deleteComment`)는 다른 쓰기처럼 `undo.origin`을 받는다.
   - 고치기 함수를 만들지 않는다. 남이 동시에 지운 댓글이 되살아난다.
@@ -473,6 +475,9 @@ perf/
   - 통화(결정 0094)는 금액 칸 옆에서 고른다. 처음 값은 `trip/currencies.ts`의 `countryCurrency(여행 나라)`다. 목록은 `currencyOptions`, 글은 `trip/moneyText.ts`(`moneyText`, `rateText`, `parseRate`)가 만든다. 화면 글의 금액은 `Intl.NumberFormat("ko-KR")`의 기호를 쓴다(`JP¥4,800`).
   - 환율은 `TripServices.exchangeRate`로 받고 `rateBook.ts`가 화면 메모리에 한 시간 둔다. 견본은 지어낸 고정 값(`demoExchangeRate`)이다. 폼을 열 때와 통화를 바꿀 때만 부른다. 사람이 환율 칸을 고친 뒤에 늦게 온 값은 버린다. 못 받으면 `lastRate`로 이 여행에서 마지막에 쓴 환율을 넣는다.
   - 엔, 동, 루피아의 환율 칸은 100단위다(`rateUnit`). 문서에는 1단위 값을 쓴다.
+  - 예산(결정 0099)은 `LedgerBudget.tsx`, `목록 · 통계`의 통계는 `LedgerStats.tsx`가 그린다. 글과 막대 길이는 `ledgerStatsViews.ts`가 만든다. 금액 칸은 `AmountInput.tsx`를 같이 쓴다.
+  - 예산 폼은 연 때의 예산을 같이 둔다. 저장할 값은 `budgetToSave(연 때, 폼 값)`이 고른다. 같으면 쓰지 않는다.
+  - `목록 · 통계`는 화면 상태다. 문서와 접속 상태에 쓰지 않는다.
 - 키보드 초점은 이렇게 옮긴다.
   - 지도 위에 여는 패널은 `FocusPanel`로 감싼다. 열면 패널이 초점을 받고, 닫으면 연 단추로 돌아간다. 카드에서 페이지로 넘어가도 처음 연 단추를 기억한다. 연 단추가 없으면 여행 카드로 간다(`panelFocus.ts`).
   - 초점이 패널 안에 있었을 때만 돌려준다. 남이 핀을 지워 카드가 닫혀도 쓰던 칸에서 초점을 뺏지 않는다.
