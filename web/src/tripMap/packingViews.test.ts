@@ -3,8 +3,14 @@ import { EACH, type PackingItem } from "../collab/packing";
 import {
   assigneeOptions,
   buildPackingGroups,
+  buildPackingSections,
+  groupOptions,
+  isMultiLine,
   packingPeople,
   packingSummary,
+  parsePackingLine,
+  parsePackingLines,
+  pasteNote,
 } from "./packingViews";
 
 const people = [
@@ -17,6 +23,8 @@ const people = [
 const item = (id: string, patch: Partial<PackingItem> = {}): PackingItem => ({
   id,
   text: id,
+  group: null,
+  count: 1,
   assignee: null,
   packed: null,
   packedBy: [],
@@ -113,5 +121,115 @@ describe("준비물 묶음", () => {
         item("c", { packed: { by: null } }),
       ]),
     ).toEqual(["u1", "u2", "u3"]);
+  });
+});
+
+describe("묶음별로 보기", () => {
+  it("이웃한 같은 묶음끼리 모으고, 체크한 줄을 센다", () => {
+    const sections = buildPackingSections(
+      [
+        item("a", { group: "서류", packed: { by: "u1" } }),
+        item("b", { group: "서류", count: 2 }),
+        item("c", { group: "옷", assignee: EACH, packedBy: ["u2"] }),
+        item("d"),
+      ],
+      people,
+      "u2",
+    );
+    expect(
+      sections.map(({ group, rows, done }) => ({
+        group,
+        ids: rows.map((row) => row.id),
+        done,
+      })),
+    ).toEqual([
+      { group: "서류", ids: ["a", "b"], done: 1 },
+      { group: "옷", ids: ["c"], done: 1 },
+      { group: null, ids: ["d"], done: 0 },
+    ]);
+    // 줄은 사람별로 볼 때와 같다
+    expect(sections[0]?.rows[1]).toEqual(
+      groupsOf(item("b", { group: "서류", count: 2 })).unassigned[0],
+    );
+    expect(sections[0]?.rows[1]).toMatchObject({ group: "서류", count: 2 });
+  });
+
+  it("묶음 이름은 쓰는 것을 먼저, 아직 안 쓴 권하는 이름을 뒤에 둔다", () => {
+    expect(
+      groupOptions([
+        { group: "캠핑" },
+        { group: "옷" },
+        { group: null },
+        { group: "캠핑" },
+      ]),
+    ).toEqual(["캠핑", "옷", "세면도구", "서류", "전자기기", "약", "먹을 것"]);
+  });
+});
+
+describe("여러 줄 넣기", () => {
+  it("글머리표를 떼고 글 끝의 개수를 읽는다", () => {
+    expect(
+      [
+        "- 양말 x3",
+        "• 칫솔",
+        "[ ] 선크림",
+        "[x] 모자 ×2",
+        "☑️ 우산",
+        "1. 여권",
+        "2) 건전지 4개",
+        "1.5L 물",
+        "아이폰 15",
+        "물티슈3개",
+        "100개",
+        "   ",
+        "-",
+      ].map(parsePackingLine),
+    ).toEqual([
+      { text: "양말", count: 3 },
+      { text: "칫솔", count: 1 },
+      { text: "선크림", count: 1 },
+      { text: "모자", count: 2 },
+      { text: "우산", count: 1 },
+      { text: "여권", count: 1 },
+      { text: "건전지", count: 4 },
+      { text: "1.5L 물", count: 1 },
+      { text: "아이폰 15", count: 1 },
+      { text: "물티슈", count: 3 },
+      { text: "100개", count: 1 },
+      null,
+      null,
+    ]);
+  });
+
+  it("한 줄에 하나씩 읽고, 이미 있는 글과 같은 글, 긴 글은 빼고 센다", () => {
+    const paste = parsePackingLines(
+      `여권\r\n\n- 양말 x2\n충전기\n양말\n${"가".repeat(101)}\r우산`,
+      [{ text: "충전기" }],
+    );
+    expect(paste).toEqual({
+      lines: [
+        { text: "여권", count: 1 },
+        { text: "양말", count: 2 },
+        { text: "우산", count: 1 },
+      ],
+      duplicates: 2,
+      tooLong: 1,
+    });
+    expect(pasteNote(paste, 10)).toBe(
+      "3개를 넣어요. 이미 있는 2개는 빼요. 100자가 넘는 1줄은 빼요.",
+    );
+    expect(pasteNote(paste, 2)).toBe(
+      "3개 가운데 앞의 2개만 넣을 수 있어요. 이미 있는 2개는 빼요. 100자가 넘는 1줄은 빼요.",
+    );
+    expect(pasteNote(paste, 0)).toMatch(/^준비물이 가득 차서 넣을 수 없어요\./);
+    expect(pasteNote(parsePackingLines("\n-\n", []), 10)).toBe(
+      "넣을 줄이 없어요.",
+    );
+  });
+
+  it("글이 든 줄이 둘 이상일 때만 여러 줄로 받는다", () => {
+    expect(isMultiLine("여권\n충전기")).toBe(true);
+    expect(isMultiLine("여권\n\n  \n")).toBe(false);
+    expect(isMultiLine("- \n여권")).toBe(false);
   });
 });

@@ -22,6 +22,10 @@ export interface TripMaps {
   packingAssignees: Y.Map<unknown>;
   /** 함께 챙길 것은 준비물 id → `{ by, at }`, 각자 챙길 것은 `{준비물 id}:{참여자 id}` → 체크한 시각 */
   packingChecks: Y.Map<unknown>;
+  /** 준비물 id → `{ group, order }` 한 값. 묶음 이름(없으면 null)과 묶음 안의 순서 키(결정 0098) */
+  packingPositions: Y.Map<unknown>;
+  /** 준비물 id → 개수(2~99). 없으면 1개다(결정 0098) */
+  packingCounts: Y.Map<unknown>;
   /** `{자리 핀 id}:{후보 핀 id}` → 후보로 넣은 시각(밀리초, 결정 0062) */
   slotPicks: Y.Map<unknown>;
   /** 지출 id → `{ text, order }` 한 값(결정 0064). 아래 네 맵도 키가 지출 id다 */
@@ -50,6 +54,8 @@ export function tripMaps(doc: Y.Doc): TripMaps {
     packingItems: doc.getMap<unknown>("packingItems"),
     packingAssignees: doc.getMap<unknown>("packingAssignees"),
     packingChecks: doc.getMap<unknown>("packingChecks"),
+    packingPositions: doc.getMap<unknown>("packingPositions"),
+    packingCounts: doc.getMap<unknown>("packingCounts"),
     slotPicks: doc.getMap<unknown>("slotPicks"),
     expenseItems: doc.getMap<unknown>("expenseItems"),
     expenseAmounts: doc.getMap<unknown>("expenseAmounts"),

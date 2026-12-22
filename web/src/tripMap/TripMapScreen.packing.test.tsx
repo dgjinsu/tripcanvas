@@ -9,6 +9,7 @@ import {
   addPackingItem,
   deletePackingItem,
   EACH,
+  editPackingItem,
   readPacking,
   renamePackingItem,
   setPacked,
@@ -24,7 +25,7 @@ import { fakeFetch } from "../test/helpers";
 import { MOBILE_QUERY } from "./mobileSheet";
 import { TripMapScreen } from "./TripMapScreen";
 
-// 준비물 목록(결정 0060)을 여행 화면에서 쓰는 흐름. 동시 편집은 collab/packing.test.ts가 본다.
+// 준비물 목록(결정 0060, 0098)을 여행 화면에서 쓰는 흐름. 동시 편집은 collab/packing.test.ts가 본다.
 
 const trip: Trip = {
   id: "t-1",
@@ -383,5 +384,218 @@ describe("준비물 패널", () => {
       document.querySelector<HTMLElement>(".trip-screen")?.dataset.layer,
     ).toBe("sheet");
     expect(readPins(doc)).toHaveLength(1);
+  });
+});
+
+const addIn = (doc: Y.Doc, id: string, group: string | null, each = false) =>
+  addPackingItem(
+    doc,
+    { text: id, each, group },
+    { origin: PEER, newId: () => id },
+  );
+/** 묶음 안의 줄 글. 체크 칸의 이름에서 읽는다 */
+const rowsOf = (name: string) =>
+  within(group(name))
+    .getAllByRole("checkbox")
+    .map((box) => box.getAttribute("aria-label")?.replace(/ 챙겼어요$/, ""));
+
+describe("준비물 묶음, 여러 줄 넣기, 순서, 개수(결정 0098)", () => {
+  it("여러 줄을 붙여 넣으면 여러 줄 칸으로 옮기고, 한 번에 넣는다", async () => {
+    const { doc, user } = setup();
+    act(() => void addIn(doc, "충전기", null));
+    await user.click(openButton());
+    const form = within(panel()).getByRole("form", { name: "준비물 넣기" });
+    await user.type(within(form).getByRole("combobox", { name: "묶음" }), "옷");
+    await user.click(within(form).getByRole("button", { name: "각자" }));
+    await user.click(within(form).getByRole("textbox", { name: "준비물" }));
+    await user.paste("- 양말 x3\n\n잠옷\n충전기\n");
+    const area = within(form).getByRole("textbox", { name: "여러 개 넣기" });
+    expect(document.activeElement).toBe(area);
+    expect(
+      within(form).getByText(/2개를 넣어요\. 이미 있는 1개는 빼요\./),
+    ).toBeTruthy();
+    await user.click(within(form).getByRole("button", { name: "2개 넣기" }));
+    expect(
+      readPacking(doc).map((i) => [i.text, i.group, i.count, i.assignee]),
+    ).toEqual([
+      ["양말", "옷", 3, EACH],
+      ["잠옷", "옷", 1, EACH],
+      ["충전기", null, 1, null],
+    ]);
+    expect(within(form).getByText("2개 넣었어요.")).toBeTruthy();
+    expect(document.activeElement).toBe(
+      within(form).getByRole("textbox", { name: "준비물" }),
+    );
+  });
+
+  it("여러 줄로 쓰기를 눌러 직접 쓰고, Esc로 한 줄 칸에 돌아간다", async () => {
+    const { doc, user } = setup();
+    await user.click(openButton());
+    const form = within(panel()).getByRole("form", { name: "준비물 넣기" });
+    await user.click(
+      within(form).getByRole("button", { name: "여러 줄로 쓰기" }),
+    );
+    const area = within(form).getByRole("textbox", { name: "여러 개 넣기" });
+    expect(within(form).getByRole("button", { name: "넣기" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await user.type(area, "우산{Enter}건전지 4개{Escape}");
+    expect(
+      within(form).queryByRole("textbox", { name: "여러 개 넣기" }),
+    ).toBeNull();
+    expect(readPacking(doc)).toEqual([]);
+    await user.click(
+      within(form).getByRole("button", { name: "여러 줄로 쓰기" }),
+    );
+    await user.type(
+      within(form).getByRole("textbox", { name: "여러 개 넣기" }),
+      "우산{Enter}건전지 4개{Control>}{Enter}{/Control}",
+    );
+    expect(readPacking(doc).map((i) => [i.text, i.count])).toEqual([
+      ["우산", 1],
+      ["건전지", 4],
+    ]);
+  });
+
+  it("한 줄로 넣을 때도 글 끝의 개수를 읽고, 줄에 개수를 적는다", async () => {
+    const { doc, user } = setup();
+    await user.click(openButton());
+    const input = within(panel()).getByRole("textbox", { name: "준비물" });
+    await user.type(input, "물티슈 x2{Enter}");
+    expect(readPacking(doc)[0]).toMatchObject({ text: "물티슈", count: 2 });
+    expect(
+      screen.getByRole("button", { name: "물티슈 2개 고치기" }),
+    ).toBeTruthy();
+  });
+
+  it("묶음이 있으면 묶음별로 열고, 사람별로 바꿀 수 있다", async () => {
+    const doc = new Y.Doc();
+    addIn(doc, "여권", "서류", true);
+    addIn(doc, "버너", null);
+    addIn(doc, "티셔츠", "옷");
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    const views = within(panel()).getByRole("group", { name: "보는 방법" });
+    expect(
+      within(views).getByRole("button", { name: "묶음별" }),
+    ).toHaveProperty("ariaPressed", "true");
+    expect(rowsOf("서류")).toEqual(["여권"]);
+    expect(rowsOf("옷")).toEqual(["티셔츠"]);
+    expect(rowsOf("묶음 없음")).toEqual(["버너"]);
+    expect(within(group("서류")).getByText("0/1")).toBeTruthy();
+    await user.click(screen.getByRole("checkbox", { name: "여권 챙겼어요" }));
+    expect(within(group("서류")).getByText("1/1")).toBeTruthy();
+    await user.click(within(views).getByRole("button", { name: "사람별" }));
+    expect(rowsOf("내가 챙길 것")).toEqual(["여권"]);
+    expect(rowsOf("맡은 사람 없음")).toEqual(["티셔츠", "버너"]);
+  });
+
+  it("빈 목록에서 묶음을 정해 넣으면 묶음별로 보이고, 그 뒤로는 보는 방법을 바꾸지 않는다", async () => {
+    const { doc, user } = setup();
+    await user.click(openButton());
+    const form = within(panel()).getByRole("form", { name: "준비물 넣기" });
+    await user.type(within(form).getByRole("combobox", { name: "묶음" }), "옷");
+    await user.type(
+      within(form).getByRole("textbox", { name: "준비물" }),
+      "양말{Enter}",
+    );
+    const views = within(panel()).getByRole("group", { name: "보는 방법" });
+    expect(
+      within(views).getByRole("button", { name: "묶음별" }),
+    ).toHaveProperty("ariaPressed", "true");
+    expect(rowsOf("옷")).toEqual(["양말"]);
+    await user.click(within(views).getByRole("button", { name: "사람별" }));
+    act(() => void addIn(doc, "여권", "서류"));
+    expect(
+      within(views).getByRole("button", { name: "사람별" }),
+    ).toHaveProperty("ariaPressed", "true");
+  });
+
+  it("묶음별로 볼 때 위로, 아래로 옮기고 초점을 지킨다", async () => {
+    const doc = new Y.Doc();
+    for (const id of ["양말", "잠옷", "모자"]) {
+      addIn(doc, id, "옷");
+    }
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    await user.click(screen.getByRole("button", { name: "양말 고치기" }));
+    const form = () => screen.getByRole("form", { name: "양말 고치기" });
+    expect(within(form()).getByRole("button", { name: "위로" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await user.click(within(form()).getByRole("button", { name: "아래로" }));
+    expect(readPacking(doc).map((i) => i.id)).toEqual(["잠옷", "양말", "모자"]);
+    expect(document.activeElement).toBe(
+      within(form()).getByRole("button", { name: "아래로" }),
+    );
+    await user.click(within(form()).getByRole("button", { name: "아래로" }));
+    expect(readPacking(doc).map((i) => i.id)).toEqual(["잠옷", "모자", "양말"]);
+    // 맨 아래라 아래로를 누를 수 없으면 위로에 초점이 간다
+    expect(document.activeElement).toBe(
+      within(form()).getByRole("button", { name: "위로" }),
+    );
+    expect(rowsOf("옷")).toEqual(["잠옷", "모자", "양말"]);
+    // 사람별로 볼 때는 순서 단추가 없다
+    await user.click(screen.getByRole("button", { name: "사람별" }));
+    expect(within(form()).queryByRole("button", { name: "위로" })).toBeNull();
+  });
+
+  it("고치기에서 묶음과 개수를 바꾸고, 옮겨 간 줄로 초점을 돌려준다", async () => {
+    const doc = new Y.Doc();
+    addIn(doc, "양말", "옷");
+    addIn(doc, "여권", "서류");
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    await user.click(screen.getByRole("button", { name: "양말 고치기" }));
+    const form = screen.getByRole("form", { name: "양말 고치기" });
+    const groupField = within(form).getByRole("combobox", { name: "묶음" });
+    await user.clear(groupField);
+    await user.type(groupField, "가방");
+    await user.click(within(form).getByRole("button", { name: "개수 늘리기" }));
+    await user.click(within(form).getByRole("button", { name: "개수 늘리기" }));
+    expect(within(form).getByText("3개")).toBeTruthy();
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    expect(readPacking(doc)[0]).toMatchObject({
+      text: "양말",
+      group: "가방",
+      count: 3,
+    });
+    const moved = within(group("가방")).getByRole("button", {
+      name: "양말 3개 고치기",
+    });
+    expect(document.activeElement).toBe(moved);
+    expect(within(panel()).queryByRole("region", { name: "옷" })).toBeNull();
+  });
+
+  it("고치는 동안 남이 묶음을 바꿔도 내가 손대지 않은 칸은 덮지 않는다", async () => {
+    const doc = new Y.Doc();
+    addIn(doc, "양말", "옷");
+    const { user } = setup({ doc });
+    await user.click(openButton());
+    await user.click(screen.getByRole("button", { name: "양말 고치기" }));
+    const form = screen.getByRole("form", { name: "양말 고치기" });
+    await user.click(within(form).getByRole("button", { name: "개수 늘리기" }));
+    act(
+      () =>
+        void editPackingItem(
+          doc,
+          "양말",
+          { group: "빨래", text: "긴 양말" },
+          PEER,
+        ),
+    );
+    await user.click(
+      within(screen.getByRole("form", { name: "긴 양말 고치기" })).getByRole(
+        "button",
+        { name: "저장" },
+      ),
+    );
+    expect(readPacking(doc)[0]).toMatchObject({
+      text: "긴 양말",
+      group: "빨래",
+      count: 2,
+    });
   });
 });

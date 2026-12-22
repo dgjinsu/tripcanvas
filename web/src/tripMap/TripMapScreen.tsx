@@ -26,9 +26,11 @@ import {
 import { addExpense, deleteExpense, updateExpense } from "../collab/expenses";
 import {
   addPackingItem,
+  addPackingItems,
   deletePackingItem,
+  editPackingItem,
+  movePackingItem,
   observeLocalChanges,
-  renamePackingItem,
   setPacked,
   setPackingAssignee,
 } from "../collab/packing";
@@ -1471,8 +1473,17 @@ export function TripMapScreen({
 
   const packingActions: PackingActions = useMemo(
     () => ({
-      add: (text, each) => addPackingItem(doc, { text, each }, ctx),
-      rename: (id, text) => renamePackingItem(doc, id, text, ctx.origin),
+      add: (text, each, group, count) =>
+        addPackingItem(doc, { text, each, group, count }, ctx),
+      addMany: (lines, each, group) =>
+        addPackingItems(
+          doc,
+          lines.map((line) => ({ ...line, each, group })),
+          ctx,
+        ).length,
+      edit: (id, changes) => editPackingItem(doc, id, changes, ctx.origin),
+      move: (id, group, before, after) =>
+        movePackingItem(doc, id, { group, before, after }, ctx.origin),
       assign: (id, assignee) =>
         setPackingAssignee(
           doc,

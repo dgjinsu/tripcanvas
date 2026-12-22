@@ -54,6 +54,12 @@ const ICONS: Record<HelpTopicId, ReactNode> = {
       <path d="M8 18h6a4 4 0 000-8h-4a4 4 0 010-8h6" />
     </svg>
   ),
+  packing: (
+    <svg {...line}>
+      <path d="M10 6h10M10 12h10M10 18h10" />
+      <path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17" />
+    </svg>
+  ),
   overseas: (
     <svg {...line}>
       <circle cx="12" cy="12" r="9" />
