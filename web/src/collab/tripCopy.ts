@@ -120,14 +120,26 @@ function pinEntries(
   return entries;
 }
 
+/** 옛 문서의 id → 복사본의 id. 복사본에 든 것만 있다 */
+export interface TripCopyIds {
+  pins: ReadonlyMap<string, string>;
+  packing: ReadonlyMap<string, string>;
+}
+
+export interface TripCopyWriteOptions extends TripCopyOptions {
+  /** 핀을 쓰기 전에 바꾼다. 견본 가져오기가 견본 검색의 장소를 직접 핀으로 바꾼다(결정 0102) */
+  mapPin?: (pin: Pin) => Pin;
+}
+
 /**
- * 지금 여행 문서로 새 여행의 복사본을 지어 Yjs 업데이트로 돌려준다. `source`는 읽기만 한다.
- * 돌려준 바이트를 저장해 두고 `applyTripCopy`로 넣는다. 다시 넣을 때도 같은 바이트를 쓴다.
+ * 복사본을 빈 문서 `copy`에 쓴다. `source`는 읽기만 한다. 부르는 쪽이 `copy.transact` 안에서 부른다.
+ * 복사본에 더 쓸 것이 있으면 돌려준 id로 잇는다(견본 가져오기, 결정 0102). 여행 복사는 `buildTripCopy`를 쓴다.
  */
-export function buildTripCopy(
+export function writeTripCopy(
   source: Y.Doc,
-  options: TripCopyOptions,
-): Uint8Array {
+  copy: Y.Doc,
+  options: TripCopyWriteOptions,
+): TripCopyIds {
   const { sourceDays, dayCount, participantId } = options;
   checkDays(sourceDays, "sourceDays");
   checkDays(dayCount, "dayCount");
@@ -147,81 +159,99 @@ export function buildTripCopy(
   const lodging = readLodging(source, sourceDays);
   const starts = readDayStarts(source, sourceDays);
   const packing = readPacking(source);
+  const packingIds = new Map<string, string>();
+  const mapPin = options.mapPin ?? ((pin: Pin) => pin);
 
-  const copy = new Y.Doc();
   const maps = tripMaps(copy);
-  copy.transact(() => {
-    for (const pin of pins) {
-      const id = ids.get(pin.id) as string;
-      maps.pins.set(
-        id,
-        new Y.Map<unknown>(pinEntries(pin, ids, fillable, participantId, at)),
-      );
-    }
+  for (const original of pins) {
+    const pin = mapPin(original);
+    const id = ids.get(pin.id) as string;
+    maps.pins.set(
+      id,
+      new Y.Map<unknown>(pinEntries(pin, ids, fillable, participantId, at)),
+    );
+  }
 
-    // Day 안의 순서만 지킨다. 키는 새로 지어 같은 키가 겹친 항목도 풀어 둔다.
-    for (const [day, list] of route.days) {
-      if (day > dayCount) {
-        continue;
-      }
-      const keys = generateNKeysBetween(null, null, list.length);
-      list.forEach((pinId, index) => {
-        maps.stops.set(ids.get(pinId) as string, {
-          day,
-          order: keys[index],
-        });
+  // Day 안의 순서만 지킨다. 키는 새로 지어 같은 키가 겹친 항목도 풀어 둔다.
+  for (const [day, list] of route.days) {
+    if (day > dayCount) {
+      continue;
+    }
+    const keys = generateNKeysBetween(null, null, list.length);
+    list.forEach((pinId, index) => {
+      maps.stops.set(ids.get(pinId) as string, {
+        day,
+        order: keys[index],
+      });
+    });
+  }
+
+  const nights = nightCountOf(dayCount);
+  for (const [night, stay] of lodging.nights) {
+    if (night <= nights) {
+      maps.lodging.set(String(night), {
+        pinId: ids.get(stay.pinId) as string,
+        by: participantId,
+        at,
       });
     }
+  }
 
-    const nights = nightCountOf(dayCount);
-    for (const [night, stay] of lodging.nights) {
-      if (night <= nights) {
-        maps.lodging.set(String(night), {
-          pinId: ids.get(stay.pinId) as string,
-          by: participantId,
-          at,
-        });
-      }
+  for (const [day, minutes] of starts) {
+    if (day <= dayCount) {
+      maps.dayStarts.set(String(day), minutes);
     }
+  }
 
-    for (const [day, minutes] of starts) {
-      if (day <= dayCount) {
-        maps.dayStarts.set(String(day), minutes);
-      }
+  // 자리의 후보. 자리와 후보가 둘 다 살아 있고 후보가 될 수 있는 핀일 때만 옮긴다.
+  const slots = new Set(pins.filter((pin) => pin.slot).map((pin) => pin.id));
+  tripMaps(source).slotPicks.forEach((value, key) => {
+    const [slotId, pinId, ...rest] = key.split(":");
+    if (
+      !slotId ||
+      !pinId ||
+      rest.length > 0 ||
+      !slots.has(slotId) ||
+      !fillable.has(pinId)
+    ) {
+      return;
     }
-
-    // 자리의 후보. 자리와 후보가 둘 다 살아 있고 후보가 될 수 있는 핀일 때만 옮긴다.
-    const slots = new Set(pins.filter((pin) => pin.slot).map((pin) => pin.id));
-    tripMaps(source).slotPicks.forEach((value, key) => {
-      const [slotId, pinId, ...rest] = key.split(":");
-      if (
-        !slotId ||
-        !pinId ||
-        rest.length > 0 ||
-        !slots.has(slotId) ||
-        !fillable.has(pinId)
-      ) {
-        return;
-      }
-      maps.slotPicks.set(
-        `${ids.get(slotId) as string}:${ids.get(pinId) as string}`,
-        typeof value === "number" && Number.isFinite(value) ? value : at,
-      );
-    });
-
-    // 준비물은 글과 순서만 옮긴다. 체크는 비우고, 사람에게 맡긴 것은 맡은 사람을 뺀다. 각자 챙길 것은 그대로다.
-    const keys = generateNKeysBetween(null, null, packing.length);
-    packing.forEach((item, index) => {
-      const id = newId();
-      maps.packingItems.set(id, { text: item.text, order: keys[index] });
-      if (item.assignee === EACH) {
-        maps.packingAssignees.set(id, EACH);
-      }
-    });
+    maps.slotPicks.set(
+      `${ids.get(slotId) as string}:${ids.get(pinId) as string}`,
+      typeof value === "number" && Number.isFinite(value) ? value : at,
+    );
   });
-  const update = Y.encodeStateAsUpdate(copy);
-  copy.destroy();
-  return update;
+
+  // 준비물은 글과 순서만 옮긴다. 체크는 비우고, 사람에게 맡긴 것은 맡은 사람을 뺀다. 각자 챙길 것은 그대로다.
+  const keys = generateNKeysBetween(null, null, packing.length);
+  packing.forEach((item, index) => {
+    const id = newId();
+    packingIds.set(item.id, id);
+    maps.packingItems.set(id, { text: item.text, order: keys[index] });
+    if (item.assignee === EACH) {
+      maps.packingAssignees.set(id, EACH);
+    }
+  });
+  return { pins: ids, packing: packingIds };
+}
+
+/**
+ * 지금 여행 문서로 새 여행의 복사본을 지어 Yjs 업데이트로 돌려준다. `source`는 읽기만 한다.
+ * 돌려준 바이트를 저장해 두고 `applyTripCopy`로 넣는다. 다시 넣을 때도 같은 바이트를 쓴다.
+ */
+export function buildTripCopy(
+  source: Y.Doc,
+  options: TripCopyOptions,
+): Uint8Array {
+  const copy = new Y.Doc();
+  try {
+    copy.transact(() => {
+      writeTripCopy(source, copy, options);
+    });
+    return Y.encodeStateAsUpdate(copy);
+  } finally {
+    copy.destroy();
+  }
 }
 
 /** 복사본을 새 여행 문서에 넣는다. 같은 바이트를 몇 번 넣어도 결과가 같다. 바이트가 깨졌으면 던진다 */

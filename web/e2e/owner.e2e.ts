@@ -12,7 +12,7 @@ import { WEB_ORIGIN } from "./settings";
 
 // 만든 사람의 여행 관리(F-01, F-02, 결정 0036).
 // 카카오로 로그인해 약관에 동의하고(결정 0093), 여행을 만들고, 초대하고, 내보내고, 손님이 스스로 나가고(결정 0085),
-// 복사하고(결정 0079), 지우고, 로그아웃한다. 다시 로그인해 계정 화면에서 탈퇴한다(결정 0089).
+// 복사하고(결정 0079), 지우고, 견본을 내 여행으로 만들고(결정 0102), 로그아웃한다. 다시 로그인해 계정 화면에서 탈퇴한다(결정 0089).
 // 탈퇴한 뒤 다시 로그인하면 처음처럼 동의를 묻는다.
 
 const OWNER = OWNER_ACCOUNT.nickname;
@@ -22,6 +22,8 @@ const STAYING = "서연";
 /** 내보내진 브라우저가 새 이름으로 들어왔다가 스스로 나간다 */
 const LEAVING = "민수";
 const TITLE = "강릉 바다 여행";
+/** 견본 여행의 제목(결정 0068) */
+const DEMO_TITLE = "부산 2박 3일";
 
 test("로그인해 만든 여행에 초대하고, 내보내고, 복사하고, 지운다", async ({
   browser,
@@ -290,6 +292,51 @@ test("로그인해 만든 여행에 초대하고, 내보내고, 복사하고, �
       }),
     ).toBeVisible();
     await expect(staying.getByText("여행이 지워졌을 수 있어요")).toBeVisible();
+  });
+
+  await test.step("견본에서 해 본 것을 내 여행으로 만들면 그 내용이 든 새 여행이 열린다", async () => {
+    await owner.goto("/demo");
+    await expect(
+      owner.getByRole("heading", { name: DEMO_TITLE }),
+    ).toBeVisible();
+    await owner.getByRole("searchbox", { name: "장소 검색" }).fill("태종대");
+    await owner.getByRole("button", { name: "태종대 추가" }).click();
+    await owner.getByRole("button", { name: "내 여행으로 만들기" }).click();
+    await owner
+      .getByRole("dialog", { name: "내 여행으로 만들기" })
+      .getByRole("link", { name: "카카오로 시작하기" })
+      .click();
+    // 견본은 로그인했는지 모른다. 이미 로그인했어도 카카오를 한 번 지난다(결정 0102).
+    await owner.getByRole("link", { name: `${OWNER}(으)로 계속하기` }).click();
+    await expect(
+      owner.getByRole("heading", { name: "견본 여행을 내 여행으로 만들어요" }),
+    ).toBeVisible();
+    await expect(owner.getByLabel("제목")).toHaveValue(DEMO_TITLE);
+    await expect(
+      owner.getByText(/^내 표 1개와 내 댓글 0개도 옮겨요/),
+    ).toBeVisible();
+    await owner.getByRole("button", { name: "여행 만들기" }).click();
+
+    await expectTripOpen(owner, DEMO_TITLE);
+    await expect(owner.getByRole("tab", { name: "Day 3" })).toBeVisible();
+    await owner.getByRole("tab", { name: "Day 1" }).click();
+    await expect(owner.getByText("감천문화마을").first()).toBeVisible();
+    // 견본 검색으로 넣은 곳은 이름과 위치가 든 직접 핀으로 들어온다.
+    await owner.getByRole("tab", { name: /^후보/ }).click();
+    await expect(owner.getByText("태종대").first()).toBeVisible();
+    // 견본 친구는 옮기지 않는다. 나 혼자다.
+    await owner.getByRole("button", { name: "초대", exact: true }).click();
+    await expect(invites).toContainText("참여자 1명");
+    await closeDialog(invites);
+
+    await owner.getByRole("button", { name: "설정", exact: true }).click();
+    await settings.getByRole("button", { name: "여행 삭제" }).click();
+    await settings
+      .getByRole("group", { name: "여행 삭제 확인" })
+      .getByRole("button", { name: "지우기" })
+      .click();
+    await expect(owner).toHaveURL("/");
+    await expect(owner.getByText(/^아직 만든 여행이 없어요/)).toBeVisible();
   });
 
   await test.step("로그아웃하면 새로 고쳐도 첫 화면이다", async () => {
