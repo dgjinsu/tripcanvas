@@ -327,6 +327,7 @@ perf/
     - QR 코드는 `invite/qrMatrix.ts`가 `lean-qr/nano`로 만들고 `invite/QrCode.tsx`가 SVG path 하나로 그린다. 링크를 바깥으로 보내지 않는다. `QrCode.tsx`와 이름이 대소문자만 다른 파일을 두지 않는다. Windows에서 같은 파일로 읽힌다.
     - 카카오톡은 `invite/kakaoShare.ts`가 카카오 JavaScript SDK를 SRI와 함께 불러와 `VITE_KAKAO_JS_KEY`로 시작한다. 지도 SDK와 다른 스크립트다. 다이얼로그를 열 때 미리 불러온다. 누를 때 불러오면 창이 팝업 차단에 걸린다. 키가 없거나 못 불러오면 단추만 빠진다.
     - 메시지는 텍스트 템플릿이다. 글은 `invite/inviteMessage.ts`가 만들고 200자를 넘으면 제목을 줄인다. 공유하기도 같은 글을 쓴다.
+    - 메시지의 링크는 카카오 콘솔의 [웹 도메인]에 등록한 주소만 쓴다. `localhost`는 등록할 수 없어서 개발 서버에서 보낸 메시지는 링크가 빠질 수 있다. 링크는 운영 주소에서 확인한다.
     - 휴대폰 배치(`useIsMobile`)이고 `navigator.share`가 있으면 `공유하기`를 맨 위에 둔다. 닫으면(`AbortError`) 알리지 않는다. 데스크톱에는 공유하기가 없고 QR 코드를 늘 보여 준다. 휴대폰은 `QR 코드 보기`로 편다.
     - 휴대폰에서 초대 다이얼로그는 아래에 붙은 시트 모양이다(`.dialog.invite-dialog`, `sharing.css`).
     - SDK 판을 올리면 `KAKAO_SDK_INTEGRITY`를 새로 구한다. SDK가 부르는 주소가 바뀌면 CSP의 `form-action`, `connect-src`도 본다.

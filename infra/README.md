@@ -136,8 +136,9 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
 
 7. **카카오 개발자 콘솔에 운영 주소를 더한다.**
    - [카카오 로그인] Redirect URI: `https://{도메인}/login/oauth2/code/kakao`
-   - [플랫폼 > Web] 사이트 도메인: `https://{도메인}` (지도 JS SDK 키가 이 도메인에서만 돈다)
-   - 개발 주소(`http://localhost:5173`)는 그대로 둔다.
+   - [앱] > [플랫폼 키] > [JavaScript 키] > [JavaScript SDK 도메인]: `https://{도메인}` (지도와 카카오톡 공유의 JS SDK 키가 이 도메인에서만 돈다)
+   - [앱] > [제품 링크 관리] > [웹 도메인]: `https://{도메인}` (카카오톡으로 보낸 초대의 링크와 단추, [결정 0107](../docs/decisions/0107-invite-qr-kakao-share-web-share.md)). `localhost`는 카카오가 막아 두어 등록할 수 없다.
+   - 개발 주소(`http://localhost:5173`)는 JavaScript SDK 도메인에 그대로 둔다.
 
 ## 자동 배포 (GitHub Actions)
 
