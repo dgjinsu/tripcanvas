@@ -147,6 +147,24 @@ describe("틀 저장하고 읽기", () => {
     expect(readSavedTemplates(a.doc)).toHaveLength(TRIP_TEMPLATES_MAX);
   });
 
+  it("다른 기기가 쓴 상한을 넘는 틀은 읽지 않고, 저장할 수를 셀 때도 뺀다", () => {
+    const a = device("u1");
+    const map = tripMaps(a.doc).pageTemplates;
+    map.set("long", {
+      name: "긴 틀",
+      blocks: [{ type: "paragraph", content: "가".repeat(TEMPLATE_JSON_MAX) }],
+    });
+    map.set("many", {
+      name: "많은 틀",
+      blocks: Array.from({ length: TEMPLATE_BLOCKS_MAX + 1 }, () => LINE),
+    });
+    expect(readSavedTemplates(a.doc)).toEqual([]);
+    for (let i = 0; i < TRIP_TEMPLATES_MAX; i++) {
+      expect(a.save(`t${String(i)}`, `틀 ${String(i)}`)).toBe("saved");
+    }
+    expect(a.save("over", "넘침")).toBe("full");
+  });
+
   it("모양이 틀린 값은 읽지 않고, 틀린 칸만 모르는 것으로 둔다", () => {
     const a = device("u1");
     const map = tripMaps(a.doc).pageTemplates;

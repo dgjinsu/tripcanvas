@@ -88,7 +88,10 @@ function readTime(value: unknown): number | null {
     : null;
 }
 
-/** 이름이 비었거나 블록이 없으면 null이다. 카테고리, 저장한 사람, 시각은 틀린 칸만 null로 둔다 */
+/**
+ * 이름이 비었거나 블록이 없거나 상한을 넘으면 null이다. 카테고리, 저장한 사람, 시각은 틀린 칸만 null로 둔다.
+ * 상한은 다른 기기(옛 판이나 고친 화면)가 쓴 값에도 본다. 넘는 틀은 넣지도, 세지도 않는다.
+ */
 function parseTemplate(id: string, value: unknown): SavedTemplate | null {
   if (id === "" || typeof value !== "object" || value === null) {
     return null;
@@ -99,7 +102,7 @@ function parseTemplate(id: string, value: unknown): SavedTemplate | null {
   if (name === "" || !Array.isArray(record.blocks)) {
     return null;
   }
-  if (record.blocks.length === 0) {
+  if (record.blocks.length === 0 || !templateFits(record.blocks)) {
     return null;
   }
   return {
@@ -121,7 +124,7 @@ function compareTemplates(a: SavedTemplate, b: SavedTemplate): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-/** 저장한 틀. 새것부터, 시각이 같으면 틀 id 순서다. 모양이 틀린 값은 뺀다. 지우지는 않는다 */
+/** 저장한 틀. 새것부터, 시각이 같으면 틀 id 순서다. 모양이 틀리거나 상한을 넘는 값은 뺀다. 지우지는 않는다 */
 export function readSavedTemplates(doc: Y.Doc): SavedTemplate[] {
   const list: SavedTemplate[] = [];
   tripMaps(doc).pageTemplates.forEach((value, key) => {
@@ -136,7 +139,8 @@ export function readSavedTemplates(doc: Y.Doc): SavedTemplate[] {
 /**
  * 틀을 저장한다. 되돌리기에 들어가지 않는다. 블록은 그대로 찍어 둔다. 저장한 뒤 페이지를 고쳐도 틀은 그대로다.
  * 이름이 비었거나 너무 길거나 참여자 id가 비면 던진다. 화면이 먼저 막는다.
- * 상한은 내 문서를 보고 센다. 끊긴 채 여럿이 저장하면 조금 넘을 수 있다.
+ * 상한은 내 문서에서 읽을 수 있는 틀로 센다. 끊긴 채 여럿이 저장하면 조금 넘을 수 있다.
+ * 읽지 못하는 값은 세지 않는다. 목록에 안 보여 지울 수 없는 값 때문에 가득 차지 않게 한다.
  */
 export function saveTemplate(
   doc: Y.Doc,
@@ -160,7 +164,7 @@ export function saveTemplate(
     return "too-big";
   }
   const { pageTemplates } = tripMaps(doc);
-  if (pageTemplates.size >= TRIP_TEMPLATES_MAX) {
+  if (readSavedTemplates(doc).length >= TRIP_TEMPLATES_MAX) {
     return "full";
   }
   const at = Math.min(ctx.now ? ctx.now() : Date.now(), MAX_TIME);

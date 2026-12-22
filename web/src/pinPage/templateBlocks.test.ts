@@ -75,6 +75,47 @@ function shape(blocks: readonly unknown[]): Shape[] {
   });
 }
 
+/** 2줄 2칸 표 */
+const TABLE = {
+  type: "table",
+  content: {
+    type: "tableContent",
+    rows: [{ cells: ["체크인", "15시"] }, { cells: ["주차", "1만 원"] }],
+  },
+};
+
+/** 표 블록의 칸 글 */
+function cellTexts(block: unknown): string[][] {
+  const rows = (
+    block as {
+      content: { rows: { cells: { content: { text: string }[] }[] }[] };
+    }
+  ).content.rows;
+  return rows.map((row) =>
+    row.cells.map((cell) => cell.content.map((c) => c.text).join("")),
+  );
+}
+
+/** 이름이 `name`인 첫 노드 아래의 글 칸을 문서 순서로 */
+function textsUnder(root: Y.XmlFragment | Y.XmlElement, name: string) {
+  const found: Y.XmlText[] = [];
+  let inside = false;
+  const walk = (node: Y.XmlFragment | Y.XmlElement) => {
+    for (const child of node.toArray()) {
+      if (child instanceof Y.XmlText) {
+        if (inside) found.push(child);
+      } else if (child instanceof Y.XmlElement) {
+        const enter = !inside && child.nodeName === name;
+        if (enter) inside = true;
+        walk(child);
+        if (enter) inside = false;
+      }
+    }
+  };
+  walk(root);
+  return found;
+}
+
 /** 여러 블록 종류가 든 페이지. 끝에 빈 줄 둘이 있다 */
 const RICH_PAGE: PageBlockInput[] = [
   { type: "heading", props: { level: 3 }, content: "먹을 것" },
@@ -236,6 +277,33 @@ describe("저장한 틀 거르기", () => {
     ]);
   });
 
+  it("합친 칸 수는 표의 칸 수와 줄 수까지만 받는다", () => {
+    const cell = (colspan: number, rowspan: number) => ({
+      type: "tableCell",
+      props: { colspan, rowspan },
+      content: "칸",
+    });
+    const [table] = templateBlocksToInsert([
+      {
+        type: "table",
+        content: {
+          type: "tableContent",
+          rows: [
+            { cells: [cell(2, 2), cell(20000, 1)] },
+            { cells: [cell(1, 3)] },
+          ],
+        },
+      },
+    ]);
+    const rows = (
+      table?.content as { rows: { cells: { props: object }[] }[] }
+    ).rows.map((row) => row.cells.map((c) => c.props));
+    expect(rows).toEqual([
+      [{ colspan: 2, rowspan: 2 }, { rowspan: 1 }],
+      [{ colspan: 1 }],
+    ]);
+  });
+
   it("블록은 정한 수까지만 넣는다", () => {
     const many = Array.from({ length: TEMPLATE_BLOCKS_MAX + 5 }, () => ({
       type: "paragraph",
@@ -306,6 +374,66 @@ describe("저장한 틀 넣기", () => {
     sync(a.doc, b.doc);
     expect(shape(a.editor.document)).toEqual([
       ["bulletListItem", "", ["bulletListItem", " 1시간 3천 원"]],
+      ["paragraph", ""],
+    ]);
+    expect(a.doc.getXmlFragment("document-store").toJSON()).toEqual(
+      b.doc.getXmlFragment("document-store").toJSON(),
+    );
+  });
+
+  it("표만 있는 틀을 넣은 뒤 남이 빈 줄을 지우고 되돌려도 씨앗 줄 묶음이 남는다", async () => {
+    const blocks = templateBlocksToInsert([TABLE]);
+    const a = await openPage();
+    const b = await openPage(a.doc);
+    const seed = pageFragment(a.doc).get(0);
+    insertTemplateBlocks(a.editor, a.doc, blocks);
+    sync(a.doc, b.doc);
+    const blank = b.editor.document.at(-1);
+    if (!blank) throw new Error("빈 줄이 없다");
+    b.editor.removeBlocks([blank]);
+    sync(a.doc, b.doc);
+    expect(shape(b.editor.document)).toEqual([["table", ""]]);
+
+    a.editor.undo();
+    sync(a.doc, b.doc);
+    for (const { doc, editor } of [a, b]) {
+      expect(pageFragment(doc).length).toBe(1);
+      expect(pageFragment(doc).get(0)).toBeDefined();
+      expect(editor.document).toHaveLength(1);
+      expect(cellTexts(editor.document[0])).toEqual([
+        ["", ""],
+        ["", ""],
+      ]);
+    }
+    expect(pageFragment(a.doc).get(0)).toBe(seed);
+    expect(a.doc.getXmlFragment("document-store").toJSON()).toEqual(
+      b.doc.getXmlFragment("document-store").toJSON(),
+    );
+  });
+
+  it("남이 표의 한 칸에 쓰고 되돌려도 표의 줄과 칸은 그대로다", async () => {
+    const blocks = templateBlocksToInsert([TABLE]);
+    const a = await openPage();
+    const b = await openPage(a.doc);
+    insertTemplateBlocks(a.editor, a.doc, blocks);
+    sync(a.doc, b.doc);
+    // 2행 첫 칸 앞에 쓴다. 편집기로 칸을 고르는 대신 칸의 글을 바로 고친다.
+    const texts = textsUnder(pageFragment(b.doc), "table");
+    texts[2]?.insert(0, "준호 ");
+    sync(a.doc, b.doc);
+    expect(cellTexts(a.editor.document[0])).toEqual([
+      ["체크인", "15시"],
+      ["준호 주차", "1만 원"],
+    ]);
+
+    a.editor.undo();
+    sync(a.doc, b.doc);
+    expect(cellTexts(a.editor.document[0])).toEqual([
+      ["", ""],
+      ["준호 ", ""],
+    ]);
+    expect(shape(a.editor.document)).toEqual([
+      ["table", ""],
       ["paragraph", ""],
     ]);
     expect(a.doc.getXmlFragment("document-store").toJSON()).toEqual(

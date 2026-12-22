@@ -181,14 +181,22 @@ const CELL_PROPS: Record<string, PropSpec> = {
   rowspan: { default: 1 },
 };
 
-function cleanCell(cell: unknown, dropDefaults: boolean): Json {
+/**
+ * 표 칸. 합친 칸 수는 표의 칸 수(`colspan`)와 줄 수(`rowspan`)까지다.
+ * 넘는 값을 두면 2만 칸짜리 `<col>`처럼 페이지를 여는 화면마다 무거워진다.
+ */
+function cleanCell(
+  cell: unknown,
+  dropDefaults: boolean,
+  span: { colspan: number; rowspan: number },
+): Json {
   if (isRecord(cell) && cell.type === "tableCell") {
     const props = cleanProps(CELL_PROPS, cell.props, dropDefaults);
-    for (const key of ["colspan", "rowspan"]) {
+    for (const key of ["colspan", "rowspan"] as const) {
       const value = props[key];
       if (
         typeof value === "number" &&
-        (!Number.isInteger(value) || value < 1)
+        (!Number.isInteger(value) || value < 1 || value > span[key])
       ) {
         delete props[key];
       }
@@ -208,14 +216,17 @@ function cleanTable(content: unknown, dropDefaults: boolean): Json | null {
   if (!isRecord(content) || !Array.isArray(content.rows)) {
     return null;
   }
-  const rows = content.rows
-    .filter(isRecord)
-    .map((row) => ({
-      cells: Array.isArray(row.cells)
-        ? row.cells.map((cell) => cleanCell(cell, dropDefaults))
-        : [],
-    }))
-    .filter((row) => row.cells.length > 0);
+  const rawRows = content.rows.filter(
+    (row): row is Record<string, unknown> & { cells: unknown[] } =>
+      isRecord(row) && Array.isArray(row.cells) && row.cells.length > 0,
+  );
+  const span = {
+    colspan: Math.max(0, ...rawRows.map((row) => row.cells.length)),
+    rowspan: rawRows.length,
+  };
+  const rows = rawRows.map((row) => ({
+    cells: row.cells.map((cell) => cleanCell(cell, dropDefaults, span)),
+  }));
   if (rows.length === 0) {
     return null;
   }
