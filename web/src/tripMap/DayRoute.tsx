@@ -15,6 +15,7 @@ import { LinkedRow } from "./LinkedRow";
 import { LOCATED_TEXT, type PinRow } from "./pinViews";
 import { StopNumber } from "./StopNumber";
 import type { ScheduleTexts, StopClock } from "./scheduleViews";
+import { StopHours } from "./StopHours";
 import { StopTime } from "./StopTime";
 import { DROP_ATTRIBUTES, type RouteDropTarget } from "./routeDrag";
 import type { GripHandlers, RouteDrag } from "./useRouteDrag";
@@ -375,6 +376,13 @@ export function DayRoute({
                     )}
                     {times?.late[index] && (
                       <span className="schedule-late">{times.late[index]}</span>
+                    )}
+                    {row.osm !== undefined && (
+                      <StopHours
+                        osm={row.osm}
+                        day={day}
+                        visit={times?.visits[index] ?? null}
+                      />
                     )}
                     {row.located !== "ok" && (
                       <span className="faint">{LOCATED_TEXT[row.located]}</span>

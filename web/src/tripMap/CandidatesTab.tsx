@@ -6,11 +6,14 @@ import { CATEGORY_LABELS } from "../map/pinIcons";
 import { withSubject } from "../text/korean";
 import { PinList } from "./PinList";
 import { findTie, type PinRow } from "./pinViews";
+import { voteResult, withCopula } from "./voteEndViews";
+import "./voteEnd.css";
 
 /**
  * 후보 탭(시안 W20-Candidates). 득표순 후보, 카테고리 필터, "동점이에요" 카드.
  * 아래에 Day를 정하지 않은 확정 장소를 둔다. Day가 있는 확정 장소는 Day 탭에 나온다.
  * `unscheduledGrip`을 주면 Day를 정하지 않은 확정 장소에 끌기 손잡이를 둔다. Day 탭으로 끌어 넣는다(F-07).
+ * `voteEnd`는 맨 위에 두는 투표 마감 칸이다. 마감됐으면(`ended`) 1등을 알리고 확정을 권한다. 저절로 확정하지 않는다(결정 0097).
  */
 export function CandidatesTab({
   candidates,
@@ -23,6 +26,11 @@ export function CandidatesTab({
   onRetry,
   onVote,
   unscheduledGrip,
+  voteEnd,
+  ended = false,
+  voteEnded,
+  voteNote,
+  followsList,
 }: {
   /** buildCandidateRows의 결과. 득표순이다 */
   candidates: readonly PinRow[];
@@ -36,6 +44,16 @@ export function CandidatesTab({
   onRetry: (row: PinRow) => void;
   onVote: (row: PinRow, on: boolean) => void;
   unscheduledGrip?: (row: PinRow) => ReactNode;
+  /** 후보 목록의 투표 마감 칸 */
+  voteEnd?: ReactNode;
+  /** 후보 목록의 투표가 마감됐는지 */
+  ended?: boolean;
+  /** 투표가 마감된 줄인지. 자리의 후보는 자리의 마감을 따른다 */
+  voteEnded?: (row: PinRow) => boolean;
+  /** 줄 아래에 적을 투표 마감 글 */
+  voteNote?: (row: PinRow) => string | null;
+  /** 후보 목록의 마감을 따르는 줄인지. 자리의 후보는 1등을 셀 때 뺀다 */
+  followsList?: (row: PinRow) => boolean;
 }) {
   const [filter, setFilter] = useState<Category | null>(null);
   // 목록에 있는 카테고리만 필터로 보여 준다. 고른 카테고리가 사라져도 버튼은 남겨서 풀 수 있게 한다.
@@ -47,7 +65,11 @@ export function CandidatesTab({
     filter === null
       ? candidates
       : candidates.filter((row) => row.category === filter);
-  const tie = findTie(shown);
+  // 마감 뒤에는 아래 결과 카드가 동점을 알린다.
+  const tie = ended ? [] : findTie(shown);
+  const result = voteResult(
+    followsList ? candidates.filter(followsList) : candidates,
+  );
 
   if (candidates.length === 0 && unscheduled.length === 0) {
     return (
@@ -60,6 +82,44 @@ export function CandidatesTab({
 
   return (
     <>
+      {candidates.length > 0 && voteEnd}
+
+      {ended && candidates.length > 0 && (
+        <div className="vote-result" role="status">
+          {result.kind === "top" && (
+            <>
+              <strong>{withCopula(`1등은 ${result.row.label}`)}.</strong>
+              <span>
+                {result.row.voters.length}표를 받았어요.
+                {canEdit && " 표가 많은 곳부터 확정해 주세요."}
+              </span>
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => onSelect(result.row.id)}
+              >
+                {result.row.label} 보기
+              </button>
+            </>
+          )}
+          {result.kind === "tie" && (
+            <>
+              <strong>
+                {withSubject(result.rows.map((row) => row.label).join(", "))}{" "}
+                {result.rows[0]?.voters.length}표로 동점이에요.
+              </strong>
+              {canEdit && <span>하나를 골라 확정해 주세요.</span>}
+            </>
+          )}
+          {result.kind === "none" && (
+            <>
+              <strong>표가 없어요.</strong>
+              {canEdit && <span>확정할 곳을 직접 골라 주세요.</span>}
+            </>
+          )}
+        </div>
+      )}
+
       {present.length > 1 && (
         <div className="category-picks" role="group" aria-label="카테고리">
           <button
@@ -106,6 +166,8 @@ export function CandidatesTab({
           onSelect={onSelect}
           onRetry={onRetry}
           {...(canEdit ? { onVote } : {})}
+          {...(voteEnded ? { voteEnded } : {})}
+          {...(voteNote ? { voteNote } : {})}
         />
       ) : (
         <p className="faint">

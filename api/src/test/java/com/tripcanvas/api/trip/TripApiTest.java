@@ -374,7 +374,7 @@ class TripApiTest {
                     .exchange();
 
             assertThat(result).hasStatusOk().bodyJson().isStrictlyEqualTo("""
-                    [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true, "removed": false}]
+                    [{"id": "%s", "nickname": "진수", "color": "#2563EB", "owner": true, "removed": false, "role": "EDIT"}]
                     """.formatted(verifiedClaims(token).getSubject()));
         }
 

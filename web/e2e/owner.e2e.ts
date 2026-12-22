@@ -274,6 +274,42 @@ test("로그인해 만든 여행에 초대하고, 내보내고, 복사하고, �
     await owner.getByRole("button", { name: "초대", exact: true }).click();
   });
 
+  await test.step("설정에서 보관하면 목록의 '보관한 여행'에 접히고, 목록에서 되돌린다", async () => {
+    await closeDialog(invites);
+    await owner.getByRole("button", { name: "설정", exact: true }).click();
+    const archive = settings.getByRole("region", { name: "보관" });
+    await archive.getByRole("button", { name: "여행 보관하기" }).click();
+    await expect(
+      archive.getByRole("button", { name: "보관 되돌리기" }),
+    ).toBeVisible();
+    await closeDialog(settings);
+
+    await owner.getByRole("link", { name: "내 여행" }).click();
+    const toggle = owner.getByRole("button", { name: /^보관한 여행/ });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(
+      owner.getByRole("list", { name: "내가 만든 여행: 다가오는 여행" }),
+    ).toHaveCount(0);
+    await toggle.click();
+    const archived = owner.getByRole("list", {
+      name: "내가 만든 여행: 보관한 여행",
+    });
+    await expect(archived.getByRole("listitem")).toHaveCount(1);
+    await archived
+      .getByRole("button", { name: `${TITLE} 보관 되돌리기` })
+      .click();
+
+    const card = owner
+      .getByRole("list", { name: "내가 만든 여행: 다가오는 여행" })
+      .getByRole("listitem");
+    await expect(card).toHaveCount(1);
+    await expect(toggle).toHaveCount(0);
+    await card.getByRole("link").click();
+    await expect(owner).toHaveURL(tripUrl);
+    await expectTripOpen(owner, TITLE);
+    await owner.getByRole("button", { name: "초대", exact: true }).click();
+  });
+
   await test.step("여행을 지우면 목록이 비고, 열려 있던 창도 닫힌다", async () => {
     await closeDialog(invites);
     await owner.getByRole("button", { name: "설정", exact: true }).click();

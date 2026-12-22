@@ -44,7 +44,7 @@ export class PostgresAccess implements ParticipantAccess {
 export const ACCESS_CHANNEL = "tripcanvas_access";
 
 /**
- * 받은 알림. `{여행 id}`면 여행을 지웠고, `{여행 id}:{참여자 id}`면 그 참여자를 내보냈다.
+ * 받은 알림. `{여행 id}`면 여행을 지웠고, `{여행 id}:{참여자 id}`면 그 참여자를 내보냈거나 권한을 편집으로 올렸다(결정 0103).
  * 어느 쪽이든 서버는 그 여행의 열린 연결을 모두 다시 본다.
  */
 export interface AccessNotice {

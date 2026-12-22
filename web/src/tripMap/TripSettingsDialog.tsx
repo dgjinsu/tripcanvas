@@ -14,6 +14,8 @@ import {
   type TripFormValues,
 } from "../trip/tripForm";
 import { CopyTripDialog, type CopySource } from "../tripCopy/CopyTripDialog";
+import { isArchived } from "../trip/tripList";
+import { ArchiveSection } from "./ArchiveSection";
 import { describeImpact, type PeriodImpact } from "./periodEdit";
 import { InviteLinkRow, MemberList } from "./TripSharing";
 import { inviteCodeOf, ROLE_LABELS, type OwnerTools } from "./tripManage";
@@ -24,7 +26,7 @@ const ROLES: Role[] = ["EDIT", "VIEW"];
 /**
  * 여행 설정(시안 W43, 결정 0036).
  * 편집 권한이면 기본 정보(제목, 기간, 지역)를 고친다(결정 0033).
- * 만든 사람에게는 참여자, 링크 관리, 복사해서 새 여행(결정 0079), 여행 지우기가 더 있다.
+ * 만든 사람에게는 참여자, 링크 관리, 보관(결정 0108), 복사해서 새 여행(결정 0079), 여행 지우기가 더 있다.
  */
 export function TripSettingsDialog({
   trip,
@@ -87,6 +89,7 @@ export function TripSettingsDialog({
             />
           </section>
           <LinkSection owner={owner} />
+          <ArchiveSection archived={isArchived(trip)} owner={owner} />
           <section className="dialog-section" aria-label="복사">
             <div className="row spread">
               <span>
