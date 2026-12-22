@@ -562,7 +562,7 @@ function ExpenseForm({
   const errors = submitted && !result.ok ? result.errors : {};
   const set = (patch: Partial<ExpenseDraft>) =>
     setDraft((current) => ({ ...current, ...patch }));
-  // 내보낸 사람은 이 줄에 이미 적혀 있거나, 고른 뒤에 나갔을 때만 보여 준다. 고른 채로 감추면 화면과 다른 값이 써진다.
+  // 내보낸 사람과 보기 권한인 사람은 이 줄에 이미 적혀 있거나, 고른 뒤에 나갔을 때만 보여 준다(결정 0103). 고른 채로 감추면 화면과 다른 값이 써진다.
   const people = personOptions(participants, meId, [
     ...(initial.sharers ?? []),
     ...(draft.sharers ?? []),
@@ -778,7 +778,7 @@ function ExpenseForm({
             onClick={() => {
               const gone = sharers.filter((p) => !everyone.includes(p));
               set({
-                // 나간 사람은 저절로 넣거나 빼지 않는다.
+                // 나간 사람과 보기 권한인 사람은 저절로 넣거나 빼지 않는다.
                 sharers: all
                   ? gone
                   : gone.length > 0

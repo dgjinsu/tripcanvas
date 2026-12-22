@@ -66,6 +66,7 @@ function setup({
   onUnknown = vi.fn(() => Promise.resolve()),
   country,
   routes = {},
+  people = participants,
 }: {
   doc?: Y.Doc;
   role?: "EDIT" | "VIEW";
@@ -75,6 +76,8 @@ function setup({
   /** 해외 여행이면 그 나라 */
   country?: string;
   routes?: Record<string, FakeReply>;
+  /** 참여자 목록. 없으면 지민, 준호, 나간 서연이다 */
+  people?: Participant[];
 } = {}) {
   const api = fakeFetch(routes);
   vi.stubGlobal("fetch", api.fetch);
@@ -115,7 +118,7 @@ function setup({
       />
     </MemoryRouter>
   );
-  const { rerender } = render(view(participants));
+  const { rerender } = render(view(people));
   return {
     doc,
     user,
@@ -839,5 +842,51 @@ describe("가계부 예산과 통계 (결정 0099)", () => {
     ]);
     await user.click(button("목록"));
     expect(within(panel()).getByRole("list", { name: "쓴 돈" })).toBeTruthy();
+  });
+});
+
+describe("보기 권한인 사람 (결정 0103)", () => {
+  const withViewer: Participant[] = [
+    ...participants,
+    {
+      id: "p-mom",
+      nickname: "엄마",
+      color: "#DB2777",
+      owner: false,
+      role: "VIEW",
+    },
+  ];
+
+  it("새 줄의 모두와 고르기에는 없고, 이미 적힌 줄은 손대지 않으면 그대로 둔다", async () => {
+    const { doc, user } = setup({ people: withViewer });
+    act(() => {
+      add(doc, "숙소", {
+        payer: "p-mom",
+        sharers: ["p-mom", "p-junho", "p-owner"],
+      });
+    });
+    await user.click(openButton());
+    await user.click(button("쓴 돈 적기"));
+    noButton("엄마");
+    expect(pick("낸 사람").options).toHaveLength(2);
+    await user.type(what(), "택시");
+    await user.type(amount(), "9000");
+    await user.click(button("넣기"));
+    expect(readExpenses(doc).find((e) => e.text === "택시")).toMatchObject({
+      sharers: ["p-junho", "p-owner"],
+    });
+    await user.keyboard("{Escape}");
+
+    await user.click(row("숙소"));
+    expect(pick("낸 사람").value).toBe("p-mom");
+    expect(button("엄마")).toBeTruthy();
+    const before = Y.encodeStateVector(doc);
+    await user.click(button("저장"));
+    // 바꾼 칸이 없으면 쓰지 않는다. 엄마 몫이 저절로 빠지지 않는다.
+    expect(Y.encodeStateVector(doc)).toEqual(before);
+    expect(readExpenses(doc).find((e) => e.text === "숙소")).toMatchObject({
+      payer: "p-mom",
+      sharers: ["p-junho", "p-mom", "p-owner"],
+    });
   });
 });

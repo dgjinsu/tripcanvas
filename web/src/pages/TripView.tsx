@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { isApiError, NETWORK_ERROR_STATUS } from "../api/client";
 import { errorMessage } from "../api/errorMessages";
 import {
+  archiveTrip,
   closeInvite,
   createTrip,
   deleteTrip,
@@ -11,6 +12,7 @@ import {
   renewInvite,
   getParticipants,
   getTrip,
+  unarchiveTrip,
   updateTrip,
   type InviteCodes,
   type Participant,
@@ -425,6 +427,15 @@ export function TripView({
         // 목록을 받지 못해도 내보내기는 끝났다. 다음에 다시 받는다.
         await refreshParticipants().catch(() => undefined);
       },
+      setArchived: async (archived: boolean) => {
+        const trip = await (archived ? archiveTrip : unarchiveTrip)(tripId);
+        // 되돌린 여행은 응답에 archivedAt이 없다. 그대로 쓰면 보관하지 않은 여행이다.
+        refresher.current?.saved(trip);
+        // 다른 기기의 목록과 설정도 다시 받게 한다.
+        if (awareness !== null) {
+          announceTripRevision(awareness, Date.now());
+        }
+      },
       deleteTrip: async () => {
         await deleteTrip(tripId);
         // 이 기기에 남은 입장 정보도 지운다. 여행이 없어서 다시 쓸 수 없다.
@@ -440,7 +451,7 @@ export function TripView({
         void navigate(`/trips/${created.trip.id}`);
       },
     };
-  }, [invites, tripId, token, refreshParticipants, navigate]);
+  }, [invites, tripId, token, refreshParticipants, navigate, awareness]);
 
   // 여행에서 나가기(결정 0085). 나가면 이 기기의 여행을 지우고 첫 화면으로 간다.
   // 다른 기기에는 실시간 서버가 알린다(결정 0091). 서버는 이 기기의 연결을 먼저 닫는다.

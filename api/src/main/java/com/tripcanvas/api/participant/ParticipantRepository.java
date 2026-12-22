@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface ParticipantRepository extends JpaRepository<Participant, UUID> {
 
@@ -34,4 +37,14 @@ public interface ParticipantRepository extends JpaRepository<Participant, UUID> 
 
     /** 지금 여행에 있는 사람이 이 색을 쓰는지. 나간 사람의 색은 다시 고를 수 있다(결정 0091). */
     boolean existsByTrip_IdAndColorAndRemovedAtIsNull(UUID tripId, String color);
+
+    /**
+     * 보기 권한으로 적힌 참여자를 편집으로 올린다. 이미 편집이면 고치지 않는다. 내리는 길은 없다(결정 0103).
+     * 읽고 고치는 두 단계로 나누지 않는다. 엔티티의 {@code role}은 {@code updatable = false}다.
+     *
+     * @return 올렸으면 1
+     */
+    @Modifying
+    @Query(value = "update participant set role = 'EDIT' where id = :id and role = 'VIEW'", nativeQuery = true)
+    int raiseToEdit(@Param("id") UUID id);
 }

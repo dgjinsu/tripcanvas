@@ -251,6 +251,95 @@ describe("첫 화면: 로그인 뒤", () => {
     expect(screen.getByText("진수님")).toBeTruthy();
   });
 
+  it("보관하면 카드가 접힌 '보관한 여행'으로 옮겨 가고, 되돌리면 돌아온다 (결정 0108)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 2, 2, 9));
+    const user = userEvent.setup();
+    const archivedAt = "2026-03-01T03:00:00.123456Z";
+    const old = {
+      id: "t-0",
+      title: "강릉 당일",
+      startDate: "2026-01-10",
+      endDate: "2026-01-10",
+      region: "강릉",
+      pinCount: 2,
+      participants: [owner],
+      archivedAt: "2026-02-01T00:00:00Z",
+    };
+    const api = fakeFetch({
+      "GET /api/me": { status: 200, body: { nickname: "진수" } },
+      "GET /api/trips": {
+        status: 200,
+        body: [old, { ...trip, pinCount: 15, participants: [owner] }],
+      },
+      "PUT /api/trips/t-1/archive": {
+        status: 200,
+        body: { ...trip, country: "KR", timeZone: null, archivedAt },
+      },
+      // 되돌린 여행은 archivedAt이 없다.
+      "DELETE /api/trips/t-1/archive": {
+        status: 200,
+        body: { ...trip, country: "KR", timeZone: null },
+      },
+    });
+    vi.stubGlobal("fetch", api.fetch);
+    renderApp("/");
+
+    await screen.findByRole("list", { name: "내가 만든 여행: 다가오는 여행" });
+    // 보관한 여행은 처음에 접혀 있다.
+    const toggle = screen.getByRole("button", { name: /^보관한 여행/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.textContent).toContain("1");
+    expect(
+      screen.queryByRole("list", { name: "내가 만든 여행: 보관한 여행" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("list", { name: "내가 만든 여행: 지난 여행" }),
+    ).toBeNull();
+
+    await user.click(
+      screen.getByRole("button", { name: "부산 2박 3일 보관하기" }),
+    );
+    expect(
+      await screen.findByText("‘부산 2박 3일’을 보관했어요.", { exact: false }),
+    ).toBeTruthy();
+    const put = api.calls.find((c) => c.method === "PUT");
+    expect(put?.url).toBe("/api/trips/t-1/archive");
+    expect(put?.headers["X-XSRF-TOKEN"]).toBe("csrf-1");
+    expect(
+      screen.queryByRole("list", { name: "내가 만든 여행: 다가오는 여행" }),
+    ).toBeNull();
+    expect(toggle.textContent).toContain("2");
+
+    await user.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const archived = screen.getByRole("list", {
+      name: "내가 만든 여행: 보관한 여행",
+    });
+    // 최근에 보관한 것부터다.
+    expect(
+      within(archived)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(["/trips/t-1", "/trips/t-0"]);
+
+    await user.click(
+      within(archived).getByRole("button", {
+        name: "부산 2박 3일 보관 되돌리기",
+      }),
+    );
+    const upcoming = await screen.findByRole("list", {
+      name: "내가 만든 여행: 다가오는 여행",
+    });
+    expect(within(upcoming).getByRole("link").getAttribute("href")).toBe(
+      "/trips/t-1",
+    );
+    expect(
+      screen.getByText("‘부산 2박 3일’을 목록으로 되돌렸어요."),
+    ).toBeTruthy();
+    expect(toggle.textContent).toContain("1");
+  });
+
   it("이 기기에서 초대로 들어간 여행을 함께 보여 주고, 거절된 토큰은 지운다", async () => {
     const joined = {
       id: "t-9",

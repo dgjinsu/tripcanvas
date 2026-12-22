@@ -22,10 +22,11 @@ import {
   readPacking,
   type PackingItem,
 } from "../collab/packing";
-import type { Pin } from "../collab/pins";
+import type { Pin, VoteEnd } from "../collab/pins";
 import { observeRoute, readRoute, type Route } from "../collab/route";
 import { observeDayStarts, readDayStarts } from "../collab/schedule";
 import { observeTripPins, readTripPins } from "../collab/slots";
+import { observeVoteEnds, readCandidatesVoteEnd } from "../collab/voteEnds";
 import { observeVotes, readVotes, type Voter } from "../collab/votes";
 import {
   otherDevices,
@@ -94,6 +95,17 @@ export function createVotesStore(
     (listener) => observeVotes(doc, listener),
     () => readVotes(doc),
     (votes) => JSON.stringify([...votes.entries()]),
+  );
+}
+
+/** 후보 목록의 투표 마감(결정 0097). 없으면 null이다. 자리의 마감은 핀에 있다 */
+export function createCandidatesVoteEndStore(
+  doc: Y.Doc,
+): Store<VoteEnd | null> {
+  return createDocStore(
+    (listener) => observeVoteEnds(doc, listener),
+    () => readCandidatesVoteEnd(doc),
+    (end) => JSON.stringify(end),
   );
 }
 

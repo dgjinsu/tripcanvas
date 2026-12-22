@@ -68,7 +68,8 @@ public class TripService {
         String country = request.country() == null ? Countries.DOMESTIC : request.country();
         Trip trip = trips.save(new Trip(request.title(), request.startDate(), request.endDate(), request.region(),
                 country, request.timeZone()));
-        Participant owner = participants.save(new Participant(trip, me.nickname(), ParticipantColor.OWNER, me.id()));
+        Participant owner = participants.save(new Participant(trip, me.nickname(), ParticipantColor.OWNER, me.id(),
+                InviteRole.EDIT));
         // 여행과 만든 사람은 서로를 가리킨다. 둘 다 저장한 뒤 채운다(api/CLAUDE.md 'DB').
         trip.setCreatedBy(owner);
         invites.save(new Invite(trip, InviteCodes.generate(), InviteRole.EDIT, null));
@@ -171,6 +172,25 @@ public class TripService {
         me.remove(Instant.now());
         pushSubscriptions.deleteAllOf(me.getId());
         realtime.participantRemoved(tripId, me.getId());
+    }
+
+    /**
+     * 여행을 보관한다(결정 0108). 목록에서 '보관한 여행'으로 접을 뿐 여행은 그대로 열리고 고칠 수 있다.
+     * 이미 보관했으면 처음 보관한 시각을 그대로 둔다. 여행 수 상한에는 그대로 센다.
+     */
+    @Transactional
+    public TripResponse archive(KakaoAccount me, UUID tripId) {
+        Trip trip = ownedTrip(me, tripId);
+        trip.archive(Instant.now());
+        return TripResponse.of(trip);
+    }
+
+    /** 보관을 되돌린다(결정 0108). 보관하지 않은 여행이어도 같은 답이다. */
+    @Transactional
+    public TripResponse unarchive(KakaoAccount me, UUID tripId) {
+        Trip trip = ownedTrip(me, tripId);
+        trip.unarchive();
+        return TripResponse.of(trip);
     }
 
     /**

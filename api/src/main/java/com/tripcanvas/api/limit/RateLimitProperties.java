@@ -8,6 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param places 장소 검색, 주소 찾기, 가까운 역
  * @param worldPlaces 해외 장소 검색과 주소 찾기(결정 0087)
  * @param worldKoreanSearch 한국어로 찾는 해외 장소 검색(결정 0096)
+ * @param worldStation 해외 숙소의 가까운 역(결정 0106)
  * @param routes 이동 시간
  * @param preview 후보 미리보기
  * @param photoUpload 사진 올리기
@@ -16,17 +17,21 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param recapPhoto 여행 기록의 사진
  * @param exchangeRates 가계부의 환율(결정 0094)
  * @param push 댓글 알림 부탁(결정 0092)
+ * @param worldPlaceDetails 해외 장소의 영업시간·전화·웹사이트(결정 0105)
  */
 @ConfigurationProperties("tripcanvas.rate-limit")
-record RateLimitProperties(Rules places, Rules worldPlaces, Rules worldKoreanSearch, Rules routes, Rules preview,
-        Rules photoUpload, Rules invite, Rules recap, Rules recapPhoto, Rules exchangeRates, Rules push) {
+record RateLimitProperties(Rules places, Rules worldPlaces, Rules worldKoreanSearch, Rules worldStation, Rules routes,
+        Rules preview, Rules photoUpload, Rules invite, Rules recap, Rules recapPhoto, Rules exchangeRates, Rules push,
+        Rules worldPlaceDetails) {
 
     RateLimitProperties {
-        if (places == null || worldPlaces == null || worldKoreanSearch == null || routes == null || preview == null
+        if (places == null || worldPlaces == null || worldKoreanSearch == null || worldStation == null || routes == null
+                || preview == null
                 || photoUpload == null || invite == null || recap == null || recapPhoto == null || exchangeRates == null
-                || push == null) {
-            throw new IllegalArgumentException("tripcanvas.rate-limit: places, world-places, world-korean-search, routes,"
-                    + " preview, photo-upload, invite, recap, recap-photo, exchange-rates, push를 모두 정한다.");
+                || push == null || worldPlaceDetails == null) {
+            throw new IllegalArgumentException("tripcanvas.rate-limit: places, world-places, world-korean-search,"
+                    + " world-station, routes, preview, photo-upload, invite, recap, recap-photo, exchange-rates, push,"
+                    + " world-place-details를 모두 정한다.");
         }
     }
 
@@ -35,6 +40,7 @@ record RateLimitProperties(Rules places, Rules worldPlaces, Rules worldKoreanSea
             case PLACES -> places;
             case WORLD_PLACES -> worldPlaces;
             case WORLD_KOREAN_SEARCH -> worldKoreanSearch;
+            case WORLD_STATION -> worldStation;
             case ROUTES -> routes;
             case PREVIEW -> preview;
             case PHOTO_UPLOAD -> photoUpload;
@@ -43,6 +49,7 @@ record RateLimitProperties(Rules places, Rules worldPlaces, Rules worldKoreanSea
             case RECAP_PHOTO -> recapPhoto;
             case EXCHANGE_RATES -> exchangeRates;
             case PUSH -> push;
+            case WORLD_PLACE_DETAILS -> worldPlaceDetails;
         };
     }
 

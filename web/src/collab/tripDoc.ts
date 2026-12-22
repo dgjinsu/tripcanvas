@@ -22,6 +22,10 @@ export interface TripMaps {
   packingAssignees: Y.Map<unknown>;
   /** 함께 챙길 것은 준비물 id → `{ by, at }`, 각자 챙길 것은 `{준비물 id}:{참여자 id}` → 체크한 시각 */
   packingChecks: Y.Map<unknown>;
+  /** 준비물 id → `{ group, order }` 한 값. 묶음 이름(없으면 null)과 묶음 안의 순서 키(결정 0098) */
+  packingPositions: Y.Map<unknown>;
+  /** 준비물 id → 개수(2~99). 없으면 1개다(결정 0098) */
+  packingCounts: Y.Map<unknown>;
   /** `{자리 핀 id}:{후보 핀 id}` → 후보로 넣은 시각(밀리초, 결정 0062) */
   slotPicks: Y.Map<unknown>;
   /** 지출 id → `{ text, order }` 한 값(결정 0064). 아래 네 맵도 키가 지출 id다 */
@@ -40,6 +44,8 @@ export interface TripMaps {
   ledger: Y.Map<unknown>;
   /** 지운 핀 id → `{ by, at, pin, stop, votes, ... }` 한 값. 되살릴 때 쓴다(결정 0078) */
   deletedPins: Y.Map<unknown>;
+  /** `"candidates"` → 후보 목록의 투표 마감 `{ endsAt, by, at }` 한 값(결정 0097). 자리의 마감은 자리 핀에 있다 */
+  voteEnds: Y.Map<unknown>;
 }
 
 /** 최상위 맵은 이름으로 꺼낼 때 생기고 모든 문서에서 같은 맵으로 합쳐진다. 중첩 맵과 달리 동시에 만들어도 사라지지 않는다. */
@@ -54,6 +60,8 @@ export function tripMaps(doc: Y.Doc): TripMaps {
     packingItems: doc.getMap<unknown>("packingItems"),
     packingAssignees: doc.getMap<unknown>("packingAssignees"),
     packingChecks: doc.getMap<unknown>("packingChecks"),
+    packingPositions: doc.getMap<unknown>("packingPositions"),
+    packingCounts: doc.getMap<unknown>("packingCounts"),
     slotPicks: doc.getMap<unknown>("slotPicks"),
     expenseItems: doc.getMap<unknown>("expenseItems"),
     expenseAmounts: doc.getMap<unknown>("expenseAmounts"),
@@ -63,6 +71,7 @@ export function tripMaps(doc: Y.Doc): TripMaps {
     expenseCategories: doc.getMap<unknown>("expenseCategories"),
     ledger: doc.getMap<unknown>("ledger"),
     deletedPins: doc.getMap<unknown>("deletedPins"),
+    voteEnds: doc.getMap<unknown>("voteEnds"),
   };
 }
 
