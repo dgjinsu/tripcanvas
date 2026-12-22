@@ -19,6 +19,11 @@ export interface Trip {
    * 이 값이 없던 때 저장한 여행 정보에는 없다. 읽을 때는 `trip/timeZones.ts`의 `tripTimeZone`을 쓴다
    */
   timeZone?: string | null;
+  /**
+   * 만든 사람이 보관한 시각(ISO 8601, 결정 0108). 보관하지 않았으면 없다.
+   * 보관한 여행은 목록에서 '보관한 여행'으로 접는다. 여행은 그대로 열고 고친다
+   */
+  archivedAt?: string | null;
 }
 
 export interface TripSummary extends Trip {
@@ -203,6 +208,20 @@ export function removeParticipant(
     path("trips", tripId, "participants", participantId),
     { auth: session },
   );
+}
+
+/** 여행을 보관한다(결정 0108). 목록에서 접을 뿐 여행은 그대로다. 보관한 시각이 든 여행을 돌려준다 */
+export function archiveTrip(tripId: string): Promise<Trip> {
+  return apiRequest<Trip>("PUT", path("trips", tripId, "archive"), {
+    auth: session,
+  });
+}
+
+/** 보관을 되돌린다(결정 0108). `archivedAt`이 없는 여행을 돌려준다 */
+export function unarchiveTrip(tripId: string): Promise<Trip> {
+  return apiRequest<Trip>("DELETE", path("trips", tripId, "archive"), {
+    auth: session,
+  });
 }
 
 /** 여행을 지운다. 참여자, 초대, 여행 문서가 함께 지워진다(결정 0036) */

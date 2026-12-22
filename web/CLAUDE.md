@@ -127,6 +127,7 @@ perf/
   - `동의하지 않아요`는 로그아웃하고, 바뀐 판이었으면 내가 만든 여행의 토큰과 저장본도 지운다. 첫 화면의 `Landing`이 `declined`로 한 번 알린다.
 - 첫 화면은 이 기기에 쓸 수 있는 토큰이 있는 여행(`listUsableTokens`)을 "초대받은 여행"(로그인 전에는 "이 기기에서 들어간 여행")으로 보여 준다. 내가 만든 여행은 뺀다. 그 토큰으로 여행과 참여자를 받고, 401이나 404면 토큰을 지운다.
 - 내 여행 목록은 다가오는 여행(하는 중 포함, 출발이 가까운 순서)과 지난 여행(최근 순서)으로 나눈다(`trip/tripList.ts`). 카드에 기간, N박 M일, D-n, 장소 수, 참여자 아바타를 보여 준다.
+- 보관한 여행(`archivedAt`)은 `groupTrips`가 따로 모은다. `TripSections`가 맨 아래 접힌 '보관한 여행'으로 그린다. 초대받은 여행과 저장본 목록도 같다. 보관과 되돌리기는 내 여행 목록의 `useTripArchive`와 여행 설정의 `ArchiveSection`(`OwnerTools.setArchived`)이 한다. 되돌린 응답에는 `archivedAt`이 없어서 목록은 값을 null로 바꾼다([결정 0108](../docs/decisions/0108-trip-archive-folds-list-stays-editable.md)).
 - 만든 사람은 참여자의 `owner`로 알아본다. 색으로 알아보지 않는다. 입장 화면의 이름 고르기에서 빼고, 여행 화면 참여자 목록에 "만든 사람"을 붙인다.
 - 세션으로 보내는 `DELETE`(내보내기, 여행 지우기, 링크 끄기, 기록 링크 끄기, 탈퇴)와 `PUT`(기록 올리기)도 `X-XSRF-TOKEN`을 담는다.
 - 계정 화면은 `pages/AccountPage.tsx`(`/account`)다([결정 0089](../docs/decisions/0089-account-delete-owned-trips-then-unlink.md)). 내 여행 목록 머리줄의 내 이름(`.account-link`)으로 들어간다. 로그인하지 않았으면 첫 화면으로 보낸다.

@@ -175,6 +175,25 @@ public class TripService {
     }
 
     /**
+     * 여행을 보관한다(결정 0108). 목록에서 '보관한 여행'으로 접을 뿐 여행은 그대로 열리고 고칠 수 있다.
+     * 이미 보관했으면 처음 보관한 시각을 그대로 둔다. 여행 수 상한에는 그대로 센다.
+     */
+    @Transactional
+    public TripResponse archive(KakaoAccount me, UUID tripId) {
+        Trip trip = ownedTrip(me, tripId);
+        trip.archive(Instant.now());
+        return TripResponse.of(trip);
+    }
+
+    /** 보관을 되돌린다(결정 0108). 보관하지 않은 여행이어도 같은 답이다. */
+    @Transactional
+    public TripResponse unarchive(KakaoAccount me, UUID tripId) {
+        Trip trip = ownedTrip(me, tripId);
+        trip.unarchive();
+        return TripResponse.of(trip);
+    }
+
+    /**
      * 여행을 지운다(결정 0036). 참여자, 초대, 여행 요약, Yjs 저장본, 웹 푸시 구독이 DB cascade로 함께 지워진다.
      * 실시간 서버는 알림을 받아 이 여행의 연결을 모두 닫는다.
      * 사진 파일은 지울 일만 적어 두고 나중에 지운다(결정 0042). 저장소가 꺼져 있어도 여행은 지워진다.

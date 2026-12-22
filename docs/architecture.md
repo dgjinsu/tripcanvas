@@ -67,7 +67,7 @@ Yjs 문서를 읽고 쓰는 코드는 `web/src/collab/`에 모으고, 화면 컴
 
 | 데이터 | 주요 필드 | 저장 위치 | 실시간 |
 | --- | --- | --- | --- |
-| 여행 | id, 제목, 시작·끝 날짜, 나라(ISO 3166-1 alpha-2, 처음은 `KR`), 지역, 만든 사람 | PostgreSQL | 아니오 |
+| 여행 | id, 제목, 시작·끝 날짜, 나라(ISO 3166-1 alpha-2, 처음은 `KR`), 지역, 만든 사람, 보관한 시각 | PostgreSQL | 아니오 |
 | 초대 | 토큰, 권한(편집·보기), 만료일 | PostgreSQL | 아니오 |
 | 참여자 | id, 닉네임, 색, 마지막 접속, 카카오 계정 id(로그인한 사람만), 내보낸 시각, 권한(편집 링크로 들어온 적이 있나) | PostgreSQL | 접속 상태만 |
 | 핀 | id, 이름, 카카오 연결(장소 id·검색어) 또는 위도·경도(해외 장소면 OpenStreetMap id도), 카테고리, 만든 사람, 원본 링크, 미리보기 사진 주소, 1박 가격, 한 줄 메모, 확정(한 사람·시각) | 여행 문서의 `pins` | 예 |
@@ -157,6 +157,8 @@ API 서버는 바깥과 통하는 일만 맡는다.
 | `POST /api/trips/{id}/invites` | 세션 | 그 권한의 링크를 새로 만든다. 이전 링크는 만료한다([결정 0036](decisions/0036-invite-settings-remove-and-delete.md)) |
 | `DELETE /api/trips/{id}/invites/{role}` | 세션 | 그 권한(`EDIT`, `VIEW`)의 링크를 닫는다. 다시 열 때는 새로 만든다 |
 | `DELETE /api/trips/{id}/participants/{participantId}` | 세션 | 참여자를 내보낸다. 그 사람의 토큰과 실시간 연결이 끊긴다. 204 |
+| `PUT /api/trips/{id}/archive` | 세션 | 여행을 보관한다. 이미 보관했으면 처음 시각을 둔다. 200, 여행. 내 여행이 아니면 403([결정 0108](decisions/0108-trip-archive-folds-list-stays-editable.md)) |
+| `DELETE /api/trips/{id}/archive` | 세션 | 보관을 되돌린다. 보관하지 않은 여행도 200, 여행 |
 | `DELETE /api/trips/{id}` | 세션 | 여행을 지운다. 참여자, 초대, 여행 문서가 함께 지워진다. 사진 파일은 한 시간쯤 뒤에 지운다([결정 0042](decisions/0042-trip-photo-cleanup-and-backup.md)). 204 |
 | `GET /api/trips/{id}` | 참여자 토큰 | 여행 정보. 토큰의 여행이 아니면 403 |
 | `PUT /api/trips/{id}` | 참여자 토큰 | 제목, 기간, 지역을 고친다. 편집 권한이어야 한다. 토큰의 여행이 아니거나 보기 권한이면 403([결정 0033](decisions/0033-trip-period-edit-keeps-day-numbers.md)) |
@@ -169,7 +171,7 @@ API 서버는 바깥과 통하는 일만 맡는다.
 
 | 이름 | 모양 |
 | --- | --- |
-| 여행 | `{ "id", "title", "startDate", "endDate", "region", "country", "timeZone" }`. `timeZone`은 여행 설정에서 고른 시간대이고 고르지 않았으면 null이다 |
+| 여행 | `{ "id", "title", "startDate", "endDate", "region", "country", "timeZone", "archivedAt" }`. `timeZone`은 여행 설정에서 고른 시간대이고 고르지 않았으면 null이다. `archivedAt`은 만든 사람이 보관한 시각(ISO 8601)이고 보관하지 않았으면 필드가 없다 |
 | 참여자 | `{ "id", "nickname", "color", "owner", "removed", "role" }`. `owner`는 만든 사람만 `true`다. `removed`는 내보냈거나 스스로 나간 사람만 `true`다. `role`은 편집 링크로 들어온 적이 있으면 `"EDIT"`, 보기 링크로만 들어왔으면 `"VIEW"`다. 만든 사람은 `"EDIT"`이다 |
 | `GET /api/me`, `POST /api/me/consent` 응답 | `{ "nickname", "consent", "consentRequired" }`. `consent`는 `{ "termsVersion", "privacyVersion", "agreedAt" }`이고 동의한 적이 없으면 `null`이다. 지금 판에 동의하지 않았으면 `consentRequired`가 `true`다 |
 | `POST /api/me/consent` 요청 | `{ "termsVersion", "privacyVersion" }`. 화면이 보여 준 판(시행일, `2026-12-21` 꼴)이다 |
