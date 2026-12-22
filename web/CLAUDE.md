@@ -194,10 +194,13 @@ perf/
   - 자리의 마감은 자리 핀의 `voteEnds` 필드(`pin.slot.ends`), 후보 목록의 마감은 `voteEnds` 맵의 `candidates` 키다. 값은 `{ endsAt, by, at }` 한 값이다.
   - `setSlotVoteEnd`, `setCandidatesVoteEnd`에 null을 넘기면 지운다. 지난 때를 막는 것은 화면이다.
   - 문서는 마감 뒤의 표를 막지 않는다. 막는 것은 화면이고, 읽는 쪽은 늦은 표도 센다. 마감이 지나도 문서에 아무것도 쓰지 않는다.
-- 준비물은 `collab/packing.ts`가 쓴다(결정 0060).
+- 준비물은 `collab/packing.ts`가 쓴다(결정 0060, [0098](../docs/decisions/0098-packing-groups-positions-counts-bulk-add.md)).
   - 맡은 사람 자리의 `EACH`("each")가 각자 챙길 것이다. `setPacked`는 지금 종류를 보고 함께 체크나 내 체크를 바꾼다.
-  - 항목마다 맵을 두지 않는다. 글과 순서 키는 한 값이고 맡은 사람과 체크는 다른 맵이다.
-  - 100개가 있으면 `addPackingItem`이 `null`이다. 동시에 넣어 넘은 것은 모두 읽는다.
+  - 항목마다 맵을 두지 않는다. 글과 처음 자리는 `packingItems`, 묶음과 묶음 안의 순서 키는 `packingPositions`의 한 값, 개수는 `packingCounts`, 맡은 사람과 체크는 다른 맵이다.
+  - `packingItems`의 순서 키는 넣을 때만 짓는다. 옮겨도 고치지 않는다. 자리 값이 없거나 틀리면 `readPacking`이 묶음 없이 이 자리에 둔다.
+  - 여러 개는 `addPackingItems`로 한 트랜잭션에 넣는다. 100개까지 남은 만큼만 넣고 넣은 id를 돌려준다. 100개가 있으면 `addPackingItem`이 `null`이다. 동시에 넣어 넘은 것은 모두 읽는다.
+  - 글, 묶음, 개수는 `editPackingItem`으로 한 번에 고친다. 화면은 고치기를 열 때와 달라진 칸만 넘긴다(`packingViews.ts`의 `draftChanges`). 묶음을 바꾸면 새 묶음의 맨 뒤다.
+  - 옮기기는 `movePackingItem(doc, id, { group, before, after }, origin)`이다. 규칙은 `moveStop`과 같다. 묶음 순서는 `compareGroups`(가나다, 묶음 없음이 끝)다.
 - 가계부는 `collab/expenses.ts`가 쓴다(결정 0064).
   - `updateExpense`에는 사람이 바꾼 칸만 넘긴다. 폼의 값을 통째로 넘기면 고치는 동안 남이 바꾼 칸을 덮는다. 화면은 `ledgerViews.ts`의 `changedFields`로 고른다. 기준값은 `openExpense`가 연 때의 줄에서 바로 만든다. 초안 글을 다시 읽어 만들지 않는다. 소수 자리 표가 브라우저마다 달라 읽기가 실패할 수 있다(결정 0094).
   - 몫과 정산은 `trip/settlement.ts`가 계산한다. 참여자 id의 코드 순서만 본다. 문서에 쓰지 않는다.
@@ -455,10 +458,13 @@ perf/
   - 지도에서 확정된 숙소는 검은 동그라미(`stay`), 후보는 검은 테두리 동그라미(`lodging`), 탈락한 숙소는 흐리게 그린다.
 - 정할 자리와 '정할 것' 목록(결정 0062)은 `decisions.ts`가 계산한다. 자리 카드와 `DecisionPanel`이 `SlotCandidates`를 함께 쓴다. 후보를 넣거나 정하는 화면은 여기 한 곳만 고친다.
   - 정하지 않은 자리는 `isOpenSlot(pin)`으로 가린다. 위치가 없는 것이 맞으므로 "위치를 찾지 못함"을 적지 않는다.
-- 준비물 목록(결정 0060)은 툴바의 `준비물`로 `PackingPanel`을 연다. 묶음과 안내 글은 `packingViews.ts`가 만든다.
+- 준비물 목록(결정 0060, 0098)은 툴바의 `준비물`로 `PackingPanel`을 연다. 묶음과 안내 글은 `packingViews.ts`가 만든다.
+  - `묶음별`(`buildPackingSections`)과 `사람별`(`buildPackingGroups`) 보기가 있다. 목록에 처음 준비물이 보일 때 묶음이 있으면 묶음별로 연다. 보기는 화면 상태다.
   - 내보낸 사람이 맡은 것은 `buildPackingGroups`가 맡은 사람 없음으로 계산한다. 문서는 고치지 않는다.
   - 각자 챙길 것의 인원과 맡은 사람 고르기는 `isTraveler`로 센다. 보기 권한인 사람에게 이미 맡긴 것은 고르기 칸이 지금 값을 따로 보여 준다.
-  - 초안은 줄이 아니라 패널에 둔다. 맡은 사람이 바뀌면 줄이 다른 묶음으로 옮겨 가며 새로 그려진다.
+  - 초안은 줄이 아니라 패널에 둔다. 맡은 사람, 묶음, 순서가 바뀌면 줄이 옮겨 가며 새로 그려진다. 옮긴 뒤 초점은 패널의 `refocus`가 `data-packing-text`, `data-packing-move`로 찾아 돌려놓는다.
+  - 여러 줄 붙여넣기는 `parsePackingLines`가 읽는다. 글머리표를 떼고 글 끝의 `x3`·`3개`를 개수로 읽는다. 한 줄 넣기도 `parsePackingLine`을 지난다.
+  - `위로`, `아래로`는 묶음별로 볼 때만 고치기 안에 둔다. 사람별 보기의 이웃은 문서의 이웃이 아니기 때문이다.
   - 지운 뒤의 `되돌리기`는 여행 문서의 되돌리기 한 단계다. `observeLocalChanges`로 이 기기의 다른 변경을 보면 치우고, 누를 때 `undo.lastStep()`이 그 지우기인지 다시 본다. 다른 것을 되돌리지 않게 한다.
 - 공동 가계부(결정 0064)는 툴바의 `가계부`로 `LedgerPanel`을 연다. 보여 줄 글, 정산 글, 입력칸 규칙은 `ledgerViews.ts`에 있다.
   - 줄은 적은 순서의 거꾸로다. 남이 무엇을 바꿔도 줄이 옮겨지지 않아서 초안을 줄 안에 둔다.

@@ -209,11 +209,16 @@ export function buildTripCopy(
       );
     });
 
-    // 준비물은 글과 순서만 옮긴다. 체크는 비우고, 사람에게 맡긴 것은 맡은 사람을 뺀다. 각자 챙길 것은 그대로다.
+    // 준비물은 글, 묶음, 순서, 개수만 옮긴다. 체크는 비우고, 사람에게 맡긴 것은 맡은 사람을 뺀다. 각자 챙길 것은 그대로다.
+    // 전체 순서로 지은 키라서 묶음 안의 순서 키로 써도 순서가 같다(결정 0098).
     const keys = generateNKeysBetween(null, null, packing.length);
     packing.forEach((item, index) => {
       const id = newId();
       maps.packingItems.set(id, { text: item.text, order: keys[index] });
+      maps.packingPositions.set(id, { group: item.group, order: keys[index] });
+      if (item.count > 1) {
+        maps.packingCounts.set(id, item.count);
+      }
       if (item.assignee === EACH) {
         maps.packingAssignees.set(id, EACH);
       }

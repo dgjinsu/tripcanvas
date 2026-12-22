@@ -119,12 +119,12 @@ function sourceTrip() {
   ) as string;
   const charger = addPackingItem(
     doc,
-    { text: "충전기", each: true },
+    { text: "충전기", each: true, group: "전자기기", count: 2 },
     { origin, newId },
   ) as string;
   const passport = addPackingItem(
     doc,
-    { text: "여권", each: false },
+    { text: "여권", each: false, group: "전자기기" },
     { origin, newId },
   ) as string;
   setPackingAssignee(doc, passport, FRIEND, origin);
@@ -223,17 +223,13 @@ describe("buildTripCopy", () => {
       picks: [pins.get("해운대 밥집")?.id],
     });
 
+    // 묶음, 묶음 안의 순서, 개수도 옮긴다(결정 0098)
     expect(readPacking(copy)).toEqual([
       {
         id: expect.any(String) as string,
-        text: "선크림",
-        assignee: null,
-        packed: null,
-        packedBy: [],
-      },
-      {
-        id: expect.any(String) as string,
         text: "충전기",
+        group: "전자기기",
+        count: 2,
         assignee: EACH,
         packed: null,
         packedBy: [],
@@ -241,6 +237,17 @@ describe("buildTripCopy", () => {
       {
         id: expect.any(String) as string,
         text: "여권",
+        group: "전자기기",
+        count: 1,
+        assignee: null,
+        packed: null,
+        packedBy: [],
+      },
+      {
+        id: expect.any(String) as string,
+        text: "선크림",
+        group: null,
+        count: 1,
         assignee: null,
         packed: null,
         packedBy: [],

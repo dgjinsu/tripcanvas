@@ -9,7 +9,14 @@ export interface HelpItem {
 }
 
 export type HelpTopicId =
-  "start" | "collect" | "vote" | "lodging" | "route" | "overseas" | "phone";
+  | "start"
+  | "collect"
+  | "vote"
+  | "lodging"
+  | "route"
+  | "packing"
+  | "overseas"
+  | "phone";
 
 export interface HelpTopic {
   id: HelpTopicId;
@@ -238,6 +245,48 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
           "편집 권한이면 쓰던 내용이 이 기기에 남아요. 다시 연결되면 다른 사람의 변경과 합쳐져요.",
           "보기 권한이면 이 기기에 저장하지 않아요.",
           "한 번 연 여행은 인터넷이 없어도 이 기기에서 다시 열어 볼 수 있어요.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "packing",
+    title: "준비물",
+    summary: "챙길 것을 묶음으로 나눠 같이 챙겨요.",
+    items: [
+      {
+        id: "packing-kinds",
+        question: "함께와 각자는 무엇이 다른가요?",
+        answer: [
+          "툴바의 `준비물`을 누르면 목록이 열려요.",
+          "`함께` 챙길 것은 한 사람이 챙기면 모두에게 체크돼요. 맡을 사람을 고를 수 있어요.",
+          "`각자` 챙길 것은 사람마다 따로 체크해요. 여권처럼 저마다 챙기는 것이에요.",
+        ],
+      },
+      {
+        id: "packing-paste",
+        question: "메모 앱에 적어 둔 목록을 한꺼번에 넣을 수 있나요?",
+        answer: [
+          "준비물 칸에 여러 줄을 붙여 넣으면 한 줄에 하나씩 한꺼번에 넣어요. `여러 줄로 쓰기`로 직접 써도 돼요.",
+          "줄 앞의 '-', '•', '[ ]' 같은 표시는 떼어요. 글 끝의 'x3'이나 '3개'는 개수로 넣어요.",
+          "이미 목록에 있는 것은 빼고 넣어요.",
+        ],
+      },
+      {
+        id: "packing-groups",
+        question: "옷, 서류처럼 나눠 볼 수 있나요?",
+        answer: [
+          "넣을 때 `묶음` 칸에 이름을 쓰거나 골라요. 이미 넣은 것은 글을 눌러 고쳐요.",
+          "`묶음별`로 보면 묶음마다 모아서 몇 개를 챙겼는지 보여 줘요. `사람별`로 보면 내가 챙길 것부터 보여 줘요.",
+          "묶음은 가나다 순서로 나와요.",
+        ],
+      },
+      {
+        id: "packing-order",
+        question: "순서를 바꾸거나 개수를 적고 싶어요.",
+        answer: [
+          "`묶음별`로 보고 글을 눌러요. `위로`, `아래로`로 묶음 안의 순서를 바꿔요.",
+          "같은 곳에서 개수를 늘리고 `저장`을 눌러요. 목록에 '× 3'처럼 나와요.",
         ],
       },
     ],
