@@ -1,6 +1,7 @@
 import { generateNKeysBetween } from "fractional-indexing";
 import * as Y from "yjs";
 import { nightCountOf, readLodging } from "./lodging";
+import { legTimeKey, parseLegTimeKey, readLegTimes } from "./legTimes";
 import { EACH, readPacking } from "./packing";
 import { readPins, type Pin } from "./pins";
 import { readRoute } from "./route";
@@ -208,6 +209,21 @@ export function buildTripCopy(
         typeof value === "number" && Number.isFinite(value) ? value : at,
       );
     });
+
+    // 사람이 적은 구간 시간(결정 0104). 두 장소를 모두 옮겼을 때만 새 id로 옮긴다.
+    for (const [key, time] of readLegTimes(source)) {
+      const pair = parseLegTimeKey(key);
+      const from = pair && ids.get(pair.from);
+      const to = pair && ids.get(pair.to);
+      if (from && to) {
+        maps.legTimes.set(
+          legTimeKey(from, to),
+          time.mode === null
+            ? { minutes: time.minutes }
+            : { minutes: time.minutes, mode: time.mode },
+        );
+      }
+    }
 
     // 준비물은 글, 묶음, 순서, 개수만 옮긴다. 체크는 비우고, 사람에게 맡긴 것은 맡은 사람을 뺀다. 각자 챙길 것은 그대로다.
     // 전체 순서로 지은 키라서 묶음 안의 순서 키로 써도 순서가 같다(결정 0098).

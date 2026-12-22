@@ -1,14 +1,15 @@
 // 하루 시간표의 계산과 글(결정 0058, 0061). React와 Yjs 없이 계산만 한다.
 // 도착과 출발 시각은 저장하지 않는다. 사람이 적은 시각과 화면이 아는 이동 시간으로 그때그때 만든다.
 // 모르는 시간은 어림하지 않는다. 빼고 더한 뒤 "빨라도"를 붙인다.
-import type { LegTime, TravelLeg } from "./travelTime";
+import type { ResolvedLegTime, TravelLeg } from "./travelTime";
 
 /** 하루가 이보다 길면 알린다(분) */
 export const LONG_DAY_MINUTES = 12 * 60;
 
 const DAY_MINUTES = 24 * 60;
 
-export interface ScheduleInput {
+/** `L`은 구간이다. 화면은 핀 id와 좌표를 함께 담은 구간을 쓴다 */
+export interface ScheduleInput<L = TravelLeg> {
   /** 시작 시각(자정부터 센 분). 적지 않았으면 null이다 */
   start: number | null;
   /** 전날 밤 숙소에서 나서는지. 아니면 시작 시각은 첫 장소에 도착하는 시각이다 */
@@ -17,12 +18,12 @@ export interface ScheduleInput {
   fixed: readonly (number | null)[];
   /** 장소마다 머무는 시간(분). 적지 않았으면 null이다 */
   stays: readonly (number | null)[];
-  /** 장소마다 앞에서 오는 구간. 두 자리 가운데 하나라도 위치를 모르면 null이다 */
-  legs: readonly (TravelLeg | null)[];
+  /** 장소마다 앞에서 오는 구간. 앞이 없거나 이동 시간을 알 길이 없으면 null이다 */
+  legs: readonly (L | null)[];
   /** 그날 밤 숙소로 가는지 */
   toLodging: boolean;
-  /** 그날 밤 숙소까지의 구간. 위치를 모르면 null이다 */
-  endLeg: TravelLeg | null;
+  /** 그날 밤 숙소까지의 구간. 숙소가 없거나 이동 시간을 알 길이 없으면 null이다 */
+  endLeg: L | null;
 }
 
 /** 그 Day의 자정부터 센 분. `atLeast`면 모르는 시간을 빼고 센 값이라 실제는 더 늦다 */
@@ -72,12 +73,18 @@ export interface DaySchedule {
 /** 이 시각 전의 방문 시각은 밤늦은 일정 뒤에 오면 다음 날로 본다 */
 const DAWN_MINUTES = 6 * 60;
 
-/** 구간의 분. 동선에 적는 글(`formatDuration`)과 같게 반올림해서 눈으로 더한 값과 맞는다 */
-function legMinutes(time: LegTime): number | null {
-  if (time.kind === "same") {
-    return 0;
+/** 구간의 분. 동선에 적는 글(`formatDuration`)과 같게 반올림해서 눈으로 더한 값과 맞는다. 사람이 적은 값은 그대로다 */
+function legMinutes(time: ResolvedLegTime): number | null {
+  switch (time.kind) {
+    case "same":
+      return 0;
+    case "manual":
+      return time.minutes;
+    case "ok":
+      return Math.max(1, Math.round(time.seconds / 60));
+    default:
+      return null;
   }
-  return time.kind === "ok" ? Math.max(1, Math.round(time.seconds / 60)) : null;
 }
 
 /** 앞 일정이 끝나는 때를 보고 방문 시각이 어느 날인지 정한다. 새벽 시각만 다음 날일 수 있다 */
@@ -92,9 +99,9 @@ function onDay(fixed: number, now: number): number {
  * 방문 시각을 적은 곳에서는 그 시각부터 다시 센다. 앞의 모르는 시간은 그 뒤로 넘어가지 않는다.
  * 앞 일정이 방문 시각보다 늦게 끝나면 늦은 시각으로 이어 센다.
  */
-export function buildSchedule(
-  input: ScheduleInput,
-  timeOf: (leg: TravelLeg) => LegTime,
+export function buildSchedule<L>(
+  input: ScheduleInput<L>,
+  timeOf: (leg: L) => ResolvedLegTime,
 ): DaySchedule {
   // 숙소에서 나서지 않으면 첫 장소가 하루의 시작이다. 거기에 방문 시각이 있으면 시작 시각보다 먼저다.
   const begin = (input.fromLodging ? null : input.fixed[0]) ?? input.start;
@@ -125,7 +132,7 @@ export function buildSchedule(
     legs = blanks = 0;
     return { at, atLeast };
   };
-  const travel = (leg: TravelLeg | null) => {
+  const travel = (leg: L | null) => {
     const took = leg && legMinutes(timeOf(leg));
     if (took === null) {
       legs += 1;

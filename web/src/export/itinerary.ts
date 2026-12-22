@@ -1,6 +1,7 @@
 // 내보낼 일정(결정 0065). 글, 인쇄, 캘린더 파일이 모두 이 값으로 만든다. React 없이 계산만 한다.
 // 내보낸 글과 파일은 남는 것이라 카카오에서 받은 값(이름, 주소, 좌표, 이동 시간)을 넣을 수 없다(결정 0007).
-// 그래서 화면이 찾은 장소(`places`)와 이동 시간을 받지 않는다. 문서에 있는 사람의 값만 쓴다.
+// 그래서 화면이 찾은 장소(`places`)와 카카오 이동 시간을 받지 않는다. 문서에 있는 사람의 값만 쓴다.
+// 사람이 적은 구간 시간(결정 0104)은 문서의 값이라 쓴다.
 import type { Trip } from "../api/endpoints";
 import type { Lodging } from "../collab/lodging";
 import type { Pin } from "../collab/pins";
@@ -10,10 +11,11 @@ import { pinMapLink } from "../pinPage/pageFacts";
 import { isOverseas } from "../trip/countries";
 import { formatDate, formatDateRange, tripDays } from "../trip/days";
 import { buildSchedule } from "../trip/schedule";
-import type { LegTime } from "../trip/travelTime";
+import type { ManualLegTime, ResolvedLegTime } from "../trip/travelTime";
 import { slotTitle } from "../tripMap/decisions";
 import { isOpenSlot } from "../tripMap/pinViews";
-import { dayPlan, type PlanSegments } from "../tripMap/routeViews";
+import { resolveLegTime } from "../tripMap/legTimeViews";
+import { dayPlan, planSegments, type PlanLeg } from "../tripMap/routeViews";
 import {
   scheduleInput,
   scheduleTexts,
@@ -75,11 +77,12 @@ export interface ItineraryInput {
   lodging: Lodging;
   /** Day 번호 → 시작 시각(분) */
   dayStarts: ReadonlyMap<number, number>;
+  /** 사람이 적은 구간 시간(결정 0104). 없으면 모든 구간이 모르는 시간이다 */
+  legTimes?: ReadonlyMap<string, ManualLegTime>;
 }
 
-/** 이동 시간도 카카오가 준 값이라 화면이 알아도 쓰지 않는다. 시각에는 "빨라도"가 붙는다 */
-const NO_SEGMENTS: PlanSegments = { legs: [], end: null, complete: false };
-const noTime = (): LegTime => ({ kind: "unknown" });
+/** 카카오 핀의 위치는 카카오가 준 값이라 쓰지 않는다. 구간은 두 핀 id로만 찾는다 */
+const NO_PLACES = new Map<string, never>();
 
 const oneLine = (text: string) => text.trim().replace(/\s+/g, " ");
 
@@ -133,6 +136,7 @@ export function buildItinerary({
   route,
   lodging,
   dayStarts,
+  legTimes = new Map(),
 }: ItineraryInput): Itinerary {
   const byId = new Map(pins.map((pin) => [pin.id, pin]));
   const overseas = isOverseas(trip);
@@ -149,11 +153,14 @@ export function buildItinerary({
       const input = scheduleInput(
         plan,
         pins,
-        NO_SEGMENTS,
+        planSegments(plan, pins, NO_PLACES),
         dayStarts.get(number) ?? null,
       );
-      const { stops: times } = buildSchedule(input, noTime);
-      const texts = scheduleTexts(input, noTime);
+      // 카카오 이동 시간은 화면이 알아도 쓰지 않는다. 사람이 적지 않은 구간 뒤의 시각에는 "빨라도"가 붙는다.
+      const timeOf = (leg: PlanLeg): ResolvedLegTime =>
+        resolveLegTime(legTimes, null, leg);
+      const { stops: times } = buildSchedule(input, timeOf);
+      const texts = scheduleTexts(input, timeOf);
       const stops = plan.stops.map((id, index): ExportStop => {
         const clock = texts.clocks[index] ?? null;
         return {

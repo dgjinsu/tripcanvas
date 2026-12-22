@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import { setBudget } from "./budget";
 import { addComment } from "./comments";
 import { addExpense, readExpenses } from "./expenses";
+import { legTimeKey, readLegTimes, setLegTime } from "./legTimes";
 import { confirmLodging, readLodging } from "./lodging";
 import {
   addPackingItem,
@@ -357,6 +358,19 @@ describe("buildTripCopy", () => {
     expect(tripMaps(copy).slotPicks.size).toBe(0);
     const slot = readPins(copy).find((pin) => pin.slot);
     expect(slot?.slot?.choice).toBeNull();
+  });
+
+  it("사람이 적은 구간 시간은 새 핀 id로 옮긴다. 지운 핀이 낀 구간은 옮기지 않는다(결정 0104)", () => {
+    const { doc: source, market, cafe, tower } = sourceTrip();
+    setLegTime(source, market, cafe, { minutes: 20, mode: "taxi" }, origin);
+    setLegTime(source, cafe, tower, { minutes: 5, mode: null }, origin);
+    deletePin(source, tower, { participantId: ME, origin });
+    const copy = fresh(copyOf(source, 3));
+    const names = byName(copy);
+    const id = (name: string) => names.get(name)!.id;
+    expect([...readLegTimes(copy)]).toEqual([
+      [legTimeKey(id("시장"), id("직접")), { minutes: 20, mode: "taxi" }],
+    ]);
   });
 
   it("빈 여행은 빈 복사본이다", () => {
