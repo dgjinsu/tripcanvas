@@ -103,7 +103,9 @@
 | [0098](0098-packing-groups-positions-counts-bulk-add.md) | 준비물의 묶음과 순서는 자리 맵 한 값에, 개수는 개수 맵에 두고, 여러 줄은 한 트랜잭션으로 넣는다 | 2026-12-22 |
 | [0099](0099-ledger-budget-categories-stats.md) | 가계부 예산은 원화 한 값으로 여행에 하나 두고, 분류는 칸 하나를 더하고, 통계는 계산만 한다 | 2026-12-22 |
 | [0100](0100-ledger-payments-recorded-apart.md) | 정산대로 보낸 돈은 쓴 돈과 따로 적고, 정산 계산에만 넣는다 | 2026-12-22 |
+| [0101](0101-saved-page-templates-in-trip-document.md) | 핀 페이지를 틀로 저장하면 여행 문서에 두고, 그 여행 사람 모두가 쓴다 | 2026-12-22 |
 | [0103](0103-participant-role-stored-raise-only.md) | 참여자 행에 권한을 적고 편집 링크로 들어오면 올리기만 한다. 보기 권한인 사람은 준비물과 가계부의 인원에서 뺀다 | 2026-12-22 |
+| [0104](0104-manual-leg-travel-time.md) | 구간 이동 시간은 사람이 적을 수 있고, 적은 값은 `legTimes`에 두어 모두에게 같은 시각을 보인다 | 2026-12-22 |
 | [0105](0105-osm-place-details-nominatim-lookup.md) | 해외 장소의 영업시간·전화·웹사이트는 API 서버가 Nominatim `/lookup`으로 받아 하루 기억하고, 화면이 opening_hours.js로 읽어 방문 시각과 견준다 | 2026-12-22 |
 | [0106](0106-overseas-nearest-station-photon-railway.md) | 해외 숙소의 가까운 역은 API 서버가 Photon에서 OpenStreetMap 철도역을 찾고, 같은 자리는 일주일 동안 서버 메모리로 답한다 | 2026-12-22 |
 | [0108](0108-trip-archive-folds-list-stays-editable.md) | 만든 사람은 다녀온 여행을 보관한다. 보관하면 모두의 목록에서 접히지만 여행은 그대로 고친다 | 2026-12-22 |

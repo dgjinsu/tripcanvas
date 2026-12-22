@@ -25,14 +25,15 @@ export function ExportDialog({
   route,
   lodging,
   dayStarts,
+  legTimes,
 }: ItineraryInput & {
   /** 문서를 다 읽었는지. 그 전에는 빈 일정을 내보내지 않는다 */
   ready: boolean;
   onClose: () => void;
 }) {
   const itinerary = useMemo(
-    () => buildItinerary({ trip, pins, route, lodging, dayStarts }),
-    [trip, pins, route, lodging, dayStarts],
+    () => buildItinerary({ trip, pins, route, lodging, dayStarts, legTimes }),
+    [trip, pins, route, lodging, dayStarts, legTimes],
   );
   const text = useMemo(() => itineraryText(itinerary), [itinerary]);
   const events = useMemo(

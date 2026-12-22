@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  isValidElement,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { formatKm } from "../geo/distance";
 import { CategoryIcon } from "../map/CategoryIcon";
 import { CATEGORY_LABELS } from "../map/pinIcons";
@@ -41,6 +48,38 @@ function RowLeg({ meters }: { meters: number | null }) {
         <span className="visually-hidden">앞 장소에서 직선 </span>
         {formatKm(meters)}
       </span>
+    )
+  );
+}
+
+/**
+ * 줄 사이의 구간 한 줄. 직선 거리 뒤에 이동 시간과 적기 단추를 ` · `로 잇는다(결정 0050, 0104).
+ * 위치를 모르는 핀 앞뒤도 사람이 적을 구간이라 거리 없이 줄이 생길 수 있다. 적을 것이 없으면 그리지 않는다.
+ */
+function GapRow({
+  meters,
+  parts = [],
+}: {
+  meters: number | null;
+  parts?: readonly ReactNode[];
+}) {
+  const all = [
+    meters !== null && <span key="km">직선 {formatKm(meters)}</span>,
+    ...parts,
+  ].filter((part) => part !== false);
+  return (
+    all.length > 0 && (
+      <li className="route-gap">
+        {all.map((part, index) => (
+          // 앞에 글이 끼어도 고치던 칸이 새로 만들어지지 않게 조각의 열쇠를 그대로 쓴다.
+          <Fragment
+            key={isValidElement(part) && part.key !== null ? part.key : index}
+          >
+            {index > 0 && " · "}
+            {part}
+          </Fragment>
+        ))}
+      </li>
     )
   );
 }
@@ -110,7 +149,7 @@ function LodgingStop({
 /**
  * 한 Day의 동선(F-07). 줄 사이에 구간 직선 거리, 맨 아래에 합을 적는다(design-rules.md의 '데스크톱 배치').
  * 숙소가 정해진 밤이면 맨 앞에 전날 밤 숙소, 맨 뒤에 그날 밤 숙소를 둔다(F-13). 거리도 숙소까지 센다.
- * `travel`이 있으면 거리 뒤에 이동 시간을 붙인다(결정 0050).
+ * `travel`이 있으면 거리 뒤에 이동 시간과 사람이 적은 시간을 붙인다(결정 0050, 0104).
  * `times`가 있으면 줄 맨 앞에 시각을, 이름 아래에 머무는 시간을 적는다(결정 0058, 0063).
  * `onTime`이 있으면 시각 칸이 방문 시각과 머무는 시간을 적으러 가는 단추다(결정 0061).
  * `compact`면 구간 거리를 줄 끝에 적고 이름 아래에 종류와 메모를 둔다. 하루 합은 부르는 쪽이 적는다.
@@ -162,16 +201,19 @@ export function DayRoute({
   const listRef = useRef<HTMLUListElement>(null);
 
   // 키보드로 옮기면 줄이 DOM에서 자리를 바꾸며 포커스를 잃을 수 있다. 옮긴 줄의 손잡이로 돌려놓는다.
+  // 잃었을 때만 돌려놓는다. 그 뒤 줄 사이의 구간 시간 칸(결정 0104)에서 쓰는 중이면 뺏지 않는다.
   useEffect(() => {
     if (focusId === null) {
+      return;
+    }
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) {
       return;
     }
     const handle = [
       ...(listRef.current?.querySelectorAll<HTMLElement>("[data-grip]") ?? []),
     ].find((element) => element.dataset.grip === focusId);
-    if (handle && document.activeElement !== handle) {
-      handle.focus();
-    }
+    handle?.focus();
   }, [focusId, rows]);
 
   const target: RouteDropTarget | null = drag?.target ?? null;
@@ -211,6 +253,9 @@ export function DayRoute({
     />
   );
   const endLeg = compact ? null : (legs.end ?? null);
+  const endGap = !compact && end && (
+    <GapRow meters={endLeg} parts={travel?.gap("end", end.label)} />
+  );
 
   if (rows.length === 0) {
     return (
@@ -226,12 +271,7 @@ export function DayRoute({
             ? `아직 넣은 장소가 없어요. 장소를 찾아 Day ${day}에 바로 넣거나, 후보를 확정해 넣어요.`
             : "아직 넣은 장소가 없어요."}
         </li>
-        {endLeg !== null && (
-          <li className="route-gap">
-            직선 {formatKm(endLeg)}
-            {end && travel?.gap("end", end.label)}
-          </li>
-        )}
+        {endGap}
         {endRow}
       </ul>
     );
@@ -260,11 +300,8 @@ export function DayRoute({
           return (
             <Fragment key={row.id}>
               {shownIndex >= 0 && lineAt(shownIndex)}
-              {leg !== null && !compact && (
-                <li className="route-gap">
-                  직선 {formatKm(leg)}
-                  {travel?.gap(index, row.label)}
-                </li>
+              {!compact && (
+                <GapRow meters={leg} parts={travel?.gap(index, row.label)} />
               )}
               <LinkedRow
                 pinId={row.id}
@@ -373,12 +410,7 @@ export function DayRoute({
           );
         })}
         {lineAt(shown.length)}
-        {endLeg !== null && (
-          <li className="route-gap">
-            직선 {formatKm(endLeg)}
-            {end && travel?.gap("end", end.label)}
-          </li>
-        )}
+        {endGap}
         {endRow}
       </ul>
       {!compact && (

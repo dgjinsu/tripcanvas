@@ -243,7 +243,7 @@ describe("숙소를 넣은 동선", () => {
   });
 });
 
-describe("이동 시간을 물어볼 구간", () => {
+describe("구간", () => {
   const stay = { ...dropped("stay", C), category: "lodging" as const };
   const all = [...pins, stay];
   const segments = (
@@ -251,50 +251,50 @@ describe("이동 시간을 물어볼 구간", () => {
     stops: string[],
     end: string | null,
   ) => planSegments({ start, stops, end }, all, places);
+  const leg = (
+    fromId: string,
+    toId: string,
+    points: { from: LatLng; to: LatLng } | null,
+  ) => ({ fromId, toId, points });
 
-  it("앞자리와 이 자리를 모두 알 때만 구간이 있다", () => {
+  it("이웃한 두 자리마다 구간이 있다. 좌표는 두 자리를 모두 알 때만 있다", () => {
     expect(segments(null, ["a", "k", "c"], null)).toEqual({
-      legs: [null, { from: A, to: B }, { from: B, to: C }],
+      legs: [
+        null,
+        leg("a", "k", { from: A, to: B }),
+        leg("k", "c", { from: B, to: C }),
+      ],
       end: null,
-      complete: true,
     });
-    // planLegs는 k에서 c까지 이어서 재지만, 실제로 가는 길이 아니라 묻지 않는다.
+    // planLegs는 k에서 c까지 이어서 재지만, 실제로 가는 길이 아니라 묻지 않는다. 사람이 적을 구간은 있다.
     expect(segments(null, ["a", "k", "lost", "c"], null)).toEqual({
-      legs: [null, { from: A, to: B }, null, null],
+      legs: [
+        null,
+        leg("a", "k", { from: A, to: B }),
+        leg("k", "lost", null),
+        leg("lost", "c", null),
+      ],
       end: null,
-      complete: false,
     });
-  });
-
-  it("위치를 모르는 핀이 처음이나 끝에 있어도 빠진 구간이 있는 것이다", () => {
-    expect(segments(null, ["lost", "a", "k"], null).complete).toBe(false);
-    expect(segments(null, ["a", "k", "lost"], null).complete).toBe(false);
   });
 
   it("시작과 끝 숙소까지의 구간도 넣는다", () => {
     expect(segments("stay", ["a"], "stay")).toEqual({
-      legs: [{ from: C, to: A }],
-      end: { from: A, to: C },
-      complete: true,
+      legs: [leg("stay", "a", { from: C, to: A })],
+      end: leg("a", "stay", { from: A, to: C }),
     });
     expect(segments(null, ["a"], "stay")).toEqual({
       legs: [null],
-      end: { from: A, to: C },
-      complete: true,
+      end: leg("a", "stay", { from: A, to: C }),
     });
   });
 
   it("장소 없이 숙소만 옮기는 날은 끝 구간 하나다. 같은 숙소면 구간이 없다", () => {
     expect(segments("stay", [], "a")).toEqual({
       legs: [],
-      end: { from: C, to: A },
-      complete: true,
+      end: leg("stay", "a", { from: C, to: A }),
     });
-    expect(segments("stay", [], "stay")).toEqual({
-      legs: [],
-      end: null,
-      complete: false,
-    });
-    expect(segments(null, [], null).complete).toBe(false);
+    expect(segments("stay", [], "stay")).toEqual({ legs: [], end: null });
+    expect(segments(null, [], null)).toEqual({ legs: [], end: null });
   });
 });

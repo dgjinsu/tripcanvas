@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { Awareness } from "y-protocols/awareness";
+import type * as Y from "yjs";
 import type { Address, Participant, Place } from "../api/endpoints";
 import type { Category, Pin } from "../collab/pins";
 import { pageFragment, pageHasContent } from "../collab/pinPage";
@@ -53,6 +54,8 @@ export function PinPage({
   located,
   canEdit,
   me,
+  tripDoc,
+  participants,
   findAddress,
   onBack,
   onClose,
@@ -67,6 +70,10 @@ export function PinPage({
   located: PinLocated;
   canEdit: boolean;
   me: Participant | null;
+  /** 여행 문서. 저장한 틀을 읽고 쓴다(결정 0101). 없으면 정해진 틀만 보인다 */
+  tripDoc?: Y.Doc | null;
+  /** 틀을 저장한 사람의 이름을 찾는다 */
+  participants?: readonly Participant[];
   findAddress: (latlng: LatLng) => Promise<Address>;
   onBack: () => void;
   onClose: () => void;
@@ -157,6 +164,8 @@ export function PinPage({
           photos={photos}
           onPhotoError={setPhotoError}
           me={me}
+          tripDoc={tripDoc ?? null}
+          participants={participants}
         />
       ) : (
         state.status !== "rejected" && (
@@ -231,6 +240,8 @@ function PageEditor({
   photos,
   onPhotoError,
   me,
+  tripDoc,
+  participants,
 }: {
   connection: TripConnection;
   editable: boolean;
@@ -243,6 +254,8 @@ function PageEditor({
   /** 사진을 넣지 못했을 때의 글을 보여 준다. 렌더마다 같은 함수여야 한다 */
   onPhotoError: (message: string) => void;
   me: Participant | null;
+  tripDoc: Y.Doc | null;
+  participants: readonly Participant[] | undefined;
 }) {
   // Hocuspocus 공급자의 접속 상태는 y-protocols의 Awareness다. 연결 객체는 쓰는 것만 적은 인터페이스로 들고 있다.
   const awareness = connection.awareness as unknown as Awareness | null;
@@ -277,6 +290,9 @@ function PageEditor({
           editor={editor}
           doc={connection.doc}
           category={category}
+          tripDoc={tripDoc}
+          me={me}
+          {...(participants ? { participants } : {})}
         />
       )}
     </div>

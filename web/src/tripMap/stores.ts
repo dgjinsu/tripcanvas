@@ -16,6 +16,7 @@ import {
   readExpenses,
   type Expense,
 } from "../collab/expenses";
+import { observeLegTimes, readLegTimes } from "../collab/legTimes";
 import { observeLodging, readLodging, type Lodging } from "../collab/lodging";
 import {
   observePacking,
@@ -29,6 +30,11 @@ import {
 } from "../collab/payments";
 import type { Pin, VoteEnd } from "../collab/pins";
 import { observeRoute, readRoute, type Route } from "../collab/route";
+import {
+  observeSavedTemplates,
+  readSavedTemplates,
+  type SavedTemplate,
+} from "../collab/savedTemplates";
 import { observeDayStarts, readDayStarts } from "../collab/schedule";
 import { observeTripPins, readTripPins } from "../collab/slots";
 import { observeVoteEnds, readCandidatesVoteEnd } from "../collab/voteEnds";
@@ -41,6 +47,7 @@ import {
   type RemoteDrag,
 } from "../presence/awareness";
 import type { KakaoPinRef, PlaceResolver } from "../places/placeResolver";
+import type { ManualLegTime } from "../trip/travelTime";
 import { createLookupRetry } from "./lookupRetry";
 import type { PlaceLookup } from "./pinViews";
 
@@ -164,12 +171,32 @@ export function createDayStartsStore(
   );
 }
 
+/** 사람이 적은 구간 이동 시간(결정 0104) */
+export function createLegTimesStore(
+  doc: Y.Doc,
+): Store<ReadonlyMap<string, ManualLegTime>> {
+  return createDocStore<ReadonlyMap<string, ManualLegTime>>(
+    (listener) => observeLegTimes(doc, listener),
+    () => readLegTimes(doc),
+    (times) => JSON.stringify([...times]),
+  );
+}
+
 /** 준비물 목록(결정 0060) */
 export function createPackingStore(doc: Y.Doc): Store<PackingItem[]> {
   return createDocStore(
     (listener) => observePacking(doc, listener),
     () => readPacking(doc),
     (items) => JSON.stringify(items),
+  );
+}
+
+/** 핀 페이지를 저장한 틀(결정 0101). 새것부터다 */
+export function createSavedTemplatesStore(doc: Y.Doc): Store<SavedTemplate[]> {
+  return createDocStore(
+    (listener) => observeSavedTemplates(doc, listener),
+    () => readSavedTemplates(doc),
+    (templates) => JSON.stringify(templates),
   );
 }
 

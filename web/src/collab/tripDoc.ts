@@ -46,6 +46,10 @@ export interface TripMaps {
   payments: Y.Map<unknown>;
   /** 지운 핀 id → `{ by, at, pin, stop, votes, ... }` 한 값. 되살릴 때 쓴다(결정 0078) */
   deletedPins: Y.Map<unknown>;
+  /** 틀 id → `{ name, category, blocks, by, at }` 한 값. 핀 페이지를 틀로 저장한 것(결정 0101) */
+  pageTemplates: Y.Map<unknown>;
+  /** `{앞 핀 id}>{뒤 핀 id}` → 사람이 적은 구간 시간 `{ minutes, mode }` 한 값(결정 0104) */
+  legTimes: Y.Map<unknown>;
   /** `"candidates"` → 후보 목록의 투표 마감 `{ endsAt, by, at }` 한 값(결정 0097). 자리의 마감은 자리 핀에 있다 */
   voteEnds: Y.Map<unknown>;
 }
@@ -74,6 +78,8 @@ export function tripMaps(doc: Y.Doc): TripMaps {
     ledger: doc.getMap<unknown>("ledger"),
     payments: doc.getMap<unknown>("payments"),
     deletedPins: doc.getMap<unknown>("deletedPins"),
+    pageTemplates: doc.getMap<unknown>("pageTemplates"),
+    legTimes: doc.getMap<unknown>("legTimes"),
     voteEnds: doc.getMap<unknown>("voteEnds"),
   };
 }

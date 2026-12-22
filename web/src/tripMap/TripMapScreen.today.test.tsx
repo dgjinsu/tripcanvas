@@ -12,6 +12,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import type { Trip } from "../api/endpoints";
+import { readLegTimes, setLegTime } from "../collab/legTimes";
 import { confirmLodging } from "../collab/lodging";
 import {
   createDroppedPin,
@@ -485,6 +486,141 @@ describe("오늘 모드: 다음 장소까지 이동 시간", () => {
     await userEvent.click(screen.getByRole("button", { name: "전체 일정" }));
     expect(screen.getByText(/이동 약 1시간 51분/)).toBeTruthy();
     expect(asked()).toBe(3);
+  });
+
+  it("다음 장소까지 시간을 적고 고치고 지운다. 적은 구간은 카카오에 묻지 않는다(결정 0104)", async () => {
+    const doc = new Y.Doc();
+    const stay = addLodging(doc, [1, 2]);
+    const first = addPin(doc, "동백섬", 35.01, 2);
+    const second = addPin(doc, "광안리", 35.03, 2);
+    const { api } = await setup({ doc });
+    const asked = () =>
+      api.calls.filter((call) => call.url.includes("travel-time")).length;
+
+    await userEvent.click(
+      within(nextCard()).getByRole("button", {
+        name: "동백섬까지 이동 시간 적기",
+      }),
+    );
+    // 카카오의 이동 방법 단추와 겹치지 않게 고치는 칸 안에서 고른다.
+    const editor = within(nextCard()).getByRole("group", {
+      name: "동백섬까지 이동 시간",
+    });
+    await userEvent.click(within(editor).getByRole("button", { name: "걷기" }));
+    await userEvent.type(
+      within(editor).getByRole("textbox", { name: "걸리는 시간" }),
+      "12{Enter}",
+    );
+    expect(readLegTimes(doc).get(`${stay}>${first}`)).toEqual({
+      minutes: 12,
+      mode: "walk",
+    });
+    expect(within(nextCard()).getByText("걷기 12분")).toBeTruthy();
+    // 적은 구간이라 카카오 단추가 없다.
+    expect(
+      within(panel()).queryByRole("button", { name: "이동 시간 보기" }),
+    ).toBeNull();
+
+    // 남이 적은 다음 구간은 동선에도 보인다.
+    act(() => {
+      setLegTime(doc, first, second, { minutes: 30, mode: "taxi" }, "r");
+    });
+    expect(within(route()).getByText("직선 2.2km · 택시 30분")).toBeTruthy();
+
+    await userEvent.click(
+      within(nextCard()).getByRole("button", {
+        name: "동백섬까지 이동 시간 고치기",
+      }),
+    );
+    await userEvent.click(
+      within(nextCard()).getByRole("button", {
+        name: "동백섬까지 이동 시간 지우기",
+      }),
+    );
+    expect(readLegTimes(doc).has(`${stay}>${first}`)).toBe(false);
+    expect(
+      within(panel()).getByRole("button", { name: "이동 시간 보기" }),
+    ).toBeTruthy();
+    expect(asked()).toBe(0);
+  });
+
+  it("쓰는 동안 남이 같은 구간을 적거나 지워도 칸과 초안이 남고, 바꾸지 않고 저장하면 남의 값을 덮지 않는다(결정 0104)", async () => {
+    const doc = new Y.Doc();
+    const stay = addLodging(doc, [1, 2]);
+    const first = addPin(doc, "동백섬", 35.01, 2);
+    await setup({ doc });
+    const write = (value: { minutes: number; mode: "taxi" | "car" } | null) =>
+      act(() => {
+        setLegTime(doc, stay, first, value, "r");
+      });
+    const editor = () =>
+      within(nextCard()).getByRole("group", { name: "동백섬까지 이동 시간" });
+    const field = () =>
+      within(editor()).getByRole<HTMLInputElement>("textbox", {
+        name: "걸리는 시간",
+      });
+
+    await userEvent.click(
+      within(nextCard()).getByRole("button", {
+        name: "동백섬까지 이동 시간 적기",
+      }),
+    );
+    await userEvent.type(field(), "25");
+    // 남이 적으면 카카오 줄이 빠지고, 지우면 다시 생긴다. 쓰던 칸은 그대로다.
+    write({ minutes: 20, mode: "taxi" });
+    expect(
+      within(panel()).queryByRole("button", { name: "이동 시간 보기" }),
+    ).toBeNull();
+    expect(field().value).toBe("25");
+    expect(document.activeElement).toBe(field());
+    write(null);
+    expect(
+      within(panel()).getByRole("button", { name: "이동 시간 보기" }),
+    ).toBeTruthy();
+    expect(field().value).toBe("25");
+    expect(document.activeElement).toBe(field());
+    await userEvent.keyboard("{Escape}");
+    expect(readLegTimes(doc).has(`${stay}>${first}`)).toBe(false);
+
+    // 빈 칸을 연 사이 남이 적었다. 그대로 저장해도 지우지 않는다.
+    await userEvent.click(
+      within(nextCard()).getByRole("button", {
+        name: "동백섬까지 이동 시간 적기",
+      }),
+    );
+    write({ minutes: 20, mode: "taxi" });
+    await userEvent.type(field(), "{Enter}");
+    expect(readLegTimes(doc).get(`${stay}>${first}`)).toEqual({
+      minutes: 20,
+      mode: "taxi",
+    });
+
+    // 연 사이 남이 고쳤다. 바꾸지 않고 저장하면 연 때의 값으로 덮지 않는다.
+    await userEvent.click(
+      within(nextCard()).getByRole("button", {
+        name: "동백섬까지 이동 시간 고치기",
+      }),
+    );
+    expect(field().value).toBe("20분");
+    write({ minutes: 30, mode: "car" });
+    await userEvent.type(field(), "{Enter}");
+    expect(readLegTimes(doc).get(`${stay}>${first}`)).toEqual({
+      minutes: 30,
+      mode: "car",
+    });
+    expect(within(nextCard()).getByText("차 30분")).toBeTruthy();
+  });
+
+  it("보기 권한은 적은 시간을 보기만 한다", async () => {
+    const doc = new Y.Doc();
+    const stay = addLodging(doc, [1, 2]);
+    const first = addPin(doc, "동백섬", 35.01, 2);
+    setLegTime(doc, stay, first, { minutes: 12, mode: null }, "r");
+    await setup({ doc, role: "VIEW" });
+    expect(within(nextCard()).getByText("이동 12분")).toBeTruthy();
+    expect(
+      within(nextCard()).queryByRole("button", { name: /이동 시간 고치기/ }),
+    ).toBeNull();
   });
 
   it("앞자리가 없는 첫 장소에는 단추가 없다", async () => {

@@ -213,6 +213,10 @@ perf/
   - 고치기 함수는 없다. 받았다는 확인(`confirmPayment`)만 값을 통째로 다시 쓴다. 받은 사람만 쓸 수 있다.
   - 확인은 출처를 받지 않고 되돌리기에 담기지 않는 출처로 쓴다. 되돌리면 그사이 남이 지운 기록이 되살아난다.
   - 보낸 돈은 `settle(사람들, 보낸 돈)`에만 넘긴다. `balances`(낸 돈과 몫)에 넣지 않는다. 예산과 통계(`trip/ledgerStats.ts`)도 `balances`만 본다.
+- 사람이 적은 구간 이동 시간은 `collab/legTimes.ts`가 쓴다([결정 0104](../docs/decisions/0104-manual-leg-travel-time.md)).
+  - 키는 `legTimeKey(앞 핀 id, 뒤 핀 id)`, 값은 `{ minutes, mode }` 한 값이다. 시간과 수단을 나눠 쓰지 않는다.
+  - 순서를 바꾸거나 핀을 지워도 값을 지우지 않는다. 화면은 지금 동선에서 이웃한 두 핀의 키로만 찾는다(`tripMap/legTimeViews.ts`의 `manualOf`).
+  - 카카오 길찾기 값을 여기에 쓰지 않는다(결정 0007).
 - 댓글은 `collab/comments.ts`가 쓴다(결정 0059).
   - `addComment`만 출처를 받지 않는다. 되돌리기에 담기지 않는 출처로 쓴다. 지우기(`deleteComment`)는 다른 쓰기처럼 `undo.origin`을 받는다.
   - 고치기 함수를 만들지 않는다. 남이 동시에 지운 댓글이 되살아난다.
@@ -221,11 +225,17 @@ perf/
   - 부른 사람은 글 안의 `<@참여자 id>`다(결정 0075). 만들고 나누고 세는 것은 `collab/mentions.ts`가 한다. 글을 그대로 보여 주는 곳을 새로 만들면 `splitMentions`나 `mentionText`로 이름을 넣는다.
 - 지운 장소는 `collab/deletedRecord.ts`(기록 모양, 모으기, 버리기)와 `collab/deletedPins.ts`(읽기, 되살리기)가 맡는다(결정 0078).
   - `deletePin(doc, pinId, ctx)`는 지운 사람(`participantId`)을 받는다. 지우는 트랜잭션에서 기록을 쓰고 오래된 기록을 버린다. 핀을 가리키는 값을 새 맵에 두면 `snapshotPin`과 `restorePin`에도 더한다.
+  - 구간 이동 시간(`legTimes`)은 일부러 넣지 않는다. 핀을 지워도 지우지 않아서 되살리면 그대로 보인다(결정 0104).
   - `restorePin(doc, pinId, { origin, dayCount })`는 `restored`, `live`(이미 있음), `gone`(기록 없음)을 돌려준다. `restored`에는 기간 밖 Day와 돌려놓지 못한 밤, 자리가 있다.
   - `readDeletedPins(doc, 지금)`은 30일 안, 핀이 살아 있지 않은 기록만 최근 것부터 200개 돌려준다.
 - 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`, 읽기만 하는 `collab/pagePhotos.ts`(결정 0082)만 안다(결정 0028, 0055).
   - 내용은 BlockNote가 조각 `document-store`(`pageFragment(doc)`)에 쓴다. 다른 코드는 페이지 문서에 쓰지 않는다.
   - 편집기를 붙이기 전에 `seedPage(doc)`로 씨앗을 넣는다. 빈 페이지를 둘이 따로 처음 고쳐도 글이 사라지지 않는다. 씨앗의 모양과 clientID는 바꾸지 않는다.
+- 저장한 핀 페이지 틀은 `collab/savedTemplates.ts`가 쓴다(결정 0101).
+  - `saveTemplate`과 `deleteSavedTemplate`은 출처를 받지 않는다. 되돌리기에 담기지 않는 출처로 쓴다.
+  - 고치기 함수를 만들지 않는다. 남이 동시에 지운 틀이 되살아난다.
+  - `blocks`의 모양은 보지 않고 개수와 JSON 길이만 센다. BlockNote 블록으로 바꾸고 거르는 것은 `pinPage/templateBlocks.ts`다.
+  - `saveTemplate`은 `saved`, `empty`, `too-big`, `full`(30개)을 돌려준다. 누가 지울 수 있는지는 화면이 `canDeleteTemplate`으로 본다.
 - 여행 복사는 `collab/tripCopy.ts`가 한다(결정 0079).
   - `buildTripCopy`는 지금 문서를 읽어 복사본을 **Yjs 업데이트 바이트로 한 번** 짓는다. 넣을 때는 `applyTripCopy`로 그 바이트를 넣는다. 같은 바이트라서 두 창이 함께 넣어도 한 번만 들어간다.
   - 바이트를 다시 짓지 않는다. 다시 지으면 핀 id와 clientID가 달라져 핀이 두 벌 생긴다.
@@ -295,7 +305,7 @@ perf/
   - 폼을 연 뒤 남이 고쳤으면 알리고, 저장할 때 `mergeTripEdit`으로 내가 바꾼 칸만 내 값을 쓴다.
   - 고른 Day 탭이 기간 밖이 되면 마지막 Day를 보여 준다.
 - 머리의 `내보내기`는 권한과 상관없이 있다(`export/ExportDialog.tsx`, 결정 0065).
-  - 글, 인쇄, 캘린더 파일은 모두 `buildItinerary`의 결과로만 만든다. 이 함수에 `places`나 이동 시간을 넘기지 않는다. 내보낸 것은 저장이라 카카오 값을 넣을 수 없다(결정 0007).
+  - 글, 인쇄, 캘린더 파일은 모두 `buildItinerary`의 결과로만 만든다. 이 함수에 `places`나 카카오 이동 시간을 넘기지 않는다. 내보낸 것은 저장이라 카카오 값을 넣을 수 없다(결정 0007). 사람이 적은 구간 시간(`legTimes`)은 넘긴다(결정 0104).
   - 인쇄 모양(`PrintSheet`)은 `body` 끝에 그린다. `export.css`가 인쇄할 때만 앱 대신 보여 준다.
   - 캘린더의 `UID`를 바꾸지 않는다. 바꾸면 전에 넣은 일정과 겹친다.
 - 머리의 `여행 기록`도 권한과 상관없이 있다(`recap/RecapDialog.tsx`, 결정 0082).
@@ -517,7 +527,7 @@ perf/
 - 같은 장소인지는 `collab/pins.ts`의 `pinPlaceKey`(핀)와 `newPinPlaceKey`(넣을 입력)로 본다. 카카오 장소 id와 OSM id는 겹치지 않는다.
 - 핀 카드, 핀 페이지, 오늘 모드는 `tripMap/overseasContext.ts`의 `useOverseas()`로 해외 여행인지 안다. 링크는 `pinPage/pageFacts.ts`의 `pinMapLink`와 `trip/mapLinks.ts`가 고른다. 직접 핀은 구글 지도, 카카오 핀은 카카오맵이다.
 - 카카오에만 있는 기능은 해외 여행에서 이렇게 한다.
-  - `TripServices`의 `travelTime`이 `null`이다. 이동 시간 단추는 그리지 않는다.
+  - `TripServices`의 `travelTime`이 `null`이다. 이동 시간 단추는 그리지 않는다. 사람이 적는 구간 시간은 국내와 같다(결정 0104).
   - 숙소 비교의 가까운 역은 카카오 대신 OpenStreetMap으로 찾는다(결정 0106, 위 '숙소 후보 비교').
   - 붙여넣기는 `kakaoLinks: () => false`로 카카오맵 링크도 적은 이름으로 찾는다.
   - 사진으로 넣기는 `anywhere`로 한국 밖 사진도 받는다.
@@ -661,6 +671,9 @@ perf/
   - `insertPageTemplate`은 첫 줄 **위에** 끼워 넣는다. 첫 줄을 `updateBlock`이나 `replaceBlocks`로 바꾸지 않는다. 남이 그 줄에 쓰던 글이 사라진다.
   - 넣은 뒤 `collab/pageUndo.ts`의 `protectLastStep`을 부른다. 그 단계를 되돌릴 때만 남이 글을 쓴 블록을 남기고, 블록이 하나는 남게 한다. 다른 되돌리기는 거르지 않는다.
   - 편집 권한이고 `synced`일 때만 보인다.
+  - 저장한 틀(결정 0101)도 같은 단추 줄에 둔다. 순서는 `templateChoices`가 정한다. `PinPage`의 `tripDoc`이 없으면 정해진 틀만 보인다.
+  - 글이 있는 페이지에는 `틀로 저장`을 둔다. `SaveTemplateDialog`가 이름을 받아 저장하고, 저장한 틀을 지운다. 빈 페이지에서는 저장한 틀이 있으면 `틀 정리`로 같은 대화상자를 연다. 대화상자는 페이지 패널 밖(`document.body`)에 그린다.
+  - 페이지를 틀로 바꾸는 것은 `templateFromPage`, 저장한 틀을 넣을 블록으로 거르는 것은 `templateBlocksToInsert`다(`templateBlocks.ts`). 문서의 틀은 다른 기기가 쓴 값이라 넣기 전에 꼭 거른다.
 - 머리에 이름, 주소, 전화(`tel:`), 카카오맵 링크를 보여 준다(`pageFacts.ts`). 카카오 핀은 다시 찾은 값, 직접 핀은 위치로 찾은 주소를 쓴다. 페이지 문서에 쓰지 않는다(결정 0007).
 - 페이지 문서의 접속 상태로 `participant`를 보낸다. BlockNote가 `user`(이름표)와 `cursor`를 보낸다.
   - 머리에 페이지를 연 사람을 참여자 id로 묶어 보여 준다(`presence/pageEditors.ts`). `cursor`가 있으면 "편집 중", 없으면 "보는 중"이다.
@@ -691,25 +704,32 @@ perf/
 - 휴대폰 화면 테스트는 `TripMapScreen.mobile.test.tsx`다. `matchMedia`를 바꿔 끼운다. jsdom은 CSS를 모르니 숨긴 요소도 DOM에 있다.
 - 실제 배치는 브라우저 도구의 `resize_window`(mobile 프리셋)로 본다.
 
-## 구간 이동 시간 (결정 0050)
+## 구간 이동 시간 (결정 0050, 0104)
 
-Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 다음 장소에 나온다. 보드와 숙소 비교표는 직선 거리 그대로다.
+Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 다음 장소에 나온다. 보드와 숙소 비교표는 직선 거리 그대로다. 카카오 값과 사람이 적은 값 두 가지가 있다.
 
 - **사람이 눌렀을 때만 부른다.** 하루 몫을 서비스 전체가 나눠 쓴다. `request`는 누르는 자리에서만 부르고 이펙트에서 부르지 않는다. 화면 테스트가 요청 수를 센다.
 - 값은 `travelTimeStore.ts`의 메모리에만 둔다. 문서, 접속 상태, localStorage, IndexedDB에 쓰지 않는다(결정 0007). 여행 화면마다 하나다.
 - 값의 열쇠는 종류와 두 자리의 좌표다. 핀 id가 아니다. 순서를 바꾸거나 직접 핀을 옮기면 바뀐 구간만 모르는 구간이 된다.
 - 한 번에 3개까지 부른다. Day를 바꾸거나 순서가 바뀌어 사라진 구간은 `useTravelTimes`가 줄에서 뺀다.
 - 429는 둘이다. `ROUTE_QUOTA_EXCEEDED`면 그 종류만 멈추고 안내한다. `TOO_MANY_REQUESTS`면 줄을 모두 비운다. 다른 실패는 그 구간에 `다시`를 둔다.
-- 물어볼 구간은 `routeViews.ts`의 `planSegments`가 만든다. `planLegs`와 다르게 위치를 모르는 핀을 건너뛰어 잇지 않는다. 그런 Day에는 하루 합도 없다.
+- 구간은 `routeViews.ts`의 `planSegments`가 만든다. 이웃한 두 핀마다 `PlanLeg`(`fromId`, `toId`, `points`) 하나다. 위치를 모르는 핀의 앞뒤는 `points`가 null이라 카카오에 묻지 않는다. `planLegs`와 다르게 건너뛰어 잇지 않는다. 그런 구간을 사람이 적지 않았으면 하루 합도 없다.
 - 걷기가 2시간을 넘으면 "경로 없음"이다. 좌표가 같은 두 자리는 부르지 않고 0분으로 센다.
 - 그리는 것은 `DayTravel.tsx`다. 저장소를 여기서 구독한다. `TripMapScreen`에서 구독하면 값이 올 때마다 지도 화면 전체를 다시 그린다.
+- 사람이 적은 값(결정 0104)은 문서의 `legTimes`다. `TripMapScreen`이 `createLegTimesStore`로 구독해 넘긴다. 값이 드물게 바뀌어서다.
+  - 어느 값을 쓸지는 `legTimeViews.ts`의 `resolveLegTime`이 정한다. 적은 값, 이 기기의 카카오 값 차례다. 카카오에 물을 구간은 `kakaoLegs`로 고른다. 적은 구간은 묻지 않는다.
+  - 적기 칸은 `LegTimeEdit.tsx`다. 줄 사이(`DayRoute`의 `GapRow`)와 다음 장소(`NextTravel`)에 둔다. `key`는 `legTimeKey`다. 순서가 바뀌어 다른 구간이 되면 초안을 버린다.
+  - 시간 글은 `parseStay`로 읽는다. 머무는 시간과 같은 꼴이다.
+  - 저장할 때 칸을 연 때의 값과 견준다. 바꾸지 않았으면 쓰지 않고 닫는다. 연 사이 남이 고친 값을 덮거나 지우지 않는다.
+  - 남이 같은 구간을 적어 카카오 부분이 생기거나 없어져도 칸이 새로 만들어지지 않게 둔다. `GapRow`는 조각의 `key`로, `NextTravel`은 칸을 늘 마지막 자리에 두어 지킨다.
+  - 하루 합은 카카오 값이 섞일 때만 "약"을 붙이고 카카오 출처를 적는다.
 
 ## 하루 시간표 (결정 0058, 0061, 0063)
 
 - 문서에 쓰는 것은 `collab/schedule.ts`의 `setPinStay`(핀의 `stayMinutes`), `setPinArriveAt`(핀의 `arriveAt`), `setDayStart`(`dayStarts` 맵) 셋이다. 도착과 출발 시각은 쓰지 않는다.
 - 계산과 글은 `trip/schedule.ts`가 한다. 모르는 시간은 빼고 더하고 그 뒤에 "빨라도"를 붙인다. 직선 거리로 어림하지 않는다.
 - `buildSchedule`의 시각은 그 Day의 자정부터 센 분이다. 시각을 모르는 앞부분은 null이다. 방문 시각을 만나면 거기서부터 다시 세고, 늦으면 늦은 시각으로 이어 센다.
-- `tripMap/scheduleViews.ts`가 동선과 이동 시간을 계산에 잇는다. 이동 시간은 `legTime`으로 읽기만 한다. 여기서 `request`를 부르지 않는다.
+- `tripMap/scheduleViews.ts`가 동선과 이동 시간을 계산에 잇는다. 이동 시간은 `resolveLegTime`으로 읽기만 한다. 사람이 적은 값이 먼저다(결정 0104). 여기서 `request`를 부르지 않는다.
 - 이동 시간 저장소를 시간표 때문에 구독할 때 `useTravelTimes`를 쓰지 않는다. 그 훅은 자기 구간에 없는 기다리는 줄을 뺀다.
 - 시작 시각과 방문 시각 칸(`TimeField.tsx`)은 Enter를 누르거나 칸을 벗어나면 한 번 쓴다. 손가락으로 고르는 기기(`pointer: coarse`)만 1초 동안 더 고치지 않아도 쓴다. 키보드로 칠 때 타이머를 쓰면 시만 고친 중간 값이 저장된다.
 - 날짜, 방문 시각, 머무는 시간은 핀 카드의 `PlanSection.tsx`가 세 칸에 지금 값을 보여 준다(결정 0072). 확정한 장소와 자리에만 나온다.
@@ -767,7 +787,7 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 - jsdom에는 카카오 SDK가 없다. 지도는 `src/test/fakeMapView.ts`의 `fakeMapLoader()`로 바꿔 끼운다.
   - 여행 화면 전체를 띄우는 테스트는 `vi.mock("../map/kakaoMapView")`로 `loadKakaoMap`을 바꾼다.
 - 접속 상태는 `src/test/awarenessPair.ts`의 `createAwarenessGroup(n)`으로 기기 여러 대를 흉내 낸다. 끝에 `destroyAwareness`를 부른다.
-- 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`). 사진 블록의 주소 채우기와 지우기도 여기서 본다. 틀 넣기와 되돌리기는 `pinPage/pageTemplates.test.ts`에 있다.
+- 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`). 사진 블록의 주소 채우기와 지우기도 여기서 본다. 틀 넣기와 되돌리기는 `pinPage/pageTemplates.test.ts`에, 저장한 틀의 바꾸기·거르기·넣기는 `pinPage/templateBlocks.test.ts`에 있다.
 
 ## E2E (`e2e/`)
 
