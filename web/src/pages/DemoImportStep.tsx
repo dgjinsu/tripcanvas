@@ -10,6 +10,7 @@ import {
   clearDemoImport,
   demoImportFormValues,
   demoImportNotes,
+  hasDemoImport,
   importDemo,
   readDemoImport,
   type DemoSnapshot,
@@ -100,6 +101,11 @@ export function DemoImportStep({
           canCancel={false}
           onCancel={onSkip}
           submit={async (values) => {
+            // 다른 탭이 먼저 만들었으면 담은 견본이 없다. 같은 여행을 또 만들지 않는다.
+            if (!hasDemoImport(localStorage, Date.now())) {
+              onSkip();
+              return;
+            }
             const created = await importDemo(doc, snapshot, values, {
               createTrip,
               storage: localStorage,

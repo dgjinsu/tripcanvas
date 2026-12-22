@@ -209,11 +209,14 @@ export interface DemoImportCounts {
   comments: number;
   /** 가계부 줄 수 */
   expenses: number;
+  /** 새 기간 밖의 Day가 적혀 Day를 빼고 옮기는 가계부 줄 수 */
+  overflowExpenses: number;
 }
 
 export function countDemoImport(
   source: Y.Doc,
   sourceMe: string,
+  dayCount: number,
 ): DemoImportCounts {
   let votes = 0;
   for (const voters of readVotes(source).values()) {
@@ -223,5 +226,13 @@ export function countDemoImport(
   for (const list of readComments(source).values()) {
     comments += list.filter((comment) => comment.by === sourceMe).length;
   }
-  return { votes, comments, expenses: readExpenses(source).length };
+  const expenses = readExpenses(source);
+  return {
+    votes,
+    comments,
+    expenses: expenses.length,
+    overflowExpenses: expenses.filter(
+      (expense) => expense.day !== null && expense.day > dayCount,
+    ).length,
+  };
 }

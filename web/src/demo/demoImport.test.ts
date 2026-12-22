@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import type { NewTrip } from "../api/endpoints";
 import { readComments } from "../collab/comments";
 import { openTripSnapshot } from "../collab/demoImport";
+import { addExpense } from "../collab/expenses";
 import { readPins } from "../collab/pins";
 import { readRoute } from "../collab/route";
 import { tripMaps } from "../collab/tripDoc";
@@ -234,5 +235,25 @@ describe("importDemo", () => {
       endDate: values.startDate,
     });
     expect(short.warnings[0]).toMatch(/^새 기간이 짧아서 Day 2, Day 3의 장소/);
+    expect(short.warnings.some((line) => line.includes("가계부"))).toBe(false);
+
+    addExpense(
+      source,
+      {
+        text: "택시",
+        money: { currency: "KRW", amount: 12_000, rate: 1 },
+        payer: ME,
+        sharers: [ME],
+        day: 3,
+      },
+      { origin: "test" },
+    );
+    expect(demoImportNotes(source, snapshot, values).warnings).toEqual([]);
+    expect(
+      demoImportNotes(source, snapshot, {
+        ...values,
+        endDate: values.startDate,
+      }).warnings,
+    ).toContain("새 기간이 짧아서 가계부 1줄은 Day를 빼고 옮겨요.");
   });
 });

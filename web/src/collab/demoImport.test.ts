@@ -22,7 +22,7 @@ import { createDroppedPin, createKakaoPin, deletePin, readPins } from "./pins";
 import { confirmPin, readRoute } from "./route";
 import { tripMaps } from "./tripDoc";
 import { applyTripCopy } from "./tripCopy";
-import { readVotes, vote } from "./votes";
+import { readVotes, unvote, vote } from "./votes";
 
 // 견본 가져오기(결정 0102). 여행 복사(0079) 위에 내 표, 내 댓글, 준비물, 가계부를 더 옮긴다.
 
@@ -339,11 +339,14 @@ describe("buildDemoImport", () => {
 
   it("옮길 내 표, 내 댓글, 가계부 줄을 센다", () => {
     const { doc } = demoDoc();
-    expect(countDemoImport(doc, ME)).toEqual({
+    expect(countDemoImport(doc, ME, 3)).toEqual({
       votes: 1,
       comments: 1,
       expenses: 2,
+      overflowExpenses: 0,
     });
+    // 택시는 Day 3에 적었다.
+    expect(countDemoImport(doc, ME, 2).overflowExpenses).toBe(1);
   });
 });
 
@@ -379,6 +382,38 @@ describe("두 창에서 넣기", () => {
         .get(gamcheonA)
         ?.map((comment) => comment.text),
     ).toEqual([`@민지(견본) 같이 가요 ${mentionToken(NEW_ME)}`, "사진 찍어요"]);
+  });
+
+  it("넣은 뒤 취소한 표, 푼 체크, 바꾼 맡은 사람은 같은 바이트를 늦게 다시 넣어도 그대로다", () => {
+    const { doc } = demoDoc();
+    const update = importOf(doc);
+    const a = fresh(update);
+    const b = new Y.Doc();
+    const pinId = pinByName(a, "감천문화마을").id;
+    const [, mat, idCard] = readPacking(a);
+    unvote(a, pinId, NEW_ME, origin);
+    setPacked(a, mat?.id ?? "", false, { participantId: NEW_ME, origin });
+    setPacked(a, idCard?.id ?? "", false, { participantId: NEW_ME, origin });
+    setPackingAssignee(a, mat?.id ?? "", "p-friend", origin);
+    // 서버 상태를 먼저 받은 창과 바이트를 늦게 넣은 창
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    applyTripCopy(b, update);
+    applyTripCopy(a, update);
+
+    expect(json(a)).toEqual(json(b));
+    expect(readVotes(a).get(pinId)).toBeUndefined();
+    expect(
+      readPacking(a).map(({ assignee, packed, packedBy }) => ({
+        assignee,
+        packed,
+        packedBy,
+      })),
+    ).toEqual([
+      { assignee: null, packed: null, packedBy: [] },
+      { assignee: "p-friend", packed: null, packedBy: [] },
+      { assignee: EACH, packed: null, packedBy: [] },
+      { assignee: null, packed: null, packedBy: [] },
+    ]);
   });
 
   it("넣은 뒤 지운 댓글과 가계부 줄은 같은 바이트를 다시 넣어도 돌아오지 않는다", () => {

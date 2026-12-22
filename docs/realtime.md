@@ -460,6 +460,7 @@ Yjs 배열에는 "옮기기"가 없어서 지우고 다시 넣어야 한다. 두
 - 끊기면 화면이 지도 위에 알림 띠를 띄운다. `지금 연결`은 기다리지 않고 바로 다시 연결한다. 다시 잇는 시도 중에도 상태는 끊김이다([결정 0037](decisions/0037-state-screens-reconnect-and-link-errors.md)).
 - 보기 권한이면 IndexedDB에 저장하지 않는다. 로그아웃은 토큰만 지우고 IndexedDB는 남긴다.
 - 견본 여행(`/demo`)은 서버에도 IndexedDB에도 잇지 않는다. 문서와 접속 상태가 브라우저 메모리에만 있다([결정 0068](decisions/0068-demo-trip-in-browser-memory.md)).
+  - `내 여행으로 만들기`에서 `카카오로 시작하기`를 누를 때만 견본 문서 전체를 localStorage `tripcanvas.demoImport`에 담는다. 여행을 만들거나 하루가 지나면 지운다([결정 0102](decisions/0102-demo-trip-import-after-login.md)).
 - 서버는 변경이 멈추고 2초 뒤에 묶어서 PostgreSQL에 저장한다. 계속 고쳐도 10초마다는 저장한다.
 - 화면의 "연결됐어요"는 서버의 문서와 같아졌다는 뜻이다. DB에 저장됐다는 뜻은 아니다.
 - 넣고 바로 떠나는 화면(공유받기)은 서버가 내 변경을 받았다고 알린 뒤에만 끝났다고 한다. 공급자의 `unsyncedChanges`가 0이 되는 것으로 안다. 소켓이 열리기 전에 쌓인 변경이 있으면 이 수가 먼저 0이 될 수 있다. 그래서 이 화면은 기기 저장본을 다 읽은 뒤에 서버에 연결한다(`waitForLocal`). 서버와 맞추기 전에는 쓰지 않는다([결정 0039](decisions/0039-web-share-target-without-service-worker.md)).

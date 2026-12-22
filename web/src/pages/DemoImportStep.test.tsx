@@ -184,6 +184,24 @@ describe("견본 여행을 내 여행으로 만들기 (결정 0102)", () => {
     ).toBe(false);
   });
 
+  it("다른 탭이 먼저 만들어 담은 견본이 없어졌으면 또 만들지 않고 내 여행 목록으로 간다", async () => {
+    keepDemo();
+    const api = loggedIn({ firstTime: false });
+    renderApp("/");
+
+    await screen.findByRole("heading", {
+      name: "견본 여행을 내 여행으로 만들어요",
+    });
+    localStorage.removeItem(DEMO_IMPORT_KEY);
+    await userEvent.click(screen.getByRole("button", { name: "여행 만들기" }));
+
+    expect(await screen.findByText(/^아직 만든 여행이 없어요/)).toBeTruthy();
+    expect(location()).toBe("/");
+    expect(
+      api.calls.some((c) => c.url === "/api/trips" && c.method === "POST"),
+    ).toBe(false);
+  });
+
   it("약관에 동의하지 않으면 담은 견본을 버린다", async () => {
     keepDemo();
     loggedIn({ firstTime: true });

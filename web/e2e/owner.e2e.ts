@@ -320,10 +320,19 @@ test("로그인해 만든 여행에 초대하고, 내보내고, 복사하고, �
     await expectTripOpen(owner, DEMO_TITLE);
     await expect(owner.getByRole("tab", { name: "Day 3" })).toBeVisible();
     await owner.getByRole("tab", { name: "Day 1" }).click();
-    await expect(owner.getByText("감천문화마을").first()).toBeVisible();
+    // 지도 핀의 이름표는 CSS가 감춘다. 일정 패널의 줄을 본다.
+    await expect(
+      owner
+        .getByRole("tabpanel", { name: "Day 1" })
+        .getByText("감천문화마을", { exact: true }),
+    ).toBeVisible();
     // 견본 검색으로 넣은 곳은 이름과 위치가 든 직접 핀으로 들어온다.
     await owner.getByRole("tab", { name: /^후보/ }).click();
-    await expect(owner.getByText("태종대").first()).toBeVisible();
+    await expect(
+      owner
+        .getByRole("tabpanel", { name: /^후보/ })
+        .getByText("태종대", { exact: true }),
+    ).toBeVisible();
     // 견본 친구는 옮기지 않는다. 나 혼자다.
     await owner.getByRole("button", { name: "초대", exact: true }).click();
     await expect(invites).toContainText("참여자 1명");

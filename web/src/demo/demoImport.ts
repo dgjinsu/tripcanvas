@@ -244,11 +244,20 @@ export function demoImportNotes(
   const sourceDays = dayCount(snapshot.trip.startDate, snapshot.trip.endDate);
   const days = dayCount(values.startDate, values.endDate);
   const summary = summarizeTripCopy(source, sourceDays, Math.max(days, 1));
-  const counts = countDemoImport(source, snapshot.me);
+  const counts = countDemoImport(source, snapshot.me, Math.max(days, 1));
   const lines = [
     `장소 ${summary.pins}곳, 준비물 ${summary.packing}개, 가계부 ${counts.expenses}줄을 Day별 동선, 숙소 확정, 시각과 함께 옮겨요.`,
     `내 표 ${counts.votes}개와 내 댓글 ${counts.comments}개도 옮겨요. 견본 친구의 표와 댓글은 옮기지 않아요.`,
     "견본 친구에게 맡긴 준비물은 맡은 사람을 비워요. 가계부의 낸 사람과 나눌 사람은 모두 나로 바꿔요.",
   ];
-  return { lines, warnings: days < 1 ? [] : copyWarnings(summary) };
+  if (days < 1) {
+    return { lines, warnings: [] };
+  }
+  const warnings = copyWarnings(summary);
+  if (counts.overflowExpenses > 0) {
+    warnings.push(
+      `새 기간이 짧아서 가계부 ${counts.overflowExpenses}줄은 Day를 빼고 옮겨요.`,
+    );
+  }
+  return { lines, warnings };
 }
