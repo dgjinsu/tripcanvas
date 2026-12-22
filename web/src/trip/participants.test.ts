@@ -3,6 +3,7 @@ import {
   findSameNickname,
   GONE_COLOR,
   grayOutGone,
+  isTraveler,
   rejoinCandidates,
 } from "./participants";
 
@@ -49,5 +50,14 @@ describe("grayOutGone", () => {
     // 지금 있는 사람은 같은 객체를 그대로 둔다.
     expect(shown[0]).toBe(owner);
     expect(grayOutGone(shown)[1]).toBe(shown[1]);
+  });
+});
+
+describe("같이 가는 사람 (결정 0103)", () => {
+  it("보기 링크로만 들어온 사람과 나간 사람은 아니다. role이 없으면 편집으로 본다", () => {
+    expect(isTraveler({ ...minji, removed: false })).toBe(true);
+    expect(isTraveler({ ...minji, role: "EDIT" })).toBe(true);
+    expect(isTraveler({ ...minji, role: "VIEW" })).toBe(false);
+    expect(isTraveler({ ...minji, removed: true, role: "EDIT" })).toBe(false);
   });
 });

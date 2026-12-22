@@ -1373,6 +1373,43 @@ describe("내보내기와 여행 지우기 (결정 0036)", () => {
     expect(otherTrip.statelessMessages).toEqual([]);
   });
 
+  it("권한을 올렸다고 알리면 그 사람의 연결은 닫지 않고 모두에게 참여자 목록이 바뀌었다고 알린다 (결정 0103)", async () => {
+    const { server, url } = await startWatchedServer();
+    const tripId = randomUUID();
+    await insertTrip(tripId);
+    const raised = await insertParticipant(tripId, { color: "#DB2777" });
+    const other = await insertParticipant(tripId, { color: "#047857" });
+    await db.query("update participant set role = 'VIEW' where id = $1", [
+      raised,
+    ]);
+    const name = tripDocumentName(tripId);
+    // 보기 링크로 받은 토큰이 열어 둔 연결이다. 편집 링크로 다시 들어온 기기는 따로 연결한다.
+    const raisedTrip = connect(
+      url,
+      name,
+      await token({ tripId, participantId: raised, role: "VIEW" }),
+    );
+    const otherTrip = connect(
+      url,
+      name,
+      await token({ tripId, participantId: other }),
+    );
+    await Promise.all([raisedTrip.synced, otherTrip.synced]);
+
+    await db.query("update participant set role = 'EDIT' where id = $1", [
+      raised,
+    ]);
+    await notifyAccess(`${tripId}:${raised}`);
+
+    await eventually(() => {
+      expect(otherTrip.statelessMessages).toEqual([PARTICIPANTS_CHANGED]);
+      expect(raisedTrip.statelessMessages).toEqual([PARTICIPANTS_CHANGED]);
+    });
+    expect(server.hocuspocus.documents.get(name)?.getConnectionsCount()).toBe(
+      2,
+    );
+  });
+
   it("누가 탭을 닫거나 연결이 끊기기만 하면 알리지 않는다 (결정 0091)", async () => {
     const { server, url } = await startWatchedServer();
     const tripId = randomUUID();
