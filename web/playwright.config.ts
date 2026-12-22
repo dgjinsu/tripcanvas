@@ -11,7 +11,7 @@ export default defineConfig({
   globalSetup: "./e2e/stack.ts",
   // 장면(파일)마다 작업자 하나로 나란히 돈다. 서버는 한 벌을 같이 쓰고, 장면끼리 여행과 카카오 계정이 겹치지 않는다(결정 0109).
   // 한 파일 안의 테스트는 차례로 돈다(fullyParallel을 켜지 않는다).
-  workers: 1,
+  workers: 3,
   // 다시 돌려서 통과시키지 않는다. 가끔 실패하면 고칠 문제로 본다.
   retries: 0,
   forbidOnly: inCi,
