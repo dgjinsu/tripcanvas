@@ -869,6 +869,57 @@ fieldset.plain .sub {
 .trip-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 16px;
   padding: 4px 4px 0;
   font-size: 13px;
+}
+
+/* 보관한 여행(결정 0108). 제목 줄이 펴고 접는 단추다. 처음에는 접혀 있다 */
+.archive-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.archive-caret {
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 6px solid var(--text-faint);
+  transition: transform 0.15s;
+}
+
+.archive-toggle[aria-expanded="true"] .archive-caret {
+  transform: rotate(90deg);
+}
+
+.archive-toggle .count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--text-sub);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.archived-trips .trip-item {
+  background: transparent;
+}
+
+@media (max-width: 767px) {
+  .archive-toggle {
+    min-height: 44px;
+  }
+
+  .trip-actions {
+    gap: 20px;
+  }
 }

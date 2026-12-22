@@ -1,6 +1,6 @@
 # 0052. 만든 사람의 여행 관리도 E2E로 보고, 로그인은 가짜 카카오 서버로 지난다
 
-- 상태: 결정. [0041](0041-lodging-e2e-real-servers-fake-outside.md)의 "숙소 고르기 장면 하나만 둔다"를 바꾼다
+- 상태: 결정. [0041](0041-lodging-e2e-real-servers-fake-outside.md)의 "숙소 고르기 장면 하나만 둔다"를 바꾼다. "더 늘리지 않는다"는 [0109](0109-e2e-overseas-scene-parallel-workers.md)가 바꿨다
 - 날짜: 2026-12-17
 
 ## 배경
