@@ -99,7 +99,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | 체인 | 경로 | 인증 | CSRF |
 | --- | --- | --- | --- |
 | 나가기 | `POST /api/trips/{id}/leave` | 참여자 토큰. 마지막 DB 확인만 다르다. 나간 사람의 행도 받는다 | 없음 |
-| 참여자 토큰 | `GET /api/trips/{id}`, `PUT /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `GET /api/places/travel-time`, `GET /api/places/world/search`, `GET /api/places/world/address`, `GET /api/exchange-rates/{currency}`, `POST /api/trips/{id}/candidates/preview`, `POST /api/trips/{id}/photos`, `GET /api/trips/{id}/photos/{photoId}`, `GET /api/places/world/korean-search`, `PUT /api/trips/{id}/push-subscription`, `POST /api/trips/{id}/comment-notifications` | `Authorization: Bearer` JWT. 세션을 보지 않는다. 서명을 확인한 뒤 DB에서 그 참여자가 여행에 있는지 본다 | 없음 |
+| 참여자 토큰 | `GET /api/trips/{id}`, `PUT /api/trips/{id}`, `GET /api/trips/{id}/participants`, `GET /api/places/search`, `GET /api/places/address`, `GET /api/places/nearest-station`, `GET /api/places/travel-time`, `GET /api/places/world/search`, `GET /api/places/world/address`, `GET /api/places/world/nearest-station`, `GET /api/exchange-rates/{currency}`, `POST /api/trips/{id}/candidates/preview`, `POST /api/trips/{id}/photos`, `GET /api/trips/{id}/photos/{photoId}`, `GET /api/places/world/korean-search`, `PUT /api/trips/{id}/push-subscription`, `POST /api/trips/{id}/comment-notifications` | `Authorization: Bearer` JWT. 세션을 보지 않는다. 서명을 확인한 뒤 DB에서 그 참여자가 여행에 있는지 본다 | 없음 |
 | 세션 | 나머지 모두 | 카카오 로그인 세션(`JSESSIONID`) | `XSRF-TOKEN` 쿠키 + `X-XSRF-TOKEN` 헤더. `/api/invites/**`는 뺀다 |
 
 - 참여자 토큰으로 부르는 API를 더하면 `SecurityConfig.PARTICIPANT_REQUESTS`에도 더한다. 빠뜨리면 세션 체인으로 가서 401이 난다.
@@ -211,6 +211,26 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 | `tripcanvas.nominatim.max-wait` | `4s` | 차례를 기다리는 가장 긴 시간. 넘으면 503 `WORLD_SEARCH_BUSY`다 |
 | `tripcanvas.nominatim.cache-size` | `1000` | 기억하는 검색 수 |
 | `tripcanvas.nominatim.cache-ttl` | `1d` | 검색 결과를 기억하는 시간 |
+
+### 해외 가까운 역 (Photon)
+
+[결정 0106](../docs/decisions/0106-overseas-nearest-station-photon-railway.md)을 옮긴다. `WorldStationController`가 `GET /api/places/world/nearest-station`을 받고 `WorldStationClient`가 Photon의 `/reverse`를 부른다. 응답은 국내의 가까운 역(`NearestStationResponse`)과 같다.
+
+- 요청은 `GET /reverse?lat&lon&radius=5&limit=5&lang=en&osm_tag=railway:station&osm_tag=railway:halt`다. 좌표는 소수 넷째 자리로 반올림해 보낸다. Photon 주소는 `tripcanvas.photon.base-url`을 같이 쓴다. 새 환경 변수는 없다.
+- 받은 결과 가운데 태그가 위 둘이고, 이름과 좌표가 있고, 반경 5km 안인 것 중 직선 거리가 가장 짧은 하나를 고른다. Photon의 순서를 믿지 않는다. `public_transport=station`은 버스 터미널도 써서 넣지 않는다.
+- 거리는 요청 좌표(반올림 전)에서 역까지 하버사인으로 셈한다. 걷는 시간은 `WalkingTime`이다.
+- **공개 서버를 아껴 쓴다.** 부르기 전에 꼭 `CallSpacing.reserve()`로 서버 전체 차례를 받는다. 차례가 `max-wait`보다 늦으면 부르지 않고 503 `WORLD_STATION_BUSY`다.
+- 같은 자리(반올림한 좌표)는 `cache-ttl` 동안 메모리의 결과로 답한다. 고른 역의 이름과 좌표, 또는 "역 없음"만 둔다. 실패는 두지 않는다. 캐시 확인은 차례를 받기 전에 한다.
+- 실패, 시간 초과, `features`가 없는 응답, Photon 주소가 빈 것은 모두 502 `WORLD_SEARCH_UNAVAILABLE`이다. 로그에는 상태 코드나 예외 종류만 남긴다. 좌표와 응답 본문을 남기지 않는다.
+- 호출 제한 묶음은 `WORLD_STATION`(`world-station`)이다. 해외 장소 검색과 따로 센다.
+
+| 설정 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `tripcanvas.world-station.timeout` | `3s` | 연결과 응답을 기다리는 시간. 넘으면 502 `WORLD_SEARCH_UNAVAILABLE`이다 |
+| `tripcanvas.world-station.min-interval` | `500ms` | 서버 전체에서 부르는 최소 간격 |
+| `tripcanvas.world-station.max-wait` | `3s` | 차례를 기다리는 가장 긴 시간. 넘으면 503 `WORLD_STATION_BUSY`다 |
+| `tripcanvas.world-station.cache-size` | `2000` | 기억하는 자리 수 |
+| `tripcanvas.world-station.cache-ttl` | `7d` | 찾은 역을 기억하는 시간 |
 
 ## 가계부 환율 (`exchange`)
 
@@ -381,8 +401,9 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 보안 필터의 401·403도 `auth/ProblemSupport`가 같은 처리기로 넘긴다.
 - `code`는 `docs/architecture.md` 'API'의 오류 표에 있는 것만 쓴다. 새 코드가 필요하면 문서부터 고친다.
 - `CONSENT_REQUIRED`(403)는 지금 판의 약관에 동의하지 않은 사람의 세션 API다. `CONSENT_OUTDATED`(409)는 동의할 때 보낸 판이 지금 판과 다를 때다.
-- `WORLD_SEARCH_UNAVAILABLE`(502)은 해외 장소 검색(Photon, 한국어는 Nominatim)이 꺼져 있거나 실패했을 때다.
+- `WORLD_SEARCH_UNAVAILABLE`(502)은 해외 장소 검색(Photon, 한국어는 Nominatim)이나 해외 가까운 역(Photon)이 꺼져 있거나 실패했을 때다.
 - `WORLD_SEARCH_BUSY`(503)는 한국어 검색의 차례가 `max-wait`보다 밀렸을 때다. Nominatim을 부르지 않았다.
+- `WORLD_STATION_BUSY`(503)는 해외 가까운 역의 차례가 `max-wait`보다 밀렸을 때다. Photon을 부르지 않았다.
 - `PUSH_UNAVAILABLE`(503)은 VAPID 키가 없어 웹 푸시가 꺼진 서버에서 이 기기 알림을 켤 때다.
 - `EXCHANGE_RATE_UNAVAILABLE`(502)은 가계부 환율(Frankfurter)이 꺼져 있거나 실패했을 때다.
 - `KAKAO_UNAVAILABLE`(502)은 카카오 로컬 API나 길찾기가 실패했을 때다. 카카오의 4xx·5xx, 3초 시간 초과, 연결 실패, 한도 초과, 약속과 다른 응답을 모두 이것으로 바꾼다. 우리 입력 오류는 카카오를 부르기 전에 400 `VALIDATION`으로 막는다.
@@ -390,7 +411,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 ## 코드 구조
 
 - 기능별 패키지로 나눈다: `auth`, `account`, `error`, `limit`, `trip`, `participant`, `invite`, `place`, `exchange`, `preview`, `photo`, `recap`, `push`.
-- `place`는 카카오 로컬 API와 길찾기, 해외 장소 검색(Photon, Nominatim)을 대신 부른다. `PlaceController`와 `TravelTimeController`가 입력을 확인하고, `KakaoLocalClient`가 카카오를 불러 응답 모양(`PlaceDtos`)으로 옮긴다. 카카오 응답의 모양은 `KakaoLocalClient` 밖으로 내보내지 않는다.
+- `place`는 카카오 로컬 API와 길찾기, 해외 장소 검색(Photon, Nominatim), 해외 가까운 역(Photon)을 대신 부른다. `PlaceController`와 `TravelTimeController`가 입력을 확인하고, `KakaoLocalClient`가 카카오를 불러 응답 모양(`PlaceDtos`)으로 옮긴다. 카카오 응답의 모양은 `KakaoLocalClient` 밖으로 내보내지 않는다.
 - 요청·응답 모양은 패키지마다 `…Dtos`의 record로 둔다. 이름과 모양은 `docs/architecture.md`의 'API'를 그대로 따른다.
 - 엔티티는 기본 생성자를 `protected`로 두고, 바꿀 수 있는 필드에만 setter를 둔다.
 
@@ -404,6 +425,7 @@ Spring Boot 4.2 + JPA, Java 21, Gradle Kotlin DSL. 패키지는 `com.tripcanvas.
 - 토큰 내용은 `TestSupport.verifiedClaims(...)`로 서버와 따로 서명을 확인하고 읽는다.
 - 카카오 로컬 API와 연결 끊기는 `FakeKakaoLocalServer`(JDK HTTP 서버)가 흉내 낸다. `FakeKakaoConfiguration`이 띄우고 `tripcanvas.kakao.local.base-url`과 `tripcanvas.kakao.unlink.base-url`을 그 주소로 바꾼다. Photon(`tripcanvas.photon.base-url`), Nominatim(`tripcanvas.nominatim.base-url`), Frankfurter(`tripcanvas.exchange-rate.base-url`)도 같은 서버가 흉내 낸다. 경로는 `/api`, `/reverse`, `/search`, `/v2/rate/{통화}/KRW`다. 경로마다 `reply(...)`로 응답을 정하고, `requests()`로 받은 요청(헤더, 디코딩한 파라미터와 form 본문)을 본다. 모든 클래스가 나눠 쓰므로 쓰는 테스트는 앞뒤로 `reset()`을 부른다.
 - 한국어 검색의 캐시는 컨텍스트가 나눠 쓴다. 쓰는 테스트는 앞뒤로 `NominatimClient.forgetCached()`를 부른다. 테스트는 서버 전체 간격을 10ms로 줄인다(`ApiIntegrationTest`). 1초 간격과 503은 `NominatimClientTest`가 따로 만든 클라이언트로 본다.
+- 해외 가까운 역도 같다. 쓰는 테스트는 앞뒤로 `WorldStationClient.forgetCached()`를 부른다. 간격과 503, 캐시 기간은 `WorldStationClientTest`가 본다. 같은 이름의 파라미터(`osm_tag`)가 여럿이면 `FakeKakaoLocalServer.Request.rawQuery()`로 본다.
 - 탈퇴하는 테스트는 가짜 서버의 연결 끊기 경로에 응답을 정해 둔다. 정하지 않으면 404라 `kakao_unlink`에 줄이 남는다.
 - 연결 끊기의 주기 작업도 테스트에서 돌지 않는다(`retry-interval=1d`). `account/AccountApiTest`가 `run()`을 직접 부른다. 어드민 키가 없을 때는 `KakaoUnlink`를 키 없이 따로 만들어 본다.
 - 참여자 토큰은 DB에 그 참여자가 있어야 받는다. 여행 내용과 상관없는 테스트는 `TestTrips`로 여행과 참여자 행을 넣고 토큰을 받는다(`token(권한)`, `newMember(권한)`, `join(여행 id, 권한)`).
