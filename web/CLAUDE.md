@@ -711,6 +711,7 @@ perf/
   - 첫 화면과 `offline/forgetJoinedTrip.ts`(로그아웃, 동의 거절, 탈퇴가 부른다)는 Yjs를 쓰는 파일을 가져오지 않는다. 이 기기 저장의 키와 IndexedDB 이름은 가벼운 파일에 둔다(`tripCopy/pendingCopyKey.ts`, `tripMap/commentsSeenKey.ts`, `realtime/databaseNames.ts`, `demo/demoImportStore.ts`, `tripCopy/bytesText.ts`). 새 키도 그렇게 둔다.
 - **화면 CSS는 나누지 않는다.** 경로를 나누면 CSS도 따라 나뉜다. 그러면 처음 여는 화면의 CSS가 `index.css` 뒤에 붙어 공용 클래스의 값이 바뀌고(`.card`의 간격), 다른 화면 CSS의 클래스가 빠진다(공유받기가 쓰는 `tripMap.css`의 `.btn.small`).
   - 그래서 `vite.screenStyles.ts`가 `src/`의 CSS를 `screens` 파일 하나로 묶어 `base`(`index.css`) 앞에 건다. 차례가 바뀌면 빌드가 멈춘다.
+  - `src/`는 그 파일 옆의 폴더로 찾는다. 폴더 이름(`web`)에 기대지 않는다. 운영 이미지는 `/src`에서 빌드한다. 묶는 규칙을 고치면 `docker build web`으로도 빌드해 본다.
   - 열 때 받을 CSS는 같은 파일의 `LAZY_CSS`에 더한다. 지금은 `pinPage/`뿐이다. MapLibre CSS는 `src/` 밖이라 저절로 열 때 받는다.
   - 개발 서버는 시작할 때 화면 코드를 차례로 모두 받고 `index.css`를 맨 뒤로 옮긴다(`devStyleOrder.ts`). 빌드와 같은 모양을 본다.
 - 새로 나누는 컴포넌트는 `components/lazyChunk.ts`의 `LazyChunk`(모듈에 하나)와 `components/ChunkLoader.tsx`로 그린다. `React.lazy`를 바로 쓰지 않는다. 핀 페이지의 `PinPageLoader`는 그 전에 만든 것이다.
