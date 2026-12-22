@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import type { Trip } from "../api/endpoints";
+import { readLegTimes, setLegTime } from "../collab/legTimes";
 import { confirmLodging, readLodging } from "../collab/lodging";
 import { createDroppedPin, createKakaoPin } from "../collab/pins";
 import { confirmPin, readRoute } from "../collab/route";
@@ -74,6 +75,8 @@ function writer(doc: Y.Doc) {
       (doc.getMap("pins").get(id) as Y.Map<unknown>).set("memo", memo),
     start: (day: number, minutes: number) =>
       setDayStart(doc, day, minutes, ORIGIN),
+    leg: (from: string, to: string, minutes: number) =>
+      setLegTime(doc, from, to, { minutes, mode: "taxi" }, ORIGIN),
   };
 }
 
@@ -90,6 +93,7 @@ function exported(
     route: readRoute(doc, total),
     lodging: readLodging(doc, total),
     dayStarts: readDayStarts(doc, total),
+    legTimes: readLegTimes(doc),
   });
   const events = calendarEvents(itinerary, of.id);
   return {
@@ -162,6 +166,21 @@ describe("글로 복사", () => {
     });
     expect(text).toContain("숙소에서 09:00 출발\n1. 23:00 야시장");
     expect(text).toContain("2. 다음 날 00:40 심야 라멘");
+  });
+
+  it("사람이 적은 구간 시간으로 도착 시각을 센다. 위치를 모르는 카카오 핀 사이도 된다(결정 0104)", () => {
+    const { text } = exported((w) => {
+      w.kakao("a", "부산 파도카페", 1);
+      w.at("a", 9 * 60);
+      w.for("a", 60);
+      w.kakao("b", "부산 시장", 1);
+      w.for("b", 30);
+      w.kakao("c", "부산 타워", 1);
+      w.leg("a", "b", 20);
+    });
+    expect(text).toContain("2. 부산 시장 (10:20 도착, 30분 머물기)");
+    // b에서 c는 적지 않아 빨라도다.
+    expect(text).toContain("3. 부산 타워 (빨라도 10:50 도착)");
   });
 
   it("Day가 없는 장소는 넣지 않고 수만 센다", () => {

@@ -15,6 +15,7 @@ import {
   readExpenses,
   type Expense,
 } from "../collab/expenses";
+import { observeLegTimes, readLegTimes } from "../collab/legTimes";
 import { observeLodging, readLodging, type Lodging } from "../collab/lodging";
 import {
   observePacking,
@@ -34,6 +35,7 @@ import {
   type RemoteDrag,
 } from "../presence/awareness";
 import type { KakaoPinRef, PlaceResolver } from "../places/placeResolver";
+import type { ManualLegTime } from "../trip/travelTime";
 import { createLookupRetry } from "./lookupRetry";
 import type { PlaceLookup } from "./pinViews";
 
@@ -143,6 +145,17 @@ export function createDayStartsStore(
     (listener) => observeDayStarts(doc, listener),
     () => readDayStarts(doc, dayCount),
     (starts) => JSON.stringify([...starts]),
+  );
+}
+
+/** 사람이 적은 구간 이동 시간(결정 0104) */
+export function createLegTimesStore(
+  doc: Y.Doc,
+): Store<ReadonlyMap<string, ManualLegTime>> {
+  return createDocStore<ReadonlyMap<string, ManualLegTime>>(
+    (listener) => observeLegTimes(doc, listener),
+    () => readLegTimes(doc),
+    (times) => JSON.stringify([...times]),
   );
 }
 

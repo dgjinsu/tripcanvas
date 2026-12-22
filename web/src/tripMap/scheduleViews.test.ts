@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ScheduleInput } from "../trip/schedule";
+import type { PlanLeg } from "./routeViews";
 import { scheduleTexts } from "./scheduleViews";
 
 describe("줄 맨 앞의 시각 칸", () => {
-  const texts = (over: Partial<ScheduleInput>) =>
+  const texts = (over: Partial<ScheduleInput<PlanLeg>>) =>
     scheduleTexts(
       {
         start: null,

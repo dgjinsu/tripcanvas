@@ -63,6 +63,7 @@ import {
   unconfirmPin,
 } from "../collab/route";
 import { restorePin } from "../collab/deletedPins";
+import { setLegTime } from "../collab/legTimes";
 import { setDayStart, setPinArriveAt, setPinStay } from "../collab/schedule";
 import { reorderDay } from "../collab/tidy";
 import { createTripUndo, type TripUndo } from "../collab/undo";
@@ -154,7 +155,7 @@ import {
 import { DayRoute, GripIcon } from "./DayRoute";
 import { DaySchedule } from "./DaySchedule";
 import { DayTidy } from "./DayTidy";
-import { DayTravel } from "./DayTravel";
+import { DayTravel, type WriteLegTime } from "./DayTravel";
 import { LodgingPanel } from "./LodgingPanel";
 import {
   MobileAddButton,
@@ -233,6 +234,7 @@ import {
 import { scheduleInput } from "./scheduleViews";
 import {
   createDayStartsStore,
+  createLegTimesStore,
   createLodgingStore,
   createDeletedPinsStore,
   createExpensesStore,
@@ -552,6 +554,15 @@ export function TripMapScreen({
     dayStartsStore.subscribe,
     dayStartsStore.getSnapshot,
   );
+  // 사람이 적은 구간 이동 시간(결정 0104)
+  const legTimesStore = useMemo(() => createLegTimesStore(doc), [doc]);
+  const legTimes = useSyncExternalStore(
+    legTimesStore.subscribe,
+    legTimesStore.getSnapshot,
+  );
+  const writeLegTime: WriteLegTime | null = canEdit
+    ? (leg, value) => setLegTime(doc, leg.fromId, leg.toId, value, undo.origin)
+    : null;
   const stayStates = useMemo(
     () => lodgingStates(pins, lodging),
     [pins, lodging],
@@ -1913,6 +1924,8 @@ export function TripMapScreen({
         {...dayData(day)}
         ready={docReady}
         travelTimes={travelTimes}
+        legTimes={legTimes}
+        onLegTime={writeLegTime}
         pins={pins}
         color={dayColor(day.number)}
         visited={visited}
@@ -2160,6 +2173,7 @@ export function TripMapScreen({
                 <TripOverview
                   days={days.map(dayData)}
                   travelTimes={travelTimes}
+                  legTimes={legTimes}
                   onDay={chooseTab}
                   onStep={stepStop}
                   renderAdd={renderAdd}
@@ -2181,7 +2195,12 @@ export function TripMapScreen({
                         })}
                       </p>
                     )}
-                    <DayTravel store={travelTimes} segments={segments}>
+                    <DayTravel
+                      store={travelTimes}
+                      segments={segments}
+                      manual={legTimes}
+                      onManual={writeLegTime}
+                    >
                       {(travel) => (
                         <DaySchedule
                           key={day.number}
@@ -2438,6 +2457,7 @@ export function TripMapScreen({
             route={route}
             lodging={lodging}
             dayStarts={dayStarts}
+            legTimes={legTimes}
             onClose={() => setPanel(null)}
           />
         )}
