@@ -2526,6 +2526,7 @@ export function TripMapScreen({
               onlyLodging={onlyLodging}
               radius={lodgingRadius}
               findStation={services.nearestStation}
+              stationSource={services.stationSource}
               onOnlyLodging={setOnlyLodging}
               onRadius={setLodgingRadius}
               onFocusRow={setRadiusFocus}

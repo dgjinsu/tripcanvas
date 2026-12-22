@@ -1,8 +1,11 @@
 package com.tripcanvas.api.participant;
 
+import com.tripcanvas.api.invite.InviteRole;
 import com.tripcanvas.api.trip.Trip;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -46,14 +49,26 @@ public class Participant {
     @Column(name = "removed_at")
     private Instant removedAt;
 
+    /**
+     * 편집 링크로 들어온 적이 있으면 {@code EDIT}, 보기 링크로만 들어왔으면 {@code VIEW}다(결정 0103).
+     * 지금 기기의 토큰 권한이 아니다. 화면은 {@code VIEW}인 사람을 준비물과 가계부의 인원에서 뺀다.
+     *
+     * <p>올리기만 하므로 엔티티로는 고치지 않는다. 다른 고치기가 읽어 둔 옛 값을 다시 써서 내려가지 않게 한다.
+     * 올리기는 {@link ParticipantRepository#raiseToEdit}이 SQL 한 문장으로 한다.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 8, updatable = false)
+    private InviteRole role;
+
     protected Participant() {
     }
 
-    public Participant(Trip trip, String nickname, String color, Long kakaoAccountId) {
+    public Participant(Trip trip, String nickname, String color, Long kakaoAccountId, InviteRole role) {
         this.trip = trip;
         this.nickname = nickname;
         this.color = color;
         this.kakaoAccountId = kakaoAccountId;
+        this.role = role;
     }
 
     public UUID getId() {
@@ -86,6 +101,10 @@ public class Participant {
 
     public Instant getRemovedAt() {
         return removedAt;
+    }
+
+    public InviteRole getRole() {
+        return role;
     }
 
     public boolean isRemoved() {

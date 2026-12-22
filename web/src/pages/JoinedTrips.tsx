@@ -8,7 +8,7 @@ import {
 } from "../api/endpoints";
 import { listUsableTokens, removeToken } from "../auth/tokenStorage";
 import { forgetSavedTrip } from "../offline/savedTrips";
-import { splitTrips } from "../trip/tripList";
+import { groupTrips } from "../trip/tripList";
 import { TripSections } from "./TripCard";
 
 interface JoinedTrip extends Trip {
@@ -73,13 +73,13 @@ export function JoinedTrips({
   const [now] = useState(() => Date.now());
   const shown = useMemo(
     () =>
-      splitTrips(
+      groupTrips(
         trips.filter((trip) => !exclude?.has(trip.id)),
         now,
       ),
     [trips, exclude, now],
   );
-  if (shown.upcoming.length + shown.past.length === 0) {
+  if (shown.upcoming.length + shown.past.length + shown.archived.length === 0) {
     return null;
   }
   return (

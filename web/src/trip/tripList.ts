@@ -120,6 +120,34 @@ export function splitTrips<T extends Dated>(
   return { upcoming, past };
 }
 
+interface Archivable extends Dated {
+  archivedAt?: string | null;
+}
+
+/** 만든 사람이 보관한 여행인지(결정 0108). 값이 없던 때 저장한 여행 정보는 보관하지 않은 것이다 */
+export function isArchived(trip: { archivedAt?: string | null }): boolean {
+  return typeof trip.archivedAt === "string" && trip.archivedAt !== "";
+}
+
+/**
+ * 목록의 세 묶음. 보관한 여행(결정 0108)을 먼저 빼고, 나머지를 `splitTrips`로 나눈다.
+ * 보관한 여행은 최근에 보관한 순서다. 시각이 같으면 받은 순서를 지킨다.
+ */
+export function groupTrips<T extends Archivable>(
+  trips: readonly T[],
+  now: number,
+): { upcoming: T[]; past: T[]; archived: T[] } {
+  const archived = trips.filter(isArchived);
+  const { upcoming, past } = splitTrips(
+    trips.filter((trip) => !isArchived(trip)),
+    now,
+  );
+  // 소수 자리 수가 달라도 맞게 견주도록 글이 아니라 시각으로 본다.
+  const at = (trip: T) => Date.parse(trip.archivedAt ?? "") || 0;
+  archived.sort((a, b) => at(b) - at(a));
+  return { upcoming, past, archived };
+}
+
 function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
