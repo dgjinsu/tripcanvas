@@ -1,8 +1,11 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type { Participant } from "../api/endpoints";
 import {
+  PACKING_COUNT_MAX,
+  PACKING_GROUP_MAX,
   PACKING_ITEMS_MAX,
   PACKING_TEXT_MAX,
+  type PackingChanges,
   type PackingItem,
 } from "../collab/packing";
 import { CloseButton } from "../components/ui";
@@ -10,17 +13,46 @@ import { useFocusHandoff } from "../components/useFocusHandoff";
 import {
   assigneeOptions,
   buildPackingGroups,
+  buildPackingSections,
+  draftChanges,
+  draftFields,
+  groupOptions,
+  isMultiLine,
   packingIdeas,
   packingSummary,
+  parsePackingLine,
+  parsePackingLines,
+  pasteNote,
   type AssigneeOption,
+  type PackingDraftFields,
   type PackingRow,
+  type PackingSection,
 } from "./packingViews";
 import "./packing.css";
 
 export interface PackingActions {
-  /** 맨 뒤에 넣는다 */
-  add: (text: string, each: boolean) => void;
-  rename: (id: string, text: string) => void;
+  /** 그 묶음의 맨 뒤에 넣는다. 묶음이 없으면 null이다 */
+  add: (
+    text: string,
+    each: boolean,
+    group: string | null,
+    count: number,
+  ) => void;
+  /** 여러 개를 한 번에 넣고 넣은 수를 돌려준다. 가득 차면 앞에서부터 남은 만큼만 넣는다 */
+  addMany: (
+    lines: readonly { text: string; count: number }[],
+    each: boolean,
+    group: string | null,
+  ) => number;
+  /** 넘긴 칸만 고친다. 묶음을 바꾸면 새 묶음의 맨 뒤로 간다 */
+  edit: (id: string, changes: PackingChanges) => void;
+  /** `group` 묶음의 `before`와 `after` 사이로 옮긴다 */
+  move: (
+    id: string,
+    group: string | null,
+    before: string | null,
+    after: string | null,
+  ) => void;
   /** 빈 글이면 맡은 사람을 비운다 */
   assign: (id: string, assignee: string) => void;
   check: (id: string, on: boolean) => void;
@@ -32,9 +64,24 @@ export interface PackingActions {
   onLocalChange: (listener: () => void) => () => void;
 }
 
+/** 묶음별로 보거나 사람별로 본다(결정 0098) */
+type PackingView = "groups" | "people";
+
+interface Draft extends PackingDraftFields {
+  /** 고치기를 열 때의 값. 저장할 때 달라진 칸만 쓴다 */
+  from: PackingDraftFields;
+}
+
+/** 줄 안의 순서 단추를 누를 수 있는지. 끝에 있으면 그쪽은 false다 */
+interface RowMoves {
+  up: boolean;
+  down: boolean;
+}
+
 /**
- * 준비물 목록(결정 0060). 여행에 하나다. 휴대폰에서는 화면 가득 연다.
+ * 준비물 목록(결정 0060, 0098). 여행에 하나다. 휴대폰에서는 화면 가득 연다.
  * 체크는 각자 챙길 것이면 내 것만, 함께 챙길 것이면 모두의 것을 바꾼다.
+ * 묶음별로 보면 묶음마다 모으고 순서를 바꿀 수 있다. 사람별로 보면 내가 챙길 것, 맡은 사람 없음, 다른 사람이 챙길 것이다.
  */
 export function PackingPanel({
   items,
@@ -55,6 +102,7 @@ export function PackingPanel({
   onClose: () => void;
 }) {
   const id = useId();
+  const groupList = `${id}-groups`;
   const groups = buildPackingGroups(items, participants, meId);
   const options = assigneeOptions(participants, meId);
   const summary = packingSummary(groups);
@@ -64,6 +112,13 @@ export function PackingPanel({
   if (!suggesting && ready && items.length === 0) {
     setSuggesting(true);
   }
+  // 보는 방법은 목록에 처음 준비물이 보일 때 한 번 정한다. 묶음이 있으면 묶음별이다.
+  // 빈 목록에서 묶음을 정해 넣으면 묶음별로 보인다. 보는 동안 남이 묶음을 만들어도 바꾸지 않는다.
+  const [view, setView] = useState<PackingView | null>(null);
+  if (view === null && ready && items.length > 0) {
+    setView(items.some((item) => item.group !== null) ? "groups" : "people");
+  }
+  const shown = view ?? "people";
   // 방금 지운 준비물. 다른 것을 바꾸거나 남의 변경으로 다시 나타나면 치운다.
   const [removed, setRemoved] = useState<{
     id: string;
@@ -79,71 +134,145 @@ export function PackingPanel({
       removed === null ? undefined : onLocalChange(() => setRemoved(null)),
     [removed, onLocalChange],
   );
-  // 고치는 중인 글. 준비물 id가 키다. 남이 글이나 맡은 사람을 바꿔도 초안을 지킨다.
+  // 고치는 중인 값. 준비물 id가 키다. 남이 글이나 맡은 사람을 바꿔도 초안을 지킨다.
   // 줄이 다른 묶음으로 옮겨 가면 새로 그려지므로 줄 안에 두지 않는다.
-  // `from`은 고치기를 열 때의 글이다. 그대로 저장하면 쓰지 않아 그사이 남이 고친 글을 지킨다.
-  const [drafts, setDrafts] = useState<
-    ReadonlyMap<string, { text: string; from: string }>
-  >(new Map());
-  const setDraft = (rowId: string, draft: string | null) =>
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, Draft>>(new Map());
+  const changeDrafts = (
+    rowId: string,
+    next: (draft: Draft | undefined) => Draft | null,
+  ) =>
     setDrafts((current) => {
-      const next = new Map(current);
+      const copy = new Map(current);
+      const draft = next(current.get(rowId));
       if (draft === null) {
-        next.delete(rowId);
+        copy.delete(rowId);
       } else {
-        next.set(rowId, {
-          text: draft,
-          from: current.get(rowId)?.from ?? draft,
-        });
+        copy.set(rowId, draft);
       }
-      return next;
+      return copy;
     });
-  // 맡은 사람을 바꾸면 줄이 다른 묶음으로 옮겨 가며 새로 그려진다. 초점을 그 줄로 돌려준다.
-  const moved = useRef<string | null>(null);
+  // 줄이 다른 묶음으로 옮겨 가거나 순서가 바뀌면 새로 그려지며 초점을 잃는다. 그려진 뒤 이 요소들 가운데 처음 누를 수 있는 것으로 돌려준다.
+  const refocus = useRef<string[] | null>(null);
   useEffect(() => {
-    if (moved.current !== null) {
-      const row = moved.current;
-      moved.current = null;
-      box.current
-        ?.querySelector<HTMLElement>(`[data-packing-assign="${row}"]`)
-        ?.focus();
+    const selectors = refocus.current;
+    if (selectors === null) {
+      return;
+    }
+    refocus.current = null;
+    for (const selector of selectors) {
+      const target = box.current?.querySelector<HTMLElement>(selector);
+      if (target && !(target as HTMLButtonElement).disabled) {
+        target.focus();
+        return;
+      }
     }
   });
+
+  const rowItem = (row: PackingRow, section: PackingSection | null) => {
+    const draft = drafts.get(row.id) ?? null;
+    const at = section?.rows.indexOf(row) ?? -1;
+    return (
+      <Row
+        key={row.id}
+        row={row}
+        options={options}
+        groupList={groupList}
+        canEdit={canEdit}
+        draft={draft}
+        moves={
+          section !== null && canEdit
+            ? { up: at > 0, down: at < section.rows.length - 1 }
+            : null
+        }
+        onMove={(step) => {
+          if (section !== null) {
+            moveRow(section, row, step);
+          }
+        }}
+        onStart={() =>
+          changeDrafts(row.id, () => ({
+            ...draftFields(row),
+            from: draftFields(row),
+          }))
+        }
+        onDraft={(patch) =>
+          changeDrafts(row.id, (current) =>
+            current === undefined ? null : { ...current, ...patch },
+          )
+        }
+        onCancel={() => changeDrafts(row.id, () => null)}
+        onSave={() => {
+          if (draft === null) {
+            return;
+          }
+          const changes = draftChanges(draft, draft.from);
+          if (changes.group !== undefined && shown === "groups") {
+            refocus.current = [`[data-packing-text="${row.id}"]`];
+          }
+          if (Object.keys(changes).length > 0) {
+            actions.edit(row.id, changes);
+          }
+          changeDrafts(row.id, () => null);
+        }}
+        onCheck={(on) => actions.check(row.id, on)}
+        onAssign={(assignee) => {
+          refocus.current = [`[data-packing-assign="${row.id}"]`];
+          actions.assign(row.id, assignee);
+        }}
+        onRemove={() => {
+          handoff();
+          const step = actions.remove(row.id);
+          changeDrafts(row.id, () => null);
+          setRemoved(step && { id: row.id, text: row.text, step });
+        }}
+      />
+    );
+  };
 
   const list = (title: string, rows: readonly PackingRow[]) =>
     rows.length > 0 && (
       <section className="packing-group" aria-label={title}>
         <h3>{title}</h3>
-        <ul>
-          {rows.map((row) => (
-            <Row
-              key={row.id}
-              row={row}
-              options={options}
-              canEdit={canEdit}
-              draft={drafts.get(row.id)?.text ?? null}
-              onDraft={(draft) => setDraft(row.id, draft)}
-              onCheck={(on) => actions.check(row.id, on)}
-              onAssign={(assignee) => {
-                moved.current = row.id;
-                actions.assign(row.id, assignee);
-              }}
-              onRename={(text) => {
-                if (text !== drafts.get(row.id)?.from) {
-                  actions.rename(row.id, text);
-                }
-              }}
-              onRemove={() => {
-                handoff();
-                const step = actions.remove(row.id);
-                setDraft(row.id, null);
-                setRemoved(step && { id: row.id, text: row.text, step });
-              }}
-            />
-          ))}
-        </ul>
+        <ul>{rows.map((row) => rowItem(row, null))}</ul>
       </section>
     );
+
+  /** 묶음 안에서 한 칸 옮긴다. 초점은 누른 단추에, 끝에 닿았으면 반대쪽 단추에 둔다 */
+  const moveRow = (section: PackingSection, row: PackingRow, step: -1 | 1) => {
+    const { rows } = section;
+    const at = rows.indexOf(row);
+    const [before, after] =
+      step < 0
+        ? [rows[at - 2]?.id ?? null, rows[at - 1]?.id ?? null]
+        : [rows[at + 1]?.id ?? null, rows[at + 2]?.id ?? null];
+    const [first, second] = step < 0 ? ["up", "down"] : ["down", "up"];
+    refocus.current = [
+      `[data-packing-move="${row.id}:${first}"]`,
+      `[data-packing-move="${row.id}:${second}"]`,
+    ];
+    actions.move(row.id, section.group, before, after);
+  };
+
+  const sections = () =>
+    buildPackingSections(items, participants, meId).map((section) => {
+      const title = section.group ?? "묶음 없음";
+      const { rows } = section;
+      return (
+        <section
+          key={section.group ?? ""}
+          className="packing-group"
+          aria-label={title}
+        >
+          <h3>
+            {title}{" "}
+            <span className="packing-progress">
+              {section.done}/{rows.length}
+            </span>
+          </h3>
+          <ul>{rows.map((row) => rowItem(row, section))}</ul>
+        </section>
+      );
+    });
 
   return (
     <section
@@ -160,11 +289,19 @@ export function PackingPanel({
         </div>
         <CloseButton onClick={onClose} />
       </div>
+      <datalist id={groupList}>
+        {groupOptions(items).map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
       {canEdit ? (
         <AddForm
-          full={items.length >= PACKING_ITEMS_MAX}
+          room={Math.max(0, PACKING_ITEMS_MAX - items.length)}
+          items={items}
+          groupList={groupList}
           ideasFor={suggesting ? (each) => packingIdeas(items, each) : null}
           onAdd={actions.add}
+          onAddMany={actions.addMany}
         />
       ) : (
         items.length > 0 && (
@@ -179,7 +316,7 @@ export function PackingPanel({
             className="btn small"
             data-focus-next
             onClick={() => {
-              moved.current = removed.id;
+              refocus.current = [`[data-packing-assign="${removed.id}"]`];
               // 남이 먼저 바꿔 효과가 없어도 치운다. 남겨 두면 다음에 누를 때 앞의 동작을 되돌린다.
               setRemoved(null);
               actions.undoRemove(removed.step);
@@ -199,98 +336,242 @@ export function PackingPanel({
         </p>
       ) : (
         <>
-          {list("내가 챙길 것", groups.mine)}
-          {list("맡은 사람 없음", groups.unassigned)}
-          {list("다른 사람이 챙길 것", groups.others)}
+          <div
+            className="segment packing-view"
+            role="group"
+            aria-label="보는 방법"
+          >
+            {(
+              [
+                ["groups", "묶음별"],
+                ["people", "사람별"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={shown === value}
+                onClick={() => setView(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {shown === "groups" ? (
+            sections()
+          ) : (
+            <>
+              {list("내가 챙길 것", groups.mine)}
+              {list("맡은 사람 없음", groups.unassigned)}
+              {list("다른 사람이 챙길 것", groups.others)}
+            </>
+          )}
         </>
       )}
     </section>
   );
 }
 
-/** 넣은 뒤에도 초점과 종류를 지킨다. 이어서 여러 개를 넣는다 */
+/** 넣은 뒤에도 초점과 종류, 묶음을 지킨다. 이어서 여러 개를 넣는다 */
 function AddForm({
-  full,
+  room,
+  items,
+  groupList,
   ideasFor,
   onAdd,
+  onAddMany,
 }: {
-  full: boolean;
+  /** 더 넣을 수 있는 수 */
+  room: number;
+  items: readonly PackingItem[];
+  groupList: string;
   /** 누르면 바로 넣을 것. 보여 주지 않으면 null이다 */
   ideasFor: ((each: boolean) => string[]) | null;
-  onAdd: (text: string, each: boolean) => void;
+  onAdd: PackingActions["add"];
+  onAddMany: PackingActions["addMany"];
 }) {
   const id = useId();
   const [each, setEach] = useState(false);
   const [text, setText] = useState("");
+  const [group, setGroup] = useState("");
+  // 여러 줄 넣기 칸의 글. 한 줄씩 넣을 때는 null이다.
+  const [bulk, setBulk] = useState<string | null>(null);
   const [added, setAdded] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
   const kinds = useRef<HTMLDivElement>(null);
+  // 여러 줄 넣기를 열고 닫을 때 그 칸으로 초점을 옮긴다. 처음 그릴 때는 옮기지 않는다.
+  const opened = useRef<boolean | null>(null);
+  useEffect(() => {
+    const now = bulk !== null;
+    if (opened.current !== null && opened.current !== now) {
+      (now ? area.current : input.current)?.focus();
+    }
+    opened.current = now;
+  }, [bulk]);
   const ideas = ideasFor?.(each) ?? [];
-  if (full) {
+  const groupValue = group.trim() === "" ? null : group.trim();
+  if (room === 0) {
     return (
       <p className="notice" role="status">
         준비물은 {PACKING_ITEMS_MAX}개까지 넣을 수 있어요.
       </p>
     );
   }
+  const paste = bulk === null ? null : parsePackingLines(bulk, items);
+  const taking = paste === null ? 0 : Math.min(paste.lines.length, room);
+  const addBulk = () => {
+    if (paste === null || taking === 0) {
+      return;
+    }
+    const count = onAddMany(paste.lines.slice(0, taking), each, groupValue);
+    setAdded(`${count}개 넣었어요.`);
+    setBulk(null);
+  };
   return (
     <form
       className="packing-add"
+      aria-label="준비물 넣기"
       onSubmit={(event) => {
         event.preventDefault();
-        const value = text.trim();
-        if (value !== "") {
-          onAdd(value, each);
+        if (bulk !== null) {
+          addBulk();
+          return;
+        }
+        const line = parsePackingLine(text);
+        if (line !== null) {
+          onAdd(line.text, each, groupValue, line.count);
           setText("");
-          setAdded(`${value} 넣었어요.`);
+          setAdded(`${line.text} 넣었어요.`);
         }
         input.current?.focus();
       }}
     >
-      <div
-        ref={kinds}
-        className="segment"
-        role="group"
-        aria-label="챙기는 방법"
-      >
-        {(
-          [
-            [false, "함께"],
-            [true, "각자"],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={label}
-            type="button"
-            aria-pressed={each === value}
-            onClick={() => setEach(value)}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="packing-add-kind">
+        <div
+          ref={kinds}
+          className="segment"
+          role="group"
+          aria-label="챙기는 방법"
+        >
+          {(
+            [
+              [false, "함께"],
+              [true, "각자"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={each === value}
+              onClick={() => setEach(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <label className="packing-field">
+          <span>묶음</span>
+          <input
+            className="input"
+            list={groupList}
+            placeholder="없음"
+            maxLength={PACKING_GROUP_MAX}
+            enterKeyHint="done"
+            value={group}
+            onChange={(event) => setGroup(event.target.value)}
+          />
+        </label>
       </div>
       <p className="faint" id={`${id}-help`}>
         {each
           ? "사람마다 따로 챙기고 따로 체크해요."
           : "한 사람이 챙기면 모두에게 체크돼요."}
       </p>
-      <div className="packing-add-line">
-        <input
-          ref={input}
-          className="input"
-          aria-label="준비물"
-          aria-describedby={`${id}-help`}
-          placeholder={each ? "여권, 세면도구" : "버너, 구급약"}
-          maxLength={PACKING_TEXT_MAX}
-          enterKeyHint="done"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <button type="submit" className="btn primary">
-          넣기
-        </button>
-      </div>
-      {ideas.length > 0 && (
+      {bulk === null ? (
+        <>
+          <div className="packing-add-line">
+            <input
+              ref={input}
+              className="input"
+              aria-label="준비물"
+              aria-describedby={`${id}-help ${id}-many`}
+              placeholder={each ? "여권, 세면도구" : "버너, 구급약"}
+              maxLength={PACKING_TEXT_MAX}
+              enterKeyHint="done"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              onPaste={(event) => {
+                const pasted = event.clipboardData.getData("text/plain");
+                if (isMultiLine(pasted)) {
+                  // 한 줄 칸은 줄바꿈을 지운다. 여러 줄 칸으로 옮겨 한 줄에 하나씩 넣는다.
+                  event.preventDefault();
+                  setBulk(text.trim() === "" ? pasted : `${text}\n${pasted}`);
+                  setText("");
+                }
+              }}
+            />
+            <button type="submit" className="btn primary">
+              넣기
+            </button>
+          </div>
+          <p className="faint packing-many" id={`${id}-many`}>
+            여러 줄을 붙여 넣으면 한꺼번에 넣어요.{" "}
+            <button
+              type="button"
+              className="btn link"
+              onClick={() => setBulk(text)}
+            >
+              여러 줄로 쓰기
+            </button>
+          </p>
+        </>
+      ) : (
+        <div className="packing-bulk">
+          <textarea
+            ref={area}
+            className="input"
+            aria-label="여러 개 넣기"
+            aria-describedby={`${id}-help ${id}-bulk`}
+            rows={6}
+            placeholder={"한 줄에 하나씩 써요.\n양말 x3\n충전기"}
+            value={bulk}
+            onChange={(event) => setBulk(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) {
+                return;
+              }
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                setBulk(null);
+              } else if (
+                event.key === "Enter" &&
+                (event.ctrlKey || event.metaKey)
+              ) {
+                event.preventDefault();
+                addBulk();
+              }
+            }}
+          />
+          <p className="faint" id={`${id}-bulk`}>
+            {paste && pasteNote(paste, room)} 글 끝의 ‘x3’이나 ‘3개’는 개수로
+            넣어요.
+          </p>
+          <div className="packing-bulk-actions">
+            <button
+              type="submit"
+              className="btn primary"
+              disabled={taking === 0}
+            >
+              {taking > 0 ? `${taking}개 넣기` : "넣기"}
+            </button>
+            <button type="button" className="btn" onClick={() => setBulk(null)}>
+              한 줄씩 넣기
+            </button>
+          </div>
+        </div>
+      )}
+      {bulk === null && ideas.length > 0 && (
         <div className="packing-ideas" role="group" aria-label="자주 챙기는 것">
           <span className="faint">
             자주 챙기는 것이에요. 누르면 바로 넣어요.
@@ -313,7 +594,7 @@ function AddForm({
                   if (next instanceof HTMLElement) {
                     next.focus();
                   }
-                  onAdd(idea, each);
+                  onAdd(idea, each, groupValue, 1);
                   setAdded(`${idea} 넣었어요.`);
                 }}
               >
@@ -334,23 +615,35 @@ function AddForm({
 function Row({
   row,
   options,
+  groupList,
   canEdit,
   draft,
+  moves,
+  onMove,
+  onStart,
   onDraft,
+  onCancel,
+  onSave,
   onCheck,
   onAssign,
-  onRename,
   onRemove,
 }: {
   row: PackingRow;
   options: readonly AssigneeOption[];
+  groupList: string;
   canEdit: boolean;
-  /** 고치는 중인 글. null이면 고치지 않는다 */
-  draft: string | null;
-  onDraft: (draft: string | null) => void;
+  /** 고치는 중인 값. null이면 고치지 않는다 */
+  draft: PackingDraftFields | null;
+  /** 순서 단추. 묶음별로 볼 때만 있다 */
+  moves: RowMoves | null;
+  /** 묶음 안에서 한 칸 위(-1)나 아래(1)로 옮긴다 */
+  onMove: (step: -1 | 1) => void;
+  onStart: () => void;
+  onDraft: (patch: Partial<PackingDraftFields>) => void;
+  onCancel: () => void;
+  onSave: () => void;
   onCheck: (on: boolean) => void;
   onAssign: (assignee: string) => void;
-  onRename: (text: string) => void;
   onRemove: () => void;
 }) {
   const [box, handoff] = useFocusHandoff<HTMLLIElement>();
@@ -361,12 +654,22 @@ function Row({
     }
   });
   useEffect(() => focusLostDraft(), []);
-  const close = () => {
+  const close = (save: boolean) => {
     handoff();
-    onDraft(null);
+    if (save) {
+      onSave();
+    } else {
+      onCancel();
+    }
   };
   const note = row.note !== null && (
     <span className="packing-note">{row.note}</span>
+  );
+  const count = row.count > 1 && (
+    <span className="packing-count">
+      <span aria-hidden="true">× {row.count}</span>
+      <span className="visually-hidden">{row.count}개</span>
+    </span>
   );
 
   return (
@@ -386,15 +689,14 @@ function Row({
           aria-label={`${row.text} 고치기`}
           onSubmit={(event) => {
             event.preventDefault();
-            if (draft.trim() !== "") {
-              onRename(draft);
-              close();
+            if (draft.text.trim() !== "") {
+              close(true);
             }
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape" && !event.nativeEvent.isComposing) {
               event.stopPropagation();
-              close();
+              close(false);
             }
           }}
         >
@@ -404,18 +706,79 @@ function Row({
             data-focus-next
             maxLength={PACKING_TEXT_MAX}
             enterKeyHint="done"
-            value={draft}
-            onChange={(event) => onDraft(event.target.value)}
+            value={draft.text}
+            onChange={(event) => onDraft({ text: event.target.value })}
           />
+          <div className="packing-edit-fields">
+            <label className="packing-field">
+              <span>묶음</span>
+              <input
+                className="input"
+                list={groupList}
+                placeholder="없음"
+                maxLength={PACKING_GROUP_MAX}
+                enterKeyHint="done"
+                value={draft.group}
+                onChange={(event) => onDraft({ group: event.target.value })}
+              />
+            </label>
+            <div className="packing-stepper" role="group" aria-label="개수">
+              <button
+                type="button"
+                className="btn small"
+                aria-label="개수 줄이기"
+                disabled={draft.count <= 1}
+                onClick={() => onDraft({ count: draft.count - 1 })}
+              >
+                −
+              </button>
+              <output aria-live="polite">{draft.count}개</output>
+              <button
+                type="button"
+                className="btn small"
+                aria-label="개수 늘리기"
+                disabled={draft.count >= PACKING_COUNT_MAX}
+                onClick={() => onDraft({ count: draft.count + 1 })}
+              >
+                +
+              </button>
+            </div>
+          </div>
+          {moves !== null && (
+            <div className="packing-move" role="group" aria-label="순서">
+              <button
+                type="button"
+                className="btn small"
+                data-packing-move={`${row.id}:up`}
+                disabled={!moves.up}
+                onClick={() => onMove(-1)}
+              >
+                위로
+              </button>
+              <button
+                type="button"
+                className="btn small"
+                data-packing-move={`${row.id}:down`}
+                disabled={!moves.down}
+                onClick={() => onMove(1)}
+              >
+                아래로
+              </button>
+            </div>
+          )}
           <div className="packing-edit-actions">
             <button
               type="submit"
               className="btn small primary"
-              disabled={draft.trim() === ""}
+              disabled={draft.text.trim() === ""}
             >
               저장
             </button>
-            <button type="button" className="btn small" onClick={close}>
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => close(false)}
+            >
               취소
             </button>
             <button
@@ -434,19 +797,23 @@ function Row({
               type="button"
               className="packing-text"
               data-focus-next
+              data-packing-text={row.id}
               onClick={() => {
                 handoff();
-                onDraft(row.text);
+                onStart();
               }}
             >
               <span className="packing-name">
-                {row.text} <span className="visually-hidden">고치기</span>
+                {row.text} {count}{" "}
+                <span className="visually-hidden">고치기</span>
               </span>{" "}
               {note}
             </button>
           ) : (
             <div className="packing-text">
-              <span className="packing-name">{row.text}</span>
+              <span className="packing-name">
+                {row.text} {count}
+              </span>
               {note}
             </div>
           )}

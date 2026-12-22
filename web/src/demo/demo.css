@@ -68,3 +68,12 @@
     );
   }
 }
+
+/* 내 여행으로 만들기(결정 0102) */
+.demo-import-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

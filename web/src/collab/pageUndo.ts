@@ -80,11 +80,23 @@ function itemsToKeep(step: StackItem, doc: Y.Doc): Set<Y.Item> {
     }
     return liveChildren(type).some(hasOthers);
   };
+  /** 노드와 그 안의 노드를 모두 남긴다. 글자는 남기지 않아서 이 단계가 넣은 글은 빠진다 */
+  const keepTree = (item: Y.Item) => {
+    const type = elementOf(item);
+    if (type !== null) {
+      keep.add(item);
+      liveChildren(type).forEach(keepTree);
+    }
+  };
   const keepBlock = (block: Y.Item) => {
     keep.add(block);
     // 글이 든 노드가 없는 블록은 편집기가 통째로 지운다. 딸린 블록에만 남의 글이 있어도 남긴다.
     const content = contentOf(block);
-    if (content) {
+    if (content && nodeName(content) === "table") {
+      // 표는 줄과 칸을 통째로 남긴다. 남의 글이 든 칸만 남기면 줄마다 칸 수가 달라진다.
+      // 줄과 칸이 없는 표는 편집기 규칙에 맞지 않아 씨앗째 지워진다(결정 0101).
+      keepTree(content);
+    } else if (content) {
       keep.add(content);
       // 글 칸도 남긴다. 지우면 남이 새 글 칸에 쓰고, 다시 하기로 옛 글 칸이 돌아와 둘이 뒤섞인다.
       const inside = elementOf(content);
@@ -113,11 +125,15 @@ function itemsToKeep(step: StackItem, doc: Y.Doc): Set<Y.Item> {
   for (const group of groups) {
     const blocks = liveChildren(group);
     if (blocks.every((block) => made.has(block) && !keep.has(block))) {
+      const contentName = (block: Y.Item) => {
+        const content = contentOf(block);
+        return content === undefined ? null : nodeName(content);
+      };
+      // 빈 줄로 남기기 좋은 것부터 고른다. 표만 넣었으면 빈 표가 남는다.
       const last =
-        blocks.find((block) => {
-          const content = contentOf(block);
-          return content !== undefined && nodeName(content) === "paragraph";
-        }) ?? blocks[0];
+        blocks.find((block) => contentName(block) === "paragraph") ??
+        blocks.find((block) => contentName(block) !== "table") ??
+        blocks[0];
       if (last) {
         keepBlock(last);
       }

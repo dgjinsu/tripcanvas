@@ -7,7 +7,21 @@ import {
 } from "@playwright/test";
 import { WEB_ORIGIN } from "./settings";
 
-// 두 장면이 같이 쓰는 브라우저 다루기.
+// 장면들이 같이 쓰는 브라우저 다루기.
+
+/** 가짜 해외 지도 스타일. 타일, 글꼴, 아이콘을 받지 않는다. 핀은 HTML 요소라 그대로 보인다 */
+const WORLD_MAP_STYLE = {
+  version: 8,
+  name: "e2e",
+  sources: {},
+  layers: [
+    {
+      id: "background",
+      type: "background",
+      paint: { "background-color": "#dfe8ef" },
+    },
+  ],
+};
 
 /**
  * 쿠키와 저장소가 따로인 새 브라우저. 사람마다 하나씩 연다.
@@ -60,6 +74,12 @@ async function replaceOutside(
       const url = new URL(route.request().url());
       if (url.host === "dapi.kakao.com" && url.pathname === "/v2/maps/sdk.js") {
         await route.fulfill({ contentType: "text/javascript", path: fakeSdk });
+      } else if (
+        url.host === "tiles.openfreemap.org" &&
+        url.pathname.startsWith("/styles/")
+      ) {
+        // 해외 지도(MapLibre)는 진짜로 뜬다. 스타일만 타일 없는 바탕색 하나로 바꾼다(결정 0087).
+        await route.fulfill({ json: WORLD_MAP_STYLE });
       } else if (url.host === "fonts.googleapis.com") {
         await route.fulfill({ contentType: "text/css", body: "" });
       } else if (

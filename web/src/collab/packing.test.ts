@@ -2,10 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import {
   addPackingItem,
+  addPackingItems,
+  compareGroups,
   deletePackingItem,
   EACH,
+  editPackingItem,
+  movePackingItem,
   observeLocalChanges,
   observePacking,
+  PACKING_COUNT_MAX,
+  PACKING_GROUP_MAX,
   PACKING_ITEMS_MAX,
   PACKING_TEXT_MAX,
   readPacking,
@@ -35,12 +41,28 @@ const check = (doc: Y.Doc, id: string, who: string, on = true, at = 1) =>
   setPacked(doc, id, on, { participantId: who, origin: ORIGIN, now: () => at });
 
 const dump = (doc: Y.Doc) => {
-  const { packingItems, packingAssignees, packingChecks } = tripMaps(doc);
+  const {
+    packingItems,
+    packingAssignees,
+    packingChecks,
+    packingPositions,
+    packingCounts,
+  } = tripMaps(doc);
   return {
     items: packingItems.toJSON(),
     assignees: packingAssignees.toJSON(),
     checks: packingChecks.toJSON(),
+    positions: packingPositions.toJSON(),
+    counts: packingCounts.toJSON(),
   };
+};
+
+const EMPTY = {
+  items: {},
+  assignees: {},
+  checks: {},
+  positions: {},
+  counts: {},
 };
 
 /** 같은 내용에서 시작하는 문서 둘. 되돌리기는 a의 것이다 */
@@ -69,8 +91,24 @@ describe("준비물 넣기와 읽기", () => {
     add(doc, "z", " 버너 ");
     add(doc, "a", "여권", true);
     expect(readPacking(doc)).toEqual([
-      { id: "z", text: "버너", assignee: null, packed: null, packedBy: [] },
-      { id: "a", text: "여권", assignee: EACH, packed: null, packedBy: [] },
+      {
+        id: "z",
+        text: "버너",
+        group: null,
+        count: 1,
+        assignee: null,
+        packed: null,
+        packedBy: [],
+      },
+      {
+        id: "a",
+        text: "여권",
+        group: null,
+        count: 1,
+        assignee: EACH,
+        packed: null,
+        packedBy: [],
+      },
     ]);
   });
 
@@ -122,6 +160,8 @@ describe("준비물 넣기와 읽기", () => {
       {
         id: "ok",
         text: "ok",
+        group: null,
+        count: 1,
         assignee: null,
         packed: { by: null },
         packedBy: [],
@@ -129,6 +169,8 @@ describe("준비물 넣기와 읽기", () => {
       {
         id: "order",
         text: "순서 없음",
+        group: null,
+        count: 1,
         assignee: null,
         packed: null,
         packedBy: [],
@@ -331,7 +373,7 @@ describe.each([true, false])("동시에 고칠 때 (a가 이김: %s)", (aWins) =
     deletePackingItem(a, "i", undo.origin);
     deletePackingItem(b, "i", ORIGIN);
     sync(a, b);
-    expect(dump(a)).toEqual({ items: {}, assignees: {}, checks: {} });
+    expect(dump(a)).toEqual(EMPTY);
     expect(undo.undo()).toBe(true);
     sync(a, b);
     expectSame(a, b);
@@ -362,18 +404,18 @@ describe("되돌리기와 알림", () => {
     undo.undo();
     expect(readPacking(doc)[0]?.packedBy).toEqual([]);
     undo.undo();
-    expect(dump(doc)).toEqual({ items: {}, assignees: {}, checks: {} });
+    expect(dump(doc)).toEqual(EMPTY);
     expect(undo.canUndo()).toBe(false);
     undo.redo();
     expect(readPacking(doc)).toHaveLength(1);
   });
 
-  it("각자로 넣은 뒤 남이 글을 고치고 내가 넣기를 되돌리면, 준비물과 체크는 남고 종류만 함께가 된다", () => {
+  it("각자로 넣은 뒤 남이 글을 고치고 내가 넣기를 되돌리면, 준비물과 체크는 남고 종류, 묶음, 개수만 빠진다", () => {
     for (const aWins of [true, false]) {
       const { a, b, undo } = twoDocs(() => undefined, aWins);
       addPackingItem(
         a,
-        { text: "여건", each: true },
+        { text: "여건", each: true, group: "서류", count: 2 },
         { origin: undo.origin, newId: () => "passport" },
       );
       sync(a, b);
@@ -383,7 +425,9 @@ describe("되돌리기와 알림", () => {
       undo.undo();
       sync(a, b);
       expect(dump(a)).toEqual(dump(b));
-      expect(readPacking(a)).toMatchObject([{ text: "여권", assignee: null }]);
+      expect(readPacking(a)).toMatchObject([
+        { text: "여권", assignee: null, group: null, count: 1 },
+      ]);
       setPackingAssignee(b, "passport", EACH, ORIGIN);
       expect(readPacking(b)[0]?.packedBy).toEqual(["u2"]);
     }
@@ -428,17 +472,20 @@ describe("되돌리기와 알림", () => {
     expect(readPins(doc)).toHaveLength(1);
   });
 
-  it("observePacking은 세 맵의 변경을 알리고, 끄면 조용하다", () => {
+  it("observePacking은 다섯 맵의 변경을 알리고, 끄면 조용하다", () => {
     const doc = new Y.Doc();
     const listener = vi.fn();
     const off = observePacking(doc, listener);
     add(doc, "a");
+    // 글과 자리 두 맵
+    expect(listener).toHaveBeenCalledTimes(2);
     setPackingAssignee(doc, "a", "u1", ORIGIN);
     check(doc, "a", "u1");
-    expect(listener).toHaveBeenCalledTimes(3);
+    editPackingItem(doc, "a", { count: 2 }, ORIGIN);
+    expect(listener).toHaveBeenCalledTimes(5);
     off();
     deletePackingItem(doc, "a", ORIGIN);
-    expect(listener).toHaveBeenCalledTimes(3);
+    expect(listener).toHaveBeenCalledTimes(5);
   });
 
   it("observeLocalChanges는 내 변경과 되돌리기만 알린다", () => {
@@ -454,3 +501,429 @@ describe("되돌리기와 알림", () => {
     expect(listener).toHaveBeenCalledTimes(2);
   });
 });
+
+// 묶음, 순서, 개수, 여러 개 넣기(결정 0098)
+
+function addTo(doc: Y.Doc, id: string, group: string | null, text = id): void {
+  addPackingItem(
+    doc,
+    { text, each: false, group },
+    { origin: ORIGIN, newId: () => id },
+  );
+}
+
+const layout = (doc: Y.Doc) =>
+  readPacking(doc).map((item) => `${item.group ?? "-"}:${item.id}`);
+
+const move = (
+  doc: Y.Doc,
+  id: string,
+  group: string | null,
+  before: string | null,
+  after: string | null,
+  origin: symbol = ORIGIN,
+) => movePackingItem(doc, id, { group, before, after }, origin);
+
+const orderOf = (doc: Y.Doc, id: string) =>
+  (tripMaps(doc).packingPositions.get(id) as { order: string }).order;
+
+describe("여러 개 넣기", () => {
+  it("한 트랜잭션에 차례로 넣고, 되돌리기 한 번에 모두 빠진다", () => {
+    const doc = new Y.Doc();
+    const undo = createTripUndo(doc);
+    let n = 0;
+    const added = addPackingItems(
+      doc,
+      [
+        { text: "양말", each: true, group: "옷", count: 3 },
+        { text: "잠옷", each: true, group: " 옷 " },
+        { text: "버너", each: false },
+      ],
+      { origin: undo.origin, newId: () => `n${(n += 1)}` },
+    );
+    expect(added).toEqual(["n1", "n2", "n3"]);
+    expect(readPacking(doc)).toMatchObject([
+      { id: "n1", text: "양말", group: "옷", count: 3, assignee: EACH },
+      { id: "n2", text: "잠옷", group: "옷", count: 1, assignee: EACH },
+      { id: "n3", text: "버너", group: null, count: 1, assignee: null },
+    ]);
+    expect(undo.undo()).toBe(true);
+    expect(dump(doc)).toEqual(EMPTY);
+    expect(undo.canUndo()).toBe(false);
+  });
+
+  it("남은 자리만큼 앞에서부터 넣고, 자리가 없으면 쓰지 않는다", () => {
+    const doc = new Y.Doc();
+    for (let i = 0; i < PACKING_ITEMS_MAX - 2; i += 1) {
+      add(doc, `i${i}`);
+    }
+    const inputs = ["가", "나", "다"].map((text) => ({ text, each: false }));
+    const added = addPackingItems(doc, inputs, { origin: ORIGIN });
+    expect(added).toHaveLength(2);
+    expect(
+      readPacking(doc)
+        .slice(-2)
+        .map((i) => i.text),
+    ).toEqual(["가", "나"]);
+    const update = vi.fn();
+    doc.on("update", update);
+    expect(addPackingItems(doc, inputs, { origin: ORIGIN })).toEqual([]);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("하나라도 틀리면 아무것도 쓰지 않고 던진다", () => {
+    const doc = new Y.Doc();
+    const ok = { text: "양말", each: false };
+    for (const wrong of [
+      { text: " ", each: false },
+      { text: "모자", each: false, group: "가".repeat(PACKING_GROUP_MAX + 1) },
+      { text: "모자", each: false, count: 0 },
+      { text: "모자", each: false, count: PACKING_COUNT_MAX + 1 },
+      { text: "모자", each: false, count: 1.5 },
+    ]) {
+      expect(() =>
+        addPackingItems(doc, [ok, wrong], { origin: ORIGIN }),
+      ).toThrow(RangeError);
+    }
+    expect(() =>
+      addPackingItems(doc, [ok, ok], { origin: ORIGIN, newId: () => "same" }),
+    ).toThrow(RangeError);
+    expect(dump(doc)).toEqual(EMPTY);
+  });
+});
+
+describe("묶음과 순서", () => {
+  it("묶음은 가나다 순서이고 묶음 없음은 맨 뒤다. 묶음 안은 넣은 순서다", () => {
+    const doc = new Y.Doc();
+    addTo(doc, "a", null);
+    addTo(doc, "b", "옷");
+    addTo(doc, "c", "서류");
+    addTo(doc, "d", "옷");
+    addTo(doc, "e", " 서류 ");
+    addTo(doc, "f", "  ");
+    expect(layout(doc)).toEqual([
+      "서류:c",
+      "서류:e",
+      "옷:b",
+      "옷:d",
+      "-:a",
+      "-:f",
+    ]);
+    expect(["옷", null, "서류", "가방"].sort(compareGroups)).toEqual([
+      "가방",
+      "서류",
+      "옷",
+      null,
+    ]);
+  });
+
+  it("자리 값이 없거나 틀리면 묶음 없이 처음 자리에 둔다", () => {
+    const doc = new Y.Doc();
+    const { packingItems, packingPositions } = tripMaps(doc);
+    // 0098 전의 준비물과 예전 화면이 넣은 준비물에는 자리 값이 없다
+    packingItems.set("old1", { text: "예전 1", order: "a0" });
+    packingItems.set("old2", { text: "예전 2", order: "a2" });
+    addTo(doc, "new", null);
+    packingItems.set("bad", { text: "틀린 자리", order: "a1" });
+    packingPositions.set("bad", { group: "옷", order: "!" });
+    packingItems.set("long", { text: "긴 묶음", order: "a9" });
+    packingPositions.set("long", { group: "가".repeat(21), order: "a4" });
+    expect(layout(doc)).toEqual([
+      "-:old1",
+      "-:bad",
+      "-:old2",
+      "-:new",
+      "-:long",
+    ]);
+    // 예전 화면은 처음 자리로 줄을 세운다. 새 준비물도 전체의 맨 뒤에 처음 자리를 짓는다
+    expect((packingItems.get("new") as { order: string }).order > "a2").toBe(
+      true,
+    );
+  });
+
+  it("묶음을 바꾸면 새 묶음의 맨 뒤로 가고, 같은 값이면 쓰지 않는다", () => {
+    const doc = new Y.Doc();
+    addTo(doc, "a", "옷");
+    addTo(doc, "b", "옷");
+    addTo(doc, "c", "서류");
+    expect(editPackingItem(doc, "c", { group: "옷" }, ORIGIN)).toBe(true);
+    expect(layout(doc)).toEqual(["옷:a", "옷:b", "옷:c"]);
+    editPackingItem(doc, "a", { group: "" }, ORIGIN);
+    expect(layout(doc)).toEqual(["옷:b", "옷:c", "-:a"]);
+    const update = vi.fn();
+    doc.on("update", update);
+    editPackingItem(doc, "a", { group: null, text: " a ", count: 1 }, ORIGIN);
+    editPackingItem(doc, "b", { group: " 옷 " }, ORIGIN);
+    expect(update).not.toHaveBeenCalled();
+    expect(editPackingItem(doc, "x", { count: 2 }, ORIGIN)).toBe(false);
+  });
+
+  it("개수는 2~99만 적고 1이면 지운다. 틀린 값은 1개로 읽는다", () => {
+    const doc = new Y.Doc();
+    const { packingCounts } = tripMaps(doc);
+    add(doc, "a");
+    editPackingItem(doc, "a", { count: 3 }, ORIGIN);
+    expect(dump(doc).counts).toEqual({ a: 3 });
+    expect(readPacking(doc)[0]?.count).toBe(3);
+    editPackingItem(doc, "a", { count: 1 }, ORIGIN);
+    expect(dump(doc).counts).toEqual({});
+    for (const wrong of [100, 2.5, "3", 0, -2]) {
+      packingCounts.set("a", wrong);
+      expect(readPacking(doc)[0]?.count).toBe(1);
+    }
+    for (const count of [0, PACKING_COUNT_MAX + 1, 1.5]) {
+      expect(() => editPackingItem(doc, "a", { count }, ORIGIN)).toThrow(
+        RangeError,
+      );
+    }
+  });
+
+  it("글, 묶음, 개수를 한 번에 고치면 되돌리기 한 번에 모두 돌아온다", () => {
+    const doc = new Y.Doc();
+    const undo = createTripUndo(doc);
+    addTo(doc, "a", "옷", "양말");
+    editPackingItem(
+      doc,
+      "a",
+      { text: "긴 양말", group: "양말류", count: 4 },
+      undo.origin,
+    );
+    expect(readPacking(doc)[0]).toMatchObject({
+      text: "긴 양말",
+      group: "양말류",
+      count: 4,
+    });
+    undo.undo();
+    expect(readPacking(doc)[0]).toMatchObject({
+      text: "양말",
+      group: "옷",
+      count: 1,
+    });
+  });
+
+  it("묶음 안에서 옮기고, 다른 묶음으로도 옮긴다", () => {
+    const doc = new Y.Doc();
+    for (const id of ["a", "b", "c", "d"]) {
+      addTo(doc, id, "옷");
+    }
+    expect(move(doc, "d", "옷", null, "a")).toBe(true);
+    expect(layout(doc)).toEqual(["옷:d", "옷:a", "옷:b", "옷:c"]);
+    move(doc, "a", "옷", "c", null);
+    expect(layout(doc)).toEqual(["옷:d", "옷:b", "옷:c", "옷:a"]);
+    move(doc, "b", "서류", null, null);
+    expect(layout(doc)).toEqual(["서류:b", "옷:d", "옷:c", "옷:a"]);
+    move(doc, "b", null, null, null);
+    expect(layout(doc)).toEqual(["옷:d", "옷:c", "옷:a", "-:b"]);
+    expect(move(doc, "x", "옷", null, null)).toBe(false);
+    expect(() =>
+      move(doc, "a", "가".repeat(PACKING_GROUP_MAX + 1), null, null),
+    ).toThrow(RangeError);
+  });
+
+  it("자리가 그대로면 쓰지 않고, 이웃이 사라졌으면 남은 이웃을 따른다", () => {
+    const doc = new Y.Doc();
+    for (const id of ["a", "b", "c"]) {
+      addTo(doc, id, "옷");
+    }
+    const update = vi.fn();
+    doc.on("update", update);
+    expect(move(doc, "b", "옷", "a", "c")).toBe(true);
+    expect(move(doc, "a", "옷", null, "b")).toBe(true);
+    expect(update).not.toHaveBeenCalled();
+    move(doc, "c", "옷", "gone", "a");
+    expect(layout(doc)).toEqual(["옷:c", "옷:a", "옷:b"]);
+    move(doc, "c", "옷", "gone", null);
+    expect(layout(doc)).toEqual(["옷:a", "옷:b", "옷:c"]);
+  });
+
+  it("키가 같은 이웃 사이로 옮기면 뒤쪽의 키를 같은 트랜잭션에서 다시 짓는다", () => {
+    const doc = new Y.Doc();
+    const undo = createTripUndo(doc);
+    for (const id of ["x", "y", "z"]) {
+      addTo(doc, id, "옷");
+    }
+    tripMaps(doc).packingPositions.set("y", {
+      group: "옷",
+      order: orderOf(doc, "x"),
+    });
+    expect(layout(doc)).toEqual(["옷:x", "옷:y", "옷:z"]);
+    move(doc, "z", "옷", "x", "y", undo.origin);
+    expect(layout(doc)).toEqual(["옷:x", "옷:z", "옷:y"]);
+    expect(orderOf(doc, "x") < orderOf(doc, "z")).toBe(true);
+    expect(orderOf(doc, "z") < orderOf(doc, "y")).toBe(true);
+    undo.undo();
+    expect(layout(doc)).toEqual(["옷:x", "옷:y", "옷:z"]);
+  });
+
+  it("묶음 이름은 NFC로 맞춰 쓰고 읽는다", () => {
+    const doc = new Y.Doc();
+    const nfd = "서류".normalize("NFD");
+    addTo(doc, "a", "서류");
+    addTo(doc, "b", nfd);
+    tripMaps(doc).packingPositions.set("c", { group: nfd, order: "a5" });
+    tripMaps(doc).packingItems.set("c", { text: "c", order: "a5" });
+    expect(layout(doc)).toEqual(["서류:a", "서류:b", "서류:c"]);
+    expect(readPacking(doc).every((item) => item.group === "서류")).toBe(true);
+  });
+
+  it("내가 옮긴 뒤 남이 다시 옮기면, 내 되돌리기는 남의 자리를 덮지 않는다", () => {
+    const { a, b, undo } = twoDocs((doc) => {
+      for (const id of ["p", "q", "r"]) {
+        addTo(doc, id, "옷");
+      }
+    }, true);
+    move(a, "r", "옷", null, "p", undo.origin);
+    sync(a, b);
+    move(b, "r", "서류", null, null);
+    sync(a, b);
+    expect(undo.undo()).toBe(false);
+    sync(a, b);
+    expectSame(a, b);
+    expect(layout(a)).toEqual(["서류:r", "옷:p", "옷:q"]);
+  });
+
+  it("순서 키가 틀린 준비물 사이로 옮기면 그 키도 새로 짓는다", () => {
+    const doc = new Y.Doc();
+    const { packingItems } = tripMaps(doc);
+    packingItems.set("bad1", { text: "틀린 1", order: "!" });
+    packingItems.set("bad2", { text: "틀린 2" });
+    addTo(doc, "ok", null);
+    expect(layout(doc)).toEqual(["-:ok", "-:bad1", "-:bad2"]);
+    move(doc, "ok", null, "bad1", "bad2");
+    expect(layout(doc)).toEqual(["-:bad1", "-:ok", "-:bad2"]);
+    expect(Object.keys(dump(doc).positions).sort()).toEqual([
+      "bad1",
+      "bad2",
+      "ok",
+    ]);
+  });
+});
+
+describe.each([true, false])(
+  "묶음과 순서를 동시에 고칠 때 (a가 이김: %s)",
+  (aWins) => {
+    it("옮기기, 글 고치기, 개수 바꾸기는 모두 남는다", () => {
+      const { a, b } = twoDocs((doc) => {
+        addTo(doc, "a", "옷");
+        addTo(doc, "b", "옷");
+      }, aWins);
+      move(a, "b", "옷", null, "a");
+      renamePackingItem(b, "b", "양말", ORIGIN);
+      editPackingItem(b, "b", { count: 3 }, ORIGIN);
+      sync(a, b);
+      expectSame(a, b);
+      expect(readPacking(a)).toMatchObject([
+        { id: "b", text: "양말", group: "옷", count: 3 },
+        { id: "a", group: "옷" },
+      ]);
+    });
+
+    it("둘이 같은 이름의 묶음에 넣으면 한 묶음이 되고, 키가 같아도 다음 옮기기가 풀어 준다", () => {
+      const { a, b } = twoDocs(() => undefined, aWins);
+      addTo(a, "x", "옷");
+      addTo(b, "y", "옷");
+      sync(a, b);
+      expectSame(a, b);
+      expect(layout(a)).toEqual(["옷:x", "옷:y"]);
+      expect(orderOf(a, "x")).toBe(orderOf(a, "y"));
+      addTo(a, "z", "옷");
+      move(a, "z", "옷", "x", "y");
+      sync(a, b);
+      expectSame(a, b);
+      expect(layout(b)).toEqual(["옷:x", "옷:z", "옷:y"]);
+    });
+
+    it("둘이 여러 개를 동시에 넣으면 모두 남고 두 문서가 같다", () => {
+      const { a, b } = twoDocs(() => undefined, aWins);
+      const inputs = (texts: string[]) =>
+        texts.map((text) => ({ text, each: false, group: "옷" }));
+      addPackingItems(a, inputs(["양말", "잠옷"]), { origin: ORIGIN });
+      addPackingItems(b, inputs(["모자", "장갑"]), { origin: ORIGIN });
+      sync(a, b);
+      expectSame(a, b);
+      const texts = readPacking(a).map((item) => item.text);
+      expect([...texts].sort()).toEqual(["모자", "양말", "잠옷", "장갑"]);
+      // 두 사람의 줄은 섞일 수 있어도 저마다 넣은 앞뒤는 지킨다.
+      expect(texts.indexOf("양말")).toBeLessThan(texts.indexOf("잠옷"));
+      expect(texts.indexOf("모자")).toBeLessThan(texts.indexOf("장갑"));
+    });
+
+    it("키가 같은 이웃 사이로 옮기는 동안 남이 그 이웃의 묶음을 바꾸면 한쪽만 남는다", () => {
+      const { a, b } = twoDocs((doc) => {
+        for (const id of ["p", "q", "r"]) {
+          addTo(doc, id, "옷");
+        }
+        tripMaps(doc).packingPositions.set("q", {
+          group: "옷",
+          order: orderOf(doc, "p"),
+        });
+      }, aWins);
+      // r을 p와 q 사이로 옮기면 q의 키도 다시 짓는다.
+      move(a, "r", "옷", "p", "q");
+      editPackingItem(b, "q", { group: "서류" }, ORIGIN);
+      sync(a, b);
+      expectSame(a, b);
+      expect(layout(a)).toEqual(
+        aWins ? ["옷:p", "옷:r", "옷:q"] : ["서류:q", "옷:p", "옷:r"],
+      );
+    });
+
+    it("둘이 같은 준비물을 동시에 옮기면 한 자리만 남는다", () => {
+      const { a, b } = twoDocs((doc) => {
+        for (const id of ["p", "q", "r"]) {
+          addTo(doc, id, "옷");
+        }
+      }, aWins);
+      move(a, "r", "옷", null, "p");
+      move(b, "r", "서류", null, null);
+      sync(a, b);
+      expectSame(a, b);
+      expect(layout(a)).toEqual(
+        aWins ? ["옷:r", "옷:p", "옷:q"] : ["서류:r", "옷:p", "옷:q"],
+      );
+    });
+
+    it("지우는 동안 남이 옮기고 개수를 바꿔도 지워지고, 되돌리면 남이 바꾼 값으로 돌아온다", () => {
+      const { a, b, undo } = twoDocs((doc) => {
+        addTo(doc, "i", "옷");
+        addTo(doc, "j", "옷");
+      }, aWins);
+      deletePackingItem(a, "i", undo.origin);
+      move(b, "i", "서류", null, null);
+      editPackingItem(b, "i", { count: 2 }, ORIGIN);
+      sync(a, b);
+      expectSame(a, b);
+      expect(layout(a)).toEqual(["옷:j"]);
+      expect(undo.undo()).toBe(true);
+      sync(a, b);
+      expectSame(a, b);
+      expect(readPacking(a)).toMatchObject([
+        { id: "i", group: "서류", count: 2 },
+        { id: "j", group: "옷" },
+      ]);
+    });
+
+    it("지우는 동안 남이 글을 고치면 묶음과 개수도 빠지고, 되돌리면 돌아온다", () => {
+      const { a, b, undo } = twoDocs((doc) => {
+        addPackingItem(
+          doc,
+          { text: "양말", each: false, group: "옷", count: 2 },
+          { origin: ORIGIN, newId: () => "i" },
+        );
+      }, aWins);
+      deletePackingItem(a, "i", undo.origin);
+      renamePackingItem(b, "i", "긴 양말", ORIGIN);
+      sync(a, b);
+      expectSame(a, b);
+      expect(readPacking(a)).toMatchObject([
+        { text: "긴 양말", group: null, count: 1 },
+      ]);
+      expect(undo.undo()).toBe(true);
+      sync(a, b);
+      expectSame(a, b);
+      expect(readPacking(a)).toMatchObject([
+        { text: "긴 양말", group: "옷", count: 2 },
+      ]);
+    });
+  },
+);

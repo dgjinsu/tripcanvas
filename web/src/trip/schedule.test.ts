@@ -13,22 +13,22 @@ import {
   stayText,
   type ScheduleInput,
 } from "./schedule";
-import type { LegTime, TravelLeg } from "./travelTime";
+import type { LegTime, ResolvedLegTime, TravelLeg } from "./travelTime";
 
 /** 구간마다 다른 자리를 준다. `times`의 차례와 같은 번호를 위도에 담는다 */
 const leg = (n: number): TravelLeg => ({
   from: { lat: n, lng: 0 },
   to: { lat: n, lng: 1 },
 });
-const ok = (minutes: number): LegTime => ({
+const ok = (minutes: number): ResolvedLegTime => ({
   kind: "ok",
   seconds: minutes * 60,
 });
 
 function schedule(
   stays: (number | null)[],
-  times: (LegTime | null)[],
-  rest: Partial<ScheduleInput> & { endTime?: LegTime | null } = {},
+  times: (ResolvedLegTime | null)[],
+  rest: Partial<ScheduleInput> & { endTime?: ResolvedLegTime | null } = {},
 ) {
   const { endTime, ...input } = rest;
   const all = [...times, endTime ?? null];
@@ -134,6 +134,21 @@ describe("하루 더하기", () => {
     );
     expect(day.stops.map((stop) => stop.arrive?.at)).toEqual([600, 610, 621]);
     expect(day.end?.atLeast).toBe(false);
+  });
+
+  it("사람이 적은 구간 시간은 적은 분 그대로 센다(결정 0104)", () => {
+    const day = schedule(
+      [10, 10, 10],
+      [
+        null,
+        { kind: "manual", minutes: 0, mode: null },
+        { kind: "manual", minutes: 25, mode: "taxi" },
+      ],
+      { endTime: { kind: "manual", minutes: 5, mode: "walk" } },
+    );
+    expect(day.stops.map((stop) => stop.arrive?.at)).toEqual([600, 610, 645]);
+    expect(day.end).toEqual({ at: 660, atLeast: false });
+    expect(day.unknownLegs).toBe(0);
   });
 
   it("장소 없이 숙소만 옮기는 날과 숙소에 처음 가는 날", () => {

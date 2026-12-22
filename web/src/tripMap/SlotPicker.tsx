@@ -1,6 +1,9 @@
 import "./slots.css";
 
-/** 장소 카드에서 이 장소를 어느 자리의 후보로 둘지 고른다(결정 0062) */
+/**
+ * 장소 카드에서 이 장소를 어느 자리의 후보로 둘지 고른다(결정 0062).
+ * 투표가 마감된 자리는 후보를 넣고 뺄 수 없어 눌리지 않는다(결정 0097).
+ */
 export function SlotPicker({
   slots,
   onPick,
@@ -11,6 +14,8 @@ export function SlotPicker({
     /** "Day 1 · 2번째" */
     where: string;
     picked: boolean;
+    /** 투표가 마감됐는지 */
+    ended?: boolean;
   }[];
   onPick: (slotId: string, on: boolean) => void;
 }) {
@@ -24,10 +29,14 @@ export function SlotPicker({
             type="button"
             className="category-pick slot-pick"
             aria-pressed={slot.picked}
+            disabled={slot.ended}
             onClick={() => onPick(slot.id, !slot.picked)}
           >
             <span className="slot-option-name">{slot.title}</span>
-            <span className="faint">{slot.where}</span>
+            <span className="faint">
+              {slot.where}
+              {slot.ended && " · 투표 마감"}
+            </span>
           </button>
         ))}
       </div>

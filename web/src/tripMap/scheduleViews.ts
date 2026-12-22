@@ -13,8 +13,13 @@ import {
   type Moment,
   type ScheduleInput,
 } from "../trip/schedule";
-import type { LegTime, TravelLeg } from "../trip/travelTime";
-import { endCounts, type DayPlan, type PlanSegments } from "./routeViews";
+import type { ResolvedLegTime } from "../trip/travelTime";
+import {
+  endCounts,
+  type DayPlan,
+  type PlanLeg,
+  type PlanSegments,
+} from "./routeViews";
 
 /** 한 Day의 동선과 사람이 적은 시간을 계산에 넣을 모양으로 모은다. 장소 차례는 `plan.stops`와 같다 */
 export function scheduleInput(
@@ -22,7 +27,7 @@ export function scheduleInput(
   pins: readonly Pin[],
   segments: PlanSegments,
   start: number | null,
-): ScheduleInput {
+): ScheduleInput<PlanLeg> {
   const byId = new Map(pins.map((pin) => [pin.id, pin]));
   return {
     start,
@@ -83,6 +88,8 @@ export interface ScheduleTexts {
   bare: boolean;
   /** 장소마다 방문 시각에 못 맞추는 까닭. 맞추거나 방문 시각이 없으면 null이다 */
   late: (string | null)[];
+  /** 장소마다 도착과 출발. 해외 장소의 영업시간과 견준다(결정 0105) */
+  visits: { arrive: Moment | null; depart: Moment | null }[];
   /** 적은 시각이 하나라도 있는지 */
   clocked: boolean;
   /** 하루가 언제까지인지, 무엇을 빼고 셌는지 */
@@ -93,8 +100,8 @@ export interface ScheduleTexts {
 }
 
 export function scheduleTexts(
-  input: ScheduleInput,
-  timeOf: (leg: TravelLeg) => LegTime,
+  input: ScheduleInput<PlanLeg>,
+  timeOf: (leg: PlanLeg) => ResolvedLegTime,
 ): ScheduleTexts {
   const { start, fromLodging, toLodging } = input;
   const schedule = buildSchedule(input, timeOf);
@@ -131,6 +138,7 @@ export function scheduleTexts(
     lodgingClock: moving ? clockAfter(schedule.lodging) : null,
     bare,
     late: schedule.stops.map(({ late }) => late && lateText(late)),
+    visits: schedule.stops.map(({ arrive, depart }) => ({ arrive, depart })),
     clocked,
     day,
     // 시각을 하나도 모르면 이동 시간은 어차피 세지 않는다. 안 적은 곳만 알린다.
@@ -148,14 +156,14 @@ export function scheduleTexts(
 
 /**
  * 보드의 Day 칸 아래에 적을 글. 보드에는 이동 시간이 없어서 도착 시각을 적지 않는다.
- * 머무는 시간만 더해도 하루가 길면 알린다.
+ * 머무는 시간만 더해도 하루가 길면 알린다. 사람이 적은 구간 시간(결정 0104)도 보드에는 그리지 않는다.
  */
 export function boardDayTexts(
   plan: DayPlan,
   pins: readonly Pin[],
   start: number | null,
 ): { text: string | null; long: string | null } {
-  const none: PlanSegments = { legs: [], end: null, complete: false };
+  const none: PlanSegments = { legs: [], end: null };
   const schedule = buildSchedule(
     scheduleInput(plan, pins, none, start),
     () => ({

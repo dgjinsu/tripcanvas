@@ -115,10 +115,10 @@ describe("견본 여행의 내용", () => {
     const comments = [...readComments(doc).values()].flat();
     expect(comments).toHaveLength(5);
     const packing = readPacking(doc);
-    expect(packing.map(({ text }) => text)).toEqual([
-      "보조 배터리",
-      "돗자리",
-      "신분증",
+    expect(packing.map(({ text, group }) => [text, group])).toEqual([
+      ["신분증", "서류"],
+      ["보조 배터리", "전자기기"],
+      ["돗자리", null],
     ]);
     const used = [
       ...pins.map(({ createdBy }) => createdBy),

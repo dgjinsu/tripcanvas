@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { Link } from "react-router";
 
 // 여러 화면이 같이 쓰는 작은 조각이다.
@@ -61,10 +61,19 @@ export function KakaoSymbol() {
   );
 }
 
-export function KakaoLoginButton() {
+export function KakaoLoginButton({
+  onClick,
+}: {
+  /** 떠나기 전에 할 일. `preventDefault`하면 가지 않는다(견본 가져오기, 결정 0102) */
+  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
+} = {}) {
   // OAuth 로그인은 페이지를 통째로 옮겨야 한다. 그래서 라우터 링크가 아니라 a를 쓴다.
   return (
-    <a className="btn kakao" href="/oauth2/authorization/kakao">
+    <a
+      className="btn kakao"
+      href="/oauth2/authorization/kakao"
+      onClick={onClick}
+    >
       <KakaoSymbol />
       카카오로 시작하기
     </a>

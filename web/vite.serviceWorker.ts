@@ -26,6 +26,36 @@ function skipped(file: string): boolean {
   return file.endsWith(".map") || file === "sw.js";
 }
 
+/**
+ * 미리 받아 두지 않는 패키지. 영업시간 읽기(결정 0105)는 크고, 해외 장소의 값을 서버에서 받은 뒤에만 쓴다.
+ * 이 패키지만 든 묶음을 뺀다. 화면 코드가 섞인 묶음은 빼지 않는다.
+ */
+const NETWORK_ONLY = ["/node_modules/opening_hours/", "/node_modules/suncalc/"];
+
+function networkOnlyFiles(
+  bundle: Record<string, { type: string; modules?: object }>,
+): Set<string> {
+  const files = new Set<string>();
+  for (const [file, output] of Object.entries(bundle)) {
+    if (output.type !== "chunk" || !output.modules) {
+      continue;
+    }
+    const ids = Object.keys(output.modules).map((id) =>
+      id.replaceAll("\\", "/"),
+    );
+    if (
+      ids.some((id) => id.includes(NETWORK_ONLY[0] ?? "")) &&
+      ids.every(
+        (id) =>
+          id.startsWith("\0") || NETWORK_ONLY.some((dir) => id.includes(dir)),
+      )
+    ) {
+      files.add(file);
+    }
+  }
+  return files;
+}
+
 function publicFiles(dir: string, base = dir): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = path.join(dir, name);
@@ -94,7 +124,10 @@ export function serviceWorker(): Plugin {
           files.set(file, readFileSync(path.join(publicDir, file)));
         }
       }
-      const shell = [...files.keys()].filter((file) => !skipped(file)).sort();
+      const later = networkOnlyFiles(bundle);
+      const shell = [...files.keys()]
+        .filter((file) => !skipped(file) && !later.has(file))
+        .sort();
       for (const file of shell) {
         hash
           .update(file)

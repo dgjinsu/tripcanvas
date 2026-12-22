@@ -3,6 +3,8 @@ import {
   formatNightsDays,
   formatTiming,
   formatTripDates,
+  groupTrips,
+  isArchived,
   splitTrips,
   tripTiming,
   tripToday,
@@ -110,5 +112,43 @@ describe("내 여행 목록 계산", () => {
     const { upcoming, past } = splitTrips(trips, now);
     expect(upcoming.map((t) => t.id)).toEqual(["ny"]);
     expect(past.map((t) => t.id)).toEqual(["seoul"]);
+  });
+
+  it("보관한 여행은 다가오는 여행과 지난 여행에서 빼고 최근에 보관한 순서로 따로 둔다 (결정 0108)", () => {
+    const now = Date.parse("2027-03-01T10:00:00+09:00");
+    const base = { region: "부산", country: "KR" };
+    const trips = [
+      { ...base, id: "a", startDate: "2027-04-01", endDate: "2027-04-02" },
+      {
+        ...base,
+        id: "b",
+        startDate: "2027-05-01",
+        endDate: "2027-05-02",
+        archivedAt: "2027-02-01T00:00:00Z",
+      },
+      { ...base, id: "c", startDate: "2027-01-01", endDate: "2027-01-02" },
+      {
+        ...base,
+        id: "d",
+        startDate: "2026-12-01",
+        endDate: "2026-12-02",
+        // 소수 자리가 있어도 시각으로 견준다. b보다 늦다.
+        archivedAt: "2027-02-01T00:00:00.5Z",
+      },
+      {
+        ...base,
+        id: "e",
+        startDate: "2026-11-01",
+        endDate: "2026-11-02",
+        archivedAt: null,
+      },
+    ];
+    const grouped = groupTrips(trips, now);
+    expect(grouped.upcoming.map((t) => t.id)).toEqual(["a"]);
+    expect(grouped.past.map((t) => t.id)).toEqual(["c", "e"]);
+    expect(grouped.archived.map((t) => t.id)).toEqual(["d", "b"]);
+    expect(isArchived({})).toBe(false);
+    expect(isArchived({ archivedAt: null })).toBe(false);
+    expect(isArchived({ archivedAt: "2027-02-01T00:00:00Z" })).toBe(true);
   });
 });

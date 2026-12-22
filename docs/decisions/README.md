@@ -99,7 +99,18 @@
 | [0094](0094-ledger-currency-row-rate-krw-settlement.md) | 가계부의 줄마다 통화와 적을 때의 환율을 두고, 정산은 원화로만 한다 | 2026-12-21 |
 | [0095](0095-trip-time-zone-from-country.md) | 해외 여행의 날짜와 시각은 여행지 시간대로 센다. 시간대가 여럿인 나라는 지역 글로 짐작하거나 고른다 | 2026-12-21 |
 | [0096](0096-korean-overseas-search-nominatim.md) | 해외 장소를 한국어로 찾으면 API 서버가 Nominatim에 묻고, 사람이 검색을 누를 때만 서버 전체에서 1초에 한 번까지 부른다 | 2026-12-21 |
+| [0097](0097-vote-deadline-per-slot-and-candidates.md) | 투표 마감은 자리마다 하나, 후보 목록에 하나 둔다. 마감 뒤에는 화면이 표를 막고, 정하기는 사람이 한다 | 2026-12-22 |
+| [0098](0098-packing-groups-positions-counts-bulk-add.md) | 준비물의 묶음과 순서는 자리 맵 한 값에, 개수는 개수 맵에 두고, 여러 줄은 한 트랜잭션으로 넣는다 | 2026-12-22 |
+| [0099](0099-ledger-budget-categories-stats.md) | 가계부 예산은 원화 한 값으로 여행에 하나 두고, 분류는 칸 하나를 더하고, 통계는 계산만 한다 | 2026-12-22 |
+| [0101](0101-saved-page-templates-in-trip-document.md) | 핀 페이지를 틀로 저장하면 여행 문서에 두고, 그 여행 사람 모두가 쓴다 | 2026-12-22 |
+| [0102](0102-demo-trip-import-after-login.md) | 견본 여행은 로그인하는 동안 이 기기에 담고, 동의한 뒤 여행 복사의 길로 새 여행에 넣는다 | 2026-12-22 |
+| [0103](0103-participant-role-stored-raise-only.md) | 참여자 행에 권한을 적고 편집 링크로 들어오면 올리기만 한다. 보기 권한인 사람은 준비물과 가계부의 인원에서 뺀다 | 2026-12-22 |
+| [0104](0104-manual-leg-travel-time.md) | 구간 이동 시간은 사람이 적을 수 있고, 적은 값은 `legTimes`에 두어 모두에게 같은 시각을 보인다 | 2026-12-22 |
+| [0105](0105-osm-place-details-nominatim-lookup.md) | 해외 장소의 영업시간·전화·웹사이트는 API 서버가 Nominatim `/lookup`으로 받아 하루 기억하고, 화면이 opening_hours.js로 읽어 방문 시각과 견준다 | 2026-12-22 |
+| [0106](0106-overseas-nearest-station-photon-railway.md) | 해외 숙소의 가까운 역은 API 서버가 Photon에서 OpenStreetMap 철도역을 찾고, 같은 자리는 일주일 동안 서버 메모리로 답한다 | 2026-12-22 |
 | [0107](0107-invite-qr-kakao-share-web-share.md) | 초대 링크는 브라우저가 만든 QR 코드, 카카오 JavaScript SDK의 카카오톡 공유, 휴대폰의 공유하기로 보낸다 | 2026-12-22 |
+| [0108](0108-trip-archive-folds-list-stays-editable.md) | 만든 사람은 다녀온 여행을 보관한다. 보관하면 모두의 목록에서 접히지만 여행은 그대로 고친다 | 2026-12-22 |
+| [0109](0109-e2e-overseas-scene-parallel-workers.md) | 해외 여행 E2E 장면을 하나 더하고, 세 장면을 서버 한 벌 위에서 나란히 돌린다 | 2026-12-22 |
 
 ## 쓰는 방법
 

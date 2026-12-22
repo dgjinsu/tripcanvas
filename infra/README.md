@@ -77,7 +77,7 @@ heartbeat ── nginx·api·realtime이 정상이면 ──▶ 바깥 감시 �
 - 서비스 워커가 글꼴을 받아 두려고 `fonts.googleapis.com`, `fonts.gstatic.com`을 부른다. 그래서 CSP의 `connect-src`에 두 주소가 있다. 서비스 워커 자체는 `worker-src 'self'`로 우리 주소의 것만 받는다.
 - 해외 여행의 지도(MapLibre)는 `tiles.openfreemap.org`에서 지도 그림을 fetch로 받는다. 그래서 `connect-src`에 이 주소도 있다. MapLibre의 워커는 우리 주소에서 내준다([결정 0087](../docs/decisions/0087-overseas-maplibre-openfreemap-photon.md)).
 - 초대 링크의 카카오톡 공유는 카카오 JavaScript SDK(`t1.kakaocdn.net`)를 쓴다. 데스크톱은 공유 창으로 `sharer.kakao.com`에 폼을 보내고, 휴대폰은 `kapi.kakao.com`에 메시지를 확인받는다. 그래서 `form-action`과 `connect-src`에 두 주소가 있다([결정 0107](../docs/decisions/0107-invite-qr-kakao-share-web-share.md)).
-- API 서버는 해외 장소 검색을 `PHOTON_URL`의 Photon 서버에 묻는다. `.env`에 없으면 공개 서버(`https://photon.komoot.io`)이고, 빈 값이면 해외 검색을 끈다.
+- API 서버는 해외 장소 검색과 해외 숙소의 가까운 역을 `PHOTON_URL`의 Photon 서버에 묻는다([결정 0106](../docs/decisions/0106-overseas-nearest-station-photon-railway.md)). `.env`에 없으면 공개 서버(`https://photon.komoot.io`)이고, 빈 값이면 해외 검색과 가까운 역을 끈다.
 - API 서버는 가계부의 환율을 `EXCHANGE_RATE_URL`의 Frankfurter 서버에 묻는다. `.env`에 없으면 공개 서버(`https://api.frankfurter.dev`)이고, 빈 값이면 환율 불러오기를 끈다([결정 0094](../docs/decisions/0094-ledger-currency-row-rate-krw-settlement.md)). 화면은 바깥 주소를 부르지 않아서 CSP는 그대로다.
 - 한글이 든 해외 검색어는 `NOMINATIM_URL`의 Nominatim 서버에 묻는다([결정 0096](../docs/decisions/0096-korean-overseas-search-nominatim.md)). `.env`에 없으면 공개 서버(`https://nominatim.openstreetmap.org`)이고, 빈 값이면 한국어 검색만 끈다. 브라우저는 부르지 않아서 CSP는 그대로다.
 - 앱 이미지 셋은 루트가 아닌 사용자로 돈다. Nginx도 그래서 컨테이너 안에서는 8080·8443을 받는다.
