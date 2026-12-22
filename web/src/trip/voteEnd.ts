@@ -84,7 +84,7 @@ export function formatVoteEnd(
   const date = zonedDate(ms, zone);
   const year = date.slice(0, 4);
   const text = `${year === zonedDate(now, zone).slice(0, 4) ? "" : `${year}년 `}${formatDate(date)} ${clockText(zonedMinutes(ms, zone))}`;
-  return zoneOffset(ms, zone) === device ? text : `${text}(현지 시각)`;
+  return zoneOffset(ms, zone) === device ? text : `${text} (현지 시각)`;
 }
 
 /** `3시간 12분 남았어요`. 0 이하면 마감됐다고 한다 */
