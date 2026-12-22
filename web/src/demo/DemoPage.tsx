@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
 import { Loading } from "../components/ui";
 import type { MapLoader } from "../map/mapView";
 import { TripMapScreen } from "../tripMap/TripMapScreen";
 import "./demo.css";
+import { saveDemoImport } from "./demoImport";
+import { DemoImportDialog } from "./DemoImportDialog";
+import { demoSearchPlaces } from "./demoServices";
 import { DEMO_PARTICIPANTS, ME } from "./demoTrip";
 import { DEMO_STATE, openDemo, type Demo } from "./openDemo";
 
@@ -18,9 +20,11 @@ function prefersStill(): boolean {
 /**
  * `/demo`. 로그인 없이 견본 여행을 만져 본다(결정 0068).
  * 진짜 여행과 같은 화면을 쓰고 연결과 바깥에 맡기는 일만 바꿔 끼운다. 새로 고치면 처음으로 돌아간다.
+ * `내 여행으로 만들기`를 눌러 카카오로 시작할 때만 이 기기에 견본을 담는다(결정 0102).
  */
 export function DemoPage({ loadMap }: { loadMap?: MapLoader }) {
   const [demo, setDemo] = useState<Demo | null>(null);
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     const opened = openDemo({ now: Date.now(), still: prefersStill() });
@@ -45,10 +49,32 @@ export function DemoPage({ loadMap }: { loadMap?: MapLoader }) {
           <strong>견본 여행이에요. 바꿔도 저장되지 않아요.</strong>{" "}
           <span>‘숙소’를 눌러 비교하고 투표해 보세요.</span>
         </p>
-        <Link className="btn" to="/">
-          내 여행 만들기
-        </Link>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => setImporting(true)}
+        >
+          내 여행으로 만들기
+        </button>
       </header>
+      {importing && (
+        <DemoImportDialog
+          onClose={() => setImporting(false)}
+          onSave={() =>
+            demo !== null &&
+            saveDemoImport(localStorage, {
+              trip: demo.trip,
+              doc: demo.connection.doc,
+              me: ME,
+              names: Object.fromEntries(
+                DEMO_PARTICIPANTS.map((person) => [person.id, person.nickname]),
+              ),
+              places: demoSearchPlaces(),
+              now: Date.now(),
+            })
+          }
+        />
+      )}
       <div className="demo-stage">
         {demo === null ? (
           <Loading />

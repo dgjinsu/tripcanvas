@@ -41,10 +41,12 @@ csp="$csp; img-src * data: blob:"
 # 실시간 연결. 옛 Safari는 'self'에 wss를 넣어 주지 않아 따로 적는다.
 # 글꼴 주소는 서비스 워커가 글꼴을 받아 둘 때 fetch로 부른다(결정 0077). 서비스 워커의 요청은 connect-src를 따른다.
 # 해외 여행의 지도(MapLibre)는 OpenFreeMap에서 스타일, 타일, 글자 모양, 아이콘을 fetch로 받는다(결정 0087).
-csp="$csp; connect-src 'self' wss://${PUBLIC_ORIGIN#https://} fonts.googleapis.com fonts.gstatic.com tiles.openfreemap.org"
+# 카카오톡 공유는 휴대폰에서 보내기 전에 kapi에 메시지를 확인받는다(결정 0107).
+csp="$csp; connect-src 'self' wss://${PUBLIC_ORIGIN#https://} fonts.googleapis.com fonts.gstatic.com tiles.openfreemap.org kapi.kakao.com"
 # 서비스 워커는 우리 주소의 /sw.js 하나다(결정 0077). MapLibre의 워커도 우리 주소에서 내준다(결정 0087).
 csp="$csp; worker-src 'self'"
-csp="$csp; object-src 'none'; base-uri 'none'; form-action 'self'"
+# 카카오톡 공유는 데스크톱에서 공유 창을 열고 그 창으로 sharer에 폼을 보낸다(결정 0107).
+csp="$csp; object-src 'none'; base-uri 'none'; form-action 'self' sharer.kakao.com"
 
 # 값이 빈 머리글은 Nginx가 보내지 않는다. 그래서 둘 중 하나만 나간다.
 export CSP_ENFORCE="" CSP_REPORT=""

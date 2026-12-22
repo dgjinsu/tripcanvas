@@ -178,34 +178,49 @@ export function planLegs(
   };
 }
 
-/** 이동 시간을 물어볼 한 Day의 구간. 자리는 `PlanLegs`와 같다 */
+/**
+ * 동선에서 이웃한 두 자리 사이의 구간. 사람이 적은 시간(결정 0104)은 두 핀 id로 찾고,
+ * 카카오 길찾기(결정 0050)는 두 자리의 좌표로 부른다.
+ */
+export interface PlanLeg {
+  fromId: string;
+  toId: string;
+  /** 두 자리를 모두 알 때만 있다. 없으면 카카오에 물어보지 않는다 */
+  points: TravelLeg | null;
+}
+
+/** 한 Day의 구간. 자리는 `PlanLegs`와 같다 */
 export interface PlanSegments {
-  /** 장소마다 앞(시작 숙소나 앞 장소)에서 오는 구간 */
-  legs: (TravelLeg | null)[];
+  /** 장소마다 앞(시작 숙소나 앞 장소)에서 오는 구간. 앞이 없으면 null이다 */
+  legs: (PlanLeg | null)[];
   /** 마지막 장소에서 끝 숙소까지 */
-  end: TravelLeg | null;
-  /** 시작부터 끝까지 빠진 구간이 없는지. 빠진 구간이 있으면 하루 합을 적지 않는다 */
-  complete: boolean;
+  end: PlanLeg | null;
 }
 
 /**
- * 바로 이웃한 두 자리를 모두 알 때만 구간이 있다. `planLegs`처럼 모르는 핀을 건너뛰어 잇지 않는다.
- * 실제로 가는 길이 아닌 시간을 보여 주지 않고, 하루 한도도 쓰지 않는다.
+ * 바로 이웃한 두 자리마다 구간이 있다. `planLegs`처럼 모르는 핀을 건너뛰어 잇지 않는다.
+ * 두 자리 가운데 하나라도 위치를 모르면 `points`가 없다. 실제로 가는 길이 아닌 시간을 부르지 않고, 하루 한도도 쓰지 않는다.
+ * 사람이 적은 시간은 위치를 몰라도 쓸 수 있다.
  */
 export function planSegments(
   plan: DayPlan,
   pins: readonly Pin[],
   places: ReadonlyMap<string, PlaceLookup>,
 ): PlanSegments {
-  const positions = positionsOf(planSequence(plan), pins, places);
-  const segments = positions.map((to, index): TravelLeg | null => {
+  const ids = planSequence(plan);
+  const positions = positionsOf(ids, pins, places);
+  const segments = ids.map((toId, index): PlanLeg | null => {
+    const fromId = ids[index - 1];
+    if (fromId === undefined) {
+      return null;
+    }
     const from = positions[index - 1];
-    return from && to ? { from, to } : null;
+    const to = positions[index];
+    return { fromId, toId, points: from && to ? { from, to } : null };
   });
   const offset = plan.start !== null ? 1 : 0;
   return {
     legs: segments.slice(offset, offset + plan.stops.length),
     end: endCounts(plan) ? (segments[segments.length - 1] ?? null) : null,
-    complete: positions.length > 1 && !positions.includes(null),
   };
 }

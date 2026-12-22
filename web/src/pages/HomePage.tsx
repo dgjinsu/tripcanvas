@@ -5,12 +5,14 @@ import { errorMessage } from "../api/errorMessages";
 import { getMe, type Me } from "../api/endpoints";
 import { listUsableTokens } from "../auth/tokenStorage";
 import { LoginConsentNote, SiteFooter } from "../components/SiteFooter";
+import { clearDemoImport, hasDemoImport } from "../demo/demoImport";
 import { KakaoLoginButton, Loading, Notice, TopBar } from "../components/ui";
 import { listOpenableSavedTrips } from "../offline/savedTrips";
 import { JoinedTrips } from "./JoinedTrips";
 import { LandingSteps } from "./LandingSteps";
 import type { WithdrawnState } from "./AccountPage";
 import { ConsentStep } from "./ConsentStep";
+import { DemoImportStep } from "./DemoImportStep";
 import { MyTrips } from "./MyTrips";
 import { SavedTrips } from "./SavedTrips";
 import { WelcomeStep } from "./WelcomeStep";
@@ -19,8 +21,12 @@ import { WelcomeStep } from "./WelcomeStep";
  * 로그인한 사람에게 보여 줄 것(결정 0093).
  * `consent`는 약관 동의, `welcome`은 처음 동의한 바로 뒤의 환영, `trips`는 내 여행 목록이다.
  * `newTrip`은 환영 화면의 `새 여행 만들기`로 온 내 여행 목록이다. 여행 만들기 칸이 열려 있다.
+ * `demoImport`는 견본을 담아 두고 로그인한 사람의 가져오기다(결정 0102). 동의한 뒤에 보여 주고 환영 화면 대신이다.
  */
-type LoggedInStep = "consent" | "welcome" | "trips" | "newTrip";
+type LoggedInStep = "consent" | "welcome" | "trips" | "newTrip" | "demoImport";
+
+/** 견본을 담아 두고 로그인했는가. 하루가 지났거나 깨진 것은 여기서 지워진다 */
+const demoWaiting = () => hasDemoImport(localStorage, Date.now());
 
 /** 동의하지 않고 로그아웃했다. 처음 온 사람인지에 따라 첫 화면의 안내가 다르다 */
 type Declined = "first" | "update" | null;
@@ -61,7 +67,12 @@ export function HomePage() {
               : {
                   status: "loggedIn",
                   me,
-                  step: me.consentRequired === true ? "consent" : "trips",
+                  step:
+                    me.consentRequired === true
+                      ? "consent"
+                      : demoWaiting()
+                        ? "demoImport"
+                        : "trips",
                 },
           );
         }
@@ -83,6 +94,7 @@ export function HomePage() {
 
   if (state.status === "loggedIn") {
     const { me, step } = state;
+    const toTrips = () => setState({ status: "loggedIn", me, step: "trips" });
     if (step === "consent") {
       return (
         <ConsentStep
@@ -92,15 +104,25 @@ export function HomePage() {
               status: "loggedIn",
               me: agreed,
               // 환영 화면은 처음 동의한 바로 뒤에만 보여 준다. 바뀐 판에 다시 동의하면 보여 주지 않는다.
-              step: (me.consent ?? null) === null ? "welcome" : "trips",
+              // 견본을 담아 두고 왔으면 그것부터 만든다.
+              step: demoWaiting()
+                ? "demoImport"
+                : (me.consent ?? null) === null
+                  ? "welcome"
+                  : "trips",
             })
           }
           onDeclined={() => {
+            // 가입하지 않으면 만들 여행도 없다. 담아 둔 견본을 남기지 않는다.
+            clearDemoImport(localStorage);
             setDeclined((me.consent ?? null) === null ? "first" : "update");
             setState({ status: "loggedOut" });
           }}
         />
       );
+    }
+    if (step === "demoImport") {
+      return <DemoImportStep me={me} onSkip={toTrips} />;
     }
     if (step === "welcome") {
       return (
@@ -160,6 +182,8 @@ function Landing({
 }) {
   const [params] = useSearchParams();
   const loginFailed = params.get("login") === "failed";
+  // 견본을 담아 두고 로그인하지 못했다(결정 0102). 다시 로그인하면 이어 간다.
+  const [demoKept] = useState(demoWaiting);
   // 들어간 여행이 있는 사람에게는 소개보다 여행이 먼저다. 받기 전에는 이 기기의 토큰으로 짐작한다.
   const [joined, setJoined] = useState<"loading" | "some" | "none">(() =>
     listUsableTokens(localStorage, Date.now()).length > 0 ? "loading" : "none",
@@ -198,6 +222,12 @@ function Landing({
       {declined === "update" && (
         <Notice>
           바뀐 약관에 동의하지 않아 로그아웃했어요. 만든 여행은 그대로 있어요.
+        </Notice>
+      )}
+      {demoKept && (
+        <Notice>
+          견본에서 해 본 것을 담아 뒀어요. 카카오로 시작하면 내 여행으로
+          만들어요.
         </Notice>
       )}
       {loginFailed && (

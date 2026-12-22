@@ -3,13 +3,15 @@ import { WEB_ORIGIN } from "./e2e/settings";
 
 const inCi = Boolean(process.env.CI);
 
-// 브라우저 E2E는 숙소 고르기와 여행 관리, 장면 두 개와 접근성 점검 하나뿐이다(docs/workflow.md, 결정 0041, 0052, 0111).
+// 브라우저 E2E는 숙소 고르기, 여행 관리, 해외 여행, 장면 세 개와 접근성 점검 하나다(docs/workflow.md, 결정 0041, 0052, 0109, 0111).
 export default defineConfig({
   testDir: "e2e",
   // Vitest의 *.test.ts와 섞이지 않게 끝 이름을 다르게 쓴다.
   testMatch: "*.e2e.ts",
   globalSetup: "./e2e/stack.ts",
-  workers: 1,
+  // 장면(파일)마다 작업자 하나로 나란히 돈다. 서버는 한 벌을 같이 쓰고, 장면끼리 여행과 카카오 계정이 겹치지 않는다(결정 0109).
+  // 한 파일 안의 테스트는 차례로 돈다(fullyParallel을 켜지 않는다).
+  workers: 3,
   // 다시 돌려서 통과시키지 않는다. 가끔 실패하면 고칠 문제로 본다.
   retries: 0,
   forbidOnly: inCi,

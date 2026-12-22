@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { errorMessage } from "../api/errorMessages";
 import {
@@ -13,10 +13,11 @@ import { Avatar, Loading, Notice, TopBar } from "../components/ui";
 import { forgetOwnTripsOnLogout } from "../offline/forgetJoinedTrip";
 import { OWNER_COLOR } from "../trip/colors";
 import { ListCopyDialog } from "../tripCopy/ListCopyDialog";
-import { splitTrips } from "../trip/tripList";
+import { groupTrips, isArchived } from "../trip/tripList";
 import { JoinedTrips } from "./JoinedTrips";
 import { NewTripForm } from "./NewTripForm";
 import { TripSections } from "./TripCard";
+import { useTripArchive } from "./useTripArchive";
 
 type TripsState =
   | { status: "loading" }
@@ -69,6 +70,22 @@ export function MyTrips({
     }
     onLoggedOut();
   };
+
+  // 보관하고 되돌린 여행은 목록을 다시 받지 않고 그 카드만 바꾼다(결정 0108).
+  const archive = useTripArchive(
+    useCallback((tripId: string, archivedAt: string | null) => {
+      setTrips((current) =>
+        current.status === "ok"
+          ? {
+              ...current,
+              trips: current.trips.map((trip) =>
+                trip.id === tripId ? { ...trip, archivedAt } : trip,
+              ),
+            }
+          : current,
+      );
+    }, []),
+  );
 
   // 오늘은 여행마다 그 여행지의 시간대로 센다(결정 0095). 화면을 연 때로 센다.
   const [now] = useState(() => Date.now());
@@ -155,9 +172,12 @@ export function MyTrips({
             </button>
           </Notice>
         )}
+        {archive.notice !== null && (
+          <Notice tone={archive.notice.tone}>{archive.notice.text}</Notice>
+        )}
         {trips.status === "ok" && trips.trips.length > 0 && (
           <TripSections
-            trips={splitTrips(trips.trips, now)}
+            trips={groupTrips(trips.trips, now)}
             now={now}
             label="내가 만든 여행"
             card={(trip) => ({
@@ -165,14 +185,29 @@ export function MyTrips({
               participants: trip.participants,
             })}
             action={(trip) => (
-              <button
-                type="button"
-                className="btn link"
-                aria-label={`${trip.title} 복사해서 새 여행`}
-                onClick={() => setCopying(trip)}
-              >
-                복사해서 새 여행
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn link"
+                  aria-label={`${trip.title} 복사해서 새 여행`}
+                  onClick={() => setCopying(trip)}
+                >
+                  복사해서 새 여행
+                </button>
+                <button
+                  type="button"
+                  className="btn link"
+                  aria-label={
+                    isArchived(trip)
+                      ? `${trip.title} 보관 되돌리기`
+                      : `${trip.title} 보관하기`
+                  }
+                  disabled={archive.busy.has(trip.id)}
+                  onClick={() => void archive.toggle(trip)}
+                >
+                  {isArchived(trip) ? "되돌리기" : "보관하기"}
+                </button>
+              </>
             )}
           />
         )}

@@ -4,6 +4,8 @@ import type { Role } from "../auth/participantToken";
 import { Dialog } from "../components/Dialog";
 import { Notice } from "../components/ui";
 import { useFocusHandoff } from "../components/useFocusHandoff";
+import { inviteLink } from "../trip/links";
+import { InviteShare } from "./InviteShare";
 import { InviteLinkRow, MemberList, type MemberFollow } from "./TripSharing";
 import {
   inviteCodeOf,
@@ -12,12 +14,14 @@ import {
   type OwnerTools,
 } from "./tripManage";
 import { useAsyncAction } from "./useAsyncAction";
+import { useIsMobile } from "./useIsMobile";
 
 const ROLES: Role[] = ["EDIT", "VIEW"];
 
 /**
  * 초대와 참여자(시안 W05, 결정 0036). 만든 사람에게는 편집용·보기용 링크와 새로 만들기가 있다.
  * 다른 사람은 참여자 목록만 본다. 초대 코드는 만든 사람의 세션으로만 받기 때문이다.
+ * 만든 사람은 고른 링크를 QR 코드, 카카오톡, 휴대폰 공유하기로 보낸다(결정 0107).
  * 만든 사람이 아니면 `여행에서 나가기`가 있다(결정 0085).
  */
 export function InviteDialog({
@@ -42,6 +46,7 @@ export function InviteDialog({
 }) {
   const renew = useAsyncAction("manage");
   const [renewed, setRenewed] = useState<Role | null>(null);
+  const mobile = useIsMobile();
 
   const renewLink = async (role: Role) => {
     if (!owner) {
@@ -55,6 +60,7 @@ export function InviteDialog({
 
   return (
     <Dialog
+      className="invite-dialog"
       title={owner ? "초대" : "참여자"}
       sub={
         owner
@@ -74,6 +80,14 @@ export function InviteDialog({
               />
             ))}
           </div>
+          <InviteShare
+            tripTitle={tripTitle}
+            links={{
+              EDIT: linkOf(owner.invites, "EDIT"),
+              VIEW: linkOf(owner.invites, "VIEW"),
+            }}
+            mobile={mobile}
+          />
           <div className="renew-bar">
             <RenewIcon />
             <div className="renew-text">
@@ -116,6 +130,11 @@ export function InviteDialog({
       {leave && <LeaveSection tripTitle={tripTitle} leave={leave} />}
     </Dialog>
   );
+}
+
+function linkOf(invites: OwnerTools["invites"], role: Role): string | null {
+  const code = inviteCodeOf(invites, role);
+  return code === null ? null : inviteLink(window.location.origin, code);
 }
 
 /** 여행에서 나가기(결정 0085). 한 번 더 묻는다 */

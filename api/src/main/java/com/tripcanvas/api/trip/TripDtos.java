@@ -1,10 +1,12 @@
 package com.tripcanvas.api.trip;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.Instant;
 import java.time.LocalDate;
 import com.tripcanvas.api.participant.ParticipantResponse;
 import java.time.temporal.ChronoUnit;
@@ -69,13 +71,18 @@ public final class TripDtos {
     public record CreateTripResponse(TripResponse trip, String participantToken) {
     }
 
-    /** {@code GET /api/trips}의 한 줄. 여행의 필드, 장소 수, 참여자(들어온 순서). */
+    /**
+     * {@code GET /api/trips}의 한 줄. 여행의 필드, 장소 수, 참여자(들어온 순서).
+     * 보관한 여행이면 {@code archivedAt}이 있다. 보관하지 않았으면 필드가 없다(결정 0108).
+     */
     public record MyTrip(UUID id, String title, LocalDate startDate, LocalDate endDate, String region,
-            String country, String timeZone, int pinCount, List<ParticipantResponse> participants) {
+            String country, String timeZone, int pinCount, List<ParticipantResponse> participants,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Instant archivedAt) {
 
         static MyTrip of(Trip trip, int pinCount, List<ParticipantResponse> participants) {
             return new MyTrip(trip.getId(), trip.getTitle(), trip.getStartDate(), trip.getEndDate(),
-                    trip.getRegion(), trip.getCountry(), trip.getTimeZone(), pinCount, participants);
+                    trip.getRegion(), trip.getCountry(), trip.getTimeZone(), pinCount, participants,
+                    trip.getArchivedAt());
         }
     }
 

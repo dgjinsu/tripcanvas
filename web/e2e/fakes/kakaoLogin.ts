@@ -22,6 +22,14 @@ export const OWNER_ACCOUNT: FakeAccount = {
   nickname: "지민",
 };
 
+/** 해외 여행 장면의 계정. 장면이 나란히 돌므로 장면마다 다른 사람으로 로그인한다 */
+export const OVERSEAS_ACCOUNT: FakeAccount = {
+  id: 4_200_000_002,
+  nickname: "하늘",
+};
+
+const ACCOUNTS: readonly FakeAccount[] = [OWNER_ACCOUNT, OVERSEAS_ACCOUNT];
+
 export interface FakeAnswer {
   status: number;
   type: "application/json;charset=UTF-8" | "text/html;charset=UTF-8";
@@ -71,16 +79,20 @@ export function fakeKakaoLogin(
     ) {
       return html(400, "<h1>앱 설정과 맞지 않는 로그인 요청이에요</h1>");
     }
-    const code = randomUUID();
-    codes.set(code, OWNER_ACCOUNT);
     const link = (text: string, params: Record<string, string>) => {
       const back = `${app.redirectUri}?${new URLSearchParams({ ...params, state })}`;
       return `<p><a href="${escapeHtml(back)}">${text}</a></p>`;
     };
+    /** 계정마다 따로 코드를 만든다. 고른 계정의 코드만 토큰으로 바뀐다 */
+    const accounts = ACCOUNTS.map((account) => {
+      const code = randomUUID();
+      codes.set(code, account);
+      return link(`${account.nickname}(으)로 계속하기`, { code });
+    });
     return html(
       200,
       `<h1>가짜 카카오 로그인</h1>
-      ${link(`${OWNER_ACCOUNT.nickname}(으)로 계속하기`, { code })}
+      ${accounts.join("\n")}
       ${link("끝난 코드로 돌아가기", { code: "expired-code" })}
       ${link("취소", {
         error: "access_denied",

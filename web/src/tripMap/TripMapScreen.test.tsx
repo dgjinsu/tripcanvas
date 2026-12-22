@@ -24,7 +24,9 @@ import {
   renamePin,
   setPinMemo,
 } from "../collab/pins";
+import { readLegTimes, setLegTime } from "../collab/legTimes";
 import { confirmPin, moveStop, setPinDay } from "../collab/route";
+import { setDayStart, setPinStay } from "../collab/schedule";
 import { tripMaps } from "../collab/tripDoc";
 import { createTripUndo } from "../collab/undo";
 import { unvote, vote } from "../collab/votes";
@@ -1898,9 +1900,10 @@ describe("구간 이동 시간", () => {
       api.calls
         .map((call) => `${call.method} ${call.url}`)
         .filter((call) => call.includes("travel-time"));
+    // 카카오 값만 본다. 편집 권한이면 구간마다 붙는 `시간 적기`(결정 0104)는 아래 시험이 따로 본다.
     const gaps = () =>
-      [...document.querySelectorAll(".trip-card .route-gap")].map(
-        (gap) => gap.textContent,
+      [...document.querySelectorAll(".trip-card .route-gap")].map((gap) =>
+        gap.textContent?.replace(/( · )?시간 적기$/, ""),
       );
     return { doc, ids, asked, gaps };
   }
@@ -1972,7 +1975,7 @@ describe("구간 이동 시간", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "라까지 이동 시간 보기" }),
     );
-    await screen.findByText("직선 2.2km · 대중교통 20분");
+    await waitFor(() => expect(gaps()[1]).toBe("직선 2.2km · 대중교통 20분"));
     expect(asked().slice(3)).toEqual([url("transit", at(1), at(3))]);
 
     // 원래대로 돌리면 이미 아는 값을 쓴다.
@@ -2053,6 +2056,182 @@ describe("구간 이동 시간", () => {
     expect(
       await screen.findByText("직선 거리 합 3.3km · 이동 약 30분"),
     ).toBeTruthy();
+  });
+
+  describe("사람이 적는 구간 시간(결정 0104)", () => {
+    const writeButton = (label: string) =>
+      screen.getByRole("button", { name: `${label}까지 이동 시간 적기` });
+    const editButton = (label: string) =>
+      screen.getByRole("button", { name: `${label}까지 이동 시간 고치기` });
+    const rawGaps = () =>
+      [...document.querySelectorAll(".trip-card .route-gap")].map(
+        (gap) => gap.textContent,
+      );
+
+    it("구간마다 적고 고치고 지운다. 문서의 값이라 카카오를 부르지 않는다", async () => {
+      const { doc, ids, asked } = await openTrip();
+      expect(rawGaps()).toEqual([
+        "직선 1.1km · 시간 적기",
+        "직선 1.1km · 시간 적기",
+        "직선 1.1km · 시간 적기",
+      ]);
+
+      await userEvent.click(writeButton("나"));
+      const editor = screen.getByRole("group", { name: "나까지 이동 시간" });
+      const field = within(editor).getByRole("textbox", {
+        name: "걸리는 시간",
+      });
+      expect(document.activeElement).toBe(field);
+      await userEvent.click(
+        within(editor).getByRole("button", { name: "택시" }),
+      );
+      await userEvent.type(field, "25분{Enter}");
+      expect([...readLegTimes(doc)]).toEqual([
+        [`${ids[0]}>${ids[1]}`, { minutes: 25, mode: "taxi" }],
+      ]);
+      expect(rawGaps()[0]).toBe("직선 1.1km · 택시 25분 (적은 시간) 고치기");
+      expect(document.activeElement).toBe(editButton("나"));
+
+      // 고치기: 수단을 빼고 시간을 바꾼다.
+      await userEvent.click(editButton("나"));
+      const again = screen.getByRole("group", { name: "나까지 이동 시간" });
+      await userEvent.click(
+        within(again).getByRole("button", { name: "택시" }),
+      );
+      const input = within(again).getByRole("textbox", { name: "걸리는 시간" });
+      expect((input as HTMLInputElement).value).toBe("25분");
+      await userEvent.clear(input);
+      await userEvent.type(input, "1시간 10분");
+      await userEvent.click(
+        within(again).getByRole("button", { name: "나까지 이동 시간 저장" }),
+      );
+      expect(readLegTimes(doc).get(`${ids[0]}>${ids[1]}`)).toEqual({
+        minutes: 70,
+        mode: null,
+      });
+      expect(rawGaps()[0]).toBe(
+        "직선 1.1km · 이동 1시간 10분 (적은 시간) 고치기",
+      );
+
+      // 읽을 수 없는 글은 쓰지 않고 알린다.
+      await userEvent.click(editButton("나"));
+      const bad = screen.getByRole("textbox", { name: "걸리는 시간" });
+      await userEvent.clear(bad);
+      await userEvent.type(bad, "오래{Enter}");
+      expect(screen.getByRole("alert").textContent).toContain(
+        "24시간까지 적을 수 있어요",
+      );
+      expect(readLegTimes(doc).get(`${ids[0]}>${ids[1]}`)?.minutes).toBe(70);
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "나까지 이동 시간 지우기" }),
+      );
+      expect(readLegTimes(doc).size).toBe(0);
+      expect(rawGaps()[0]).toBe("직선 1.1km · 시간 적기");
+      expect(asked()).toEqual([]);
+    });
+
+    it("적은 구간은 카카오 값보다 앞서고, 카카오에 묻지 않는다. 지우면 받아 둔 카카오 값이 보인다", async () => {
+      const { doc, ids, asked, gaps } = await openTrip();
+      act(() => {
+        setLegTime(
+          doc,
+          ids[1]!,
+          ids[2]!,
+          { minutes: 25, mode: "taxi" },
+          "remote",
+        );
+      });
+      await userEvent.click(showAll()!);
+      // 10분 + 25분(적음) + 10분
+      await screen.findByText("직선 거리 합 3.3km · 이동 약 45분");
+      expect(asked()).toEqual([
+        url("transit", at(0), at(1)),
+        url("transit", at(2), at(3)),
+      ]);
+      expect(gaps()[1]).toBe("직선 1.1km · 택시 25분 (적은 시간) 고치기");
+
+      // 모두 적으면 "약"을 붙이지 않는다.
+      act(() => {
+        for (const [from, to] of [
+          [0, 1],
+          [2, 3],
+        ] as const) {
+          setLegTime(
+            doc,
+            ids[from]!,
+            ids[to]!,
+            { minutes: 5, mode: null },
+            "r",
+          );
+        }
+      });
+      expect(screen.getByText("직선 거리 합 3.3km · 이동 35분")).toBeTruthy();
+      expect(screen.queryByText("이동 시간: 카카오맵")).toBeNull();
+
+      act(() => {
+        setLegTime(doc, ids[2]!, ids[3]!, null, "remote");
+      });
+      expect(gaps()[2]).toBe("직선 1.1km · 대중교통 10분");
+      expect(asked()).toHaveLength(2);
+    });
+
+    it("남이 적은 값으로 모두에게 같은 도착 시각을 센다", async () => {
+      const { doc, ids } = await openTrip();
+      act(() => {
+        setDayStart(doc, 1, 9 * 60, "remote");
+        setPinStay(doc, ids[0]!, 60, "remote");
+        setLegTime(doc, ids[0]!, ids[1]!, { minutes: 25, mode: null }, "r");
+      });
+      expect(screen.getByText("10:25 도착")).toBeTruthy();
+    });
+
+    it("순서가 바뀌어 다른 구간이 되면 쓰던 칸을 닫고 쓰지 않는다", async () => {
+      const { doc, ids } = await openTrip();
+      await userEvent.click(writeButton("나"));
+      await userEvent.type(
+        screen.getByRole("textbox", { name: "걸리는 시간" }),
+        "30",
+      );
+      // 가 나 다 라 → 가 다 나 라. 나 앞의 구간은 이제 다 → 나다.
+      act(() => {
+        moveStop(doc, ids[2]!, 1, ids[0]!, ids[1]!, "remote");
+      });
+      expect(screen.queryByRole("textbox", { name: "걸리는 시간" })).toBeNull();
+      expect(readLegTimes(doc).size).toBe(0);
+    });
+
+    it("손잡이로 순서를 바꾼 뒤 쓰는 칸의 포커스를 남의 변경이 손잡이로 뺏지 않는다", async () => {
+      const { doc, ids } = await openTrip();
+      screen.getByRole("button", { name: "라 순서 바꾸기" }).focus();
+      await userEvent.keyboard("{ArrowUp}");
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "라 순서 바꾸기" }),
+      );
+      await userEvent.click(writeButton("나"));
+      const field = screen.getByRole("textbox", { name: "걸리는 시간" });
+      await userEvent.type(field, "30");
+      act(() => {
+        setLegTime(doc, ids[1]!, ids[3]!, { minutes: 5, mode: null }, "r");
+      });
+      expect(rawGaps()[1]).toBe("직선 2.2km · 이동 5분 (적은 시간) 고치기");
+      expect(document.activeElement).toBe(field);
+    });
+
+    it("보기 권한은 적은 값을 보기만 한다", async () => {
+      const { doc, ids } = await openTrip(routesFor(4), "VIEW");
+      act(() => {
+        setLegTime(doc, ids[0]!, ids[1]!, { minutes: 25, mode: "car" }, "r");
+      });
+      expect(rawGaps()).toEqual([
+        "직선 1.1km · 차 25분 (적은 시간)",
+        "직선 1.1km",
+        "직선 1.1km",
+      ]);
+      expect(
+        screen.queryByRole("button", { name: /이동 시간 (적기|고치기)$/ }),
+      ).toBeNull();
+    });
   });
 
   it("장소가 하나뿐인 Day에는 단추가 없고, 보드에는 직선 거리만 있다", async () => {
