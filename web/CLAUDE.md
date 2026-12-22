@@ -210,6 +210,11 @@ perf/
 - 핀 페이지 문서는 `collab/pinPage.ts`와 `collab/pageUndo.ts`, 읽기만 하는 `collab/pagePhotos.ts`(결정 0082)만 안다(결정 0028, 0055).
   - 내용은 BlockNote가 조각 `document-store`(`pageFragment(doc)`)에 쓴다. 다른 코드는 페이지 문서에 쓰지 않는다.
   - 편집기를 붙이기 전에 `seedPage(doc)`로 씨앗을 넣는다. 빈 페이지를 둘이 따로 처음 고쳐도 글이 사라지지 않는다. 씨앗의 모양과 clientID는 바꾸지 않는다.
+- 저장한 핀 페이지 틀은 `collab/savedTemplates.ts`가 쓴다(결정 0101).
+  - `saveTemplate`과 `deleteSavedTemplate`은 출처를 받지 않는다. 되돌리기에 담기지 않는 출처로 쓴다.
+  - 고치기 함수를 만들지 않는다. 남이 동시에 지운 틀이 되살아난다.
+  - `blocks`의 모양은 보지 않고 개수와 JSON 길이만 센다. BlockNote 블록으로 바꾸고 거르는 것은 `pinPage/templateBlocks.ts`다.
+  - `saveTemplate`은 `saved`, `empty`, `too-big`, `full`(30개)을 돌려준다. 누가 지울 수 있는지는 화면이 `canDeleteTemplate`으로 본다.
 - 여행 복사는 `collab/tripCopy.ts`가 한다(결정 0079).
   - `buildTripCopy`는 지금 문서를 읽어 복사본을 **Yjs 업데이트 바이트로 한 번** 짓는다. 넣을 때는 `applyTripCopy`로 그 바이트를 넣는다. 같은 바이트라서 두 창이 함께 넣어도 한 번만 들어간다.
   - 바이트를 다시 짓지 않는다. 다시 지으면 핀 id와 clientID가 달라져 핀이 두 벌 생긴다.
@@ -615,6 +620,9 @@ perf/
   - `insertPageTemplate`은 첫 줄 **위에** 끼워 넣는다. 첫 줄을 `updateBlock`이나 `replaceBlocks`로 바꾸지 않는다. 남이 그 줄에 쓰던 글이 사라진다.
   - 넣은 뒤 `collab/pageUndo.ts`의 `protectLastStep`을 부른다. 그 단계를 되돌릴 때만 남이 글을 쓴 블록을 남기고, 블록이 하나는 남게 한다. 다른 되돌리기는 거르지 않는다.
   - 편집 권한이고 `synced`일 때만 보인다.
+  - 저장한 틀(결정 0101)도 같은 단추 줄에 둔다. 순서는 `templateChoices`가 정한다. `PinPage`의 `tripDoc`이 없으면 정해진 틀만 보인다.
+  - 글이 있는 페이지에는 `틀로 저장`을 둔다. `SaveTemplateDialog`가 이름을 받아 저장하고, 저장한 틀을 지운다. 빈 페이지에서는 저장한 틀이 있으면 `틀 정리`로 같은 대화상자를 연다. 대화상자는 페이지 패널 밖(`document.body`)에 그린다.
+  - 페이지를 틀로 바꾸는 것은 `templateFromPage`, 저장한 틀을 넣을 블록으로 거르는 것은 `templateBlocksToInsert`다(`templateBlocks.ts`). 문서의 틀은 다른 기기가 쓴 값이라 넣기 전에 꼭 거른다.
 - 머리에 이름, 주소, 전화(`tel:`), 카카오맵 링크를 보여 준다(`pageFacts.ts`). 카카오 핀은 다시 찾은 값, 직접 핀은 위치로 찾은 주소를 쓴다. 페이지 문서에 쓰지 않는다(결정 0007).
 - 페이지 문서의 접속 상태로 `participant`를 보낸다. BlockNote가 `user`(이름표)와 `cursor`를 보낸다.
   - 머리에 페이지를 연 사람을 참여자 id로 묶어 보여 준다(`presence/pageEditors.ts`). `cursor`가 있으면 "편집 중", 없으면 "보는 중"이다.
@@ -721,7 +729,7 @@ Day 탭의 동선(데스크톱 카드와 휴대폰 시트)과 오늘 모드의 �
 - jsdom에는 카카오 SDK가 없다. 지도는 `src/test/fakeMapView.ts`의 `fakeMapLoader()`로 바꿔 끼운다.
   - 여행 화면 전체를 띄우는 테스트는 `vi.mock("../map/kakaoMapView")`로 `loadKakaoMap`을 바꾼다.
 - 접속 상태는 `src/test/awarenessPair.ts`의 `createAwarenessGroup(n)`으로 기기 여러 대를 흉내 낸다. 끝에 `destroyAwareness`를 부른다.
-- 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`). 사진 블록의 주소 채우기와 지우기도 여기서 본다. 틀 넣기와 되돌리기는 `pinPage/pageTemplates.test.ts`에 있다.
+- 핀 페이지의 동시 편집은 jsdom에서 BlockNote 편집기 둘을 문서 둘에 붙여 시험한다(`pinPage/pageCollab.test.ts`). 사진 블록의 주소 채우기와 지우기도 여기서 본다. 틀 넣기와 되돌리기는 `pinPage/pageTemplates.test.ts`에, 저장한 틀의 바꾸기·거르기·넣기는 `pinPage/templateBlocks.test.ts`에 있다.
 
 ## E2E (`e2e/`)
 

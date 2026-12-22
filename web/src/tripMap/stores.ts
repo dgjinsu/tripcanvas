@@ -23,6 +23,11 @@ import {
 } from "../collab/packing";
 import type { Pin } from "../collab/pins";
 import { observeRoute, readRoute, type Route } from "../collab/route";
+import {
+  observeSavedTemplates,
+  readSavedTemplates,
+  type SavedTemplate,
+} from "../collab/savedTemplates";
 import { observeDayStarts, readDayStarts } from "../collab/schedule";
 import { observeTripPins, readTripPins } from "../collab/slots";
 import { observeVotes, readVotes, type Voter } from "../collab/votes";
@@ -152,6 +157,15 @@ export function createPackingStore(doc: Y.Doc): Store<PackingItem[]> {
     (listener) => observePacking(doc, listener),
     () => readPacking(doc),
     (items) => JSON.stringify(items),
+  );
+}
+
+/** 핀 페이지를 저장한 틀(결정 0101). 새것부터다 */
+export function createSavedTemplatesStore(doc: Y.Doc): Store<SavedTemplate[]> {
+  return createDocStore(
+    (listener) => observeSavedTemplates(doc, listener),
+    () => readSavedTemplates(doc),
+    (templates) => JSON.stringify(templates),
   );
 }
 

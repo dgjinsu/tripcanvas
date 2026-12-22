@@ -2695,6 +2695,8 @@ export function TripMapScreen({
               located={pinLocated(selectedPin, places)}
               canEdit={canEdit}
               me={me}
+              tripDoc={doc}
+              participants={participants}
               findAddress={findAddress}
               onBack={() => setPanel({ type: "pin", id: selectedPin.id })}
               onClose={() => setPanel(null)}

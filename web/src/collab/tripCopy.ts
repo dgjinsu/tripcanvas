@@ -4,6 +4,7 @@ import { nightCountOf, readLodging } from "./lodging";
 import { EACH, readPacking } from "./packing";
 import { readPins, type Pin } from "./pins";
 import { readRoute } from "./route";
+import { readSavedTemplates } from "./savedTemplates";
 import { readDayStarts } from "./schedule";
 import { canFillSlot } from "./slots";
 import { tripMaps } from "./tripDoc";
@@ -16,6 +17,7 @@ import { tripMaps } from "./tripDoc";
 // - 그래서 바이트를 새로 짓지 않는다. 새로 지으면 핀 id와 clientID가 달라져 핀이 두 번 들어간다.
 // - 문서에 있던 값만 옮긴다. 카카오에서 받은 이름과 좌표는 처음부터 문서에 없다(결정 0007).
 // - 표, 확정한 사람, 댓글, 가계부, 준비물 체크와 맡은 사람, 참여자는 옮기지 않는다.
+// - 저장한 핀 페이지 틀은 옮긴다. 다음 여행에서 다시 쓰는 길이다(결정 0101).
 
 /** 복사본을 넣는 출처. 이 기기의 되돌리기에 담기지 않는다. 되돌리기 한 번에 복사본이 통째로 사라지지 않게 한다 */
 export const TRIP_COPY_ORIGIN = Symbol("tripcanvas.tripCopy");
@@ -37,6 +39,8 @@ export interface TripCopySummary {
   pins: number;
   /** 준비물 수 */
   packing: number;
+  /** 저장한 핀 페이지 틀 수(결정 0101) */
+  templates: number;
   /** 새 기간 밖이라 Day가 빠지는 장소가 있던 Day 번호 */
   overflowDays: number[];
   /** 그 Day들의 장소 수 */
@@ -147,6 +151,7 @@ export function buildTripCopy(
   const lodging = readLodging(source, sourceDays);
   const starts = readDayStarts(source, sourceDays);
   const packing = readPacking(source);
+  const templates = readSavedTemplates(source);
 
   const copy = new Y.Doc();
   const maps = tripMaps(copy);
@@ -218,6 +223,17 @@ export function buildTripCopy(
         maps.packingAssignees.set(id, EACH);
       }
     });
+
+    // 저장한 틀은 이름, 카테고리, 블록을 그대로 옮긴다. 저장한 사람은 복사한 사람이고 시각은 옛 값이라 순서가 그대로다.
+    for (const template of templates) {
+      maps.pageTemplates.set(newId(), {
+        name: template.name,
+        ...(template.category === null ? {} : { category: template.category }),
+        blocks: template.blocks,
+        by: participantId,
+        at: template.at ?? at,
+      });
+    }
   });
   const update = Y.encodeStateAsUpdate(copy);
   copy.destroy();
@@ -244,6 +260,7 @@ export function summarizeTripCopy(
   return {
     pins: readPins(source).length,
     packing: readPacking(source).length,
+    templates: readSavedTemplates(source).length,
     overflowDays,
     overflowStops: overflowDays.reduce(
       (sum, day) => sum + (route.days.get(day)?.length ?? 0),
