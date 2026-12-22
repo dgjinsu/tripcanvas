@@ -55,6 +55,7 @@
 - **첫 화면 묶음에는 Yjs, 실시간 연결, MapLibre, BlockNote를 넣지 않는다.** 여행 화면 묶음에는 MapLibre와 BlockNote를 넣지 않는다. `web/src/bundleBoundaries.test.ts`가 import를 따라가 지킨다.
   - 첫 화면이 Yjs를 끌어온 길은 둘이었다. 내 여행 목록의 복사 창, 그리고 로그아웃·동의 거절이 부르는 `forgetJoinedTrip`이다.
   - 복사 창은 누를 때 받는다(`tripCopy/LazyListCopyDialog.tsx`). 받는 동안은 같은 창에 "복사할 여행을 불러오는 중이에요."를 띄운다. 복사 창이 연결하는 동안 보여 주던 글과 같다.
+  - 견본 가져오기 화면(결정 0102)도 처음 보일 때 받는다(`pages/LazyDemoImportStep.tsx`). 담은 견본을 읽고 지우는 것은 Yjs 없는 `demo/demoImportStore.ts`에 둔다.
   - `forgetJoinedTrip`이 가져오던 localStorage 키와 IndexedDB 이름은 가벼운 파일로 옮겼다. 옛 파일은 같은 이름을 다시 내보낸다.
 - **받는 동안과 받지 못했을 때를 그 자리에 그린다.** `LazyChunk`와 `ChunkLoader`(`web/src/components/`)가 한다.
   - 경로를 받는 동안은 지도 없는 화면의 틀(머리줄)에 "화면을 불러오는 중이에요."를 쓴다. 여행 정보를 받는 동안의 화면과 같은 모양이다.

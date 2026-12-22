@@ -1,6 +1,7 @@
 import type * as Y from "yjs";
 import type { KeyValueStorage } from "../auth/tokenStorage";
 import { applyTripCopy } from "../collab/tripCopy";
+import { decodeBytes, encodeBytes } from "./bytesText";
 import { pendingCopyKey } from "./pendingCopyKey";
 
 // 새 여행에 아직 넣지 않은 복사본(결정 0079).
@@ -14,26 +15,7 @@ import { pendingCopyKey } from "./pendingCopyKey";
 const inMemory = new Map<string, string>();
 
 export { pendingCopyKey };
-
-/** 바이트를 localStorage에 둘 글로 바꾼다. 견본 가져오기도 쓴다(결정 0102) */
-export function encodeBytes(bytes: Uint8Array): string {
-  let text = "";
-  const CHUNK = 0x8000;
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    text += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-  }
-  return btoa(text);
-}
-
-/** `encodeBytes`로 만든 글을 바이트로 되돌린다. 틀린 글이면 던진다 */
-export function decodeBytes(text: string): Uint8Array {
-  const raw = atob(text);
-  const bytes = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i += 1) {
-    bytes[i] = raw.charCodeAt(i);
-  }
-  return bytes;
-}
+export { decodeBytes, encodeBytes };
 
 /** 복사본을 둔다. localStorage에 못 쓰면 이 창의 메모리에 둔다 */
 export function savePendingCopy(

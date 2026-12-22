@@ -649,7 +649,7 @@ perf/
 - 장소는 널리 알려진 공공 장소만 쓴다. 숙소, 식당, 사람은 지어낸다. 카카오에서 받은 값을 옮겨 적지 않는다.
 - 화면 높이를 `100dvh`로 재면 견본에서는 위의 띠만큼 넘친다. `demo.css`가 시트의 높이를 덮어쓴다.
 - 띠의 `내 여행으로 만들기`가 `DemoImportDialog`를 연다([결정 0102](../docs/decisions/0102-demo-trip-import-after-login.md)). `카카오로 시작하기`를 누를 때만 `demo/demoImport.ts`의 `saveDemoImport`가 견본 문서, 제목·기간·지역, 나의 id, 이름, 견본 검색 장소를 localStorage `tripcanvas.demoImport`에 담는다. 견본이 이 기기에 쓰는 것은 이것 하나다.
-  - 첫 화면(`HomePage`)은 로그인한 사람에게 담은 것이 있으면(`hasDemoImport`) 동의 뒤에 환영 화면이나 내 여행 목록 대신 `DemoImportStep`을 보인다. 로그인 전이면 담아 뒀다고 알린다.
+  - 첫 화면(`HomePage`)은 로그인한 사람에게 담은 것이 있으면(`demoImportStore.ts`의 `hasDemoImport`) 동의 뒤에 환영 화면이나 내 여행 목록 대신 `DemoImportStep`을 보인다. 로그인 전이면 담아 뒀다고 알린다.
   - `importDemo`가 새 여행을 만들고 `collab/demoImport.ts`의 `buildDemoImport`로 바이트를 한 번 지어 여행 복사의 자리(`savePendingCopy`)에 둔다. 넣고 지우는 것은 여행 복사와 같다.
   - 담은 것은 여행을 만들 때, `만들지 않기`, 약관 거절, 하루가 지났을 때 지운다(`readDemoImport`가 읽으며 지운다).
   - 견본 검색 장소의 id와 좌표는 `demoServices.ts`의 `demoSearchPlaces`다. 견본 장소를 바꾸면 담기와 옮기기도 그 값을 쓴다.
@@ -697,8 +697,9 @@ perf/
   - 경로: `/`(첫 화면)와 없는 페이지만 앱 묶음에 둔다. 나머지 경로는 `lazyPages.tsx`가 처음 열 때 받는다. 새 경로를 만들면 여기에 경로 이름 차례로 더하고 `App.tsx`는 같은 이름을 가져온다.
   - 핀 페이지(BlockNote)는 `PinPageLoader`, 해외 지도(MapLibre)는 `map/loadWorldMap.ts`와 `loadWorldRecapMap.ts`가 받는다.
   - 내 여행 목록의 복사 창은 `tripCopy/LazyListCopyDialog.tsx`가 누를 때 받는다. 실시간 연결과 Yjs를 첫 화면에 싣지 않는다.
+  - 견본 가져오기 화면은 `pages/LazyDemoImportStep.tsx`가 처음 보일 때 받는다. 첫 화면은 담은 것이 있는지만 `demo/demoImportStore.ts`로 본다(결정 0102).
 - **첫 화면 묶음(`main.tsx`에서 정적으로 닿는 코드)에는 Yjs, 실시간 연결, MapLibre, BlockNote를 넣지 않는다.** 여행 화면 묶음에는 MapLibre와 BlockNote를 넣지 않는다. `bundleBoundaries.test.ts`가 지키고, 실패하면 그 라이브러리까지 가는 import 길을 보여 준다.
-  - 첫 화면과 `offline/forgetJoinedTrip.ts`(로그아웃, 동의 거절, 탈퇴가 부른다)는 Yjs를 쓰는 파일을 가져오지 않는다. 이 기기 저장의 키와 IndexedDB 이름은 가벼운 파일에 둔다(`tripCopy/pendingCopyKey.ts`, `tripMap/commentsSeenKey.ts`, `realtime/databaseNames.ts`). 새 키도 그렇게 둔다.
+  - 첫 화면과 `offline/forgetJoinedTrip.ts`(로그아웃, 동의 거절, 탈퇴가 부른다)는 Yjs를 쓰는 파일을 가져오지 않는다. 이 기기 저장의 키와 IndexedDB 이름은 가벼운 파일에 둔다(`tripCopy/pendingCopyKey.ts`, `tripMap/commentsSeenKey.ts`, `realtime/databaseNames.ts`, `demo/demoImportStore.ts`, `tripCopy/bytesText.ts`). 새 키도 그렇게 둔다.
 - **화면 CSS는 나누지 않는다.** 경로를 나누면 CSS도 따라 나뉜다. 그러면 처음 여는 화면의 CSS가 `index.css` 뒤에 붙어 공용 클래스의 값이 바뀌고(`.card`의 간격), 다른 화면 CSS의 클래스가 빠진다(공유받기가 쓰는 `tripMap.css`의 `.btn.small`).
   - 그래서 `vite.screenStyles.ts`가 `src/`의 CSS를 `screens` 파일 하나로 묶어 `base`(`index.css`) 앞에 건다. 차례가 바뀌면 빌드가 멈춘다.
   - 열 때 받을 CSS는 같은 파일의 `LAZY_CSS`에 더한다. 지금은 `pinPage/`뿐이다. MapLibre CSS는 `src/` 밖이라 저절로 열 때 받는다.
