@@ -2,16 +2,13 @@
 // 여행 문서와 접속 상태에는 쓰지 않는다. 다른 사람에게 보이지 않는다.
 import type { KeyValueStorage } from "../auth/tokenStorage";
 import { TRIP_COMMENTS_MAX, type PinComment } from "../collab/comments";
+import { commentsSeenKey } from "./commentsSeenKey";
 import type { Store } from "./stores";
-
-const SEEN_PREFIX = "tripcanvas.commentsSeen.";
 
 /** 지운 댓글의 id가 끝없이 쌓이지 않게 나중에 읽은 것만 남긴다. 살아 있는 댓글 수의 상한보다 넉넉하다 */
 export const SEEN_MAX = TRIP_COMMENTS_MAX * 2;
 
-export function commentsSeenKey(tripId: string): string {
-  return SEEN_PREFIX + tripId;
-}
+export { commentsSeenKey };
 
 export interface CommentsSeenStore extends Store<ReadonlySet<string>> {
   /** 댓글을 읽었다고 적는다. 이미 읽은 것뿐이면 아무것도 하지 않는다 */

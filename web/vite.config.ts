@@ -2,6 +2,8 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
+import { emojiLocales } from "./vite.emojiLocales.ts";
+import { screenStyleGroups, screenStyleOrder } from "./vite.screenStyles.ts";
 import { serviceWorker } from "./vite.serviceWorker.ts";
 
 // 환경 변수는 저장소 루트의 .env 하나로 모은다. 브라우저에는 VITE_로 시작하는 값만 들어간다.
@@ -18,8 +20,15 @@ export default defineConfig(({ mode }) => {
 
   return {
     // 빌드할 때만 서비스 워커(dist/sw.js)를 만든다(결정 0077). 개발 서버에는 없다.
-    plugins: [react(), serviceWorker()],
+    // 핀 페이지의 이모지 이름은 한국어와 영어만 빌드 결과에 낸다(결정 0110).
+    plugins: [react(), emojiLocales(), screenStyleOrder(), serviceWorker()],
     envDir,
+    build: {
+      // 경로마다 자바스크립트는 나눠도 화면 CSS는 한 파일로 index.css 앞에 둔다(결정 0110).
+      rolldownOptions: {
+        output: { codeSplitting: { groups: screenStyleGroups } },
+      },
+    },
     server: {
       proxy: {
         "/api": api,

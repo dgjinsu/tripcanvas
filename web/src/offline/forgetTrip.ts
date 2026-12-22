@@ -2,7 +2,7 @@ import type { KeyValueStorage } from "../auth/tokenStorage";
 import {
   documentDatabaseName,
   localDatabaseName,
-} from "../realtime/tripConnection";
+} from "../realtime/databaseNames";
 import { pageDocumentPrefix } from "../trip/links";
 import { forgetSavedTrip } from "./savedTrips";
 

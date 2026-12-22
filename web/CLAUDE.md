@@ -56,6 +56,7 @@
 src/
   main.tsx        시작점. BrowserRouter를 둔다
   App.tsx         화면 경로: /, /trips/:tripId, /join/:code, /share, /demo, /recap/:token, /account, /terms, /privacy, /help. 나머지는 없는 페이지
+  lazyPages.tsx   첫 화면 밖의 경로. 처음 열 때 화면 코드를 받는다(아래 '번들 크기')
   pages/          화면. 상태와 API 호출을 묶는다
   components/     여러 화면이 같이 쓰는 조각(머리줄, 아래 글줄, 아바타, 알림, 카카오 버튼)
   api/            API 호출 도우미(client.ts), 엔드포인트와 응답 모양(endpoints.ts), 오류 코드 → 안내 문구
@@ -106,7 +107,8 @@ perf/
 
 - `api/`, `auth/`, `trip/`, `text/`, `geo/`, `places/`는 React를 가져오지 않는 순수 함수다. 화면에서 쓸 계산은 여기에 두고 테스트한다.
 - `.tsx` 파일은 컴포넌트만 내보낸다(`react-refresh/only-export-components`). 함수와 상수는 `.ts`에 둔다.
-- 화면의 CSS는 `index.css`보다 앞에 묶인다. `main.tsx`가 `App`을 먼저 가져와서다. `.card`, `.notice` 같은 공용 클래스의 값을 덮을 때는 `.card.account-profile`처럼 공용 클래스까지 붙여 쓴다.
+- 화면의 CSS는 `index.css`보다 앞에 묶인다. 경로마다 코드를 나눠도 `src/`의 CSS는 한 파일(`screens`)로 `index.css`(`base`) 앞에 둔다(`vite.screenStyles.ts`, 아래 '번들 크기'). `.card`, `.notice` 같은 공용 클래스의 값을 덮을 때는 `.card.account-profile`처럼 공용 클래스까지 붙여 쓴다.
+  - 핀 페이지(`pinPage/`)와 해외 지도의 CSS만 열 때 받아 `index.css` 뒤에 붙는다.
 
 ## API와 토큰
 
@@ -593,7 +595,7 @@ perf/
 - 지도가 없는 화면의 아래에는 `components/SiteFooter.tsx`의 `SiteFooter`를 둔다. 카카오 로그인 단추 아래에는 `LoginConsentNote`, 입장 단추 아래에는 `ConsentNote`를 둔다.
 - **이용약관과 처리방침의 판은 시행일이다(결정 0093).** `siteInfo.ts`의 `TERMS_VERSION`, `PRIVACY_VERSION`에서 페이지의 시행일 글을 만든다. 바꾸면 API 서버의 `account/LegalVersions.java`도 같이 바꾼다. `legal/legalVersions.test.ts`가 견준다.
   - 판을 바꾸면 카카오로 로그인한 사람 모두가 다음에 다시 동의한다. 다시 묻지 않을 고침이면 시행일을 바꾸지 않는다.
-- 세 페이지는 앱 묶음에 들어서 서비스 워커의 받아 둘 파일에 따로 더하지 않는다.
+- 세 페이지는 처음 열 때 받는 조각이다(결정 0110). 서비스 워커가 빌드 결과를 모두 받아 두므로 받아 둘 파일에 따로 더하지 않는다.
 
 ## 오프라인 보기 (`src/offline/`, `sw/`)
 
@@ -647,7 +649,7 @@ perf/
 - 장소는 널리 알려진 공공 장소만 쓴다. 숙소, 식당, 사람은 지어낸다. 카카오에서 받은 값을 옮겨 적지 않는다.
 - 화면 높이를 `100dvh`로 재면 견본에서는 위의 띠만큼 넘친다. `demo.css`가 시트의 높이를 덮어쓴다.
 - 띠의 `내 여행으로 만들기`가 `DemoImportDialog`를 연다([결정 0102](../docs/decisions/0102-demo-trip-import-after-login.md)). `카카오로 시작하기`를 누를 때만 `demo/demoImport.ts`의 `saveDemoImport`가 견본 문서, 제목·기간·지역, 나의 id, 이름, 견본 검색 장소를 localStorage `tripcanvas.demoImport`에 담는다. 견본이 이 기기에 쓰는 것은 이것 하나다.
-  - 첫 화면(`HomePage`)은 로그인한 사람에게 담은 것이 있으면(`hasDemoImport`) 동의 뒤에 환영 화면이나 내 여행 목록 대신 `DemoImportStep`을 보인다. 로그인 전이면 담아 뒀다고 알린다.
+  - 첫 화면(`HomePage`)은 로그인한 사람에게 담은 것이 있으면(`demoImportStore.ts`의 `hasDemoImport`) 동의 뒤에 환영 화면이나 내 여행 목록 대신 `DemoImportStep`을 보인다. 로그인 전이면 담아 뒀다고 알린다.
   - `importDemo`가 새 여행을 만들고 `collab/demoImport.ts`의 `buildDemoImport`로 바이트를 한 번 지어 여행 복사의 자리(`savePendingCopy`)에 둔다. 넣고 지우는 것은 여행 복사와 같다.
   - 담은 것은 여행을 만들 때, `만들지 않기`, 약관 거절, 하루가 지났을 때 지운다(`readDemoImport`가 읽으며 지운다).
   - 견본 검색 장소의 id와 좌표는 `demoServices.ts`의 `demoSearchPlaces`다. 견본 장소를 바꾸면 담기와 옮기기도 그 값을 쓴다.
@@ -686,6 +688,30 @@ perf/
   - 남의 글 커서는 `renderPageCursor`로 그린다. 이름은 글로만 넣고, 색은 `#RRGGBB`만 쓴다.
 - 열어 둔 페이지는 핀이 사라지면 닫는다. 핀을 지워도 페이지 문서는 남고, 되돌리면 다시 열 수 있다(결정 0029).
 - 페이지 패널 클래스는 `pin-page-panel`이다. 전역 `.page`와 겹치지 않게 한다.
+
+## 번들 크기 (결정 0110)
+
+첫 화면과 가벼운 화면이 받는 자바스크립트를 작게 둔다. 전후 숫자와 이유는 [결정 0110](../docs/decisions/0110-route-chunks-and-light-first-screen.md)에 있다.
+
+- **큰 라이브러리와 일부 화면에서만 쓰는 코드는 `import()`로 처음 쓸 때 받는다.** 지금 나눈 곳은 이렇다.
+  - 경로: `/`(첫 화면)와 없는 페이지만 앱 묶음에 둔다. 나머지 경로는 `lazyPages.tsx`가 처음 열 때 받는다. 새 경로를 만들면 여기에 경로 이름 차례로 더하고 `App.tsx`는 같은 이름을 가져온다.
+  - 핀 페이지(BlockNote)는 `PinPageLoader`, 해외 지도(MapLibre)는 `map/loadWorldMap.ts`와 `loadWorldRecapMap.ts`가 받는다.
+  - 내 여행 목록의 복사 창은 `tripCopy/LazyListCopyDialog.tsx`가 누를 때 받는다. 실시간 연결과 Yjs를 첫 화면에 싣지 않는다.
+  - 견본 가져오기 화면은 `pages/LazyDemoImportStep.tsx`가 처음 보일 때 받는다. 첫 화면은 담은 것이 있는지만 `demo/demoImportStore.ts`로 본다(결정 0102).
+- **첫 화면 묶음(`main.tsx`에서 정적으로 닿는 코드)에는 Yjs, 실시간 연결, MapLibre, BlockNote를 넣지 않는다.** 여행 화면 묶음에는 MapLibre와 BlockNote를 넣지 않는다. `bundleBoundaries.test.ts`가 지키고, 실패하면 그 라이브러리까지 가는 import 길을 보여 준다.
+  - 첫 화면과 `offline/forgetJoinedTrip.ts`(로그아웃, 동의 거절, 탈퇴가 부른다)는 Yjs를 쓰는 파일을 가져오지 않는다. 이 기기 저장의 키와 IndexedDB 이름은 가벼운 파일에 둔다(`tripCopy/pendingCopyKey.ts`, `tripMap/commentsSeenKey.ts`, `realtime/databaseNames.ts`, `demo/demoImportStore.ts`, `tripCopy/bytesText.ts`). 새 키도 그렇게 둔다.
+- **화면 CSS는 나누지 않는다.** 경로를 나누면 CSS도 따라 나뉜다. 그러면 처음 여는 화면의 CSS가 `index.css` 뒤에 붙어 공용 클래스의 값이 바뀌고(`.card`의 간격), 다른 화면 CSS의 클래스가 빠진다(공유받기가 쓰는 `tripMap.css`의 `.btn.small`).
+  - 그래서 `vite.screenStyles.ts`가 `src/`의 CSS를 `screens` 파일 하나로 묶어 `base`(`index.css`) 앞에 건다. 차례가 바뀌면 빌드가 멈춘다.
+  - 열 때 받을 CSS는 같은 파일의 `LAZY_CSS`에 더한다. 지금은 `pinPage/`뿐이다. MapLibre CSS는 `src/` 밖이라 저절로 열 때 받는다.
+  - 개발 서버는 시작할 때 화면 코드를 차례로 모두 받고 `index.css`를 맨 뒤로 옮긴다(`devStyleOrder.ts`). 빌드와 같은 모양을 본다.
+- 새로 나누는 컴포넌트는 `components/lazyChunk.ts`의 `LazyChunk`(모듈에 하나)와 `components/ChunkLoader.tsx`로 그린다. `React.lazy`를 바로 쓰지 않는다. 핀 페이지의 `PinPageLoader`는 그 전에 만든 것이다.
+  - 받는 동안(`loading`)과 받지 못했을 때(`failed`)를 그 자리에 그린다. 경로는 머리줄과 "화면을 불러오는 중이에요."(`Loading`), 실패하면 경고 알림과 `다시 시도`다. 새로 배포한 뒤 옛 화면에서 옮길 때도 받지 못한다.
+  - 그리다 난 다른 오류는 잡지 않고 올려 보낸다(`ChunkLoadError`만 잡는다).
+  - 이미 받은 조각은 기다리지 않고 바로 그린다.
+- 화면 시험은 `test/setup.ts`가 테스트 파일이 만든 조각을 모두 미리 받는다(`preloadChunks`). 그래서 지연 로드 전처럼 바로 그린다. 받는 동안과 실패는 `components/ChunkLoader.test.tsx`가 본다.
+- 서비스 워커는 빌드 결과를 모두 받아 둔다(결정 0077). 나눈 조각은 저절로 목록에 들어서 오프라인에서도 열린다. 대신 쓰지 않는 파일을 빌드 결과에 내지 않는다.
+  - BlockNote가 내는 이모지 이름 파일은 한국어와 영어만 남긴다(`vite.emojiLocales.ts`). BlockNote를 올려 이모지 이름 표의 모양이 바뀌면 빌드가 멈춘다. 그때 이 파일을 고친다.
+- 크기는 `npm run build`가 적는 청크 크기로 본다. 큰 의존성을 더하면 첫 화면(`index-*.js`)이 커지지 않았는지 본다. 화면 CSS(`screens-*.css`)는 모든 경로가 받는다.
 
 ## 휴대폰 화면 (F-10)
 

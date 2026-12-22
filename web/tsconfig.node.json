@@ -24,5 +24,10 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true
   },
-  "include": ["vite.config.ts", "vite.serviceWorker.ts"]
+  "include": [
+    "vite.config.ts",
+    "vite.serviceWorker.ts",
+    "vite.emojiLocales.ts",
+    "vite.screenStyles.ts"
+  ]
 }
