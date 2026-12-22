@@ -6,9 +6,15 @@ import type { ScheduleInput } from "../trip/schedule";
 import { DayRoute } from "./DayRoute";
 import type { PinRow } from "./pinViews";
 import { DROP_ATTRIBUTES, type RouteDropTarget } from "./routeDrag";
-import { knownMeters, type PlanLegs, type PlanSegments } from "./routeViews";
+import {
+  knownMeters,
+  type PlanLeg,
+  type PlanLegs,
+  type PlanSegments,
+} from "./routeViews";
+import { kakaoLegs, resolveLegTime, type ManualLegTimes } from "./legTimeViews";
 import { scheduleTexts } from "./scheduleViews";
-import { legTime, type TravelTimeStore } from "./travelTimeStore";
+import type { TravelTimeStore } from "./travelTimeStore";
 import type { GripHandlers, RouteDrag } from "./useRouteDrag";
 import { useTravelTimes } from "./useTravelTimes";
 import "./overview.css";
@@ -21,17 +27,18 @@ export interface OverviewDay {
   end: PinRow | null;
   legs: PlanLegs;
   segments: PlanSegments;
-  schedule: ScheduleInput;
+  schedule: ScheduleInput<PlanLeg>;
 }
 
 /**
  * 전체 일정(결정 0070). 모든 Day를 한 줄로 이어 보여 준다. 장소는 다른 Day의 줄 사이로도 끌어 옮긴다.
  * 시작 시각, 이동 시간, 하루 요약, 동선 정리는 Day 탭에만 있다. Day 머리를 누르면 그 탭으로 간다.
- * 이미 받은 이동 시간으로 시각을 계산하기만 한다. 부르지 않는다.
+ * 사람이 적은 이동 시간과 이미 받은 카카오 값으로 시각을 계산하기만 한다. 부르지 않는다.
  */
 export function TripOverview({
   days,
   travelTimes,
+  legTimes,
   drag,
   onDay,
   onStep,
@@ -40,6 +47,8 @@ export function TripOverview({
 }: {
   days: readonly OverviewDay[];
   travelTimes: TravelTimeStore;
+  /** 사람이 적은 구간 시간(결정 0104) */
+  legTimes: ManualLegTimes;
   selectedId: string | null;
   canEdit: boolean;
   drag: RouteDrag | null;
@@ -54,9 +63,10 @@ export function TripOverview({
 }) {
   const state = useTravelTimes(
     travelTimes,
-    days
-      .flatMap(({ segments }) => [...segments.legs, segments.end])
-      .filter((leg) => leg !== null),
+    kakaoLegs(
+      days.flatMap(({ segments }) => [...segments.legs, segments.end]),
+      legTimes,
+    ),
   );
   return (
     <div className="overview">
@@ -97,7 +107,9 @@ export function TripOverview({
               start={start}
               end={end}
               legs={legs}
-              times={scheduleTexts(schedule, (leg) => legTime(state, leg))}
+              times={scheduleTexts(schedule, (leg) =>
+                resolveLegTime(legTimes, state, leg),
+              )}
               color={dayColor(number)}
               drag={drag}
               onStep={(pinId, delta) => onStep(number, pinId, delta)}

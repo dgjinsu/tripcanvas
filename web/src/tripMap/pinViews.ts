@@ -399,6 +399,8 @@ export interface PinRow {
   comments: CommentCount;
   /** 투표로 정할 자리면 있다. 정했으면 `open`이 false고 `note`는 자리 제목이다(결정 0062) */
   slot: { open: boolean; note: string } | null;
+  /** 해외 장소 검색으로 넣은 핀의 OpenStreetMap 장소 id. 영업시간을 찾는다(결정 0105) */
+  osm?: string;
 }
 
 function toRow(
@@ -426,6 +428,9 @@ function toRow(
           }
         : { open: false, note: slotTitle(pin) }
       : null,
+    ...(pin.kind === "dropped" && pin.osm !== undefined
+      ? { osm: pin.osm }
+      : {}),
   };
 }
 

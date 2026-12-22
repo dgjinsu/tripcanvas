@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
+import { setBudget } from "./budget";
 import { addComment } from "./comments";
 import { addExpense, readExpenses } from "./expenses";
+import { legTimeKey, readLegTimes, setLegTime } from "./legTimes";
 import { confirmLodging, readLodging } from "./lodging";
 import {
   addPackingItem,
@@ -20,6 +22,7 @@ import {
   setPinPrice,
 } from "./pins";
 import { confirmPin, moveStop, readRoute } from "./route";
+import { readSavedTemplates, saveTemplate } from "./savedTemplates";
 import {
   readDayStarts,
   setDayStart,
@@ -109,9 +112,11 @@ function sourceTrip() {
       payer: ME,
       sharers: [ME, FRIEND],
       day: 1,
+      category: "transport",
     },
     { origin },
   );
+  setBudget(doc, { amount: 500_000, per: "person" }, origin);
   const sunscreen = addPackingItem(
     doc,
     { text: "선크림", each: false },
@@ -119,17 +124,31 @@ function sourceTrip() {
   ) as string;
   const charger = addPackingItem(
     doc,
-    { text: "충전기", each: true },
+    { text: "충전기", each: true, group: "전자기기", count: 2 },
     { origin, newId },
   ) as string;
   const passport = addPackingItem(
     doc,
-    { text: "여권", each: false },
+    { text: "여권", each: false, group: "전자기기" },
     { origin, newId },
   ) as string;
   setPackingAssignee(doc, passport, FRIEND, origin);
   setPacked(doc, sunscreen, true, { participantId: ME, origin });
   setPacked(doc, charger, true, { participantId: ME, origin });
+  saveTemplate(
+    doc,
+    {
+      name: "맛집 메뉴",
+      category: "food",
+      blocks: [{ type: "heading", content: "먹을 것" }],
+    },
+    { participantId: FRIEND, newId, now: at(8000) },
+  );
+  saveTemplate(
+    doc,
+    { name: "숙소", category: "lodging", blocks: [{ type: "paragraph" }] },
+    { participantId: ME, newId, now: at(8500) },
+  );
   return { doc, market, cafe, tower, candidate, hotel, slot };
 }
 
@@ -223,17 +242,13 @@ describe("buildTripCopy", () => {
       picks: [pins.get("해운대 밥집")?.id],
     });
 
+    // 묶음, 묶음 안의 순서, 개수도 옮긴다(결정 0098)
     expect(readPacking(copy)).toEqual([
       {
         id: expect.any(String) as string,
-        text: "선크림",
-        assignee: null,
-        packed: null,
-        packedBy: [],
-      },
-      {
-        id: expect.any(String) as string,
         text: "충전기",
+        group: "전자기기",
+        count: 2,
         assignee: EACH,
         packed: null,
         packedBy: [],
@@ -241,11 +256,55 @@ describe("buildTripCopy", () => {
       {
         id: expect.any(String) as string,
         text: "여권",
+        group: "전자기기",
+        count: 1,
+        assignee: null,
+        packed: null,
+        packedBy: [],
+      },
+      {
+        id: expect.any(String) as string,
+        text: "선크림",
+        group: null,
+        count: 1,
         assignee: null,
         packed: null,
         packedBy: [],
       },
     ]);
+  });
+
+  it("저장한 틀을 새 id로 옮기고, 저장한 사람은 복사한 사람이 된다", () => {
+    const { doc: source } = sourceTrip();
+    const copy = fresh(copyOf(source, 3));
+    const before = readSavedTemplates(source);
+    const after = readSavedTemplates(copy);
+    expect(
+      after.map(({ name, category, blocks, by, at }) => ({
+        name,
+        category,
+        blocks,
+        by,
+        at,
+      })),
+    ).toEqual([
+      {
+        name: "숙소",
+        category: "lodging",
+        blocks: [{ type: "paragraph" }],
+        by: NEW_ME,
+        at: 8500,
+      },
+      {
+        name: "맛집 메뉴",
+        category: "food",
+        blocks: [{ type: "heading", content: "먹을 것" }],
+        by: NEW_ME,
+        at: 8000,
+      },
+    ]);
+    const oldIds = new Set(before.map((t) => t.id));
+    expect(after.some((t) => oldIds.has(t.id))).toBe(false);
   });
 
   it("표, 댓글, 가계부, 체크, 맡은 사람, 옛 핀 id를 옮기지 않는다", () => {
@@ -257,6 +316,8 @@ describe("buildTripCopy", () => {
     expect(maps.packingChecks.size).toBe(0);
     expect(readExpenses(copy)).toEqual([]);
     expect(maps.expenseAmounts.size).toBe(0);
+    expect(maps.expenseCategories.size).toBe(0);
+    expect(maps.ledger.size).toBe(0);
     expect([...maps.packingAssignees.values()]).toEqual([EACH]);
     expect(maps.pins.has(market)).toBe(false);
     // 옛 사람 id는 어디에도 남지 않는다.
@@ -345,6 +406,19 @@ describe("buildTripCopy", () => {
     expect(tripMaps(copy).slotPicks.size).toBe(0);
     const slot = readPins(copy).find((pin) => pin.slot);
     expect(slot?.slot?.choice).toBeNull();
+  });
+
+  it("사람이 적은 구간 시간은 새 핀 id로 옮긴다. 지운 핀이 낀 구간은 옮기지 않는다(결정 0104)", () => {
+    const { doc: source, market, cafe, tower } = sourceTrip();
+    setLegTime(source, market, cafe, { minutes: 20, mode: "taxi" }, origin);
+    setLegTime(source, cafe, tower, { minutes: 5, mode: null }, origin);
+    deletePin(source, tower, { participantId: ME, origin });
+    const copy = fresh(copyOf(source, 3));
+    const names = byName(copy);
+    const id = (name: string) => names.get(name)!.id;
+    expect([...readLegTimes(copy)]).toEqual([
+      [legTimeKey(id("시장"), id("직접")), { minutes: 20, mode: "taxi" }],
+    ]);
   });
 
   it("빈 여행은 빈 복사본이다", () => {
@@ -483,6 +557,7 @@ describe("summarizeTripCopy", () => {
     expect(summarizeTripCopy(source, 3, 3)).toEqual({
       pins: 6,
       packing: 3,
+      templates: 2,
       overflowDays: [],
       overflowStops: 0,
       overflowNights: [],
@@ -490,6 +565,7 @@ describe("summarizeTripCopy", () => {
     expect(summarizeTripCopy(source, 3, 1)).toEqual({
       pins: 6,
       packing: 3,
+      templates: 2,
       overflowDays: [2, 3],
       overflowStops: 2,
       overflowNights: [1, 2],

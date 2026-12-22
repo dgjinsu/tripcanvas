@@ -224,8 +224,14 @@ describe("견본 여행", () => {
     for (const day of ["Day 1", "Day 2", "Day 3"]) {
       fireEvent.click(screen.getByRole("tab", { name: day }));
       expect(screen.getByRole("list", { name: `${day} 동선` })).toBeTruthy();
-      expect(screen.queryByRole("button", { name: /이동 시간/ })).toBeNull();
+      // 카카오 길찾기를 부르는 단추만 없다. 사람이 적는 구간 시간은 문서에만 쓴다(결정 0104).
+      expect(
+        screen.queryByRole("button", { name: /이동 시간 보기/ }),
+      ).toBeNull();
       expect(screen.queryByRole("group", { name: /이동 방법/ })).toBeNull();
+      expect(
+        screen.getAllByRole("button", { name: /까지 이동 시간 적기$/ }).length,
+      ).toBeGreaterThan(0);
     }
     expect(screen.queryByRole("button", { name: /설정|공유|초대/ })).toBeNull();
     await click("참여자");

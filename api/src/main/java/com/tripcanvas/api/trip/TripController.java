@@ -89,6 +89,18 @@ class TripController {
         return ResponseEntity.noContent().build();
     }
 
+    /** 여행을 보관한다(결정 0108). 이미 보관했으면 처음 보관한 시각 그대로다 */
+    @PutMapping("/{id}/archive")
+    TripResponse archive(@AuthenticationPrincipal OAuth2User user, @PathVariable UUID id) {
+        return service.archive(KakaoAccount.from(user), id);
+    }
+
+    /** 보관을 되돌린다(결정 0108) */
+    @DeleteMapping("/{id}/archive")
+    TripResponse unarchive(@AuthenticationPrincipal OAuth2User user, @PathVariable UUID id) {
+        return service.unarchive(KakaoAccount.from(user), id);
+    }
+
     @DeleteMapping("/{id}")
     ResponseEntity<Void> delete(@AuthenticationPrincipal OAuth2User user, @PathVariable UUID id) {
         service.delete(KakaoAccount.from(user), id);

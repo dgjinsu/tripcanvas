@@ -95,6 +95,9 @@ export function copyNotes(
     `장소 ${summary.pins}곳, 준비물 ${summary.packing}개를 Day별 동선, 숙소 확정, 시각과 함께 옮겨요.`,
     "표, 댓글, 가계부, 준비물 체크, 핀 페이지, 참여자와 초대 링크는 옮기지 않아요.",
   );
+  if (summary.templates > 0) {
+    lines.push(`저장한 틀 ${summary.templates}개도 옮겨요.`);
+  }
   if (days < 1) {
     return { lines, warnings };
   }

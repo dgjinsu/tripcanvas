@@ -52,9 +52,11 @@
 | 카카오에서 회원번호와 닉네임만 받는다 | `api/.../application.yml`의 `scope: profile_nickname`, `KakaoAccount` |
 | 만든 사람의 회원번호와 닉네임을 저장한다 | `participant.kakao_account_id`, `TripService`가 카카오 닉네임으로 만든 참여자 행 |
 | 초대받은 사람의 닉네임과 색 | `participant.nickname`, `color` |
+| 들어온 링크의 권한(편집·보기) | `participant.role`(`V16__participant_role.sql`, [결정 0103](0103-participant-role-stored-raise-only.md)). 참여자 응답과 초대 화면에 나간다 |
 | 나가거나 내보내져도 닉네임이 남는다 | `participant.removed_at`([결정 0036](0036-invite-settings-remove-and-delete.md), [0085](0085-leave-trip-same-as-remove.md)) |
 | 여행 내용 | `yjs_document`(여행 문서와 핀 페이지) |
 | 여행의 나라 | `trip.country`(`V10__trip_country.sql`, [결정 0088](0088-trip-country-and-osm-pins.md)) |
+| 여행을 보관한 시각. 초대 링크로 들어오기 전에도 보인다 | `trip.archived_at`(`V17__trip_archive.sql`, [결정 0108](0108-trip-archive-folds-list-stays-editable.md)). `TripResponse`의 `archivedAt` |
 | 해외 장소는 OpenStreetMap 장소 번호, 이름, 위치로 남는다 | 직접 핀의 `osm`, `name`, `position`(결정 0088). OSM 자료는 출처를 적으면 저장해도 된다(ODbL, [결정 0087](0087-overseas-maplibre-openfreemap-photon.md)) |
 | 사진, 올린 사람과 시각 | `photo`, RustFS. 올릴 때 다시 만들어 EXIF가 빠진다(`photos/resizePhoto`) |
 | 사진으로 넣기는 서버로 보내지 않는다 | [결정 0076](0076-photo-location-candidates-in-browser.md), [0083](0083-share-photos-post-share-target.md) |
@@ -73,10 +75,11 @@
 | 알림 글과 장소 이름은 저장하지 않는다 | `POST /api/trips/{id}/comment-notifications`는 받아서 암호화해 보내기만 한다. 로그에는 푸시 서비스의 호스트와 응답 코드만 남긴다 |
 | 푸시 서비스는 Google, Apple, Mozilla, Microsoft다 | `tripcanvas.push.endpoint-hosts`. 그 밖의 주소는 구독으로 받지 않는다 |
 | 로그아웃하면 이 기기에서 켠 내 여행의 알림을 끈다 | `forgetOwnTripsOnLogout`의 `turnOffPushOnLogout` |
-| 카카오 지도와 검색은 국내 여행에서만 쓴다 | 해외 여행은 `loadWorldMap`, `createWorldPlaceSearch`, `NO_KAKAO_SEARCH`이고 `nearestStation`·`travelTime`이 `null`이다(`tripServices.ts`, 결정 0088) |
+| 카카오 지도와 검색은 국내 여행에서만 쓴다 | 해외 여행은 `loadWorldMap`, `createWorldPlaceSearch`, `NO_KAKAO_SEARCH`이고 `travelTime`이 `null`이다. 가까운 역은 `worldNearestStation`(Photon)이다(`tripServices.ts`, 결정 0088, [0106](0106-overseas-nearest-station-photon-railway.md)) |
 | 해외 지도는 브라우저가 OpenFreeMap에서 바로 받는다. 공개한 여행 기록도 같다 | `map/worldMapView.ts`의 `WORLD_MAP_STYLE`, `map/worldRecapMap.ts`, `infra/nginx/nginx-start.sh`의 `connect-src tiles.openfreemap.org` |
-| 해외 검색은 API 서버가 Photon에 검색어와 위치만 보낸다. 누가 찾는지는 보내지 않는다 | `PhotonClient`. 보내는 값은 검색어, 여행 지역의 중심 좌표(`worldArea.ts`), 주소를 찾을 좌표다. `User-Agent`는 서비스 이름뿐이다. 검색어와 응답을 저장하거나 로그에 남기지 않는다. 주소는 `PHOTON_URL`, 기본값은 komoot의 공개 서버 `https://photon.komoot.io`다 |
+| 해외 검색은 API 서버가 Photon에 검색어와 위치만 보낸다. 누가 찾는지는 보내지 않는다 | `PhotonClient`, `WorldStationClient`([결정 0106](0106-overseas-nearest-station-photon-railway.md)). 보내는 값은 검색어, 여행 지역의 중심 좌표(`worldArea.ts`), 주소를 찾을 좌표, 가까운 역을 찾을 숙소 좌표(소수 넷째 자리로 반올림)다. 찾은 역의 이름과 좌표만 일주일 동안 메모리에 둔다. `User-Agent`는 서비스 이름뿐이다. 검색어와 응답을 저장하거나 로그에 남기지 않는다. 주소는 `PHOTON_URL`, 기본값은 komoot의 공개 서버 `https://photon.komoot.io`다 |
 | 한국어 해외 검색은 API 서버가 Nominatim에 검색어와 위치만 보낸다. 누가 찾는지는 보내지 않는다 | `NominatimClient`([결정 0096](0096-korean-overseas-search-nominatim.md)). 보내는 값은 한글이 든 검색어와 여행 지역의 중심으로 만든 범위(`viewbox`)다. `User-Agent`는 서비스 이름뿐이고, `email`은 운영자 연락 메일을 정했을 때만 보낸다. 옮긴 결과만 하루 동안 메모리에 둔다. 검색어와 응답을 로그에 남기지 않는다. 주소는 `NOMINATIM_URL`, 기본값은 OpenStreetMap 재단의 공개 서버 `https://nominatim.openstreetmap.org`다 |
+| 해외 장소의 영업시간·전화·웹사이트는 API 서버가 Nominatim에 OSM id만 보낸다. 누가, 어느 여행에서 보는지는 보내지 않는다 | `NominatimClient.extraTags`, `OsmPlaceDetails`([결정 0105](0105-osm-place-details-nominatim-lookup.md)). 보내는 값은 핀의 OSM id(`N123` 꼴)뿐이다. 받은 태그는 OSM id마다 하루 동안 메모리에 둔다. 화면은 여행 문서에 쓰지 않는다. OSM id와 응답을 로그에 남기지 않는다 |
 | 가계부 환율은 API 서버가 Frankfurter에 통화 코드만 보낸다 | `ExchangeRateClient`([결정 0094](0094-ledger-currency-row-rate-krw-settlement.md)). `GET /v2/rate/{통화}/KRW`이고 `User-Agent`는 서비스 이름뿐이다. 받은 환율은 서버 메모리에 한 시간 두고, 화면이 그 줄에 쓴다. 주소는 `EXCHANGE_RATE_URL`, 기본값은 `https://api.frankfurter.dev`다 |
 | 장소 링크는 누를 때만 그 사이트를 연다 | `pinPage/pageFacts.ts`의 `pinMapLink`·`kakaoMapLink`, `trip/mapLinks.ts`(구글 지도는 좌표만), `places/worldPlaceSearch.ts`의 `osmPlaceUrl`(OSM 장소 번호), 오늘 모드의 `naverSearchLink`(이름) |
 | 만든 사람이 동의한 판과 시각을 둔다. 새 판에 동의하면 바꾸고, 탈퇴하면 지운다 | `terms_consent`(`V14__terms_consent.sql`), `TermsConsents`, `AccountService.withdraw`([결정 0093](0093-kakao-login-terms-consent-and-welcome.md)) |
@@ -88,7 +91,7 @@
 - 운영 서버에 `KAKAO_ADMIN_KEY`가 없으면 탈퇴할 때 카카오 연결 끊기를 건너뛴다(결정 0089). 처리방침의 "카카오 연결을 끊어요"가 맞으려면 운영에 이 키를 넣는다.
 - 운영자가 `PHOTON_URL`을 다른 Photon 서버로 바꾸면 처리방침의 Photon 줄도 고친다. 비워서 해외 검색을 끄면 그 줄을 뺀다.
 - 운영자가 `EXCHANGE_RATE_URL`을 바꾸거나 비우면 처리방침의 Frankfurter 줄도 고치거나 뺀다(결정 0094).
-- 운영자가 `NOMINATIM_URL`을 다른 Nominatim 서버로 바꾸면 처리방침의 Nominatim 줄도 고친다. 비워서 한국어 검색을 끄면 그 줄을 뺀다.
+- 운영자가 `NOMINATIM_URL`을 다른 Nominatim 서버로 바꾸면 처리방침의 Nominatim 줄도 고친다. 비워서 한국어 검색과 해외 장소의 영업시간을 끄면 그 줄을 뺀다.
 - 해외 지도 스타일 주소(`WORLD_MAP_STYLE`)를 다른 타일로 바꾸면 처리방침의 OpenFreeMap 줄도 고친다.
 
 ### 같은 때 들어온 기능

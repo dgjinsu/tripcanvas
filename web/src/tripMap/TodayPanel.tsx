@@ -3,21 +3,22 @@ import type { Pin } from "../collab/pins";
 import { formatKm } from "../geo/distance";
 import { CategoryIcon } from "../map/CategoryIcon";
 import { formatDate, type TripDay } from "../trip/days";
-import { NextTravel } from "./DayTravel";
+import { NextTravel, type WriteLegTime } from "./DayTravel";
+import { manualOf, resolveLegTime, type ManualLegTimes } from "./legTimeViews";
 import { LOCATED_TEXT, type PinRow } from "./pinViews";
 import { scheduleTexts, type StopClock } from "./scheduleViews";
 import { StopNumber } from "./StopNumber";
 import { StopTime } from "./StopTime";
-import type { PlanLegs, PlanSegments } from "./routeViews";
+import type { PlanLeg, PlanLegs, PlanSegments } from "./routeViews";
 import {
   kakaoRouteLink,
   naverSearchLink,
   nextStopId,
   type SheetMode,
 } from "./todayViews";
-import { legTime, type TravelTimeStore } from "./travelTimeStore";
+import type { TravelTimeStore } from "./travelTimeStore";
 import type { ScheduleInput } from "../trip/schedule";
-import { TRAVEL_TIME_ATTRIBUTION } from "../trip/travelTime";
+import { manualLegText, TRAVEL_TIME_ATTRIBUTION } from "../trip/travelTime";
 import { googleRouteLink } from "../trip/mapLinks";
 import { deviceOffset, localTimeNote } from "../trip/timeZones";
 import { useOverseas } from "./overseasContext";
@@ -108,7 +109,7 @@ function LocalTime({ now, zone }: { now: () => number; zone: string }) {
 /**
  * 오늘 갈 곳. 다음 장소 카드와 그날 동선을 보여 준다.
  * 거리와 이동 시간은 동선의 앞 장소에서 잰 것이다. 내 위치는 쓰지 않는다.
- * 이동 시간은 다음 장소까지만 보여 준다. 나머지는 전체 일정에서 본다.
+ * 이동 시간은 다음 장소까지만 부르고 적는다. 동선에는 사람이 적은 시간만 보여 준다(결정 0104).
  * 도착과 출발은 계획한 시각이다(결정 0058). 늦어져도 다시 세지 않는다. 여기서는 고치지 않는다.
  * 숙소는 여러 날에 나와서 다녀왔다고 표시하지 않는다.
  */
@@ -122,6 +123,8 @@ export function TodayPanel({
   segments,
   schedule,
   travelTimes,
+  legTimes,
+  onLegTime,
   pins,
   color,
   visited,
@@ -143,8 +146,12 @@ export function TodayPanel({
   end: PinRow | null;
   legs: PlanLegs;
   segments: PlanSegments;
-  schedule: ScheduleInput;
+  schedule: ScheduleInput<PlanLeg>;
   travelTimes: TravelTimeStore;
+  /** 사람이 적은 구간 시간(결정 0104) */
+  legTimes: ManualLegTimes;
+  /** 보기 권한이면 null이다 */
+  onLegTime: WriteLegTime | null;
   pins: readonly Pin[];
   color: string;
   visited: ReadonlySet<string>;
@@ -180,14 +187,26 @@ export function TodayPanel({
     travelTimes.subscribe,
     travelTimes.getSnapshot,
   );
-  const times = scheduleTexts(schedule, (leg) => legTime(travelState, leg));
+  const timeOf = (leg: PlanLeg) => resolveLegTime(legTimes, travelState, leg);
+  const times = scheduleTexts(schedule, timeOf);
   // 시각을 하나도 모르는 날에는 시각 칸을 비워 두지 않는다.
   const timed = times.clocked || times.leaveClock !== null;
   const usesTravel =
     timed &&
     [...schedule.legs, schedule.endLeg].some(
-      (leg) => leg !== null && legTime(travelState, leg).kind === "ok",
+      (leg) => leg !== null && timeOf(leg).kind === "ok",
     );
+  /** 동선 줄 사이의 글. 직선 거리와 사람이 적은 시간이다 */
+  const gapText = (meters: number | null, leg: PlanLeg | null) => {
+    const written = leg && manualOf(legTimes, leg);
+    const parts = [
+      meters !== null && `직선 ${formatKm(meters)}`,
+      written && manualLegText(written),
+    ].filter(Boolean);
+    return (
+      parts.length > 0 && <li className="route-gap">{parts.join(" · ")}</li>
+    );
+  };
   const toggle = (row: PinRow) => {
     const done = !visited.has(row.id);
     onVisited(row.id);
@@ -230,7 +249,15 @@ export function TodayPanel({
             onSelect={onSelect}
             onRetry={onRetry}
           />
-          {nextSegment && <NextTravel store={travelTimes} leg={nextSegment} />}
+          {nextSegment && (
+            <NextTravel
+              store={travelTimes}
+              leg={nextSegment}
+              label={next.label}
+              manual={legTimes}
+              onManual={onLegTime}
+            />
+          )}
           <RouteLinks pin={pinOf(next)} label={next.label} />
           <div className="today-actions">
             <button type="button" className="btn" onClick={() => toggle(next)}>
@@ -271,7 +298,13 @@ export function TodayPanel({
                 onRetry={onRetry}
               />
               {segments.end && (
-                <NextTravel store={travelTimes} leg={segments.end} />
+                <NextTravel
+                  store={travelTimes}
+                  leg={segments.end}
+                  label={end.label}
+                  manual={legTimes}
+                  onManual={onLegTime}
+                />
               )}
               <RouteLinks pin={pinOf(end)} label={end.label} />
             </>
@@ -309,9 +342,7 @@ export function TodayPanel({
             const late = times.late[index];
             return (
               <Fragment key={row.id}>
-                {leg !== null && (
-                  <li className="route-gap">직선 {formatKm(leg)}</li>
-                )}
+                {gapText(leg, segments.legs[index] ?? null)}
                 <li
                   className={done ? "pin-row today-done" : "pin-row"}
                   aria-current={row.id === nextId ? "step" : undefined}
@@ -368,9 +399,7 @@ export function TodayPanel({
               </Fragment>
             );
           })}
-          {legs.end !== null && (
-            <li className="route-gap">직선 {formatKm(legs.end)}</li>
-          )}
+          {endRow && gapText(legs.end, segments.end)}
           {endRow && (
             <StayRow
               row={endRow}

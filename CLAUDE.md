@@ -36,7 +36,7 @@ Node 24와 npm, JDK 21, Docker를 쓴다. 환경 변수는 루트 `.env` 하나�
 | 실시간 서버 띄우기 (ws://localhost:1234) | `npm ci` 뒤 `npm run dev` | `realtime/` |
 | 화면 띄우기 (http://localhost:5173) | `npm ci` 뒤 `npm run dev` | `web/` |
 | 화면·실시간 서버 검사 | `npm run lint`, `npm test`, `npm run build` | `web/`, `realtime/` |
-| 숙소 고르기 E2E (서버를 모두 띄우고 끝나면 치운다) | `npm run e2e`. 처음에는 `web/CLAUDE.md`의 'E2E' | `web/` |
+| 브라우저 E2E 세 장면 (서버를 모두 띄우고 끝나면 치운다) | `npm run e2e`. 처음에는 `web/CLAUDE.md`의 'E2E' | `web/` |
 | 운영 구성을 로컬에서 돌려 보기 (https://localhost:8443) | `infra/README.md`의 '운영 구성을 로컬에서 돌려 보기' | 루트 |
 
 - Windows PowerShell에서는 `./gradlew` 대신 `.\gradlew.bat`을 쓴다.
