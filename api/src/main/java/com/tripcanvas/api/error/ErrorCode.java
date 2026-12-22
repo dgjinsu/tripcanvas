@@ -23,6 +23,10 @@ public enum ErrorCode {
     EXCHANGE_RATE_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
     /** 한국어 해외 장소 검색(Nominatim)을 부를 차례가 많이 밀렸다. 서버 전체에서 1초에 한 번까지만 부른다(결정 0096). */
     WORLD_SEARCH_BUSY(HttpStatus.SERVICE_UNAVAILABLE),
+    /** 해외 장소의 영업시간·전화·웹사이트(Nominatim)가 꺼져 있거나, 실패했거나, 5초 안에 답하지 않았다(결정 0105). */
+    PLACE_DETAILS_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
+    /** 해외 장소의 영업시간을 부를 차례가 많이 밀렸다. 한국어 검색과 함께 서버 전체에서 1초에 한 번까지다(결정 0105). */
+    PLACE_DETAILS_BUSY(HttpStatus.SERVICE_UNAVAILABLE),
     /** 해외 숙소의 가까운 역(Photon)을 찾을 차례가 많이 밀렸다. 서버 전체에서 간격을 두고 부른다(결정 0106). */
     WORLD_STATION_BUSY(HttpStatus.SERVICE_UNAVAILABLE),
     /** 사진 한 장이 상한(기본 5MB)을 넘었다. */

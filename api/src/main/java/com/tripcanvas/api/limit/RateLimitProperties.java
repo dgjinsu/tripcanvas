@@ -17,19 +17,21 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param recapPhoto 여행 기록의 사진
  * @param exchangeRates 가계부의 환율(결정 0094)
  * @param push 댓글 알림 부탁(결정 0092)
+ * @param worldPlaceDetails 해외 장소의 영업시간·전화·웹사이트(결정 0105)
  */
 @ConfigurationProperties("tripcanvas.rate-limit")
 record RateLimitProperties(Rules places, Rules worldPlaces, Rules worldKoreanSearch, Rules worldStation, Rules routes,
-        Rules preview, Rules photoUpload, Rules invite, Rules recap, Rules recapPhoto, Rules exchangeRates, Rules push) {
+        Rules preview, Rules photoUpload, Rules invite, Rules recap, Rules recapPhoto, Rules exchangeRates, Rules push,
+        Rules worldPlaceDetails) {
 
     RateLimitProperties {
         if (places == null || worldPlaces == null || worldKoreanSearch == null || worldStation == null || routes == null
                 || preview == null
                 || photoUpload == null || invite == null || recap == null || recapPhoto == null || exchangeRates == null
-                || push == null) {
+                || push == null || worldPlaceDetails == null) {
             throw new IllegalArgumentException("tripcanvas.rate-limit: places, world-places, world-korean-search,"
-                    + " world-station, routes, preview, photo-upload, invite, recap, recap-photo, exchange-rates, push를"
-                    + " 모두 정한다.");
+                    + " world-station, routes, preview, photo-upload, invite, recap, recap-photo, exchange-rates, push,"
+                    + " world-place-details를 모두 정한다.");
         }
     }
 
@@ -47,6 +49,7 @@ record RateLimitProperties(Rules places, Rules worldPlaces, Rules worldKoreanSea
             case RECAP_PHOTO -> recapPhoto;
             case EXCHANGE_RATES -> exchangeRates;
             case PUSH -> push;
+            case WORLD_PLACE_DETAILS -> worldPlaceDetails;
         };
     }
 

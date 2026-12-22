@@ -100,6 +100,7 @@
 | [0095](0095-trip-time-zone-from-country.md) | 해외 여행의 날짜와 시각은 여행지 시간대로 센다. 시간대가 여럿인 나라는 지역 글로 짐작하거나 고른다 | 2026-12-21 |
 | [0096](0096-korean-overseas-search-nominatim.md) | 해외 장소를 한국어로 찾으면 API 서버가 Nominatim에 묻고, 사람이 검색을 누를 때만 서버 전체에서 1초에 한 번까지 부른다 | 2026-12-21 |
 | [0103](0103-participant-role-stored-raise-only.md) | 참여자 행에 권한을 적고 편집 링크로 들어오면 올리기만 한다. 보기 권한인 사람은 준비물과 가계부의 인원에서 뺀다 | 2026-12-22 |
+| [0105](0105-osm-place-details-nominatim-lookup.md) | 해외 장소의 영업시간·전화·웹사이트는 API 서버가 Nominatim `/lookup`으로 받아 하루 기억하고, 화면이 opening_hours.js로 읽어 방문 시각과 견준다 | 2026-12-22 |
 | [0106](0106-overseas-nearest-station-photon-railway.md) | 해외 숙소의 가까운 역은 API 서버가 Photon에서 OpenStreetMap 철도역을 찾고, 같은 자리는 일주일 동안 서버 메모리로 답한다 | 2026-12-22 |
 | [0108](0108-trip-archive-folds-list-stays-editable.md) | 만든 사람은 다녀온 여행을 보관한다. 보관하면 모두의 목록에서 접히지만 여행은 그대로 고친다 | 2026-12-22 |
 | [0109](0109-e2e-overseas-scene-parallel-workers.md) | 해외 여행 E2E 장면을 하나 더하고, 세 장면을 서버 한 벌 위에서 나란히 돌린다 | 2026-12-22 |

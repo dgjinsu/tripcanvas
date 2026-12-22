@@ -83,6 +83,8 @@ export interface ScheduleTexts {
   bare: boolean;
   /** 장소마다 방문 시각에 못 맞추는 까닭. 맞추거나 방문 시각이 없으면 null이다 */
   late: (string | null)[];
+  /** 장소마다 도착과 출발. 해외 장소의 영업시간과 견준다(결정 0105) */
+  visits: { arrive: Moment | null; depart: Moment | null }[];
   /** 적은 시각이 하나라도 있는지 */
   clocked: boolean;
   /** 하루가 언제까지인지, 무엇을 빼고 셌는지 */
@@ -131,6 +133,7 @@ export function scheduleTexts(
     lodgingClock: moving ? clockAfter(schedule.lodging) : null,
     bare,
     late: schedule.stops.map(({ late }) => late && lateText(late)),
+    visits: schedule.stops.map(({ arrive, depart }) => ({ arrive, depart })),
     clocked,
     day,
     // 시각을 하나도 모르면 이동 시간은 어차피 세지 않는다. 안 적은 곳만 알린다.

@@ -259,6 +259,17 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
         ],
       },
       {
+        id: "overseas-hours",
+        question: "해외 장소의 영업시간은 어디서 보나요?",
+        answer: [
+          "해외 장소 검색으로 넣은 장소의 카드에 OpenStreetMap에 적힌 영업시간, 전화, 웹사이트가 나와요.",
+          "Day에 둔 장소는 그날의 영업시간을 먼저 보여 줘요. `날짜마다 보기`를 펼치면 여행 날짜마다 나와요.",
+          "Day 탭의 동선에서 도착하거나 머무는 때에 문을 닫으면 그 장소 아래에 알려요. 방문 시각이나 시작 시각을 적으면 도착 시각을 세요.",
+          "OpenStreetMap 기여자가 적은 값이라 실제와 다를 수 있어요. 적혀 있지 않은 곳도 많아요. 가기 전에 웹사이트에서 한 번 더 확인해 주세요.",
+          "영업시간 글은 opening_hours.js로 읽어요. 고치지 않고 그대로 써요. LGPL-3.0 라이선스이고, 원본은 github.com/opening-hours/opening_hours.js, 라이선스 전문은 gnu.org/licenses/lgpl-3.0.html과 gnu.org/licenses/gpl-3.0.html에 있어요.",
+        ],
+      },
+      {
         id: "overseas-time",
         question: "해외 여행의 날짜와 시각은 어느 나라 시각인가요?",
         answer: [
